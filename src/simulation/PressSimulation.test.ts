@@ -1,0 +1,254 @@
+import { init, World } from '@dimforge/rapier3d-compat'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { measureShell } from '../../scripts/shell-diagnostics.mjs'
+import { canMinGap } from '../objects/AluminiumCan.mjs'
+import { closedGap, openGap } from './PressController'
+import { blockSize, PressSimulation, simulationSpeeds } from './PressSimulation'
+import { fixedStep } from './rig.mjs'
+
+let simulation: PressSimulation
+
+function run(steps: number) {
+  for (let i = 0; i < steps; i++) simulation.advance(fixedStep)
+  return simulation.snapshot()
+}
+
+beforeAll(async () => { await init() })
+beforeEach(() => { simulation = new PressSimulation() })
+afterEach(() => simulation.dispose())
+
+describe('manual press', () => {
+  it('subdivides each tick and preserves the solver settings across resets', () => {
+    simulation.reset('empty')
+    simulation.setSubsteps(2)
+    simulation.setSolverIterations(6)
+    simulation.reset()
+    simulation.move('lower')
+
+    const step = vi.spyOn(World.prototype, 'step')
+    try {
+      const progress = run(120)
+      expect(step).toHaveBeenCalledTimes(240)
+      const world = step.mock.contexts[0]
+      if (!(world instanceof World)) throw new Error('Rapier did not step a world')
+      expect(world.timestep).toBeCloseTo(fixedStep / 2, 8)
+      expect(world.numSolverIterations).toBe(6)
+      expect(progress).toMatchObject({ stepRate: 120, substeps: 2, solverIterations: 6 })
+      expect(progress.gap).toBeCloseTo(openGap - progress.speed, 2)
+    } finally {
+      step.mockRestore()
+    }
+  })
+
+  it('pauses manual motion and applies a queued direction only after resuming', () => {
+    simulation.reset('empty')
+    simulation.move('lower')
+    const moving = run(60)
+    simulation.toggleRun()
+    const paused = run(120)
+    expect(paused.gap).toBe(moving.gap)
+    expect(paused.command).toBe('lower')
+    expect(paused.stepRate).toBe(0)
+    expect(paused.solverStepMs).toBeUndefined()
+
+    simulation.move('raise')
+    expect(run(60).gap).toBe(paused.gap)
+    expect(simulation.snapshot().paused).toBe(true)
+    simulation.toggleRun()
+    expect(run(15).gap).toBeGreaterThan(paused.gap)
+
+    simulation.setSimulationSpeed(0.25)
+    simulation.toggleRun()
+    simulation.reset('block')
+    expect(simulation.snapshot()).toMatchObject({
+      atTop: true, paused: false, simulationSpeed: 0.25, compression: 0, contactLoad: 0,
+    })
+  })
+
+  it.each(simulationSpeeds)('advances manual motion at %s× with fixed-sized steps', (rate) => {
+    simulation.reset('empty')
+    simulation.setSimulationSpeed(rate)
+    simulation.move('lower')
+    const readings = run(120)
+
+    expect(readings.gap).toBeCloseTo(openGap - readings.speed * rate, 2)
+    expect(readings.stepRate).toBe(Math.round(rate / fixedStep))
+    expect(readings.solverStepMs).toBeGreaterThan(0)
+    // At one wall-clock sample per fixed step, the ratio tracks the selected playback rate.
+    expect(readings.solverStepMs).toBeCloseTo(readings.solverMs / rate, 6)
+    expect(readings.compression).toBeUndefined()
+  })
+
+  it('respects speed, holds on Stop and stops at both ends of empty travel', () => {
+    simulation.reset('empty')
+    simulation.setSpeed(0.2)
+    simulation.move('lower')
+    const slow = run(60)
+    expect(slow.gap).toBeCloseTo(openGap - 0.1, 2)
+
+    simulation.setSpeed(0.65)
+    const fast = run(60)
+    expect(fast.gap).toBeCloseTo(slow.gap - 0.325, 2)
+    simulation.move('stop')
+    const held = run(180)
+    expect(held.phase).toBe('Holding')
+    expect(Math.abs(held.gap - fast.gap)).toBeLessThan(0.004)
+
+    simulation.setSpeed(0.85)
+    simulation.move('lower')
+    let lowest = Infinity
+    for (let i = 0; i < 360; i++) lowest = Math.min(lowest, run(1).gap)
+    const bottom = simulation.snapshot()
+    expect(bottom.atBottom).toBe(true)
+    expect(bottom.command).toBe('stop')
+    expect(bottom.gap).toBeCloseTo(closedGap, 3)
+    expect(lowest).toBeGreaterThan(closedGap - 0.004)
+
+    simulation.move('raise')
+    let highest = -Infinity
+    for (let i = 0; i < 360; i++) highest = Math.max(highest, run(1).gap)
+    expect(simulation.snapshot().atTop).toBe(true)
+    expect(simulation.press.command).toBe('stop')
+    expect(highest).toBeLessThan(openGap + 0.004)
+  })
+
+  it('stalls on a rigid block and measures the configured load', () => {
+    simulation.reset('block')
+    simulation.setMaxForce(200)
+    simulation.move('lower')
+
+    const low = run(320)
+    const blockTop = simulation.block!.translation().y + blockSize.height / 2
+    expect(low.phase).toBe('Force limited')
+    expect(low.gap).toBeGreaterThan(blockTop - 0.002)
+    expect(low.contactLoad).toBeCloseTo(200, 1)
+    expect(run(120).gap).toBeCloseTo(low.gap, 3)
+
+    simulation.setMaxForce(1300)
+    const high = run(120)
+    expect(high.phase).toBe('Force limited')
+    expect(high.contactLoad).toBeCloseTo(1300, 0)
+    expect(high.gap).toBeGreaterThan(blockTop - 0.008)
+
+    simulation.reset()
+    const reset = run(150)
+    expect(reset.specimen).toBe('block')
+    expect(reset.command).toBe('stop')
+    expect(reset.atTop).toBe(true)
+    expect(reset.contactLoad).toBe(0)
+    expect(reset.maxForce).toBe(1300)
+  })
+})
+
+it('releases the previous physics world on each of 100 resets and reuses the active mesh buffers', () => {
+  simulation.reset('can')
+  const settledCan = simulation.surface!.positions.slice()
+  simulation.reset('ball')
+  const settledBall = simulation.surface!.positions.slice()
+  const free = vi.spyOn(World.prototype, 'free')
+  try {
+    for (let i = 0; i < 100; i++) {
+      const specimen = i % 4 < 2 ? 'ball' : 'can'
+      const previousSurface = specimen === simulation.specimen ? simulation.surface : undefined
+      simulation.reset(specimen)
+      if (previousSurface) expect(simulation.surface).toBe(previousSurface)
+      expect(simulation.surface!.positions).toEqual(specimen === 'ball' ? settledBall : settledCan)
+    }
+    expect(free).toHaveBeenCalledTimes(100)
+  } finally {
+    free.mockRestore()
+  }
+})
+
+it.each(['ball', 'can'] as const)('starts and resets the %s on a settled plate contact', (specimen) => {
+  simulation.reset(specimen)
+  const settled = simulation.surface!
+  const initialPositions = settled.positions.slice()
+  run(30)
+  expect(settled.positions).toEqual(initialPositions)
+  expect(simulation.snapshot().stepRate).toBe(0)
+
+  simulation.toggleRun()
+  const starting = simulation.surface!
+  expect(starting.positions).toEqual(initialPositions)
+  expect(simulation.snapshot().phase).toBe('Compressing')
+  const initialBottom = starting.minY
+  for (let i = 0; i < 24; i++) {
+    run(1)
+    expect(Math.abs(starting.minY - initialBottom)).toBeLessThan(0.001)
+  }
+  expect(simulation.snapshot().gap).toBeLessThan(openGap - 0.05)
+
+  simulation.reset()
+  expect(simulation.surface?.positions).toEqual(initialPositions)
+  expect(simulation.snapshot()).toMatchObject({ atTop: true, phase: 'Ready', compression: 0 })
+})
+
+it('preserves the ball test, including pausing, compression and recovery', () => {
+  const ready = run(120)
+  const initial = ready.height!
+  expect(ready.compression).toBe(0)
+  simulation.toggleRun()
+  let phase = simulation.snapshot().phase
+  let loadedHeight = initial
+  for (let i = 0; i < 800 && phase !== 'Under load'; i++) {
+    const current = run(1)
+    phase = current.phase
+    loadedHeight = current.height!
+  }
+  expect(phase).toBe('Under load')
+  expect(loadedHeight).toBeLessThan(initial * 0.8)
+
+  simulation.toggleRun()
+  const paused = simulation.snapshot()
+  expect(paused.paused).toBe(true)
+  expect(paused.compression).toBeCloseTo(100 * (1 - loadedHeight / initial), 1)
+  expect(run(120).height).toBe(paused.height)
+  simulation.toggleRun()
+
+  const recovered = run(850)
+  expect(recovered.phase).toBe('Complete')
+  expect(recovered.atTop).toBe(true)
+  expect(recovered.height!).toBeGreaterThan(initial * 0.95)
+  expect(recovered.compression!).toBeLessThan(5)
+  expect(simulation.surface!.positions.every(Number.isFinite)).toBe(true)
+}, 20_000)
+
+it('buckles the can under manual pressure and leaves folds after unloading', () => {
+  simulation.reset('can')
+  const initial = run(120)
+  const surface = simulation.surface!
+  const initialShell = measureShell(surface.positions, surface.indices)
+  expect(initial.height).toBeGreaterThan(1)
+  expect(initialShell).toEqual({ creases: 0, crossings: 0 })
+
+  simulation.move('lower')
+  let maxPenetration = 0
+  for (let i = 0; i < 80; i++) {
+    const snapshot = run(5)
+    expect(surface.positions.every(Number.isFinite)).toBe(true)
+    maxPenetration = Math.max(maxPenetration, -surface.minY, surface.maxY - snapshot.gap)
+  }
+  const loaded = simulation.snapshot()
+  const loadedShell = measureShell(surface.positions, surface.indices)
+  expect(loaded.atBottom).toBe(true)
+  expect(loaded.gap).toBeCloseTo(canMinGap, 2)
+  expect(loaded.height!).toBeLessThan(initial.height! * 0.4)
+  expect(loadedShell.creases).toBeGreaterThan(20)
+  expect(loadedShell.crossings).toBeLessThan(12)
+  expect(maxPenetration).toBeLessThan(0.025)
+
+  simulation.move('raise')
+  const released = run(450)
+  const unloadedShell = measureShell(surface.positions, surface.indices)
+  expect(released.atTop).toBe(true)
+  expect(released.height!).toBeLessThan(initial.height! * 0.5)
+  expect(released.compression!).toBeGreaterThan(50)
+  expect(unloadedShell.creases).toBeGreaterThan(20)
+  expect(unloadedShell.crossings).toBeLessThan(12)
+
+  simulation.reset()
+  const reset = run(120)
+  expect(reset.height).toBeCloseTo(initial.height!, 2)
+  expect(reset.compression).toBe(0)
+}, 20_000)
