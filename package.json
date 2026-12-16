@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "benchmark": "node scripts/benchmark.mjs",
     "spike": "node scripts/physics-spike.mjs",
-    "test": "vitest run"
+    "test": "tsc --noEmit && vitest run"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

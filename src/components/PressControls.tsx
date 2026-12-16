@@ -22,6 +22,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
   const speedValue = readings?.speed ?? speed.initial
   const forceValue = readings?.maxForce ?? force.initial
   const compression = readings?.compression
+  const fragments = readings?.fragmentCount ?? 0
   const cycleLabel = findWorkpiece(specimen)?.press?.cycle?.label
   let action = cycleLabel ?? 'Run test'
   if (readings?.cycleActive) action = readings.paused ? 'Resume' : 'Pause'
@@ -111,8 +112,8 @@ export function PressControls({ simulation, readings, refresh }: Props) {
           </button>
         </div>
         <dl className="compression-reading">
-          <dt>Compression</dt>
-          <dd>{compression === undefined ? '–' : `${compression.toFixed(1)}%`}</dd>
+          <dt>{fragments > 0 ? 'Fragments' : 'Compression'}</dt>
+          <dd>{fragments > 0 ? fragments : compression === undefined ? '–' : `${compression.toFixed(1)}%`}</dd>
         </dl>
       </section>
 

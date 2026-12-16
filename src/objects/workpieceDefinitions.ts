@@ -1,7 +1,8 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
+import { createBrickFracture, type FragmentGeometry } from './brickFracture'
 import { canHeight, canSurface, canWallEnd, canWallStart } from './canSurface.mjs'
 import {
-  aluminium, rigidTestMaterial, rubber,
+  aluminium, firedClay, rigidTestMaterial, rubber,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -15,6 +16,7 @@ export interface WorkpieceAppearance {
   readonly metalness: number
   readonly roughness: number
   readonly doubleSided?: boolean
+  readonly fractureColor?: string
   readonly coating?: {
     readonly baseColor: string
     readonly color: string
@@ -27,7 +29,7 @@ interface DefinitionMetadata {
   readonly id: string
   readonly name: string
   readonly description: string
-  readonly category: 'elastomers' | 'metals' | 'diagnostics'
+  readonly category: 'elastomers' | 'metals' | 'masonry' | 'diagnostics'
   readonly dimensions: { readonly width: number; readonly height: number; readonly depth: number }
   readonly mass: number
   readonly behaviours: readonly MaterialBehaviour[]
@@ -57,6 +59,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly representation: 'rigid'
     readonly geometry: 'cuboid'
     readonly material: RigidMaterial
+    readonly fracturePattern?: readonly FragmentGeometry[]
   }
 )
 
@@ -68,6 +71,8 @@ function upright(y: number): WorkpiecePose {
 
 const ballDiameter = 0.9
 const blockSize = Object.freeze({ width: 0.78, height: 0.72, depth: 0.78 })
+const brickSize = Object.freeze({ width: 1.08, height: 0.48, depth: 0.63 })
+const brickSeed = 78661
 
 export const workpieceDefinitions = Object.freeze({
   ball: Object.freeze({
@@ -106,6 +111,22 @@ export const workpieceDefinitions = Object.freeze({
     material: aluminium,
     selfContacts: true,
     crossingRecovery: true,
+  }),
+  brick: Object.freeze({
+    id: 'brick',
+    name: 'Clay brick',
+    description: 'A fired clay brick that cracks into rigid fragments under sustained pressure.',
+    category: 'masonry',
+    dimensions: brickSize,
+    mass: 5.2,
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    defaultPose: upright(brickSize.height / 2),
+    appearance: Object.freeze({ color: '#a54e38', fractureColor: '#dc8d68', metalness: 0, roughness: 0.91 }),
+    press: Object.freeze({ cycle: Object.freeze({ label: 'Run brick test' }) }),
+    representation: 'rigid',
+    geometry: 'cuboid',
+    material: firedClay,
+    fracturePattern: createBrickFracture(brickSize, brickSeed),
   }),
   block: Object.freeze({
     id: 'block',

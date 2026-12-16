@@ -1,10 +1,10 @@
 import { EventQueue, init, SoftBody, World } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { measureShell } from '../../scripts/shell-diagnostics.mjs'
-import { workpieceDefinitions } from '../objects/workpieceDefinitions'
-import { closedGap, openGap } from './PressController'
-import { PressSimulation, simulationSpeeds } from './PressSimulation'
-import { fixedStep } from './rig.mjs'
+import { measureShell } from '../scripts/shell-diagnostics.mjs'
+import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { closedGap, openGap } from '../src/simulation/PressController'
+import { PressSimulation, simulationSpeeds } from '../src/simulation/PressSimulation'
+import { fixedStep } from '../src/simulation/rig.mjs'
 
 let simulation: PressSimulation
 
@@ -357,3 +357,85 @@ it('completes the automatic can cycle and retains the deformation with the press
   expect(unloaded).toMatchObject({ atTop: true, command: 'stop' })
   expect(unloaded.height!).toBeLessThan(initialHeight * 0.5)
 }, 20_000)
+
+describe('brittle brick', () => {
+  it('resists a low load and fractures under sustained higher force', () => {
+    simulation.reset('brick')
+    simulation.setMaxForce(700)
+    simulation.move('lower')
+    const low = run(360)
+    expect(low).toMatchObject({ phase: 'Force limited', fragmentCount: 0 })
+    expect(low.contactLoad).toBeCloseTo(700, 0)
+    expect(low.gap).toBeCloseTo(workpieceDefinitions.brick.dimensions.height, 1)
+
+    simulation.setMaxForce(2500)
+    for (let i = 0; i < 120 && !simulation.workpiece?.fragments; i++) run(1)
+    expect(simulation.snapshot().fragmentCount).toBe(12)
+    const fragments = simulation.workpiece!.fragments!
+    const gapAtFracture = simulation.snapshot().gap
+    const positions = fragments.map(({ body }) => body.translation())
+    const step = vi.spyOn(World.prototype, 'step')
+    let world: World
+    try {
+      run(1)
+      world = step.mock.contexts[0] as World
+    } finally {
+      step.mockRestore()
+    }
+
+    const loaded = run(160)
+    expect(loaded.gap).toBeLessThan(gapAtFracture - 0.025)
+    expect(fragments.map(({ body }) => body.translation())).not.toEqual(positions)
+    const brickColliders = new Set(fragments.map(({ collider }) => collider.handle))
+    let touchingRig = false
+    let touchingFragments = false
+    for (const { collider } of fragments) {
+      world.contactPairsWith(collider, (other) => {
+        world.contactPair(collider, other, (manifold) => {
+          if (manifold.numSolverContacts() === 0) return
+          if (brickColliders.has(other.handle)) touchingFragments = true
+          else touchingRig = true
+        })
+      })
+    }
+    expect(touchingRig).toBe(true)
+    expect(touchingFragments).toBe(true)
+
+    simulation.move('raise')
+    expect(run(450)).toMatchObject({ atTop: true, fragmentCount: 12 })
+    expect(simulation.workpiece?.fragments).toBe(fragments)
+
+    const remove = vi.spyOn(world, 'removeRigidBody')
+    simulation.reset()
+    for (const { body } of fragments) expect(remove).toHaveBeenCalledWith(body)
+    expect(simulation.snapshot()).toMatchObject({ atTop: true, phase: 'Ready', fragmentCount: 0 })
+  })
+
+  it('produces repeatable, bounded fragment motion across automatic cycles and resets', () => {
+    simulation.reset('brick')
+    let firstRun: number[] | undefined
+    for (let repeat = 0; repeat < 4; repeat++) {
+      simulation.toggleRun()
+      let fastest = 0
+      for (let i = 0; i < 1200 && simulation.cycleActive; i++) {
+        simulation.advance(fixedStep)
+        for (const { body } of simulation.workpiece?.fragments ?? []) {
+          const position = body.translation()
+          const linear = body.linvel()
+          const angular = body.angvel()
+          expect([position, linear, angular].flatMap(({ x, y, z }) => [x, y, z]).every(Number.isFinite)).toBe(true)
+          expect(position.y).toBeGreaterThan(-0.75)
+          fastest = Math.max(fastest, Math.hypot(linear.x, linear.y, linear.z))
+        }
+      }
+      expect(simulation.snapshot()).toMatchObject({ phase: 'Complete', atTop: true, fragmentCount: 12 })
+      expect(fastest).toBeLessThan(5)
+      const positions = simulation.workpiece!.fragments!.flatMap(({ body }) => {
+        const { x, y, z } = body.translation()
+        return [x, y, z]
+      })
+      if (firstRun) positions.forEach((value, i) => expect(value).toBeCloseTo(firstRun![i], 4))
+      else firstRun = positions
+    }
+  })
+})

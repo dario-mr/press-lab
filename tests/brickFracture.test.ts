@@ -1,0 +1,112 @@
+import { init, World, type RigidBody } from '@dimforge/rapier3d-compat'
+import { Quaternion, Vector3 } from 'three'
+import { beforeAll, expect, it } from 'vitest'
+import { fixedStep } from '../src/simulation/rig.mjs'
+import { createBrickFracture } from '../src/objects/brickFracture'
+import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
+import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+
+const { brick } = workpieceDefinitions
+
+beforeAll(async () => { await init() })
+
+it('partitions the original cuboid into repeatable, irregular convex cells', () => {
+  const size = brick.dimensions
+  const cells = createBrickFracture(size, 2173)
+  expect(cells).toEqual(createBrickFracture(size, 2173))
+  expect(cells).not.toEqual(createBrickFracture(size, 3333))
+  expect(cells).toHaveLength(12)
+  expect(cells.reduce((sum, cell) => sum + cell.volume, 0)).toBeCloseTo(size.width * size.height * size.depth, 10)
+  expect(new Set(cells.map((cell) => cell.volume.toFixed(5))).size).toBeGreaterThan(8)
+
+  for (const cell of cells) {
+    const points = []
+    for (let i = 0; i < cell.vertices.length; i += 3) {
+      const point = new Vector3().fromArray(cell.vertices, i)
+      expect(Math.abs(point.x + cell.center.x)).toBeLessThan(size.width / 2 + 1e-8)
+      expect(Math.abs(point.y + cell.center.y)).toBeLessThan(size.height / 2 + 1e-8)
+      expect(Math.abs(point.z + cell.center.z)).toBeLessThan(size.depth / 2 + 1e-8)
+      points.push(point)
+    }
+    expect(cell.indices.length).toBeGreaterThan(cell.exteriorIndexCount)
+    for (let i = 0; i < cell.indices.length; i += 3) {
+      const a = points[cell.indices[i]]
+      const b = points[cell.indices[i + 1]].clone().sub(a)
+      const c = points[cell.indices[i + 2]].clone().sub(a)
+      const normal = b.cross(c)
+      expect(normal.lengthSq()).toBeGreaterThan(0)
+      for (const point of points) {
+        expect(normal.dot(point.clone().sub(a))).toBeLessThan(1e-8)
+      }
+    }
+  }
+})
+
+function motion(body: RigidBody, origin: Vector3) {
+  const angular = new Vector3().copy(body.angvel())
+  const { x, y, z } = angular
+  const inertia = body.effectiveAngularInertia()
+  const spin = new Vector3(
+    inertia.m11 * x + inertia.m12 * y + inertia.m13 * z,
+    inertia.m21 * x + inertia.m22 * y + inertia.m23 * z,
+    inertia.m31 * x + inertia.m32 * y + inertia.m33 * z,
+  )
+  const linear = new Vector3().copy(body.linvel())
+  const momentum = linear.clone().multiplyScalar(body.mass())
+  return {
+    momentum,
+    angularMomentum: new Vector3().copy(body.worldCom()).sub(origin).cross(momentum).add(spin),
+    energy: (linear.dot(momentum) + angular.dot(spin)) / 2,
+  }
+}
+
+it('requires sustained force and transfers the moving brick’s mass and momentum to the fragments', () => {
+  const world = new World({ x: 0, y: 0, z: 0 })
+  try {
+    const rotation = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.38)
+    const position = new Vector3(-0.2, 1, 0.3)
+    const workpiece = WorkpieceInstance.spawn(world, brick, { position, orientation: rotation })
+    workpiece.activate()
+    const parent = workpiece.physics!.body as RigidBody
+    parent.setLinvel({ x: 0.4, y: -0.7, z: 0.2 }, true)
+    parent.setAngvel({ x: 1.1, y: -0.4, z: 0.9 }, true)
+    world.step()
+    const origin = new Vector3().copy(parent.worldCom())
+    const orientation = new Quaternion().copy(parent.rotation())
+    const before = motion(parent, origin)
+    const { forceThreshold, sustainedSeconds } = brick.material.fracture
+    const force = forceThreshold * 1.1
+
+    workpiece.observeCompression(force, sustainedSeconds * 0.8)
+    workpiece.observeCompression(forceThreshold * 0.9, fixedStep)
+    workpiece.observeCompression(force, sustainedSeconds * 0.8)
+    expect(workpiece.lifecycle).toBe('active')
+    workpiece.observeCompression(force, sustainedSeconds * 0.25)
+
+    const fragments = workpiece.fragments!
+    expect(workpiece.lifecycle).toBe('fractured')
+    expect(parent.isValid()).toBe(false)
+    expect(fragments).toHaveLength(brick.fracturePattern.length)
+    expect(fragments.reduce((sum, { body }) => sum + body.mass(), 0)).toBeCloseTo(brick.mass, 4)
+    for (const { body, geometry } of fragments) {
+      const expected = new Vector3().copy(geometry.center).applyQuaternion(orientation).add(origin)
+      expect(expected.distanceTo(new Vector3().copy(body.translation()))).toBeLessThan(1e-6)
+      expect(new Quaternion().copy(body.rotation()).angleTo(orientation.clone().normalize())).toBeLessThan(0.001)
+    }
+
+    const after = fragments.map(({ body }) => motion(body, origin))
+    const momentum = after.reduce((sum, piece) => sum.add(piece.momentum), new Vector3())
+    const angularMomentum = after.reduce((sum, piece) => sum.add(piece.angularMomentum), new Vector3())
+    const energy = after.reduce((sum, piece) => sum + piece.energy, 0)
+    expect(momentum.distanceTo(before.momentum)).toBeLessThan(1e-5)
+    expect(angularMomentum.distanceTo(before.angularMomentum)).toBeLessThan(before.angularMomentum.length() * 0.04)
+    expect(Math.abs(energy - before.energy)).toBeLessThan(before.energy * 0.02)
+
+    workpiece.observeCompression(force, 1)
+    expect(workpiece.fragments).toBe(fragments)
+    workpiece.dispose()
+    expect(fragments.every(({ body, collider }) => !body.isValid() && !collider.isValid())).toBe(true)
+  } finally {
+    world.free()
+  }
+})

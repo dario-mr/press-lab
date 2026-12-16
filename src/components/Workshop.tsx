@@ -1,12 +1,13 @@
 import { OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { Component, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Component, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, FrontSide } from 'three'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { floorY } from '../simulation/rig.mjs'
 import { HydraulicPress } from './HydraulicPress'
+import { RigidWorkpiece } from './RigidWorkpiece'
 
 const target: [number, number, number] = [0, 1.02, 0]
 const gridColor = '#3e4e53'
@@ -77,7 +78,13 @@ function DeformableMesh({ surface, appearance }: { surface: DeformableSurface; a
 }
 
 function Scene({ simulation }: { simulation: PressSimulation }) {
-  useFrame((_, delta) => simulation.advance(delta), -2)
+  const [, updateMeshTopology] = useReducer((revision: number) => revision + 1, 0)
+  useFrame((_, delta) => {
+    const workpiece = simulation.workpiece
+    const before = workpiece?.fragments
+    simulation.advance(delta)
+    if (workpiece?.fragments !== before) updateMeshTopology()
+  }, -2)
   const workpiece = simulation.workpiece
   const appearance = workpiece?.definition.appearance
   const surface = workpiece?.surface
@@ -88,6 +95,9 @@ function Scene({ simulation }: { simulation: PressSimulation }) {
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09} />
       <HydraulicPress simulation={simulation} />
       {surface && appearance && <DeformableMesh key={workpiece.definition.id} surface={surface} appearance={appearance} />}
+      {workpiece && appearance && !surface && (
+        <RigidWorkpiece key={workpiece.id} workpiece={workpiece} appearance={appearance} />
+      )}
     </>
   )
 }

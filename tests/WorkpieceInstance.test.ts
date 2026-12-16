@@ -1,8 +1,8 @@
 import { init, World } from '@dimforge/rapier3d-compat'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { WorkpieceInstance } from './WorkpieceInstance'
-import { rubber } from './materials'
-import { workpieceDefinitions } from './workpieceDefinitions'
+import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
+import { rubber } from '../src/objects/materials'
+import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 
 beforeAll(async () => { await init() })
 

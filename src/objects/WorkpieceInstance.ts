@@ -1,4 +1,5 @@
 import type { World } from '@dimforge/rapier3d-compat'
+import { createFragments, type RigidFragment } from './fracturePhysics'
 import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
 
@@ -14,13 +15,15 @@ export type WorkpieceHandles =
   | { readonly kind: 'rigid'; readonly body: number; readonly collider: number }
   | { readonly kind: 'deformable'; readonly body: number; readonly mesh: number }
 
-type Lifecycle = 'spawned' | 'active' | 'removed' | 'disposed'
+type Lifecycle = 'spawned' | 'active' | 'fractured' | 'removed' | 'disposed'
 
 let nextInstanceId = 0
 
 export class WorkpieceInstance {
   readonly id = ++nextInstanceId
   private renderSurface?: DeformableSurface
+  private rigidFragments?: readonly RigidFragment[]
+  private secondsAboveThreshold = 0
 
   private constructor(
     private readonly world: World,
@@ -31,7 +34,11 @@ export class WorkpieceInstance {
   ) {}
 
   static spawn(world: World, definition: WorkpieceDefinition, pose = definition.defaultPose) {
-    const placement = { position: { ...pose.position }, orientation: { ...pose.orientation } }
+    const { x, y, z, w } = pose.orientation
+    const placement = {
+      position: { x: pose.position.x, y: pose.position.y, z: pose.position.z },
+      orientation: { x, y, z, w },
+    }
     const physics = createWorkpiecePhysics(world, definition, placement)
     const instance = new WorkpieceInstance(world, definition, placement, physics, 'spawned')
     try {
@@ -53,6 +60,14 @@ export class WorkpieceInstance {
   get lifecycle() { return this.state }
   get physics() { return this.binding }
   get surface() { return this.renderSurface }
+  get fragments() { return this.rigidFragments }
+
+  get loadCollider() {
+    const physics = this.binding
+    const definition = this.definition
+    if (physics?.kind !== 'rigid' || definition.representation !== 'rigid') return
+    if (definition.press?.measureContactLoad || definition.material.fracture) return physics.collider
+  }
 
   get handles(): WorkpieceHandles | undefined {
     const physics = this.binding
@@ -75,6 +90,7 @@ export class WorkpieceInstance {
 
   get damage() {
     const physics = this.binding
+    if (this.rigidFragments) return { maxPlasticStrain: 0, fractured: true }
     if (!physics) return
     let maxPlasticStrain = 0
     if (physics.kind === 'deformable' && this.definition.behaviours.includes('plastic')) {
@@ -82,7 +98,25 @@ export class WorkpieceInstance {
         maxPlasticStrain = Math.max(maxPlasticStrain, Math.abs(physics.body.edgePlasticStrain(i)))
       }
     }
-    return { maxPlasticStrain }
+    return { maxPlasticStrain, fractured: false }
+  }
+
+  observeCompression(force: number, dt: number) {
+    const physics = this.binding
+    const definition = this.definition
+    if (this.state !== 'active' || physics?.kind !== 'rigid' || definition.representation !== 'rigid') return
+    const fracture = definition.material.fracture
+    const pattern = definition.fracturePattern
+    if (!fracture || !pattern) return
+
+    this.secondsAboveThreshold = force >= fracture.forceThreshold ? this.secondsAboveThreshold + dt : 0
+    if (this.secondsAboveThreshold < fracture.sustainedSeconds) return
+
+    const fragments = createFragments(this.world, physics.body, pattern, definition.material)
+    this.world.removeRigidBody(physics.body)
+    this.binding = undefined
+    this.rigidFragments = fragments
+    this.state = 'fractured'
   }
 
   activate() {
@@ -145,10 +179,15 @@ export class WorkpieceInstance {
 
   remove() {
     const physics = this.binding
-    if (!physics) return
-    if (physics.kind === 'deformable') this.world.removeSoftBody(physics.body)
-    else this.world.removeRigidBody(physics.body)
+    const fragments = this.rigidFragments
+    if (!physics && !fragments) return
+    if (physics?.kind === 'deformable') this.world.removeSoftBody(physics.body)
+    if (physics?.kind === 'rigid') this.world.removeRigidBody(physics.body)
+    if (fragments) {
+      for (const fragment of fragments) this.world.removeRigidBody(fragment.body)
+    }
     this.binding = undefined
+    this.rigidFragments = undefined
     this.renderSurface = undefined
     this.state = 'removed'
   }

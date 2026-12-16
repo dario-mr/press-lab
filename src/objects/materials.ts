@@ -28,6 +28,10 @@ export interface ShellMaterial {
 export interface RigidMaterial {
   readonly friction: number
   readonly restitution?: number
+  readonly fracture?: {
+    readonly forceThreshold: number
+    readonly sustainedSeconds: number
+  }
 }
 
 export const rubber = Object.freeze({
@@ -51,3 +55,9 @@ export const aluminium = Object.freeze({
 } satisfies ShellMaterial)
 
 export const rigidTestMaterial = Object.freeze({ friction: 0.7 } satisfies RigidMaterial)
+
+export const firedClay = Object.freeze({
+  friction: 0.35,
+  restitution: 0.02,
+  fracture: Object.freeze({ forceThreshold: 1250, sustainedSeconds: 0.15 }),
+} satisfies RigidMaterial)

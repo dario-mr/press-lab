@@ -1,0 +1,121 @@
+import { Vector3 } from 'three'
+
+export interface FragmentGeometry {
+  readonly center: Readonly<{ x: number; y: number; z: number }>
+  readonly volume: number
+  readonly vertices: readonly number[]
+  readonly indices: readonly number[]
+  readonly exteriorIndexCount: number
+}
+
+interface Plane {
+  normal: Vector3
+  distance: number
+  interior?: boolean
+}
+
+// Leave a small clearance when adjoining cells become independent collision shapes.
+export const fragmentHullScale = 0.94
+const epsilon = 1e-8
+
+// Each Voronoi cell is the intersection of the box and the bisectors facing its seed.
+function cellVertices(planes: Plane[]) {
+  const vertices: Vector3[] = []
+  for (let i = 0; i < planes.length - 2; i++) {
+    for (let j = i + 1; j < planes.length - 1; j++) {
+      for (let k = j + 1; k < planes.length; k++) {
+        const [a, b, c] = [planes[i], planes[j], planes[k]]
+        const cross = new Vector3().crossVectors(b.normal, c.normal)
+        const determinant = a.normal.dot(cross)
+        if (Math.abs(determinant) < epsilon) continue
+        const point = cross.multiplyScalar(a.distance)
+          .addScaledVector(new Vector3().crossVectors(c.normal, a.normal), b.distance)
+          .addScaledVector(new Vector3().crossVectors(a.normal, b.normal), c.distance)
+          .divideScalar(determinant)
+        if (planes.some(({ normal, distance }) => normal.dot(point) > distance + epsilon)) continue
+        if (!vertices.some((vertex) => vertex.distanceToSquared(point) < epsilon ** 2)) vertices.push(point)
+      }
+    }
+  }
+  return vertices
+}
+
+function cellGeometry(planes: Plane[], seed: Vector3): FragmentGeometry {
+  const vertices = cellVertices(planes)
+  const exterior: number[] = []
+  const interior: number[] = []
+  const centroid = new Vector3()
+  let volume = 0
+  for (const plane of planes) {
+    const face = vertices.map((point, index) => ({ point, index }))
+      .filter(({ point }) => Math.abs(plane.normal.dot(point) - plane.distance) < epsilon)
+    if (face.length < 3) continue
+
+    const center = face.reduce((sum, { point }) => sum.add(point), new Vector3()).divideScalar(face.length)
+    const u = face[0].point.clone().sub(center).normalize()
+    const v = new Vector3().crossVectors(plane.normal, u)
+    face.sort((a, b) => {
+      const first = a.point.clone().sub(center)
+      const second = b.point.clone().sub(center)
+      return Math.atan2(first.dot(v), first.dot(u)) - Math.atan2(second.dot(v), second.dot(u))
+    })
+
+    const triangles = plane.interior ? interior : exterior
+    const a = face[0].point.clone().sub(seed)
+    for (let i = 1; i < face.length - 1; i++) {
+      const b = face[i].point.clone().sub(seed)
+      const c = face[i + 1].point.clone().sub(seed)
+      const tetraVolume = a.dot(new Vector3().crossVectors(b, c)) / 6
+      volume += tetraVolume
+      centroid.addScaledVector(a.clone().add(b).add(c), tetraVolume / 4)
+      triangles.push(face[0].index, face[i].index, face[i + 1].index)
+    }
+  }
+  if (volume <= epsilon) throw new Error('Brick fracture produced a degenerate cell')
+  centroid.divideScalar(volume).add(seed)
+  return Object.freeze({
+    center: Object.freeze({ x: centroid.x, y: centroid.y, z: centroid.z }),
+    volume,
+    vertices: Object.freeze(vertices.flatMap((vertex) => vertex.sub(centroid).toArray())),
+    indices: Object.freeze([...exterior, ...interior]),
+    exteriorIndexCount: exterior.length,
+  })
+}
+
+export function createBrickFracture(
+  { width, height, depth }: { width: number; height: number; depth: number },
+  seed: number,
+): readonly FragmentGeometry[] {
+  let state = seed >>> 0
+  function sample() {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 2 ** 32 - 0.5
+  }
+
+  const seeds: Vector3[] = []
+  const separationSquared = (Math.min(width, height, depth) * 0.35) ** 2
+  for (let attempt = 0; seeds.length < 12 && attempt < 512; attempt++) {
+    const point = new Vector3(width * sample(), height * sample(), depth * sample())
+    if (seeds.every((other) => point.distanceToSquared(other) > separationSquared)) seeds.push(point)
+  }
+  if (seeds.length < 12) throw new Error('Could not distribute brick fracture seeds')
+
+  const bounds: Plane[] = [
+    { normal: new Vector3(1, 0, 0), distance: width / 2 },
+    { normal: new Vector3(-1, 0, 0), distance: width / 2 },
+    { normal: new Vector3(0, 1, 0), distance: height / 2 },
+    { normal: new Vector3(0, -1, 0), distance: height / 2 },
+    { normal: new Vector3(0, 0, 1), distance: depth / 2 },
+    { normal: new Vector3(0, 0, -1), distance: depth / 2 },
+  ]
+
+  return Object.freeze(seeds.map((point) => {
+    const planes = [...bounds]
+    for (const other of seeds) {
+      if (other === point) continue
+      const normal = other.clone().sub(point).normalize()
+      planes.push({ normal, distance: normal.dot(point.clone().lerp(other, 0.5)), interior: true })
+    }
+    return cellGeometry(planes, point)
+  }))
+}

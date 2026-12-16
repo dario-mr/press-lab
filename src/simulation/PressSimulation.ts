@@ -53,11 +53,6 @@ export class PressSimulation {
   get workpiece() { return this.trial.workpiece }
   get surface() { return this.workpiece?.surface }
 
-  private get loadCollider() {
-    const physics = this.workpiece?.physics
-    if (this.workpiece?.definition.press?.measureContactLoad && physics?.kind === 'rigid') return physics.collider
-  }
-
   get press() {
     return this.trial.controller
   }
@@ -181,7 +176,7 @@ export class PressSimulation {
 
   private readonly collectForce = (event: TempContactForceEvent) => {
     const plate = this.trial.plateCollider.handle
-    const workpiece = this.loadCollider?.handle
+    const workpiece = this.workpiece?.loadCollider?.handle
     const a = event.collider1()
     const b = event.collider2()
     if ((a === plate && b === workpiece) || (a === workpiece && b === plate)) {
@@ -191,13 +186,15 @@ export class PressSimulation {
 
   private step() {
     const { world } = this.trial
-    const observeLoad = this.loadCollider !== undefined
+    const workpiece = this.workpiece
+    const observeLoad = workpiece?.loadCollider !== undefined
     this.contactLoad = 0
     for (let i = 0; i < this.substeps; i++) {
       world.step(observeLoad ? this.events : undefined)
       if (observeLoad) this.events.drainContactForceEvents(this.collectForce)
     }
     this.contactLoad /= this.substeps
+    if (observeLoad) workpiece?.observeCompression(this.contactLoad, fixedStep)
 
     const press = this.press
     this.stillSteps = press.stopped ? this.stillSteps + 1 : 0
@@ -294,7 +291,8 @@ export class PressSimulation {
       height,
       compression,
       gap: this.plateY - plateHalfHeight,
-      contactLoad: this.loadCollider ? this.contactLoad : undefined,
+      contactLoad: this.workpiece?.loadCollider ? this.contactLoad : undefined,
+      fragmentCount: this.workpiece?.fragments?.length ?? 0,
       specimen: this.specimen,
       cycleActive: this.cycleActive,
       canPauseOrResume: this.canPauseOrResume,
