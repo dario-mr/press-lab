@@ -1,8 +1,9 @@
 import { init } from '@dimforge/rapier3d-compat'
-import { useCallback, useEffect, useState } from 'react'
-import { PlacementControls, type PlacementEdit, type PlacementMode } from './components/PlacementControls'
-import { workpieceCatalogue, type WorkpieceId, type WorkpiecePose } from './objects/workpieceDefinitions'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ObjectCatalogue, useCatalogueThumbnails } from './components/ObjectCatalogue'
 import { PressControls } from './components/PressControls'
+import { SelectionPanel } from './components/SelectionPanel'
+import type { GizmoMode, SandboxInteraction } from './components/SandboxInteraction'
 import { Workshop } from './components/Workshop'
 import { PressSimulation } from './simulation/PressSimulation'
 
@@ -11,29 +12,27 @@ export default function App() {
   const [readings, setReadings] = useState<ReturnType<PressSimulation['snapshot']>>()
   const [error, setError] = useState(false)
   const [selectedId, setSelectedId] = useState<number>()
-  const [editing, setEditing] = useState<PlacementEdit>()
+  const [mode, setMode] = useState<GizmoMode>('translate')
+  const interaction = useRef<SandboxInteraction>(null)
+  const images = useCatalogueThumbnails()
   const selected = selectedId === undefined ? undefined : simulation?.workpieces.get(selectedId)
-  const selectedDefinition = selected && workpieceCatalogue.find(({ id }) => id === selected.definition.id)
-  const edit = editing && simulation?.placement === editing.draft ? editing : undefined
-  const valid = Boolean(edit && simulation?.validateDraft(edit.draft, edit.pose))
+  const canResize = Boolean(selected?.canResize)
 
   useEffect(() => {
     let disposed = false
     let trial: PressSimulation | undefined
     let interval: number | undefined
-
     init().then(() => {
       if (disposed) return
-      trial = new PressSimulation()
+      trial = new PressSimulation('empty')
       setSimulation(trial)
       setReadings(trial.snapshot())
       interval = window.setInterval(() => {
         if (trial) setReadings(trial.snapshot())
-      }, 150)
+      }, 120)
     }).catch(() => {
       if (!disposed) setError(true)
     })
-
     return () => {
       disposed = true
       window.clearInterval(interval)
@@ -45,83 +44,99 @@ export default function App() {
     if (simulation) setReadings(simulation.snapshot())
   }, [simulation])
 
-  const begin = useCallback((target: number | WorkpieceId, at?: { x: number; z: number }, orientation?: WorkpiecePose['orientation']) => {
-    const draft = simulation?.beginPlacement(target, at, orientation)
-    if (!draft) return
-    setEditing({ draft, pose: draft.initialPose, mode: 'translate' })
+  const select = useCallback((id?: number) => {
+    setSelectedId(id)
+    setMode('translate')
+  }, [])
+
+  function deselect() {
+    interaction.current?.cancel()
+    interaction.current?.select()
+  }
+
+  const remove = useCallback(() => {
+    if (selectedId === undefined || !simulation?.canSpawn || !simulation.remove(selectedId)) return
+    interaction.current?.select()
+    refresh()
+  }, [selectedId, simulation, refresh])
+
+  const toggleRun = useCallback(() => {
+    simulation?.toggleRun()
     refresh()
   }, [simulation, refresh])
 
-  const update = useCallback((pose: WorkpiecePose) => {
-    setEditing((current) => current && { ...current, pose })
-  }, [])
-
-  const cancel = useCallback(() => {
-    if (!edit) return
-    simulation?.cancelPlacement(edit.draft)
-    setEditing(undefined)
+  function reset() {
+    interaction.current?.cancel()
+    interaction.current?.select()
+    simulation?.resetExperiment()
     refresh()
-  }, [edit, simulation, refresh])
+  }
 
   useEffect(() => {
-    if (!edit) return
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') cancel()
+      if (event.defaultPrevented || event.isComposing
+        || document.activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
+      const sandbox = interaction.current
+      const key = event.key.toLowerCase()
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && key === 'd') {
+        event.preventDefault()
+        if (!event.repeat) sandbox?.duplicate()
+        return
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
+      if (key === 'escape') {
+        if (!sandbox?.cancel()) sandbox?.select()
+      } else if (key === ' ' && !(event.target instanceof HTMLElement && event.target.closest('button, a'))) {
+        if (!sandbox?.busy && readings?.canPauseOrResume) {
+          event.preventDefault()
+          toggleRun()
+        }
+      } else if (selectedId !== undefined && !sandbox?.busy) {
+        if (key === 'delete' || key === 'backspace') {
+          event.preventDefault()
+          remove()
+        } else if ((key === 'g' || key === 'r') && simulation?.canSpawn) {
+          setMode(key === 'g' ? 'translate' : 'rotate')
+        } else if (key === 's' && simulation?.canSpawn && canResize) {
+          setMode('scale')
+        }
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [edit, cancel])
-
-  function setMode(mode: PlacementMode) {
-    setEditing((current) => current && { ...current, mode })
-  }
-
-  function apply() {
-    if (!edit) return
-    const instance = simulation?.applyPlacement(edit.draft, edit.pose)
-    if (!instance) return
-    setSelectedId(instance.id)
-    setEditing(undefined)
-    refresh()
-  }
+  }, [canResize, readings?.canPauseOrResume, remove, selectedId, simulation, toggleRun])
 
   return (
     <main className="lab">
       <header className="intro">
-        <div>
-          <h2 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h2>
-        </div>
+        <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
       </header>
 
       <div className="workbench">
-        <section className="stage" aria-label="Compression test">
+        <div className="workbench-sidebar">
+          <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} start={(id, event) => {
+            interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
+          }} />
+          <SelectionPanel selected={selected} thumbnail={selected && images?.get(selected.definition.id)}
+            canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
+            duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
+
+          <PressControls simulation={simulation} readings={readings} refresh={refresh} toggleRun={toggleRun} reset={reset} />
+        </div>
+
+        <section className="stage" aria-label="Compression test" onContextMenu={(event) => event.preventDefault()}>
           <div className="viewport" aria-label="Interactive 3D hydraulic press">
             {simulation
-              ? <Workshop simulation={simulation} selectedId={selected?.id} select={setSelectedId}
-                  edit={edit} valid={valid} update={update} drop={begin} />
+              ? <Workshop simulation={simulation} interaction={interaction} selectedId={selected?.id} select={select}
+                  refresh={refresh} mode={mode} />
               : <div className="viewport-message" role={error ? 'alert' : 'status'}>
                 {error ? 'The physics engine could not start.' : 'Starting physics engine…'}
               </div>}
           </div>
-          {selected && !edit && (
-            <div className="selected-workpiece">
-              <strong>{selected.definition.name}</strong>
-              {selected.lifecycle === 'active' && (
-                <button type="button" disabled={!readings?.canSpawn} onClick={() => begin(selected.id)}>Edit placement</button>
-              )}
-              <button type="button" disabled={!readings?.canSpawn || !selectedDefinition} onClick={() => {
-                if (selectedDefinition) begin(selectedDefinition.id, undefined, selected.pose?.orientation)
-              }}>Duplicate</button>
-              <button type="button" onClick={() => { simulation?.remove(selected.id); refresh() }}>Delete</button>
-            </div>
+          {interaction.current?.placingNew && readings?.placing && (
+            <p className="viewport-hint">Place in the scene · Esc to cancel</p>
           )}
         </section>
-
-        <PressControls simulation={simulation} readings={readings} refresh={refresh}
-          selected={selected} select={setSelectedId} begin={begin}
-          editor={edit && <PlacementControls edit={edit} valid={valid} update={update} setMode={setMode}
-            align={() => { if (simulation) update(simulation.alignDraft(edit.draft, edit.pose)) }}
-            apply={apply} cancel={cancel} />} />
       </div>
     </main>
   )

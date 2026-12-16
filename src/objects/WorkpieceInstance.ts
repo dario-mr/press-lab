@@ -19,6 +19,47 @@ export type WorkpieceHandles =
 
 type Lifecycle = 'spawned' | 'active' | 'fractured' | 'removed' | 'disposed'
 
+type ShellDefinition = Extract<WorkpieceDefinition, { representation: 'thin-shell' }>
+const shellResizeReferences = new WeakMap<ShellDefinition, { vertices: number[]; anchors: number[]; tolerance: number }>()
+
+function shellNearRestShape(definition: ShellDefinition, positions: Float32Array) {
+  let reference = shellResizeReferences.get(definition)
+  if (!reference) {
+    const { vertices } = definition.geometry()
+    const anchors = [0, 0, 0, 0, 0, 0]
+    for (let i = 3; i < vertices.length; i += 3) {
+      for (let axis = 0; axis < 3; axis++) {
+        if (vertices[i + axis] < vertices[anchors[axis] + axis]) anchors[axis] = i
+        if (vertices[i + axis] > vertices[anchors[axis + 3] + axis]) anchors[axis + 3] = i
+      }
+    }
+    const { width, height, depth } = definition.dimensions
+    reference = { vertices, anchors, tolerance: 0.1 * Math.max(width, height, depth) }
+    shellResizeReferences.set(definition, reference)
+  }
+
+  const { vertices, anchors, tolerance } = reference
+  if (positions.length !== vertices.length) return false
+  // Distances to rest-shape extrema detect distortion independent of the object's pose.
+  // Local edge strain can be substantial even when a fresh shell has only settled under gravity.
+  for (const anchor of anchors) {
+    for (let i = 0; i < vertices.length; i += 3) {
+      const current = Math.hypot(
+        positions[i] - positions[anchor],
+        positions[i + 1] - positions[anchor + 1],
+        positions[i + 2] - positions[anchor + 2],
+      )
+      const rest = Math.hypot(
+        vertices[i] - vertices[anchor],
+        vertices[i + 1] - vertices[anchor + 1],
+        vertices[i + 2] - vertices[anchor + 2],
+      )
+      if (!Number.isFinite(current) || Math.abs(current - rest) > tolerance) return false
+    }
+  }
+  return true
+}
+
 let nextInstanceId = 0
 
 export class WorkpieceInstance {
@@ -30,8 +71,8 @@ export class WorkpieceInstance {
 
   private constructor(
     private readonly world: World,
-    readonly definition: WorkpieceDefinition,
-    private readonly spawnPose: WorkpiecePose,
+    private currentDefinition: WorkpieceDefinition,
+    private spawnPose: WorkpiecePose,
     private binding: WorkpiecePhysics | undefined,
     private state: Lifecycle,
   ) {}
@@ -60,6 +101,7 @@ export class WorkpieceInstance {
     return new WorkpieceInstance(world, definition, definition.defaultPose, physics, 'active')
   }
 
+  get definition() { return this.currentDefinition }
   get lifecycle() { return this.state }
   get physics() { return this.binding }
   get surface() { return this.renderSurface }
@@ -94,6 +136,48 @@ export class WorkpieceInstance {
     const surface = this.renderSurface
     if (surface) return surface.maxY - surface.minY
     if (this.binding?.kind === 'rigid') return this.definition.dimensions.height
+  }
+
+  get canResize() {
+    if (this.state !== 'active') return false
+    const { definition, surface } = this
+    if (definition.representation !== 'thin-shell' || !definition.material.plasticity) return true
+    return Boolean(surface && shellNearRestShape(definition, surface.positions))
+  }
+
+  resize(definition: WorkpieceDefinition, pose: WorkpiecePose) {
+    const physics = this.binding
+    if (!physics || !this.canResize) return false
+    if (physics.kind === 'rigid') {
+      const { width, height, depth } = definition.dimensions
+      physics.collider.setHalfExtents({ x: width / 2, y: height / 2, z: depth / 2 })
+      physics.collider.setDensity(definition.mass / (width * height * depth))
+      physics.body.recomputeMassPropertiesFromColliders()
+      this.currentDefinition = definition
+      this.reposition(pose)
+      return true
+    }
+
+    // Rapier requires rebuilding the rest shape of a resized soft body.
+    let replacement: WorkpieceInstance | undefined
+    try {
+      replacement = WorkpieceInstance.spawn(this.world, definition, pose)
+      replacement.activate()
+      replacement.synchronise()
+    } catch {
+      replacement?.dispose()
+      return false
+    }
+    const surface = replacement.renderSurface
+    this.world.removeSoftBody(physics.body)
+    this.binding = replacement.binding
+    this.renderSurface = surface
+    this.currentDefinition = definition
+    this.spawnPose = pose
+    this.placedOrientation = undefined
+    replacement.binding = undefined
+    replacement.renderSurface = undefined
+    return true
   }
 
   get damage() {

@@ -1,19 +1,16 @@
 import type { RigidBody } from '@dimforge/rapier3d-compat'
-import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { BufferAttribute, BufferGeometry, Color, type Mesh } from 'three'
+import { BackSide, BufferAttribute, BufferGeometry, Color, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { fragmentHullScale } from '../objects/brickFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
 
-type Pick = (event: ThreeEvent<MouseEvent>) => void
-
-function BodyMesh({ body, active, geometry, pick, children }: {
+function BodyMesh({ body, active, geometry, children }: {
   body: RigidBody
   active: () => boolean
   geometry?: BufferGeometry
-  pick?: Pick
   children: ReactNode
 }) {
   const mesh = useRef<Mesh>(null)
@@ -27,15 +24,14 @@ function BodyMesh({ body, active, geometry, pick, children }: {
     mesh.current.position.set(position.x, position.y, position.z)
     mesh.current.quaternion.set(orientation.x, orientation.y, orientation.z, orientation.w)
   })
-  return <mesh ref={mesh} geometry={geometry} onClick={pick} castShadow receiveShadow>{children}</mesh>
+  return <mesh ref={mesh} geometry={geometry} castShadow receiveShadow>{children}</mesh>
 }
 
-function FragmentMesh({ fragment, workpiece, appearance, selected, pick }: {
+function FragmentMesh({ fragment, workpiece, appearance, selected }: {
   fragment: RigidFragment
   workpiece: WorkpieceInstance
   appearance: WorkpieceAppearance
   selected: boolean
-  pick?: Pick
 }) {
   const geometry = useMemo(() => {
     const { vertices, indices, exteriorIndexCount } = fragment.geometry
@@ -60,22 +56,21 @@ function FragmentMesh({ fragment, workpiece, appearance, selected, pick }: {
   useEffect(() => () => geometry.dispose(), [geometry])
 
   return (
-    <BodyMesh body={fragment.body} active={() => workpiece.lifecycle === 'fractured'} geometry={geometry} pick={pick}>
+    <BodyMesh body={fragment.body} active={() => workpiece.lifecycle === 'fractured'} geometry={geometry}>
       <meshStandardMaterial vertexColors emissive="#ffc76d" emissiveIntensity={selected ? 0.21 : 0} metalness={appearance.metalness} roughness={appearance.roughness} />
     </BodyMesh>
   )
 }
 
-export function RigidWorkpiece({ workpiece, appearance, selected, pick }: {
+export function RigidWorkpiece({ workpiece, appearance, selected }: {
   workpiece: WorkpieceInstance
   appearance: WorkpieceAppearance
   selected: boolean
-  pick?: Pick
 }) {
   const fragments = workpiece.fragments
   if (fragments) {
     return fragments.map((fragment, index) => (
-      <FragmentMesh key={index} fragment={fragment} workpiece={workpiece} appearance={appearance} selected={selected} pick={pick} />
+      <FragmentMesh key={index} fragment={fragment} workpiece={workpiece} appearance={appearance} selected={selected} />
     ))
   }
   const physics = workpiece.physics
@@ -83,11 +78,15 @@ export function RigidWorkpiece({ workpiece, appearance, selected, pick }: {
 
   const { width, height, depth } = workpiece.definition.dimensions
   return (
-    <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'} pick={pick}>
+    <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'}>
       <boxGeometry args={[width, height, depth]} />
       <meshStandardMaterial
-        color={appearance.color} emissive="#ffc76d" emissiveIntensity={selected ? 0.21 : 0} metalness={appearance.metalness} roughness={appearance.roughness}
+        color={appearance.color} metalness={appearance.metalness} roughness={appearance.roughness}
       />
+      {selected && <mesh raycast={() => null}>
+        <boxGeometry args={[width + 0.022, height + 0.022, depth + 0.022]} />
+        <meshBasicMaterial color="#ffca52" side={BackSide} toneMapped={false} />
+      </mesh>}
     </BodyMesh>
   )
 }

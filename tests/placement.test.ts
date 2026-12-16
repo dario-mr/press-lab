@@ -1,8 +1,9 @@
 import { init, World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
-import type { PlacementDraft } from '../src/simulation/placementDraft'
+import { boundsFor, keepDraftBottom, liftOverSupports, placedBounds, type PlacementDraft } from '../src/simulation/placementDraft'
 import { fixedStep } from '../src/simulation/rig.mjs'
 
 let simulation: PressSimulation
@@ -118,6 +119,7 @@ it('moves and rotates a crushed can without replacing its body or clearing strai
   const handle = can.physics!.body.handle
   const strain = can.damage!.maxPlasticStrain
   expect(strain).toBeGreaterThan(0.02)
+  expect(simulation.beginResize(can.id)).toBeUndefined()
 
   const draft = start(can.id)
   const rotation = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2)
@@ -129,4 +131,146 @@ it('moves and rotates a crushed can without replacing its body or clearing strai
   run(20)
   expect(can.damage!.maxPlasticStrain).toBeGreaterThan(0.02)
   expect(can.surface!.positions.every(Number.isFinite)).toBe(true)
+})
+
+it('places a duplicate nearby with independent physics and the selected orientation', () => {
+  const draft = start('brick')
+  const orientation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.4)
+  const original = simulation.applyPlacement(draft, { ...draft.initialPose, orientation })!
+  const result = simulation.duplicatePlacement(original)
+  const copy = result?.instance
+  expect(copy?.id).not.toBe(original.id)
+  expect(copy?.physics?.body.handle).not.toBe(original.physics?.body.handle)
+  expect(copy?.pose?.orientation.y).toBeCloseTo(orientation.y)
+  expect(simulation.workpieces.size).toBe(2)
+  expect(simulation.placement).toBeUndefined()
+})
+
+it('offers a cancellable duplicate preview when all nearby candidates are obstructed', () => {
+  const original = simulation.spawn('brick')!
+  const validate = vi.spyOn(simulation, 'validateDraft').mockReturnValue(false)
+  const result = simulation.duplicatePlacement(original)
+  expect(result?.instance).toBeUndefined()
+  expect(result?.draft).toBeDefined()
+  expect(simulation.placement).toBe(result?.draft)
+  expect(simulation.workpieces.size).toBe(1)
+  validate.mockRestore()
+  simulation.resetExperiment()
+  expect(simulation.placement).toBeUndefined()
+  expect(simulation.workpieces.size).toBe(0)
+  expect(original.lifecycle).toBe('disposed')
+})
+
+it('supports placement beside the press and rejects the frame even outside the plate', () => {
+  const draft = start('brick')
+  const side = simulation.alignDraft(draft, position(draft, 2.2, 0, 0))
+  expect(simulation.validateDraft(draft, side)).toBe(true)
+  expect(simulation.validateDraft(draft, position(draft, 1.4, 0.7, 0))).toBe(false)
+  const instance = simulation.applyPlacement(draft, side)!
+  run(45)
+  expect(instance.pose!.position.y).toBeCloseTo(-0.41, 2)
+})
+
+it('lifts moved workpieces over overlapping supports while keeping their horizontal position', () => {
+  const support = simulation.spawn('brick', { x: 0, z: -0.5 })!
+  const upper = simulation.spawn('brick', { stackOn: support.id })!
+  const moving = simulation.spawn('brick', { x: 0, z: 0.6 })!
+  const draft = start(moving.id)
+  const lift = (pose: typeof draft.initialPose) => liftOverSupports(draft, pose, simulation.workpieces.values())
+  expect(lift(draft.initialPose)).toBe(draft.initialPose)
+
+  const overlap = position(draft, 0, 0.24, 0.05)
+  const lifted = lift(overlap)
+  expect(lifted.position).toMatchObject({ x: overlap.position.x, z: overlap.position.z })
+  expect(lifted.position.y).toBeCloseTo(upper.pose!.position.y + 0.488)
+  expect(simulation.validateDraft(draft, lifted)).toBe(true)
+
+  const bed = lift(position(draft, 0, -0.41, 0.6))
+  expect(bed.position.y).toBeCloseTo(0.248)
+  expect(simulation.validateDraft(draft, bed)).toBe(true)
+})
+
+it.each(['brick', 'ball', 'can'] as const)('resizes a %s in place with matching physics and support', (id) => {
+  const instance = simulation.spawn(id, { x: 0, z: 0.35 })!
+  run(120)
+  const original = instance.definition
+  const bottom = boundsFor(instance).min.y
+  const draft = simulation.beginResize(instance.id)!
+  const factor = 1.3
+  const candidate = keepDraftBottom(draft, draft.initialPose, bottom, factor)
+  expect(simulation.applyPlacement(draft, candidate, factor)).toBe(instance)
+  expect(instance.definition.dimensions.width).toBeCloseTo(original.dimensions.width * factor)
+  expect(instance.physics!.body.mass()).toBeCloseTo(original.mass * factor ** 3, 3)
+  expect(boundsFor(instance).min.y).toBeCloseTo(bottom, 3)
+  expect(boundsFor(instance).max.y).toBeGreaterThan(bottom + original.dimensions.height)
+  expect(simulation.workpieces.size).toBe(1)
+  run(30)
+  expect(instance.pose!.position.y).toBeGreaterThan(bottom - 0.05)
+})
+
+it('rejects a resize into another object and preserves the resized size when duplicating', () => {
+  const instance = simulation.spawn('brick', { x: 0, z: 0.42 })!
+  const neighbor = simulation.spawn('brick', { x: 0, z: -0.38 })!
+  const draft = simulation.beginResize(instance.id)!
+  const bottom = boundsFor(instance).min.y
+  const overlap = keepDraftBottom(draft, draft.initialPose, bottom, 1.8)
+  expect(simulation.applyPlacement(draft, overlap, 1.8)).toBeUndefined()
+  expect(instance.definition.size).toBeUndefined()
+  expect(simulation.validateDraft(draft, draft.initialPose, 0.4)).toBe(false)
+
+  const smaller = keepDraftBottom(draft, draft.initialPose, bottom, 0.8)
+  expect(simulation.applyPlacement(draft, smaller, 0.8)).toBe(instance)
+  const copy = simulation.duplicatePlacement(instance)?.instance
+  expect(copy?.id).not.toBe(instance.id)
+  expect(copy?.definition.size?.factor).toBeCloseTo(0.8)
+  expect(copy?.physics?.body.mass()).toBeCloseTo(instance.physics!.body.mass(), 3)
+  expect(simulation.workpieces.get(neighbor.id)).toBe(neighbor)
+})
+
+it.each(['brick', 'ball', 'can'] as const)('places catalogue %s models at 75% of their original dimensions', (id) => {
+  const reference = simulation.spawn(id)!
+  const referenceHeight = occupiedBounds(reference).getSize(new Vector3()).y
+  const original = reference.definition
+  simulation.remove(reference.id)
+
+  const draft = simulation.beginCataloguePlacement(id)!
+  expect(draft.definition.dimensions.width).toBeCloseTo(original.dimensions.width * 0.75)
+  const instance = simulation.applyPlacement(draft, draft.initialPose)!
+  expect(occupiedBounds(instance).getSize(new Vector3()).y).toBeCloseTo(referenceHeight * 0.75, 2)
+  expect(instance.physics!.body.mass()).toBeCloseTo(original.mass * 0.75 ** 3, 3)
+  run(120)
+  expect(instance.canResize).toBe(true)
+})
+
+it('resizes a settled can without inheriting the overlap with its supporting brick', () => {
+  const brickDraft = simulation.beginCataloguePlacement('brick')!
+  const brick = simulation.applyPlacement(brickDraft, simulation.alignDraft(brickDraft, {
+    ...brickDraft.initialPose, position: { x: 0, y: 0, z: 0 },
+  }))!
+  run(120)
+  const canDraft = simulation.beginCataloguePlacement('can')!
+  const can = simulation.applyPlacement(canDraft, simulation.alignDraft(canDraft, {
+    ...canDraft.initialPose, position: { x: 0.06, y: 0, z: 0.06 },
+  }))!
+  run(120)
+
+  const supportTop = boundsFor(brick).max.y
+  expect(boundsFor(can).min.y).toBeLessThan(supportTop - 0.003)
+  const originalWidth = can.definition.dimensions.width
+  const resize = simulation.beginResize(can.id)!
+  const bottom = placedBounds(resize, resize.initialPose).min.y
+  expect(bottom).toBeGreaterThan(supportTop)
+  for (const factor of [0.85, 1, 1.15]) {
+    const pose = keepDraftBottom(resize, resize.initialPose, bottom, factor)
+    expect(simulation.validateDraft(resize, pose, factor)).toBe(true)
+  }
+
+  const tooTall = keepDraftBottom(resize, resize.initialPose, bottom, 2.5)
+  expect(simulation.validateDraft(resize, tooTall, 2.5)).toBe(false)
+
+  const larger = keepDraftBottom(resize, resize.initialPose, bottom, 1.15)
+  expect(simulation.applyPlacement(resize, larger, 1.15)).toBe(can)
+  expect(can.definition.dimensions.width).toBeCloseTo(originalWidth * 1.15)
+  expect(boundsFor(can).min.y).toBeGreaterThan(supportTop)
+  expect(simulation.workpieces.get(brick.id)).toBe(brick)
 })

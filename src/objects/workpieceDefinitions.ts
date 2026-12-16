@@ -27,7 +27,9 @@ export interface WorkpieceAppearance {
 
 interface DefinitionMetadata {
   readonly id: string
+  readonly size?: { readonly definition: WorkpieceDefinition; readonly factor: number }
   readonly name: string
+  readonly catalogueName?: string
   readonly description: string
   readonly category: 'elastomers' | 'metals' | 'masonry' | 'diagnostics'
   readonly dimensions: { readonly width: number; readonly height: number; readonly depth: number }
@@ -75,24 +77,10 @@ const brickSize = Object.freeze({ width: 1.08, height: 0.48, depth: 0.63 })
 const brickSeed = 78661
 
 export const workpieceDefinitions = Object.freeze({
-  ball: Object.freeze({
-    id: 'ball',
-    name: 'Rubber sphere',
-    description: 'A solid rubber sphere that recovers its shape after compression.',
-    category: 'elastomers',
-    dimensions: Object.freeze({ width: ballDiameter, height: ballDiameter, depth: ballDiameter }),
-    mass: 2.5,
-    behaviours: Object.freeze(['elastic'] as const),
-    defaultPose: upright(0.49),
-    appearance: Object.freeze({ color: '#bb4237', metalness: 0.025, roughness: 0.48 }),
-    press: Object.freeze({ cycle: Object.freeze({ label: 'Run ball test' }) }),
-    representation: 'volumetric',
-    geometry: Object.freeze({ radius: ballDiameter / 2, detail: 4, latticeSpacing: 0.30 }),
-    material: rubber,
-  }),
   can: Object.freeze({
     id: 'can',
     name: 'Aluminium can',
+    catalogueName: 'Can',
     description: 'A thin aluminium shell that buckles and retains its folds.',
     category: 'metals',
     dimensions: Object.freeze({ width: 0.712, height: canHeight, depth: 0.712 }),
@@ -112,9 +100,26 @@ export const workpieceDefinitions = Object.freeze({
     selfContacts: true,
     crossingRecovery: true,
   }),
+  ball: Object.freeze({
+    id: 'ball',
+    name: 'Rubber sphere',
+    catalogueName: 'Rubber ball',
+    description: 'A solid rubber sphere that recovers its shape after compression.',
+    category: 'elastomers',
+    dimensions: Object.freeze({ width: ballDiameter, height: ballDiameter, depth: ballDiameter }),
+    mass: 2.5,
+    behaviours: Object.freeze(['elastic'] as const),
+    defaultPose: upright(0.49),
+    appearance: Object.freeze({ color: '#bb4237', metalness: 0.025, roughness: 0.48 }),
+    press: Object.freeze({ cycle: Object.freeze({ label: 'Run ball test' }) }),
+    representation: 'volumetric',
+    geometry: Object.freeze({ radius: ballDiameter / 2, detail: 4, latticeSpacing: 0.30 }),
+    material: rubber,
+  }),
   brick: Object.freeze({
     id: 'brick',
     name: 'Clay brick',
+    catalogueName: 'Brick',
     description: 'A fired clay brick that cracks into rigid fragments under sustained pressure.',
     category: 'masonry',
     dimensions: brickSize,
@@ -146,10 +151,65 @@ export const workpieceDefinitions = Object.freeze({
 
 export type WorkpieceId = keyof typeof workpieceDefinitions
 export const defaultWorkpiece = workpieceDefinitions.ball
-export const workpieceCatalogue = Object.freeze(
+export const workpieceCatalogue: readonly (WorkpieceDefinition & { id: WorkpieceId })[] = Object.freeze(
   Object.values(workpieceDefinitions).filter((definition) => definition.category !== 'diagnostics'),
 )
 
 export function findWorkpiece(id: WorkpieceId | 'empty'): WorkpieceDefinition | undefined {
   return id === 'empty' ? undefined : workpieceDefinitions[id]
+}
+
+export const workpieceScaleLimits = { min: 0.5, max: 2 }
+
+export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number): WorkpieceDefinition {
+  const base = definition.size?.definition ?? definition
+  if (factor === 1) return base
+
+  const { width, height, depth } = base.dimensions
+  const { position, orientation } = base.defaultPose
+  const volumeScale = factor ** 3
+  const metadata = {
+    size: { definition: base, factor },
+    dimensions: { width: width * factor, height: height * factor, depth: depth * factor },
+    mass: base.mass * volumeScale,
+    defaultPose: {
+      position: { x: position.x * factor, y: position.y * factor, z: position.z * factor },
+      orientation,
+    },
+    press: base.press?.minGap === undefined ? base.press : { ...base.press, minGap: base.press.minGap * factor },
+  }
+
+  if (base.representation === 'rigid') {
+    const fracture = base.material.fracture
+    return {
+      ...base, ...metadata,
+      material: fracture ? { ...base.material, fracture: { ...fracture, forceThreshold: fracture.forceThreshold * factor ** 2 } } : base.material,
+      fracturePattern: base.fracturePattern?.map(({ center, volume, vertices, ...fragment }) => ({
+        ...fragment,
+        center: { x: center.x * factor, y: center.y * factor, z: center.z * factor },
+        volume: volume * volumeScale,
+        vertices: vertices.map((coordinate) => coordinate * factor),
+      })),
+    }
+  }
+
+  const particleRadius = base.material.particleRadius * factor
+  if (base.representation === 'volumetric') {
+    return {
+      ...base, ...metadata, material: { ...base.material, particleRadius },
+      geometry: {
+        ...base.geometry,
+        radius: base.geometry.radius * factor,
+        latticeSpacing: base.geometry.latticeSpacing * factor,
+      },
+    }
+  }
+
+  return {
+    ...base, ...metadata, material: { ...base.material, particleRadius },
+    geometry: () => {
+      const { vertices, faces } = base.geometry()
+      return { vertices: vertices.map((coordinate) => coordinate * factor), faces }
+    },
+  }
 }

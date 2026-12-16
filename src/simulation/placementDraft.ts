@@ -13,6 +13,7 @@ export interface PlacementDraft {
   readonly positions: Float32Array
   readonly indices?: Uint32Array
   readonly initialPose: WorkpiecePose
+  readonly resizeCenter?: Vector3
 }
 
 function authoredSurface(definition: WorkpieceDefinition) {
@@ -49,16 +50,34 @@ export function createPlacementDraft(
   return { definition, source, initialPose, positions, indices: surface.indices }
 }
 
-function placedBounds(draft: PlacementDraft, pose: WorkpiecePose) {
+export function createResizeDraft(source: WorkpieceInstance, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>): PlacementDraft {
+  const definition = source.definition
+  const surface = authoredSurface(definition)
+  const resizeCenter = new Box3().setFromArray(surface.positions).getCenter(new Vector3())
+  for (let i = 0; i < surface.positions.length; i += 3) {
+    surface.positions[i] -= resizeCenter.x
+    surface.positions[i + 1] -= resizeCenter.y
+    surface.positions[i + 2] -= resizeCenter.z
+  }
+  const draft = { definition, source, ...surface, resizeCenter, initialPose: pose }
+  return { ...draft, initialPose: keepDraftBottom(draft, pose, resizeBottom(source, items)) }
+}
+
+export function keepDraftBottom(draft: PlacementDraft, pose: WorkpiecePose, bottom: number, factor = 1): WorkpiecePose {
+  const box = placedBounds(draft, pose, factor)
+  return { ...pose, position: { ...pose.position, y: pose.position.y + bottom - box.min.y } }
+}
+
+export function placedBounds(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
   const { position: { x, y, z }, orientation: rotation } = pose
   const q = new Quaternion().copy(rotation)
   const box = new Box3()
   if (![x, y, z, q.x, q.y, q.z, q.w].every(Number.isFinite) || Math.abs(q.lengthSq() - 1) > 0.001) return box
   const point = new Vector3()
   for (let i = 0; i < draft.positions.length; i += 3) {
-    box.expandByPoint(point.fromArray(draft.positions, i).applyQuaternion(q).add(pose.position))
+    box.expandByPoint(point.fromArray(draft.positions, i).multiplyScalar(factor).applyQuaternion(q).add(pose.position))
   }
-  return box.expandByScalar(contactSkin(draft.definition))
+  return box.expandByScalar(contactSkin(draft.definition) * factor)
 }
 
 function contactSkin(definition: WorkpieceDefinition) {
@@ -70,8 +89,29 @@ function plateFootprint(box: Box3) {
     && box.min.z >= -1 - tolerance && box.max.z <= 1 + tolerance
 }
 
-function floorFootprint(box: Box3) {
-  return box.min.z >= 1.12 && box.max.z <= 3 && box.min.x >= -3 && box.max.x <= 3
+function obstacle(min: [number, number, number], max: [number, number, number]) {
+  return new Box3(new Vector3(...min), new Vector3(...max))
+}
+
+// The part of the press base under the bed is solid all the way to the floor.
+const bedSupport = obstacle([-plateHalfWidth, floorY, -1], [plateHalfWidth, 0, 1])
+
+// Include the press frame and plinth, which are visual geometry outside the physics rig.
+const fixedObstacles = [
+  obstacle([-1.53, floorY, -1.11], [1.53, -0.475, 1.03]),
+  obstacle([-1.42, -0.505, -1], [1.42, -0.18, 1]),
+  obstacle([-plateHalfWidth, -0.2, -1], [plateHalfWidth, 0, 1]),
+  obstacle([-1.34, -0.185, -0.245], [-1.04, 2.485, 0.297]),
+  obstacle([1.04, -0.185, -0.245], [1.34, 2.485, 0.297]),
+  obstacle([-1.385, -0.18, -0.31], [-0.995, -0.02, 0.31]),
+  obstacle([0.995, -0.18, -0.31], [1.385, -0.02, 0.31]),
+  obstacle([-1.39, 2.275, -0.34], [1.39, 2.705, 0.34]),
+]
+
+function intersects(first: Box3, second: Box3) {
+  return first.min.x < second.max.x - tolerance && first.max.x > second.min.x + tolerance
+    && first.min.y < second.max.y - tolerance && first.max.y > second.min.y + tolerance
+    && first.min.z < second.max.z - tolerance && first.max.z > second.min.z + tolerance
 }
 
 function overlapsFootprint(first: Box3, second: Box3) {
@@ -79,35 +119,81 @@ function overlapsFootprint(first: Box3, second: Box3) {
     && first.min.z < second.max.z && first.max.z > second.min.z
 }
 
-function boundsFor(item: WorkpieceInstance) {
+export function boundsFor(item: WorkpieceInstance) {
   return occupiedBounds(item).expandByScalar(contactSkin(item.definition))
 }
 
-export function validatePlacement(draft: PlacementDraft, pose: WorkpiecePose, gap: number, items: Iterable<WorkpieceInstance>) {
-  const box = placedBounds(draft, pose)
-  if (box.isEmpty()) return false
-  if (plateFootprint(box)) {
-    if (box.min.y < -tolerance || box.max.y > gap - clearance) return false
-  } else if (!floorFootprint(box) || box.min.y < floorY - tolerance || box.max.y > gap - clearance) {
-    return false
-  }
+function resizeBottom(source: WorkpieceInstance, items: Iterable<WorkpieceInstance>) {
+  const box = boundsFor(source)
+  const bottom = box.min.y
+  const middle = (bottom + box.max.y) / 2
+  const supports = [bedSupport]
   for (const other of items) {
-    if (other === draft.source) continue
-    const occupied = boundsFor(other)
-    if (occupied.isEmpty() || !overlapsFootprint(box, occupied)) continue
-    if (box.min.y < occupied.max.y - tolerance && box.max.y > occupied.min.y + tolerance) return false
+    if (other !== source) supports.push(boundsFor(other))
+  }
+
+  let height = floorY
+  for (const support of supports) {
+    if (support.min.y < bottom - tolerance && support.max.y <= middle && overlapsFootprint(box, support)) {
+      height = Math.max(height, support.max.y)
+    }
+  }
+
+  // A settled piece can dip into the bounds of its support. Start the new shape just above it.
+  return bottom < height - tolerance ? height + clearance : bottom
+}
+
+export function validatePlacement(draft: PlacementDraft, pose: WorkpiecePose, gap: number, items: Iterable<WorkpieceInstance>, factor = 1) {
+  const box = placedBounds(draft, pose, factor)
+  if (box.isEmpty() || box.min.y < floorY - tolerance
+    || box.min.x < -32.5 || box.max.x > 32.5 || box.min.z < -32.5 || box.max.z > 32.5) return false
+  if (fixedObstacles.some((obstacle) => intersects(box, obstacle))) return false
+  const movingObstacles = [
+    obstacle([-plateHalfWidth, gap, -1], [plateHalfWidth, gap + 0.2, 1]),
+    obstacle([-1.245, gap + 0.025, -0.225], [1.245, gap + 0.25, 0.225]),
+    obstacle([-0.27, gap + 0.2, -0.27], [0.27, 2.39, 0.27]),
+  ]
+  if (movingObstacles.some((obstacle) => intersects(box, obstacle))) return false
+  for (const other of items) {
+    if (other !== draft.source && intersects(box, boundsFor(other))) return false
   }
   return true
 }
 
-export function lowerOntoSupport(draft: PlacementDraft, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>): WorkpiecePose {
+export function lowerOntoSupport(draft: PlacementDraft, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>, surfaceHeight?: number): WorkpiecePose {
   const box = placedBounds(draft, pose)
   if (box.isEmpty()) return pose
-  let supportHeight = floorFootprint(box) ? floorY : 0
+  let supportHeight = surfaceHeight
+  if (supportHeight === undefined) {
+    supportHeight = plateFootprint(box) ? 0 : floorY
+    for (const other of items) {
+      if (other === draft.source) continue
+      const occupied = boundsFor(other)
+      if (!occupied.isEmpty() && overlapsFootprint(box, occupied)) supportHeight = Math.max(supportHeight, occupied.max.y)
+    }
+  }
+  return { position: { ...pose.position, y: pose.position.y + supportHeight + clearance - box.min.y }, orientation: pose.orientation }
+}
+
+export function liftOverSupports(draft: PlacementDraft, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>): WorkpiecePose {
+  const box = placedBounds(draft, pose)
+  if (box.isEmpty()) return pose
+
+  const supports = [bedSupport]
   for (const other of items) {
     if (other === draft.source) continue
     const occupied = boundsFor(other)
-    if (!occupied.isEmpty() && overlapsFootprint(box, occupied)) supportHeight = Math.max(supportHeight, occupied.max.y)
+    if (overlapsFootprint(box, occupied)) supports.push(occupied)
   }
-  return { position: { ...pose.position, y: pose.position.y + supportHeight + clearance - box.min.y }, orientation: pose.orientation }
+  supports.sort((first, second) => first.max.y - second.max.y)
+
+  let lift = 0
+  for (const support of supports) {
+    if (!intersects(box, support)) continue
+    const distance = support.max.y + clearance - box.min.y
+    box.min.y += distance
+    box.max.y += distance
+    lift += distance
+  }
+  return lift > 0 ? { ...pose, position: { ...pose.position, y: pose.position.y + lift } } : pose
 }

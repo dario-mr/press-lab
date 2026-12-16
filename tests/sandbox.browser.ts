@@ -1,0 +1,366 @@
+import { expect, test, type Page } from '@playwright/test'
+import { PerspectiveCamera, Vector3 } from 'three'
+
+type Point = [number, number, number]
+
+async function sandbox(page: Page) {
+  await page.goto('/')
+  const canvas = page.locator('.viewport canvas')
+  const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
+  const selection = page.getByRole('region', { name: 'Selected object' })
+  const run = page.getByRole('button', { name: 'Run experiment' })
+  const reset = page.getByRole('button', { name: 'Reset' })
+  // Wait for the renderer to size the canvas before projecting scene coordinates.
+  await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(500)
+  const box = (await canvas.boundingBox())!
+  const camera = new PerspectiveCamera(36, box.width / box.height, 0.1, 60)
+  camera.position.set(3.8, 3.45, 7.6)
+  camera.lookAt(0, 1.02, 0)
+  camera.updateMatrixWorld()
+  await expect(catalogue.getByRole('button', { name: 'Can', exact: true })).toBeEnabled()
+
+  function project([x, y, z]: Point): [number, number] {
+    const point = new Vector3(x, y, z).project(camera)
+    return [box.x + (point.x + 1) * box.width / 2, box.y + (1 - point.y) * box.height / 2]
+  }
+
+  async function aim(point: Point) {
+    await page.mouse.move(...project(point), { steps: 6 })
+  }
+
+  async function drag(name: string, point: Point) {
+    const item = (await catalogue.getByRole('button', { name, exact: true }).boundingBox())!
+    await page.mouse.move(item.x + item.width / 2, item.y + item.height / 2)
+    await page.mouse.down()
+    await aim(point)
+  }
+
+  async function drop(name: string, point: Point) {
+    await drag(name, point)
+    await expect(canvas).toHaveAttribute('data-placement', 'valid')
+    await page.mouse.up()
+    await expect(canvas).not.toHaveAttribute('data-placement')
+  }
+
+  return { canvas, box, camera, selection, run, reset, project, aim, drag, drop }
+}
+
+test('creates from the catalogue, stacks on the bed, selects by click, and runs an experiment', async ({ page }) => {
+  const { canvas, box, selection, run, reset, drop, project } = await sandbox(page)
+  const pressControl = page.getByRole('region', { name: 'Press control' })
+  const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
+  const catalogueBox = (await catalogue.boundingBox())!
+  const selectionBox = (await selection.boundingBox())!
+  const pressBox = (await pressControl.boundingBox())!
+  for (const panel of [catalogueBox, selectionBox, pressBox]) {
+    expect(panel.x).toBe(catalogueBox.x)
+    expect(panel.x + panel.width).toBeLessThan(box.x)
+  }
+  expect(selectionBox.y).toBeGreaterThan(catalogueBox.y)
+  expect(pressBox.y).toBeGreaterThan(selectionBox.y)
+  expect(box.x + box.width).toBeGreaterThan(1400)
+  const panelPadding = await pressControl.evaluate(panel => getComputedStyle(panel).padding)
+  for (const panel of [catalogue, selection, pressControl]) {
+    await expect(panel).toHaveCSS('padding', panelPadding)
+    await expect(panel).toHaveCSS('border-radius', '12px')
+  }
+  await expect(pressControl.getByText('Hold to move the press')).toHaveCount(0)
+  const originalPressY = (await pressControl.boundingBox())!.y
+
+  await drop('Brick', [0, 0, 0.44])
+  await expect(selection.getByText('Clay brick')).toBeVisible()
+  const actions = selection.getByRole('group', { name: 'Object actions' })
+  await expect(actions.getByRole('button')).toHaveCount(5)
+  const toolbarBox = (await actions.boundingBox())!
+  const summaryBox = (await selection.locator('.selection-summary').boundingBox())!
+  expect(toolbarBox.y - (summaryBox.y + summaryBox.height)).toBeCloseTo(22)
+  const [first, ...others] = await actions.getByRole('button').evaluateAll((buttons) =>
+    buttons.map(button => button.getBoundingClientRect().toJSON()))
+  const spacing = others[0].x - first.right
+  expect(first.x).toBeCloseTo(toolbarBox.x)
+  expect(others.at(-1)!.right).toBeCloseTo(toolbarBox.x + toolbarBox.width)
+  for (const [index, button] of others.entries()) {
+    const previous = index === 0 ? first : others[index - 1]
+    expect(button.x - previous.right).toBeCloseTo(spacing, 1)
+    expect(button.y).toBe(first.y)
+  }
+  const move = actions.getByRole('button', { name: 'Move', exact: true })
+  await expect(move).toHaveAttribute('aria-pressed', 'true')
+  await move.hover()
+  const moveTooltip = actions.getByText('Move G', { exact: true })
+  await expect(moveTooltip).toBeVisible()
+  await expect(moveTooltip).toHaveCSS('font-size', '13px')
+  await expect(selection.getByRole('button', { name: 'Resize' })).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(async () => (await pressControl.boundingBox())!.y).toBe(originalPressY)
+
+  await drop('Can', [0, 0.36, 0.44])
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
+  await selection.getByRole('button', { name: 'Deselect object' }).click()
+  await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
+  await expect(selection.getByRole('button', { name: 'Deselect object' })).toHaveCount(0)
+  await page.mouse.click(...project([0, 0.90, 0.44]))
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
+  await expect(selection.getByRole('button', { name: 'Resize' })).toBeEnabled()
+  await page.mouse.click(...project([0, 0.22, 0.61]))
+  await expect(selection.getByText('Clay brick')).toBeVisible()
+  await page.mouse.click(360, 115)
+  await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
+
+  await run.click()
+  const pause = page.getByRole('button', { name: 'Pause', exact: true })
+  await expect(pause).toBeEnabled()
+  await pause.click()
+  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeEnabled()
+  await reset.click()
+  await expect(run).toBeDisabled()
+  await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
+  const lower = page.getByRole('button', { name: 'Lower', exact: true })
+  await lower.hover()
+  await lower.focus()
+  await page.keyboard.down('Enter')
+  await expect(lower).toHaveAttribute('data-active', 'true')
+  await expect(lower).toHaveCSS('background-color', 'rgb(73, 55, 28)')
+  await expect(lower).toHaveCSS('color', 'rgb(255, 242, 198)')
+  await expect(lower.getByText('↓')).toHaveCSS('color', 'rgb(255, 242, 198)')
+  await expect(page.getByRole('button', { name: 'Raise', exact: true })).toBeEnabled()
+  await page.keyboard.up('Enter')
+  await expect(lower).toHaveAttribute('data-active', 'false')
+
+  await page.setViewportSize({ width: 1180, height: 720 })
+  await expect.poll(async () => (await canvas.boundingBox())!.width).toBeLessThan(box.width)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720)
+})
+
+test('rejects invalid drops and cleans up interrupted, outside, and reset placement', async ({ page }) => {
+  const { canvas, selection, run, reset, drag, drop } = await sandbox(page)
+  await drag('Can', [1.19, 0.86, 0.2])
+  await expect(canvas).toHaveAttribute('data-placement', 'invalid')
+  await page.mouse.up()
+  await expect(run).toBeDisabled()
+
+  await drag('Can', [0, 0, 0.5])
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.keyboard.press('Escape')
+  await expect(canvas).not.toHaveAttribute('data-placement')
+  await page.mouse.up()
+  await expect(run).toBeDisabled()
+
+  await drag('Can', [0, 0, 0.5])
+  await page.mouse.move(110, 150)
+  await expect(canvas).not.toHaveAttribute('data-placement')
+  await page.mouse.up()
+  await expect(run).toBeDisabled()
+
+  // Starting from the keyboard leaves placement pending until the next viewport click.
+  const can = page.getByRole('button', { name: 'Can', exact: true })
+  await can.press('Enter')
+  await expect(page.getByText('Place in the scene · Esc to cancel')).toBeVisible()
+  await reset.click()
+  await expect(page.getByText('Place in the scene · Esc to cancel')).toHaveCount(0)
+  await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
+  await drop('Can', [0, 0, 0.5])
+  await expect(run).toBeEnabled()
+})
+
+test('moves a body directly, restores its last valid pose, duplicates and deletes by shortcut', async ({ page }) => {
+  const { canvas, selection, run, drop, aim, project } = await sandbox(page)
+  await drop('Can', [-0.36, 0, 0.58])
+  await page.keyboard.press('Escape')
+  await page.mouse.move(...project([-0.39, 0.45, 0.79]))
+  await page.mouse.down()
+  await aim([0.38, 0.45, 0.79])
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.mouse.move(...project([1.13, 0.56, 0.58]))
+  await expect(canvas).toHaveAttribute('data-placement', 'invalid')
+  await page.mouse.up()
+  await expect(canvas).not.toHaveAttribute('data-placement')
+  await page.keyboard.press('Escape')
+  await page.mouse.click(...project([0.38, 0.45, 0.79]))
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
+  const speed = page.getByRole('slider', { name: 'Travel speed' })
+  await speed.focus()
+  await page.keyboard.press('r')
+  await expect(selection.getByRole('button', { name: 'Rotate' })).toHaveAttribute('aria-pressed', 'false')
+  await speed.blur()
+  await page.keyboard.press('r')
+  await expect(selection.getByRole('button', { name: 'Rotate' })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('g')
+  await expect(selection.getByRole('button', { name: 'Resize' })).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Control+d')
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
+  await page.keyboard.press('Delete')
+  await expect(run).toBeEnabled()
+  await page.mouse.click(...project([0.38, 0.45, 0.79]))
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
+  await page.keyboard.press('Backspace')
+  await expect(run).toBeDisabled()
+})
+
+test('snaps an existing workpiece onto another when dragging it from the floor', async ({ page }) => {
+  const { canvas, selection, drop, aim, project } = await sandbox(page)
+  await drop('Brick', [0, 0, 0.4])
+  await drop('Can', [2.15, -0.65, 1.3])
+  await page.keyboard.press('Escape')
+
+  await page.mouse.move(...project([2.15, -0.22, 1.50]))
+  await page.mouse.down()
+  await aim([0, 0.36, 0.49])
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.mouse.up()
+  await expect(canvas).not.toHaveAttribute('data-placement')
+  await page.keyboard.press('Escape')
+
+  // Only the raised can can be picked this far above the lower plate.
+  await page.mouse.click(...project([0, 0.95, 0.47]))
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
+})
+
+test('transforms with the gizmo and restores orbit after cancelling it', async ({ page }) => {
+  const { canvas, camera, box, selection, drop, project } = await sandbox(page)
+  const center = new Vector3(0, 0.18, 0.4)
+  const radius = camera.position.distanceTo(center) * 1.9 * Math.tan(Math.PI / 10) * 0.78 / 7
+  await drop('Brick', [0, 0, 0.4])
+
+  // Drag the translation gizmo's vertical handle.
+  await page.mouse.move(...project([0, center.y + radius * 0.85, center.z]))
+  await page.mouse.down()
+  await page.mouse.move(...project([0, center.y + radius * 0.85 + 0.25, center.z]), { steps: 4 })
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.mouse.up()
+  await expect(canvas).not.toHaveAttribute('data-placement')
+
+  // Let the brick settle back onto its support before gripping the outer rotation ring.
+  await expect.poll(async () => page.getByRole('button', { name: 'Rotate' }).isEnabled()).toBe(true)
+  await page.waitForTimeout(600)
+  await page.keyboard.press('r')
+  await expect(selection.getByRole('button', { name: 'Rotate' })).toHaveAttribute('aria-pressed', 'true')
+  const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
+  const ring = center.clone().addScaledVector(up, radius * 1.25)
+  const [x, y] = project([ring.x, ring.y, ring.z])
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 33, y + 13, { steps: 4 })
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(canvas).not.toHaveAttribute('data-placement')
+  await expect(selection.getByText('Clay brick')).toBeVisible()
+
+  const before = await canvas.screenshot()
+  await page.mouse.move(box.x + 40, box.y + 45)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 135, box.y + 92, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false)
+})
+
+test('resizes a selected workpiece with a viewport handle', async ({ page }) => {
+  const { canvas, camera, selection, drop, project } = await sandbox(page)
+  await drop('Brick', [0, 0, 0.4])
+  const resize = selection.getByRole('button', { name: 'Resize' })
+  await resize.click()
+  await expect(resize).toHaveAttribute('aria-pressed', 'true')
+  const move = selection.getByRole('button', { name: 'Move', exact: true })
+  await expect(move).toHaveAttribute('aria-pressed', 'false')
+  await move.click()
+  await expect(move).toHaveAttribute('aria-pressed', 'true')
+  await resize.click()
+  await expect(resize).toHaveAttribute('aria-pressed', 'true')
+
+  const center = new Vector3(0, 0.18, 0.4)
+  const radius = camera.position.distanceTo(center) * 1.9 * Math.tan(Math.PI / 10) * 0.78 / 7
+  const handleY = center.y + radius * 1.1
+  await page.mouse.move(...project([0, handleY, center.z]))
+  await page.mouse.down()
+  await page.mouse.move(...project([0, center.y - 0.12, center.z]), { steps: 6 })
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.mouse.move(...project([0, handleY + 0.31, center.z]), { steps: 6 })
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.mouse.up()
+  await expect(canvas).not.toHaveAttribute('data-placement')
+  await page.keyboard.press('Escape')
+
+  // Pick above the original height to confirm the resize was committed to the scene.
+  await page.mouse.click(...project([0, 0.44, 0.56]))
+  await expect(selection.getByText('Clay brick')).toBeVisible()
+})
+
+test('resizes a can while it rests on a brick', async ({ page }) => {
+  const { canvas, camera, selection, drop, project } = await sandbox(page)
+  await drop('Brick', [0, 0, 0.4])
+  await drop('Can', [0.06, 0.36, 0.46])
+  const resize = selection.getByRole('button', { name: 'Resize' })
+  await resize.click()
+
+  const center = new Vector3(0.06, 0.76, 0.46)
+  const radius = camera.position.distanceTo(center) * 1.9 * Math.tan(Math.PI / 10) * 0.78 / 7
+  const handleY = center.y + radius * 1.1
+  await page.mouse.move(...project([center.x, handleY, center.z]))
+  await page.mouse.down()
+  await page.mouse.move(...project([center.x, handleY + 0.17, center.z]), { steps: 5 })
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.mouse.up()
+  await expect(canvas).not.toHaveAttribute('data-placement')
+
+  await page.keyboard.press('Escape')
+  // This point is above the can's original top on the brick.
+  await page.mouse.click(...project([0.06, 1.22, 0.52]))
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
+})
+
+test.describe('mobile layout', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('shows a rounded scene with small gutters above controls that scroll with the page', async ({ page }) => {
+    await page.goto('/')
+    const stage = page.getByRole('region', { name: 'Compression test' })
+    const canvas = page.locator('.viewport canvas')
+    const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
+    const selection = page.getByRole('region', { name: 'Selected object' })
+    const press = page.getByRole('region', { name: 'Press control' })
+
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport)
+      await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(viewport.width - 22)
+      await expect(stage).toHaveCSS('border-radius', '12px')
+      const scene = (await stage.boundingBox())!
+      const tiles = await catalogue.getByRole('button').evaluateAll(buttons =>
+        buttons.map(button => {
+          const { x, y, width } = button.getBoundingClientRect()
+          return { x, y, width }
+        }))
+      expect(tiles).toHaveLength(3)
+      expect(tiles[0].x).toBeLessThan(tiles[1].x)
+      expect(tiles[1].x).toBeLessThan(tiles[2].x)
+      for (const tile of tiles) {
+        expect(tile.y).toBeCloseTo(tiles[0].y)
+        expect(tile.width).toBeCloseTo(tiles[0].width, 1)
+      }
+      const catalogueBox = (await catalogue.boundingBox())!
+      const selectionBox = (await selection.boundingBox())!
+      const pressBox = (await press.boundingBox())!
+      expect(scene.x).toBe(10)
+      expect(scene.x + scene.width).toBe(viewport.width - 10)
+      const panelPadding = await press.evaluate(panel => getComputedStyle(panel).padding)
+      for (const panel of [catalogue, selection, press]) {
+        expect((await panel.boundingBox())!.x).toBe(scene.x)
+        await expect(panel).toHaveCSS('padding', panelPadding)
+        await expect(panel).toHaveCSS('border-radius', '12px')
+      }
+      await expect(selection.getByRole('heading')).toHaveCSS('font-size', '13px')
+      for (const panel of [catalogue, press]) {
+        await expect(panel.getByRole('heading')).toHaveCSS('margin-bottom', '14px')
+      }
+      expect(catalogueBox.y).toBeGreaterThan(scene.y + scene.height)
+      expect(selectionBox.y).toBeGreaterThan(catalogueBox.y + catalogueBox.height)
+      expect(pressBox.y).toBeGreaterThan(selectionBox.y + selectionBox.height)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
+
+      const force = press.getByRole('slider', { name: 'Maximum force' })
+      await force.scrollIntoViewIfNeeded()
+      await expect(force).toBeInViewport()
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0)
+      await page.evaluate(() => scrollTo(0, 0))
+    }
+  })
+})

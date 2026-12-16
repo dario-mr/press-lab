@@ -1,8 +1,9 @@
+import { Quaternion, Vector3 } from 'three'
 import { EventQueue, type Collider, type TempContactForceEvent } from '@dimforge/rapier3d-compat'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { defaultWorkpiece, findWorkpiece, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
+import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, type Placement } from './placement'
-import { createPlacementDraft, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
+import { createPlacementDraft, createResizeDraft, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
 import { closedGap, type PressCommand } from './PressController'
 import { defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
 import { createTrial, disposeTrial, setCrossingRecovery, settleSteps, type Specimen } from './trial'
@@ -44,13 +45,14 @@ export class PressSimulation {
   plateY = openPlateY
   contactLoad = 0
 
-  constructor() {
-    this.trial = createTrial(defaultWorkpiece.id)
+  constructor(specimen: Specimen = defaultWorkpiece.id) {
+    this.trial = createTrial(specimen)
     let events: EventQueue | undefined
     try {
       events = new EventQueue(true)
       this.events = events
       this.refreshGeometry()
+      if (specimen === 'empty') this.configureExperiment(true)
     } catch (error) {
       events?.free()
       disposeTrial(this.trial)
@@ -101,7 +103,7 @@ export class PressSimulation {
 
   private get height() { return this.experiment ? undefined : this.workpiece?.height }
 
-  private get canSpawn() {
+  get canSpawn() {
     return !this.disposed && !this.draft && !this.cycleActive && this.press.command === 'stop' && this.press.atTop
   }
 
@@ -131,6 +133,20 @@ export class PressSimulation {
     return instance
   }
 
+  beginCataloguePlacement(id: WorkpieceId) {
+    if (!this.canSpawn) return
+    const definition = findWorkpiece(id)
+    if (!definition) return
+    const model = scaledWorkpiece(definition, 0.75)
+    return this.startDraft(createPlacementDraft(model, model.defaultPose))
+  }
+
+  private startDraft(draft: PlacementDraft) {
+    this.draft = draft
+    this.accumulator = 0
+    return draft
+  }
+
   beginPlacement(
     target: number | WorkpieceId, at?: { x: number; z: number }, orientation?: WorkpiecePose['orientation'],
   ): PlacementDraft | undefined {
@@ -143,26 +159,68 @@ export class PressSimulation {
       orientation: definition.defaultPose.orientation,
     } : findPlacement(definition, this.workpieces, this.press.gap) ?? definition.defaultPose)
     const draft = createPlacementDraft(definition, { position: pose.position, orientation: orientation ?? pose.orientation }, source)
-    this.draft = at || orientation
+    return this.startDraft(at || orientation
       ? { ...draft, initialPose: lowerOntoSupport(draft, draft.initialPose, this.workpieces.values()) }
-      : draft
-    this.accumulator = 0
-    return this.draft
+      : draft)
   }
 
-  validateDraft(draft: PlacementDraft, pose: WorkpiecePose) {
-    return this.draft === draft && validatePlacement(draft, pose, this.press.gap, this.workpieces.values())
+  beginResize(id: number) {
+    if (!this.canSpawn) return
+    const source = this.workpieces.get(id)
+    const pose = source?.pose
+    if (!source?.canResize || !pose) return
+    return this.startDraft(createResizeDraft(source, pose, this.workpieces.values()))
+  }
+
+  duplicatePlacement(source: WorkpieceInstance) {
+    const pose = source.pose
+    if (!pose || this.workpieces.get(source.id) !== source) return
+    if (!this.canSpawn) return
+    const draft = this.startDraft(createPlacementDraft(source.definition, pose))
+    const { width, depth } = source.definition.dimensions
+    // Try nearby positions around the source, preferring the closest supported pose.
+    const spacing = Math.max(width, depth) / 4
+    for (let ring = 1; ring <= 8; ring++) {
+      for (let direction = 0; direction < 12; direction++) {
+        const angle = direction * Math.PI / 6
+        const x = pose.position.x + Math.cos(angle) * spacing * ring
+        const z = pose.position.z + Math.sin(angle) * spacing * ring
+        const candidate = lowerOntoSupport(draft, { position: { x, y: 0, z }, orientation: pose.orientation }, [])
+        const instance = this.applyPlacement(draft, candidate)
+        if (instance) return { instance }
+      }
+    }
+    return { draft }
+  }
+
+  validateDraft(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
+    if (this.draft !== draft || !Number.isFinite(factor) || (factor !== 1 && !draft.resizeCenter)) return false
+    const size = (draft.definition.size?.factor ?? 1) * factor
+    return size >= workpieceScaleLimits.min && size <= workpieceScaleLimits.max
+      && validatePlacement(draft, pose, this.press.gap, this.workpieces.values(), factor)
   }
 
   alignDraft(draft: PlacementDraft, pose: WorkpiecePose) {
     return lowerOntoSupport(draft, pose, this.workpieces.values())
   }
 
-  applyPlacement(draft: PlacementDraft, pose: WorkpiecePose) {
-    if (!this.validateDraft(draft, pose)) return
+  applyPlacement(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
+    if (!this.validateDraft(draft, pose, factor)) return
     let instance = draft.source
     if (instance) {
-      instance.reposition(pose)
+      if (draft.resizeCenter) {
+        if (factor === 1) {
+          this.draft = undefined
+          return instance
+        }
+        const definition = scaledWorkpiece(draft.definition, (draft.definition.size?.factor ?? 1) * factor)
+        const offset = draft.resizeCenter.clone().multiplyScalar(factor)
+          .applyQuaternion(new Quaternion().copy(pose.orientation))
+        const origin = new Vector3().copy(pose.position).sub(offset)
+        if (!instance.resize(definition, { ...pose, position: origin })) return
+      } else {
+        instance.reposition(pose)
+      }
       this.trial.world.propagateModifiedBodyPositionsToColliders()
       this.configureExperiment(true)
       this.cycle = undefined
