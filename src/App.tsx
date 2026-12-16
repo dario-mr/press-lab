@@ -33,8 +33,6 @@ export default function App() {
     }
   }, [])
 
-  const specimen = readings?.specimen ?? 'ball'
-
   const refresh = useCallback(() => {
     if (simulation) setReadings(simulation.snapshot())
   }, [simulation])
@@ -51,7 +49,7 @@ export default function App() {
         <section className="stage" aria-label="Compression test">
           <div className="viewport" aria-label="Interactive 3D hydraulic press">
             {simulation
-              ? <Workshop simulation={simulation} specimen={specimen} />
+              ? <Workshop simulation={simulation} />
               : <div className="viewport-message" role={error ? 'alert' : 'status'}>
                 {error ? 'The physics engine could not start.' : 'Starting physics engine…'}
               </div>}

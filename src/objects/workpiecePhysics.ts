@@ -1,0 +1,158 @@
+import {
+  ColliderDesc, RigidBodyDesc, SoftBodyCellModel, SoftBodyDesc, SoftBodyMaterial,
+  type Collider, type RigidBody, type SoftBody, type World,
+} from '@dimforge/rapier3d-compat'
+import { IcosahedronGeometry, Quaternion, Vector3 } from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
+
+export type WorkpiecePhysics =
+  | { readonly kind: 'rigid'; readonly body: RigidBody; readonly collider: Collider }
+  | { readonly kind: 'deformable'; readonly body: SoftBody; readonly mesh: number }
+
+function orientVertices(vertices: number[] | Float32Array, { x, y, z, w }: WorkpiecePose['orientation']) {
+  if (x === 0 && y === 0 && z === 0 && w === 1) return
+  const rotation = new Quaternion(x, y, z, w).normalize()
+  const vertex = new Vector3()
+  for (let i = 0; i < vertices.length; i += 3) {
+    vertex.fromArray(vertices, i).applyQuaternion(rotation).toArray(vertices, i)
+  }
+}
+
+function tetrahedralLattice(
+  { radius, detail, latticeSpacing }: Extract<WorkpieceDefinition, { representation: 'volumetric' }>['geometry'],
+  orientation: WorkpiecePose['orientation'],
+) {
+  const surface = new IcosahedronGeometry(radius, detail)
+  let indexed: ReturnType<typeof mergeVertices> | undefined
+  try {
+    surface.deleteAttribute('normal')
+    surface.deleteAttribute('uv')
+    indexed = mergeVertices(surface)
+    const index = indexed.getIndex()
+    if (!index) throw new Error('The volumetric surface requires triangle indices')
+    const vertices = Float32Array.from(indexed.attributes.position.array)
+    orientVertices(vertices, orientation)
+    return SoftBodyDesc.volumetric(vertices, Uint32Array.from(index.array), latticeSpacing, true)
+  } finally {
+    indexed?.dispose()
+    surface.dispose()
+  }
+}
+
+function volumetricBody(
+  definition: Extract<WorkpieceDefinition, { representation: 'volumetric' }>,
+  pose: WorkpiecePose,
+) {
+  const descriptor = tetrahedralLattice(definition.geometry, pose.orientation)
+  if (!descriptor) throw new Error('Rapier could not generate the tetrahedral lattice')
+
+  const config = definition.material
+  const material = SoftBodyMaterial.uniform(config.edgeFrequency, config.edgeDampingRatio)
+  material.youngModulus = config.youngModulus
+  material.poissonRatio = config.poissonRatio
+  material.elasticDampingRatio = config.elasticDampingRatio
+  return descriptor.setSkinCollision(true)
+    .setCellModel(SoftBodyCellModel.NeoHookean)
+    .setCanSleep(false)
+    .setMass(definition.mass)
+    .setTranslation(pose.position)
+    .setMaterial(material)
+    .setParticleRadius(config.particleRadius)
+}
+
+function shellEdges(faces: number[], vertexCount: number) {
+  const structural: number[] = []
+  const bending: number[] = []
+  const adjacent = new Map<number, number>()
+
+  function addEdge(a: number, b: number, opposite: number) {
+    const key = Math.min(a, b) * vertexCount + Math.max(a, b)
+    const previous = adjacent.get(key)
+    if (previous === undefined) {
+      structural.push(a, b)
+      adjacent.set(key, opposite)
+    } else {
+      // The vertices opposite a shared edge form a bending spring across the hinge.
+      bending.push(previous, opposite)
+    }
+  }
+
+  for (let i = 0; i < faces.length; i += 3) {
+    const a = faces[i]
+    const b = faces[i + 1]
+    const c = faces[i + 2]
+    addEdge(a, b, c)
+    addEdge(b, c, a)
+    addEdge(c, a, b)
+  }
+  return { structural, bending }
+}
+
+function shellBody(
+  definition: Extract<WorkpieceDefinition, { representation: 'thin-shell' }>,
+  pose: WorkpiecePose,
+) {
+  const { vertices, faces } = definition.geometry()
+  orientVertices(vertices, pose.orientation)
+  const { structural, bending } = shellEdges(faces, vertices.length / 3)
+  const config = definition.material
+  const material = SoftBodyMaterial.uniform(config.edgeFrequency, config.edgeDampingRatio)
+  material.bendSoftness = { naturalFrequency: config.bendFrequency, dampingRatio: config.bendDampingRatio }
+  if (config.plasticity) {
+    material.edgePlasticYield = config.plasticity.yield
+    material.edgePlasticCreep = config.plasticity.creep
+    material.edgePlasticMax = config.plasticity.limit
+  }
+  const collider = ColliderDesc.ball(config.particleRadius).setFriction(config.friction)
+    .setRestitution(config.restitution ?? 0)
+
+  return new SoftBodyDesc(vertices)
+    .setSurface(faces)
+    .setEdges(structural)
+    .setBendEdges(bending)
+    .setOriented(false)
+    .setMass(definition.mass)
+    .setMaterial(material)
+    .setParticleRadius(config.particleRadius)
+    .setSurfaceCollider(collider)
+    .setLinearDamping(config.linearDamping)
+    .setTranslation(pose.position)
+    .setSelfContacts(definition.selfContacts)
+}
+
+function surfaceMeshIndex(body: SoftBody) {
+  for (let i = 0; i < body.numMeshes(); i++) {
+    if (body.isMeshSkinned(i)) return i
+  }
+  return 0
+}
+
+export function createWorkpiecePhysics(world: World, definition: WorkpieceDefinition, pose: WorkpiecePose): WorkpiecePhysics {
+  if (definition.representation === 'rigid') {
+    const { width, height, depth } = definition.dimensions
+    const { x, y, z } = pose.position
+    const body = world.createRigidBody(RigidBodyDesc.dynamic()
+      .setTranslation(x, y, z).setRotation(pose.orientation).setCanSleep(false))
+    try {
+      const collider = world.createCollider(ColliderDesc.cuboid(width / 2, height / 2, depth / 2)
+        .setDensity(definition.mass / (width * height * depth))
+        .setFriction(definition.material.friction).setRestitution(definition.material.restitution ?? 0), body)
+      return { kind: 'rigid', body, collider }
+    } catch (error) {
+      world.removeRigidBody(body)
+      throw error
+    }
+  }
+
+  const descriptor = definition.representation === 'volumetric'
+    ? volumetricBody(definition, pose)
+    : shellBody(definition, pose)
+  const body = world.createSoftBody(descriptor)
+  try {
+    return { kind: 'deformable', body, mesh: surfaceMeshIndex(body) }
+  } catch (error) {
+    world.removeSoftBody(body)
+    throw error
+  }
+}

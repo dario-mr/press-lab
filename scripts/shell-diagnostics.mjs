@@ -1,5 +1,5 @@
 import { Box3, Ray, Triangle, Vector3 } from 'three'
-import { canWallEnd, canWallStart } from '../src/objects/AluminiumCan.mjs'
+import { canWallEnd, canWallStart } from '../src/objects/canSurface.mjs'
 
 const minCreaseAngleCosine = Math.cos(Math.PI / 3)
 const endpointTolerance = 0.0001

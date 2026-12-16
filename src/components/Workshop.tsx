@@ -2,8 +2,9 @@ import { OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Component, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, FrontSide } from 'three'
-import { canWallEnd, canWallStart } from '../objects/AluminiumCan.mjs'
-import type { DeformableSurface, PressSimulation, Specimen } from '../simulation/PressSimulation'
+import type { DeformableSurface } from '../objects/WorkpieceInstance'
+import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import type { PressSimulation } from '../simulation/PressSimulation'
 import { floorY } from '../simulation/rig.mjs'
 import { HydraulicPress } from './HydraulicPress'
 
@@ -32,26 +33,27 @@ function LightingAndFloor() {
   )
 }
 
-function DeformableMesh({ surface, metal }: { surface: DeformableSurface; metal: boolean }) {
+function DeformableMesh({ surface, appearance }: { surface: DeformableSurface; appearance: WorkpieceAppearance }) {
+  const { coating } = appearance
   const revision = useRef(-1)
   const geometry = useMemo(() => {
     const mesh = new BufferGeometry()
     mesh.setAttribute('position', new BufferAttribute(surface.positions, 3).setUsage(DynamicDrawUsage))
     mesh.setAttribute('normal', new BufferAttribute(new Float32Array(surface.positions.length), 3).setUsage(DynamicDrawUsage))
     mesh.setIndex(new BufferAttribute(surface.indices, 1))
-    if (metal) {
+    if (coating) {
       const colours = new Float32Array(surface.positions.length)
-      const aluminium = new Color('#b1bbc0')
-      const coating = new Color('#38aeb4')
-      for (let offset = 0; offset < colours.length; offset += 3) aluminium.toArray(colours, offset)
-      for (let index = canWallStart; index < canWallEnd; index++) {
-        coating.toArray(colours, surface.indices[index] * 3)
+      const baseColor = new Color(coating.baseColor)
+      const coatColor = new Color(coating.color)
+      for (let offset = 0; offset < colours.length; offset += 3) baseColor.toArray(colours, offset)
+      for (let index = coating.indexStart; index < coating.indexEnd; index++) {
+        coatColor.toArray(colours, surface.indices[index] * 3)
       }
       mesh.setAttribute('color', new BufferAttribute(colours, 3))
     }
     mesh.computeVertexNormals()
     return mesh
-  }, [surface, metal])
+  }, [surface, coating])
 
   useEffect(() => () => geometry.dispose(), [geometry])
   useFrame(() => {
@@ -64,27 +66,28 @@ function DeformableMesh({ surface, metal }: { surface: DeformableSurface; metal:
   return (
     <mesh geometry={geometry} frustumCulled={false} castShadow receiveShadow>
       <meshStandardMaterial
-        color={metal ? '#ffffff' : '#bb4237'}
-        vertexColors={metal}
-        metalness={metal ? 0.32 : 0.025}
-        roughness={metal ? 0.37 : 0.48}
-        side={metal ? DoubleSide : FrontSide}
+        color={appearance.color}
+        vertexColors={Boolean(coating)}
+        metalness={appearance.metalness}
+        roughness={appearance.roughness}
+        side={appearance.doubleSided ? DoubleSide : FrontSide}
       />
     </mesh>
   )
 }
 
-function Scene({ simulation, specimen }: { simulation: PressSimulation; specimen: Specimen }) {
+function Scene({ simulation }: { simulation: PressSimulation }) {
   useFrame((_, delta) => simulation.advance(delta), -2)
-  const surface = simulation.surface
+  const workpiece = simulation.workpiece
+  const appearance = workpiece?.definition.appearance
+  const surface = workpiece?.surface
   return (
     <>
       <LightingAndFloor />
       <OrbitControls target={target} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09} />
       <HydraulicPress simulation={simulation} />
-      {/* Each workpiece mounts its own material because the shell uses a different shader. */}
-      {surface && <DeformableMesh key={specimen} surface={surface} metal={specimen === 'can'} />}
+      {surface && appearance && <DeformableMesh key={workpiece.definition.id} surface={surface} appearance={appearance} />}
     </>
   )
 }
@@ -103,12 +106,12 @@ class ViewportBoundary extends Component<{ children: ReactNode }, { failed: bool
   }
 }
 
-export function Workshop({ simulation, specimen }: { simulation: PressSimulation; specimen: Specimen }) {
+export function Workshop({ simulation }: { simulation: PressSimulation }) {
   return (
     <ViewportBoundary>
       <Canvas shadows="percentage" dpr={[1, 1.5]} camera={{ position: [3.8, 2.3, 6.45], fov: 36, near: 0.1, far: 60 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
-        <Scene simulation={simulation} specimen={specimen} />
+        <Scene simulation={simulation} />
       </Canvas>
     </ViewportBoundary>
   )

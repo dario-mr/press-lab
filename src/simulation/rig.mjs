@@ -1,6 +1,4 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { IcosahedronGeometry } from 'three'
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const fixedStep = 1 / 120
 export const defaultSolverIterations = 4
@@ -8,17 +6,8 @@ export const plateHalfHeight = 0.1
 export const openPlateY = 1.5
 export const closedPlateY = 0.18
 export const plateHalfWidth = 1
-export const ballDiameter = 0.9
 export const floorY = -0.65
 export const defaultForce = 2500
-
-/** @param {RAPIER.SoftBody} body */
-export function surfaceMeshIndex(body) {
-  for (let i = 0; i < body.numMeshes(); i++) {
-    if (body.isMeshSkinned(i)) return i
-  }
-  return 0
-}
 
 export function createRig(minGap = closedPlateY - plateHalfHeight) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
@@ -43,30 +32,4 @@ export function createRig(minGap = closedPlateY - plateHalfHeight) {
   joint.setMotorMaxForce(defaultForce)
 
   return { world, plate, plateCollider, joint, minGap }
-}
-
-export function rubberBall() {
-  const surface = new IcosahedronGeometry(ballDiameter / 2, 4)
-  surface.deleteAttribute('normal')
-  surface.deleteAttribute('uv')
-  const indexed = mergeVertices(surface)
-  const index = indexed.getIndex()
-  const descriptor = index && RAPIER.SoftBodyDesc.volumetric(
-    Float32Array.from(indexed.attributes.position.array), Uint32Array.from(index.array), 0.22, true,
-  )
-  indexed.dispose()
-  surface.dispose()
-  if (!descriptor) throw new Error('Rapier could not generate the tetrahedral lattice')
-
-  const material = RAPIER.SoftBodyMaterial.uniform(22, 1)
-  material.youngModulus = 24_000
-  material.poissonRatio = 0.43
-  material.elasticDampingRatio = 1
-  return descriptor.setSkinCollision(true)
-    .setCellModel(RAPIER.SoftBodyCellModel.NeoHookean)
-    .setCanSleep(false)
-    .setMass(2.5)
-    .setTranslation({ x: 0, y: 0.49, z: 0 })
-    .setMaterial(material)
-    .setParticleRadius(0.012)
 }

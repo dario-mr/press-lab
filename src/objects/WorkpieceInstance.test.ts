@@ -1,0 +1,103 @@
+import { init, World } from '@dimforge/rapier3d-compat'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { WorkpieceInstance } from './WorkpieceInstance'
+import { rubber } from './materials'
+import { workpieceDefinitions } from './workpieceDefinitions'
+
+beforeAll(async () => { await init() })
+
+describe('workpiece definitions', () => {
+  it('keeps canonical identifiers, geometry settings and shared materials immutable', () => {
+    for (const [id, definition] of Object.entries(workpieceDefinitions)) {
+      expect(definition.id).toBe(id)
+      expect(Object.isFrozen(definition)).toBe(true)
+      expect(Object.isFrozen(definition.material)).toBe(true)
+      expect(Object.isFrozen(definition.dimensions)).toBe(true)
+      expect(Object.isFrozen(definition.behaviours)).toBe(true)
+      expect(Object.isFrozen(definition.defaultPose.position)).toBe(true)
+      expect(Object.isFrozen(definition.defaultPose.orientation)).toBe(true)
+    }
+    expect(workpieceDefinitions.ball.material).toBe(rubber)
+    expect(workpieceDefinitions.can.behaviours).toContain('plastic')
+  })
+})
+
+describe('workpiece lifecycle', () => {
+  it.each(Object.values(workpieceDefinitions))('creates independent $id instances in one world and removes each separately', (definition) => {
+    const world = new World({ x: 0, y: -9.81, z: 0 })
+    const { defaultPose } = definition
+    try {
+      const first = WorkpieceInstance.spawn(world, definition)
+      const second = WorkpieceInstance.spawn(world, definition, {
+        position: { ...defaultPose.position, x: 2 },
+        orientation: defaultPose.orientation,
+      })
+      expect(first.id).not.toBe(second.id)
+      expect(first.definition).toBe(second.definition)
+      expect(first.physics!.body.handle).not.toBe(second.physics!.body.handle)
+      expect(first.physics!.body.mass()).toBeCloseTo(definition.mass, 3)
+      expect(first.lifecycle).toBe('spawned')
+      expect(first.physics!.body.isEnabled()).toBe(false)
+
+      first.activate()
+      world.step()
+      expect(first.lifecycle).toBe('active')
+      expect(first.physics!.body.isEnabled()).toBe(true)
+      expect(second.physics!.body.isEnabled()).toBe(false)
+      second.activate()
+      first.synchronise()
+      second.synchronise()
+      expect(second.pose!.position.x - first.pose!.position.x).toBeCloseTo(2, 4)
+      if (first.surface && second.surface) {
+        expect(first.surface.positions).not.toBe(second.surface.positions)
+        expect(first.surface.indices).not.toBe(second.surface.indices)
+        expect(first.surface.positions[0]).not.toBe(second.surface.positions[0])
+      }
+
+      const firstPhysics = first.physics!
+      const secondPhysics = second.physics!
+      const secondPose = second.pose
+      const secondPositions = second.surface?.positions.slice()
+      first.remove()
+      first.remove()
+      expect(first.lifecycle).toBe('removed')
+      expect(firstPhysics.body.isValid()).toBe(false)
+      if (firstPhysics.kind === 'rigid') expect(firstPhysics.collider.isValid()).toBe(false)
+      expect(first.surface).toBeUndefined()
+      expect(first.physics).toBeUndefined()
+      expect(secondPhysics.body.isValid()).toBe(true)
+      expect(second.pose).toEqual(secondPose)
+      expect(second.surface?.positions).toEqual(secondPositions)
+
+      world.step()
+      second.synchronise()
+      expect(second.pose!.position.y).toBeLessThan(secondPose!.position.y)
+      second.dispose()
+      second.dispose()
+      expect(second.lifecycle).toBe('disposed')
+      expect(secondPhysics.body.isValid()).toBe(false)
+      if (secondPhysics.kind === 'rigid') expect(secondPhysics.collider.isValid()).toBe(false)
+    } finally {
+      world.free()
+    }
+  })
+
+  it('applies a different spawn pose to the same shell definition', () => {
+    const world = new World({ x: 0, y: 0, z: 0 })
+    try {
+      const can = WorkpieceInstance.spawn(world, workpieceDefinitions.can, {
+        position: { x: 3, y: 2, z: 0 },
+        orientation: { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 },
+      })
+      can.activate()
+      can.synchronise()
+      expect(can.height).toBeCloseTo(workpieceDefinitions.can.dimensions.width, 1)
+      expect(can.pose!.position.x).toBeLessThan(3)
+      expect(can.pose!.orientation.z).toBeCloseTo(Math.SQRT1_2)
+      expect(workpieceDefinitions.can.defaultPose.orientation.z).toBe(0)
+      can.dispose()
+    } finally {
+      world.free()
+    }
+  })
+})

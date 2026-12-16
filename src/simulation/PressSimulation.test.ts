@@ -1,9 +1,9 @@
 import { EventQueue, init, SoftBody, World } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { measureShell } from '../../scripts/shell-diagnostics.mjs'
-import { canMinGap } from '../objects/AluminiumCan.mjs'
+import { workpieceDefinitions } from '../objects/workpieceDefinitions'
 import { closedGap, openGap } from './PressController'
-import { blockSize, PressSimulation, simulationSpeeds } from './PressSimulation'
+import { PressSimulation, simulationSpeeds } from './PressSimulation'
 import { fixedStep } from './rig.mjs'
 
 let simulation: PressSimulation
@@ -137,7 +137,7 @@ describe('manual press', () => {
     simulation.move('lower')
 
     const low = run(320)
-    const blockTop = simulation.block!.translation().y + blockSize.height / 2
+    const blockTop = simulation.workpiece!.pose!.position.y + workpieceDefinitions.block.dimensions.height / 2
     expect(low.phase).toBe('Force limited')
     expect(low.gap).toBeGreaterThan(blockTop - 0.002)
     expect(low.contactLoad).toBeCloseTo(200, 1)
@@ -169,9 +169,13 @@ it('releases each world once across 100 resets and keeps the event queue until d
   try {
     for (let i = 0; i < 100; i++) {
       const specimen = i % 4 < 2 ? 'ball' : 'can'
-      const previousSurface = simulation.surface
+      const previous = simulation.workpiece!
+      const previousSurface = previous.surface
       const sameSpecimen = specimen === simulation.specimen
       simulation.reset(specimen)
+      expect(previous.lifecycle).toBe('disposed')
+      expect(previous.surface).toBeUndefined()
+      expect(simulation.workpiece?.id).not.toBe(previous.id)
       if (sameSpecimen) expect(simulation.surface).toBe(previousSurface)
       else expect(simulation.surface).not.toBe(previousSurface)
       expect(simulation.surface!.positions).toEqual(specimen === 'ball' ? settledBall : settledCan)
@@ -316,7 +320,7 @@ it('buckles the can under manual pressure and leaves folds after unloading', () 
   const loaded = simulation.snapshot()
   const loadedShell = measureShell(surface.positions, surface.indices)
   expect(loaded.atBottom).toBe(true)
-  expect(loaded.gap).toBeCloseTo(canMinGap, 2)
+  expect(loaded.gap).toBeCloseTo(workpieceDefinitions.can.press.minGap, 2)
   expect(loaded.height!).toBeLessThan(initial.height! * 0.4)
   expect(loadedShell.creases).toBeGreaterThan(20)
   expect(loadedShell.crossings).toBeLessThan(12)
@@ -328,6 +332,7 @@ it('buckles the can under manual pressure and leaves folds after unloading', () 
   expect(released.atTop).toBe(true)
   expect(released.height!).toBeLessThan(initial.height! * 0.5)
   expect(released.compression!).toBeGreaterThan(50)
+  expect(simulation.workpiece?.damage?.maxPlasticStrain).toBeGreaterThan(0.02)
   expect(unloadedShell.creases).toBeGreaterThan(20)
   expect(unloadedShell.crossings).toBeLessThan(12)
 

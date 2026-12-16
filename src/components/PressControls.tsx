@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useRef, type ButtonHTMLAttributes } from 'react'
 import { pressSettings, type PressCommand } from '../simulation/PressController'
+import { defaultWorkpiece, findWorkpiece, workpieceCatalogue } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
-
-const specimenNames = {
-  ball: 'Rubber sphere',
-  can: 'Aluminium can',
-}
 
 type Snapshot = ReturnType<PressSimulation['snapshot']>
 type Direction = Exclude<PressCommand, 'stop'>
@@ -21,12 +17,13 @@ export function PressControls({ simulation, readings, refresh }: Props) {
   const hold = useRef<Hold>(null)
   const { speed, force } = pressSettings
   const canControl = Boolean(simulation && readings)
-  const specimen = readings?.specimen ?? 'ball'
+  const specimen = readings?.specimen ?? defaultWorkpiece.id
   const isManual = !readings?.cycleActive
   const speedValue = readings?.speed ?? speed.initial
   const forceValue = readings?.maxForce ?? force.initial
   const compression = readings?.compression
-  let action = specimen === 'can' ? 'Run can test' : 'Run ball test'
+  const cycleLabel = findWorkpiece(specimen)?.press?.cycle?.label
+  let action = cycleLabel ?? 'Run test'
   if (readings?.cycleActive) action = readings.paused ? 'Resume' : 'Pause'
   else if (readings?.phase === 'Complete') action = 'Run again'
 
@@ -94,14 +91,16 @@ export function PressControls({ simulation, readings, refresh }: Props) {
         <h2>Workpiece</h2>
         <select aria-label="Workpiece" value={specimen} disabled={!canControl}
           onChange={(event) => {
+            const definition = workpieceCatalogue.find(({ id }) => id === event.currentTarget.value)
+            if (!definition) return
             hold.current = null
-            simulation?.reset(event.currentTarget.value as keyof typeof specimenNames)
+            simulation?.reset(definition.id)
             refresh()
           }}>
-          {Object.entries(specimenNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          {workpieceCatalogue.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
         <div className="workpiece-actions">
-          <button className="run-button" type="button" disabled={!canControl || (isManual && readings?.command !== 'stop')}
+          <button className="run-button" type="button" disabled={!canControl || !cycleLabel || (isManual && readings?.command !== 'stop')}
             onClick={() => { simulation?.toggleRun(); refresh() }}>
             <span className={action === 'Pause' ? 'icon-pause' : 'icon-play'} aria-hidden="true" />
             {action}

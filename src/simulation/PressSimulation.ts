@@ -1,15 +1,8 @@
-import {
-  ColliderDesc, EventQueue, RigidBodyDesc, World,
-  type Collider, type PrismaticImpulseJoint, type RigidBody, type SoftBody, type TempContactForceEvent,
-} from '@dimforge/rapier3d-compat'
-import { aluminiumCan, createCanRig } from '../objects/AluminiumCan.mjs'
-import { openGap, PressController, type PressCommand } from './PressController'
-import {
-  createRig, defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight, rubberBall, surfaceMeshIndex,
-} from './rig.mjs'
-
-export type Specimen = 'ball' | 'can' | 'block' | 'empty'
-export const blockSize = { width: 0.78, height: 0.72, depth: 0.78 }
+import { EventQueue, type TempContactForceEvent } from '@dimforge/rapier3d-compat'
+import { defaultWorkpiece } from '../objects/workpieceDefinitions'
+import { openGap, type PressCommand } from './PressController'
+import { defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
+import { createTrial, disposeTrial, settleSteps, type Specimen } from './trial'
 
 export const simulationSpeeds = [1, 0.5, 0.25] as const
 type SimulationSpeed = typeof simulationSpeeds[number]
@@ -19,122 +12,12 @@ export const iterationOptions = [4, 5, 6, 7, 8] as const
 type Substeps = typeof substepOptions[number]
 type SolverIterations = typeof iterationOptions[number]
 
-export function isCrushable(specimen: Specimen): specimen is 'ball' | 'can' {
-  return specimen === 'ball' || specimen === 'can'
-}
-
-export interface DeformableSurface {
-  positions: Float32Array
-  indices: Uint32Array
-  revision: number
-  minY: number
-  maxY: number
-}
-
 type Cycle = 'lowering' | 'loaded' | 'raising' | 'recovering' | 'complete'
-const settleSteps = 120
 const holdSteps = 180
 const stallSteps = 16
 
-interface Trial extends ReturnType<typeof createRig> {
-  controller: PressController
-  softBody?: { body: SoftBody; mesh: number }
-  block?: RigidBody
-  blockCollider?: Collider
-}
-
-function createUnsettledTrial(specimen: Specimen): Trial {
-  const rig = specimen === 'can' ? createCanRig() : createRig()
-  try {
-    const controller = new PressController(rig)
-    if (isCrushable(specimen)) {
-      const body = rig.world.createSoftBody(specimen === 'ball' ? rubberBall() : aluminiumCan())
-      return { ...rig, controller, softBody: { body, mesh: surfaceMeshIndex(body) } }
-    }
-
-    if (specimen === 'block') {
-      const { width, height, depth } = blockSize
-      const block = rig.world.createRigidBody(RigidBodyDesc.dynamic()
-        .setTranslation(0, height / 2, 0).setCanSleep(false))
-      const blockCollider = rig.world.createCollider(ColliderDesc.cuboid(width / 2, height / 2, depth / 2)
-        .setDensity(40 / (width * height * depth)).setFriction(0.7), block)
-      return { ...rig, controller, block, blockCollider }
-    }
-
-    return { ...rig, controller }
-  } catch (error) {
-    rig.world.free()
-    throw error
-  }
-}
-
-function saveSettledTrial(trial: Trial): () => Trial {
-  const { world, plate, plateCollider, joint, minGap, softBody, block, blockCollider } = trial
-  const snapshot = world.takeSnapshot()
-  const plateHandle = plate.handle
-  const plateColliderHandle = plateCollider.handle
-  const jointHandle = joint.handle
-  const bodyHandle = softBody?.body.handle
-  const mesh = softBody?.mesh
-  const blockHandle = block?.handle
-  const blockColliderHandle = blockCollider?.handle
-
-  return () => {
-    const restored = World.restoreSnapshot(snapshot)
-    try {
-      const rig = {
-        world: restored,
-        plate: restored.getRigidBody(plateHandle),
-        plateCollider: restored.getCollider(plateColliderHandle),
-        joint: restored.getImpulseJoint(jointHandle) as PrismaticImpulseJoint,
-        minGap,
-      }
-      return {
-        ...rig,
-        controller: new PressController(rig),
-        softBody: bodyHandle === undefined || mesh === undefined
-          ? undefined
-          : { body: restored.getSoftBody(bodyHandle), mesh },
-        block: blockHandle === undefined ? undefined : restored.getRigidBody(blockHandle),
-        blockCollider: blockColliderHandle === undefined ? undefined : restored.getCollider(blockColliderHandle),
-      }
-    } catch (error) {
-      restored.free()
-      throw error
-    }
-  }
-}
-
-const settledTrials = new Map<Specimen, () => Trial>()
-
-function createTrial(specimen: Specimen): Trial {
-  const restore = settledTrials.get(specimen)
-  if (restore) return restore()
-
-  const trial = createUnsettledTrial(specimen)
-  if (specimen === 'empty') return trial
-
-  // Let the workpiece settle on the plate before publishing any geometry.
-  try {
-    for (let i = 0; i < settleSteps; i++) trial.world.step()
-    const zero = { x: 0, y: 0, z: 0 }
-    const body = trial.softBody?.body
-    if (body) {
-      for (let i = 0; i < body.numParticles(); i++) body.setParticleVelocity(i, zero)
-    }
-    trial.block?.setLinvel(zero, false)
-    trial.block?.setAngvel(zero, false)
-    settledTrials.set(specimen, saveSettledTrial(trial))
-    return trial
-  } catch (error) {
-    trial.world.free()
-    throw error
-  }
-}
-
 export class PressSimulation {
-  specimen: Specimen = 'ball'
-  private trial: Trial
+  private trial: ReturnType<typeof createTrial>
   private readonly events: EventQueue
   private cycle?: Cycle
   private idleSteps = 0
@@ -148,28 +31,31 @@ export class PressSimulation {
   private disposed = false
   private performance = { frames: 0, steps: 0, solverMs: 0, elapsed: 0 }
   private metrics = { fps: 0, stepRate: 0, solverMs: 0, solverStepMs: undefined as number | undefined }
-  surface?: DeformableSurface
   paused = false
   plateY = openPlateY
   contactLoad = 0
 
   constructor() {
-    this.trial = createTrial(this.specimen)
+    this.trial = createTrial(defaultWorkpiece.id)
     let events: EventQueue | undefined
     try {
       events = new EventQueue(true)
       this.events = events
-      this.surface = this.createSurface(this.trial)
       this.refreshGeometry()
     } catch (error) {
       events?.free()
-      this.trial.world.free()
+      disposeTrial(this.trial)
       throw error
     }
   }
 
-  get block() {
-    return this.trial.block
+  get specimen() { return this.trial.specimen }
+  get workpiece() { return this.trial.workpiece }
+  get surface() { return this.workpiece?.surface }
+
+  private get loadCollider() {
+    const physics = this.workpiece?.physics
+    if (this.workpiece?.definition.press?.measureContactLoad && physics?.kind === 'rigid') return physics.collider
   }
 
   get press() {
@@ -206,30 +92,32 @@ export class PressSimulation {
     return !this.paused && (this.cycleActive || this.idleSteps > 0 || this.press.command !== 'stop')
   }
 
-  private get height() {
-    if (this.surface) return this.surface.maxY - this.surface.minY
-    if (this.trial.block) return blockSize.height
-  }
+  private get height() { return this.workpiece?.height }
 
   reset(specimen = this.specimen) {
     if (this.disposed) return
 
     const next = createTrial(specimen)
-    let surface = this.surface
+    let plateY: number
     try {
       next.controller.setSpeed(this.press.speed)
       next.controller.setMaxForce(this.press.maxForce)
       next.world.timestep = fixedStep / this.substeps
       next.world.numSolverIterations = this.solverIterations
-      if (specimen !== this.specimen) surface = this.createSurface(next)
+      plateY = next.plate.translation().y
+      if (next.workpiece && this.workpiece && specimen === this.specimen) {
+        next.workpiece.reuseSurfaceFrom(this.workpiece)
+      } else {
+        next.workpiece?.synchronise()
+      }
     } catch (error) {
-      next.world.free()
+      disposeTrial(next)
       throw error
     }
-    this.trial.world.free()
+    const previous = this.trial
     this.trial = next
-    this.surface = surface
-    this.specimen = specimen
+    this.plateY = plateY
+    disposeTrial(previous)
     this.cycle = undefined
     this.paused = false
     this.idleSteps = 0
@@ -239,7 +127,6 @@ export class PressSimulation {
     this.referenceHeight = undefined
     this.contactLoad = 0
     this.resetTiming()
-    this.refreshGeometry()
   }
 
   move(command: PressCommand) {
@@ -285,7 +172,7 @@ export class PressSimulation {
       return
     }
 
-    if (!isCrushable(this.specimen)) return
+    if (!this.workpiece?.definition.press?.cycle) return
     this.reset()
     this.referenceHeight = this.height
     this.cycle = 'lowering'
@@ -294,20 +181,21 @@ export class PressSimulation {
 
   private readonly collectForce = (event: TempContactForceEvent) => {
     const plate = this.trial.plateCollider.handle
-    const block = this.trial.blockCollider?.handle
+    const workpiece = this.loadCollider?.handle
     const a = event.collider1()
     const b = event.collider2()
-    if ((a === plate && b === block) || (a === block && b === plate)) {
+    if ((a === plate && b === workpiece) || (a === workpiece && b === plate)) {
       this.contactLoad += Math.abs(event.totalForce().y)
     }
   }
 
   private step() {
-    const { world, block } = this.trial
+    const { world } = this.trial
+    const observeLoad = this.loadCollider !== undefined
     this.contactLoad = 0
     for (let i = 0; i < this.substeps; i++) {
-      world.step(block ? this.events : undefined)
-      if (block) this.events.drainContactForceEvents(this.collectForce)
+      world.step(observeLoad ? this.events : undefined)
+      if (observeLoad) this.events.drainContactForceEvents(this.collectForce)
     }
     this.contactLoad /= this.substeps
 
@@ -364,38 +252,9 @@ export class PressSimulation {
     this.refreshGeometry()
   }
 
-  private createSurface({ softBody }: Trial): DeformableSurface | undefined {
-    return softBody && {
-      positions: softBody.body.meshVertices(softBody.mesh),
-      indices: softBody.body.meshIndices(softBody.mesh),
-      revision: 0,
-      minY: 0,
-      maxY: 0,
-    }
-  }
-
   private refreshGeometry() {
     this.plateY = this.trial.plate.translation().y
-    const { softBody } = this.trial
-    const surface = this.surface
-    if (!softBody || !surface) return
-    const positions = softBody.body.meshVertices(softBody.mesh)
-    let minY = Infinity
-    let maxY = -Infinity
-    let changed = false
-    for (let i = 0; i < positions.length; i += 3) {
-      minY = Math.min(minY, positions[i + 1])
-      maxY = Math.max(maxY, positions[i + 1])
-      changed ||= positions[i] !== surface.positions[i]
-        || positions[i + 1] !== surface.positions[i + 1]
-        || positions[i + 2] !== surface.positions[i + 2]
-    }
-    surface.minY = minY
-    surface.maxY = maxY
-    if (changed) {
-      surface.positions.set(positions)
-      surface.revision++
-    }
+    this.workpiece?.synchronise()
   }
 
   private resetTiming() {
@@ -435,7 +294,7 @@ export class PressSimulation {
       height,
       compression,
       gap: this.plateY - plateHalfHeight,
-      contactLoad: this.specimen === 'block' ? this.contactLoad : undefined,
+      contactLoad: this.loadCollider ? this.contactLoad : undefined,
       specimen: this.specimen,
       cycleActive: this.cycleActive,
       canPauseOrResume: this.canPauseOrResume,
@@ -451,6 +310,6 @@ export class PressSimulation {
     if (this.disposed) return
     this.disposed = true
     this.events.free()
-    this.trial.world.free()
+    disposeTrial(this.trial)
   }
 }
