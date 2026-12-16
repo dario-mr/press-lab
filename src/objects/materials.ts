@@ -7,6 +7,7 @@ export interface VolumetricMaterial {
   readonly poissonRatio: number
   readonly elasticDampingRatio: number
   readonly particleRadius: number
+  readonly linearDamping?: number
 }
 
 export interface ShellMaterial {
@@ -19,10 +20,18 @@ export interface ShellMaterial {
     readonly creep: number
     readonly limit: number
   }
+  readonly buckling?: {
+    readonly strain: number
+    readonly edgeFrequency: number
+    readonly bendFrequency: number
+    readonly yield: number
+  }
   readonly particleRadius: number
   readonly friction: number
   readonly restitution?: number
   readonly linearDamping: number
+  readonly pitchFrequency?: number
+  readonly neckReinforcement?: { readonly start: number; readonly frequency: number }
 }
 
 export interface RigidMaterial {
@@ -45,14 +54,16 @@ export const rubber = Object.freeze({
 } satisfies VolumetricMaterial)
 
 export const aluminium = Object.freeze({
-  edgeFrequency: 100,
-  edgeDampingRatio: 1,
-  bendFrequency: 35,
-  bendDampingRatio: 1,
-  plasticity: Object.freeze({ yield: 0.025, creep: 24, limit: 0.55 }),
-  particleRadius: 0.018,
+  edgeFrequency: 430,
+  edgeDampingRatio: 2.5,
+  bendFrequency: 200,
+  bendDampingRatio: 2.7,
+  plasticity: Object.freeze({ yield: 0.13, creep: 24, limit: 0.55 }),
+  // The formed shell is stiff until enough plastic strain creates a buckle.
+  buckling: Object.freeze({ strain: 0.12, edgeFrequency: 115, bendFrequency: 25, yield: 0.025 }),
+  particleRadius: 0.012,
   friction: 0.63,
-  linearDamping: 0.45,
+  linearDamping: 3,
 } satisfies ShellMaterial)
 
 export const rigidTestMaterial = Object.freeze({ friction: 0.7 } satisfies RigidMaterial)
@@ -60,5 +71,45 @@ export const rigidTestMaterial = Object.freeze({ friction: 0.7 } satisfies Rigid
 export const firedClay = Object.freeze({
   friction: 0.35,
   restitution: 0.02,
-  fracture: Object.freeze({ forceThreshold: 1250, sustainedSeconds: 0.15, fragmentFriction: 0.16 }),
+  fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.10, fragmentFriction: 0.13 }),
+} satisfies RigidMaterial)
+
+export const foam = Object.freeze({
+  edgeFrequency: 20,
+  edgeDampingRatio: 1.6,
+  youngModulus: 6200,
+  poissonRatio: 0.12,
+  elasticDampingRatio: 2,
+  particleRadius: 0.012,
+  linearDamping: 2.4,
+} satisfies VolumetricMaterial)
+
+export const springSteel = Object.freeze({
+  edgeFrequency: 185,
+  edgeDampingRatio: 0.7,
+  bendFrequency: 110,
+  bendDampingRatio: 0.8,
+  pitchFrequency: 48,
+  particleRadius: 0.007,
+  friction: 0.58,
+  linearDamping: 0.65,
+} satisfies ShellMaterial)
+
+export const bottlePlastic = Object.freeze({
+  // Stiff, well-damped walls keep the bottle from sagging and swaying under its own weight.
+  edgeFrequency: 250,
+  edgeDampingRatio: 2.5,
+  bendFrequency: 100,
+  bendDampingRatio: 2.5,
+  neckReinforcement: Object.freeze({ start: 0.87, frequency: 400 }),
+  plasticity: Object.freeze({ yield: 0.09, creep: 5, limit: 0.24 }),
+  particleRadius: 0.008,
+  friction: 0.8,
+  linearDamping: 1.5,
+} satisfies ShellMaterial)
+
+export const glazedCeramic = Object.freeze({
+  friction: 0.48,
+  restitution: 0.025,
+  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.055, fragmentFriction: 0.3 }),
 } satisfies RigidMaterial)

@@ -50,14 +50,43 @@ export function PressControls({ simulation, readings, refresh, toggleRun, reset 
     }
   }, [endHold])
 
-  function startHold(direction: Direction, button: HTMLButtonElement, input: Hold['input']) {
+  const startHold = useCallback((direction: Direction, button: HTMLButtonElement, input: Hold['input']) => {
     if (!simulation || simulation.placement || hold.current || (direction === 'lower' ? simulation.press.atBottom : simulation.press.atTop)) return
 
     hold.current = { direction, button, input }
     simulation.move(direction)
     if (simulation.paused) simulation.toggleRun()
     refresh()
-  }
+  }, [simulation, refresh])
+
+  // Hold ArrowDown or ArrowUp anywhere to lower or raise, like holding the buttons.
+  const lowerButton = useRef<HTMLButtonElement>(null)
+  const raiseButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const keys: Record<string, [Direction, typeof lowerButton]> = {
+      ArrowDown: ['lower', lowerButton], ArrowUp: ['raise', raiseButton],
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      const binding = keys[event.key]
+      const target = event.target
+      if (!binding || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      // Sliders and text fields use the arrow keys themselves.
+      if (target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable="true"]')) return
+      const [direction, button] = binding
+      if (!button.current || button.current.disabled) return
+      event.preventDefault()
+      if (!event.repeat) startHold(direction, button.current, event.key)
+    }
+    function onKeyUp(event: KeyboardEvent) {
+      if (keys[event.key]) endHold(undefined, event.key)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+    }
+  }, [startHold, endHold])
 
   function holdButton(direction: Direction): ButtonHTMLAttributes<HTMLButtonElement> {
     return {
@@ -97,13 +126,13 @@ export function PressControls({ simulation, readings, refresh, toggleRun, reset 
           <span aria-hidden="true">↺</span> Reset
         </button>
         <div className="action-row press-buttons">
-          <button className="secondary-button lower-button hold-button" type="button"
-            disabled={!canControl || readings?.atBottom}
+          <button ref={lowerButton} className="secondary-button lower-button hold-button" type="button"
+            aria-keyshortcuts="ArrowDown" title="Hold to lower (↓ key)" disabled={!canControl || readings?.atBottom}
             data-active={isManual && readings?.command === 'lower'} {...holdButton('lower')}>
             <span aria-hidden="true">↓</span> Lower
           </button>
-          <button className="secondary-button hold-button" type="button"
-            disabled={!canControl || readings?.atTop}
+          <button ref={raiseButton} className="secondary-button hold-button" type="button"
+            aria-keyshortcuts="ArrowUp" title="Hold to raise (↑ key)" disabled={!canControl || readings?.atTop}
             data-active={isManual && readings?.command === 'raise'} {...holdButton('raise')}>
             <span aria-hidden="true">↑</span> Raise
           </button>

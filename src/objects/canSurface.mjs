@@ -1,5 +1,5 @@
 export const canHeight = 1.06
-const segments = 20
+export const canSegments = 20
 const wallStart = 2
 const wallEnd = 9
 
@@ -10,10 +10,11 @@ const profile = [
   [1.035, 0.294], [canHeight, 0.301], [1.043, 0.267],
 ]
 
-export const canWallStart = wallStart * segments * 6
-export const canWallEnd = wallEnd * segments * 6
+export const canWallStart = wallStart * canSegments * 6
+export const canWallEnd = wallEnd * canSegments * 6
 
 export function canSurface() {
+  const segments = canSegments
   const vertices = []
   const faces = []
   for (const [ring, [y, radius]] of profile.entries()) {

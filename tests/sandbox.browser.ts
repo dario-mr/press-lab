@@ -126,6 +126,24 @@ test('creates from the catalogue, stacks on the bed, selects by click, and runs 
   await page.keyboard.up('Enter')
   await expect(lower).toHaveAttribute('data-active', 'false')
 
+  // Holding the arrow keys anywhere drives the press like the buttons.
+  const raise = page.getByRole('button', { name: 'Raise', exact: true })
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.down('ArrowDown')
+  await expect(lower).toHaveAttribute('data-active', 'true')
+  await page.keyboard.up('ArrowDown')
+  await expect(lower).toHaveAttribute('data-active', 'false')
+  await page.keyboard.down('ArrowUp')
+  await expect(raise).toHaveAttribute('data-active', 'true')
+  await page.keyboard.up('ArrowUp')
+  await expect(raise).toHaveAttribute('data-active', 'false')
+  // A focused slider keeps its own arrow keys.
+  const travelSpeed = page.getByRole('slider', { name: 'Travel speed' })
+  await travelSpeed.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(lower).toHaveAttribute('data-active', 'false')
+  await expect(travelSpeed).toHaveValue('0.5')
+
   await page.setViewportSize({ width: 1180, height: 720 })
   await expect.poll(async () => (await canvas.boundingBox())!.width).toBeLessThan(box.width)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720)
@@ -160,6 +178,60 @@ test('rejects invalid drops and cleans up interrupted, outside, and reset placem
   await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
   await drop('Can', [0, 0, 0.5])
   await expect(run).toBeEnabled()
+})
+
+test('renders, places and removes all seven detailed workpieces', async ({ page }) => {
+  // Seven physics objects under software WebGL outlast the default local timeout.
+  test.setTimeout(120_000)
+  const graphicsErrors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /shader error|GL_INVALID_OPERATION/i.test(message.text())) {
+      graphicsErrors.push(message.text())
+    }
+  })
+  const { drop, selection, run } = await sandbox(page)
+  const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
+  for (const [label, name] of [
+    ['Can', 'Aluminium can'], ['Rubber ball', 'Rubber sphere'], ['Brick', 'Clay brick'],
+    ['Sponge', 'Sponge'], ['Metal spring', 'Metal spring'], ['Plastic bottle', 'Plastic bottle'], ['Ceramic tile', 'Ceramic tile'],
+  ]) {
+    const tile = catalogue.getByRole('button', { name: label, exact: true })
+    await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(160)
+    await drop(label, [0, 0, 0.45])
+    await expect(selection.getByText(name, { exact: true })).toBeVisible()
+    if (name === 'Sponge') {
+      const greenPixels = await tile.locator('img').evaluate((img: HTMLImageElement) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
+        const context = canvas.getContext('2d')!
+        context.drawImage(img, 0, 0)
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+        let count = 0
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] > 200 && data[i + 1] > data[i] * 1.15 && data[i + 1] > data[i + 2] * 1.12) count++
+        }
+        return count
+      })
+      expect(greenPixels).toBeGreaterThan(30)
+    }
+    await expect(selection.getByRole('button', { name: 'Move' })).toBeEnabled()
+    await expect(selection.getByRole('button', { name: 'Rotate' })).toBeEnabled()
+    await selection.getByRole('button', { name: 'Delete' }).click()
+    await expect(run).toBeDisabled()
+  }
+  expect(graphicsErrors).toEqual([])
+})
+
+test('marks only the sponge unavailable if its GLB fails to load', async ({ page }) => {
+  await page.route(/\/sponge(?:-[^/]+)?\.glb$/, (route) => route.abort())
+  const { drop, selection } = await sandbox(page)
+  const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
+  const sponge = catalogue.getByRole('button', { name: 'Sponge unavailable', exact: true })
+  await expect(sponge).toBeDisabled()
+  await expect(sponge.locator('img')).toHaveCount(0)
+  await drop('Brick', [0, 0, 0.4])
+  await expect(selection.getByText('Clay brick', { exact: true })).toBeVisible()
 })
 
 test('moves a body directly, restores its last valid pose, duplicates and deletes by shortcut', async ({ page }) => {
@@ -329,11 +401,12 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(3)
+      expect(tiles).toHaveLength(7)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
-      for (const tile of tiles) {
-        expect(tile.y).toBeCloseTo(tiles[0].y)
+      for (const [index, tile] of tiles.entries()) {
+        expect(tile.y).toBeCloseTo(tiles[index - index % 3].y)
+        expect(tile.x).toBeCloseTo(tiles[index % 3].x)
         expect(tile.width).toBeCloseTo(tiles[0].width, 1)
       }
       const catalogueBox = (await catalogue.boundingBox())!

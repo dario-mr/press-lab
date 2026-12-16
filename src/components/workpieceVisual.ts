@@ -1,42 +1,73 @@
 import {
-  Box3, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide,
+  Box3, BoxGeometry, BufferAttribute, BufferGeometry, DirectionalLight, DoubleSide, FrontSide,
   HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sphere, Vector3, WebGLRenderer,
 } from 'three'
-import type { WorkpieceAppearance, WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { createPlacementDraft, type PlacementDraft } from '../simulation/placementDraft'
+import { detailedSurface } from './deformableDetail'
+import { applyWorkpieceFinish } from './workpieceFinish'
+import { hasWorkpieceAsset, importedMaterials, rigidAssetGeometry } from './workpieceAssets'
 
 export function workpieceGeometry(
-  positions: Float32Array, indices: Uint32Array | undefined, coating: WorkpieceAppearance['coating'],
+  positions: Float32Array, indices: Uint32Array | undefined, rest = positions,
 ) {
   const mesh = new BufferGeometry()
   mesh.setAttribute('position', new BufferAttribute(positions, 3))
+  mesh.setAttribute('restPosition', new BufferAttribute(rest, 3))
   if (indices) mesh.setIndex(new BufferAttribute(indices, 1))
-  if (coating && indices) {
-    const colours = new Float32Array(positions.length)
-    const base = new Color(coating.baseColor)
-    const coat = new Color(coating.color)
-    for (let offset = 0; offset < colours.length; offset += 3) base.toArray(colours, offset)
-    for (let i = coating.indexStart; i < coating.indexEnd; i++) coat.toArray(colours, indices[i] * 3)
-    mesh.setAttribute('color', new BufferAttribute(colours, 3))
-  }
   mesh.computeVertexNormals()
   return mesh
 }
 
-export function previewMesh({ definition, positions, indices }: PlacementDraft, ghost = false) {
+export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false, preview = false) {
   const appearance = definition.appearance
-  return new Mesh(workpieceGeometry(positions, indices, appearance?.coating), new MeshStandardMaterial({
+  const imported = hasWorkpieceAsset(definition.id)
+  const material = imported ? importedMaterials(definition.id) : new MeshStandardMaterial({
     color: appearance?.color ?? '#879499',
     metalness: appearance?.metalness, roughness: appearance?.roughness,
     side: appearance?.doubleSided ? DoubleSide : FrontSide,
-    vertexColors: Boolean(appearance?.coating), transparent: ghost, opacity: ghost ? 0.62 : 1,
-    depthWrite: !ghost, emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : 0.19,
-  }))
+  })
+  for (const layer of materialLayers(material)) {
+    if (ghost) layer.setValues({ transparent: true, opacity: layer.opacity * 0.62, depthWrite: false })
+    layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
+    if (!imported) applyWorkpieceFinish(layer, definition)
+  }
+  return material
+}
+
+export function materialLayers(material: MeshStandardMaterial | MeshStandardMaterial[]) {
+  return Array.isArray(material) ? material : [material]
+}
+
+export function rigidDisplayGeometry(definition: WorkpieceDefinition) {
+  if (hasWorkpieceAsset(definition.id)) return rigidAssetGeometry(definition)
+  const { width, height, depth } = definition.dimensions
+  const box = new BoxGeometry(width, height, depth)
+  // One material: per-face groups would collide with the fracture cap's material index.
+  box.clearGroups()
+  return box
+}
+
+export function previewMesh({ definition, positions, indices, source, resizeCenter }: PlacementDraft, ghost = false) {
+  let rest = source?.surface?.restPositions ?? positions
+  if (resizeCenter && definition.representation !== 'rigid') {
+    rest = positions.slice()
+    for (let i = 0; i < rest.length; i += 3) {
+      rest[i] += resizeCenter.x
+      rest[i + 1] += resizeCenter.y
+      rest[i + 2] += resizeCenter.z
+    }
+  }
+  const geometry = definition.representation === 'rigid'
+    ? rigidDisplayGeometry(definition)
+    : detailedSurface(definition, positions, indices, rest)?.geometry
+      ?? workpieceGeometry(positions, indices, rest)
+  return new Mesh(geometry, workpieceMaterial(definition, ghost, true))
 }
 
 export function disposePreview(mesh: ReturnType<typeof previewMesh>) {
   mesh.geometry.dispose()
-  mesh.material.dispose()
+  for (const material of materialLayers(mesh.material)) material.dispose()
 }
 
 const thumbnails = new Map<string, string>()
@@ -58,7 +89,7 @@ export function makeThumbnails(catalogue: readonly WorkpieceDefinition[]) {
     for (const definition of missing) {
       const mesh = previewMesh(createPlacementDraft(definition, definition.defaultPose))
       try {
-        mesh.material.emissiveIntensity = 0
+        for (const material of materialLayers(mesh.material)) material.emissiveIntensity = 0
         const bounds = new Box3().setFromObject(mesh)
         const center = bounds.getCenter(new Vector3())
         const radius = bounds.getBoundingSphere(new Sphere()).radius

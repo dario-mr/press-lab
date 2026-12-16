@@ -2,22 +2,24 @@ import { init, World, type RigidBody } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { beforeAll, expect, it } from 'vitest'
 import { fixedStep } from '../src/simulation/rig.mjs'
-import { createBrickFracture } from '../src/objects/brickFracture'
+import { createCuboidFracture } from '../src/objects/cuboidFracture'
+import { brickCoreSpans, brickSections } from '../src/objects/brickCores'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
-import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 
 const { brick } = workpieceDefinitions
 
 beforeAll(async () => { await init() })
 
-it('partitions the original cuboid into repeatable, irregular convex cells', () => {
+it('partitions the clay around the cores into repeatable, irregular convex cells', () => {
   const size = brick.dimensions
   const cells = brick.fracturePattern
-  const regenerated = createBrickFracture(size, 2173, cells.length)
-  expect(regenerated).toEqual(createBrickFracture(size, 2173, cells.length))
-  expect(regenerated).not.toEqual(createBrickFracture(size, 3333, cells.length))
+  const regenerated = createCuboidFracture(size, 2173, cells.length)
+  expect(regenerated).toEqual(createCuboidFracture(size, 2173, cells.length))
+  expect(regenerated).not.toEqual(createCuboidFracture(size, 3333, cells.length))
   expect(cells).toHaveLength(32)
-  expect(cells.reduce((sum, cell) => sum + cell.volume, 0)).toBeCloseTo(size.width * size.height * size.depth, 10)
+  const solidVolume = brickSections(size).reduce((sum, section) => sum + section.width * section.height * section.depth, 0)
+  expect(cells.reduce((sum, cell) => sum + cell.volume, 0)).toBeCloseTo(solidVolume, 10)
   expect(new Set(cells.map((cell) => cell.volume.toFixed(5))).size).toBeGreaterThan(8)
 
   for (const cell of cells) {
@@ -40,6 +42,32 @@ it('partitions the original cuboid into repeatable, irregular convex cells', () 
         expect(normal.dot(point.clone().sub(a))).toBeLessThan(1e-8)
       }
     }
+  }
+})
+
+it('keeps the cores hollow in the collider before and after resizing', () => {
+  const world = new World({ x: 0, y: 0, z: 0 })
+  try {
+    const specimen = WorkpieceInstance.spawn(world, brick)
+    specimen.activate()
+    const collider = specimen.loadCollider!
+    const pose = specimen.pose!
+    function checkCores(width: number, height: number) {
+      for (const { left, right } of brickCoreSpans()) {
+        const x = (left + right) * width / 2
+        for (const y of [0, -0.47 * height, 0.47 * height]) {
+          expect(collider.containsPoint({ x, y: pose.position.y + y, z: 0 })).toBe(false)
+        }
+      }
+      expect(collider.containsPoint({ ...pose.position, z: brick.dimensions.depth * 0.4 })).toBe(true)
+    }
+    checkCores(brick.dimensions.width, brick.dimensions.height)
+    const larger = scaledWorkpiece(brick, 1.3)
+    expect(specimen.resize(larger, pose)).toBe(true)
+    checkCores(larger.dimensions.width, larger.dimensions.height)
+    expect(specimen.physics!.body.mass()).toBeCloseTo(larger.mass, 4)
+  } finally {
+    world.free()
   }
 })
 

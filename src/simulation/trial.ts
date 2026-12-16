@@ -85,7 +85,7 @@ export function createTrial(specimen: Specimen): Trial {
     workpieces.set(workpiece.id, workpiece)
     workpiece.activate()
     // Settle the workpiece on the plate before publishing render data.
-    for (let i = 0; i < settleSteps; i++) rig.world.step()
+    for (let i = 0; i < settleSteps * 3 && workpiece.awake; i++) rig.world.step()
     workpiece.clearVelocity()
     settledTrials.set(specimen, saveSettledTrial(trial, workpiece))
     return trial

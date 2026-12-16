@@ -1,15 +1,16 @@
 import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
-import { BufferAttribute, BackSide, DoubleSide, DynamicDrawUsage, FrontSide, Mesh, PerspectiveCamera, type Group } from 'three'
+import { BufferAttribute, BackSide, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
-import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { floorY } from '../simulation/rig.mjs'
 import { HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
 import { SandboxInteraction, type GizmoMode } from './SandboxInteraction'
-import { workpieceGeometry } from './workpieceVisual'
+import { detailedSurface } from './deformableDetail'
+import { materialLayers, workpieceGeometry, workpieceMaterial } from './workpieceVisual'
 
 const target: [number, number, number] = [0, 1.02, 0]
 function expandSilhouette(shader: { vertexShader: string }) {
@@ -42,28 +43,35 @@ function LightingAndFloor() {
   )
 }
 
-function DeformableMesh({ surface, appearance, selected }: {
+function DeformableMesh({ surface, definition, selected }: {
   surface: DeformableSurface
-  appearance: WorkpieceAppearance
+  definition: WorkpieceDefinition
   selected: boolean
 }) {
-  const { coating } = appearance
   const revision = useRef(-1)
   const boundsRevision = useRef(-1)
+  const skin = useMemo(() => detailedSurface(
+    definition, surface.positions, surface.indices, surface.restPositions,
+  ), [definition, surface])
   const geometry = useMemo(() => {
-    const mesh = workpieceGeometry(surface.positions, surface.indices, coating)
+    const mesh = skin?.geometry ?? workpieceGeometry(surface.positions, surface.indices, surface.restPositions)
     const { position, normal } = mesh.attributes
     if (position instanceof BufferAttribute) position.setUsage(DynamicDrawUsage)
     if (normal instanceof BufferAttribute) normal.setUsage(DynamicDrawUsage)
     return mesh
-  }, [surface, coating])
+  }, [skin, surface])
+  const material = useMemo(() => workpieceMaterial(definition), [definition])
 
   useEffect(() => () => geometry.dispose(), [geometry])
+  useEffect(() => () => { for (const layer of materialLayers(material)) layer.dispose() }, [material])
   useFrame(() => {
     if (revision.current === surface.revision) return
     revision.current = surface.revision
-    geometry.attributes.position.needsUpdate = true
-    geometry.computeVertexNormals()
+    if (skin) skin.update(surface.positions)
+    else {
+      geometry.attributes.position.needsUpdate = true
+      geometry.computeVertexNormals()
+    }
   })
 
   return (
@@ -75,13 +83,7 @@ function DeformableMesh({ surface, appearance, selected }: {
         }
         Mesh.prototype.raycast.call(this, ...args)
       }}>
-      <meshStandardMaterial
-        color={appearance.color}
-        vertexColors={Boolean(coating)}
-        metalness={appearance.metalness}
-        roughness={appearance.roughness}
-        side={appearance.doubleSided ? DoubleSide : FrontSide}
-      />
+      <primitive attach="material" object={material} />
       {selected && <mesh geometry={geometry} raycast={() => null} frustumCulled={false}>
         <meshBasicMaterial color="#ffca52" side={BackSide} toneMapped={false} onBeforeCompile={expandSilhouette} />
       </mesh>}
@@ -152,7 +154,7 @@ function Scene({ simulation, interaction, selectedId, select, refresh, mode }: W
           return (
             <group key={workpiece.id} userData={{ workpieceId: workpiece.id }}>
               {surface
-                ? <DeformableMesh key={surface.id} surface={surface} appearance={appearance} selected={highlighted} />
+                ? <DeformableMesh key={surface.id} surface={surface} definition={workpiece.definition} selected={highlighted} />
                 : <RigidWorkpiece workpiece={workpiece} appearance={appearance} selected={highlighted} />}
             </group>
           )

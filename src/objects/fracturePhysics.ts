@@ -1,6 +1,6 @@
 import { ColliderDesc, RigidBodyDesc, type Collider, type RigidBody, type World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
-import { fragmentHullScale, type FragmentGeometry } from './brickFracture'
+import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
 import type { RigidMaterial } from './materials'
 
 export interface RigidFragment {
@@ -29,7 +29,7 @@ export function createFragments(
 
       const hull = Float32Array.from(geometry.vertices, (coordinate) => coordinate * fragmentHullScale)
       const descriptor = ColliderDesc.convexHull(hull)
-      if (!descriptor) throw new Error('Could not create a convex brick fragment')
+      if (!descriptor) throw new Error('Could not create a convex fragment')
       descriptor.setMass(density * geometry.volume)
         .setFriction(material.fracture?.fragmentFriction ?? material.friction)
         .setRestitution(material.restitution ?? 0)

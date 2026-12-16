@@ -1,0 +1,149 @@
+import { Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import brickUrl from '../assets/brick.glb?url'
+import canUrl from '../assets/cola-can.glb?url'
+import bottleUrl from '../assets/plastic-bottle.glb?url'
+import spongeUrl from '../assets/sponge.glb?url'
+import tileUrl from '../assets/ceramic-tile.glb?url'
+import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { clipGeometry } from './clipGeometry'
+import type { BottleCapRange } from './workpieceModels'
+
+interface Source {
+  readonly url: string
+  /** Turns the model's scene into the workpiece frame: Y up, long side along X. */
+  readonly transform?: Matrix4
+  /** Discards everything below this height, in the transformed model's units. */
+  readonly keepAbove?: number
+  /** Material of the bottle cap, which stays rigid while the shell deforms. */
+  readonly capMaterial?: string
+}
+
+const sources: Readonly<Record<string, Source>> = {
+  brick: { url: brickUrl, transform: new Matrix4().makeRotationY(Math.PI / 2) },
+  can: { url: canUrl },
+  bottle: {
+    url: bottleUrl,
+    // The scanned bottle leans about 4°; this is its measured body axis.
+    transform: new Matrix4().makeRotationFromQuaternion(
+      new Quaternion().setFromUnitVectors(new Vector3(1.38, 18.46, 0.44).normalize(), new Vector3(0, 1, 0)),
+    ),
+    capMaterial: 'Material.024',
+  },
+  sponge: { url: spongeUrl },
+  tile: {
+    url: tileUrl,
+    // The model is a stove tile standing on its edge: the painted face points along +Z.
+    transform: new Matrix4().set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1),
+    // Keep the glazed plate and drop the deep hollow flange behind it.
+    keepAbove: 27,
+  },
+}
+
+interface Asset {
+  /** Centred on its bounding box. */
+  geometry: BufferGeometry
+  materials: MeshStandardMaterial[]
+  size: Vector3
+}
+
+const assets = new Map<string, Asset>()
+let loading: Promise<ReadonlySet<string>> | undefined
+
+export function hasWorkpieceAsset(id: string) {
+  return id in sources
+}
+
+async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMaterial }: Source): Promise<Asset> {
+  const { scene } = await loader.loadAsync(url)
+  scene.updateMatrixWorld(true)
+  const parts: BufferGeometry[] = []
+  const materials: MeshStandardMaterial[] = []
+  let cap: BottleCapRange | undefined
+  let vertexCount = 0
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return
+    let part = object.geometry.clone().applyMatrix4(object.matrixWorld)
+    object.geometry.dispose()
+    if (transform) part.applyMatrix4(transform)
+    // Tangents would not follow the deforming surface; normal maps fall back to derivatives.
+    part.deleteAttribute('tangent')
+    if (!part.hasAttribute('normal')) part.computeVertexNormals()
+    if (keepAbove !== undefined) {
+      const kept = clipGeometry(part, [new Plane(new Vector3(0, -1, 0), keepAbove)])
+      part.dispose()
+      part = kept
+    }
+    const count = part.attributes.position.count
+    if (object.material.name === capMaterial) cap = { start: vertexCount, count }
+    vertexCount += count
+    parts.push(part)
+    materials.push(object.material)
+  })
+  if (capMaterial && !cap) throw new Error(`The model has no ${capMaterial} cap.`)
+  const geometry = parts.length === 1 ? parts[0] : mergeGeometries(parts, true)
+  if (parts.length > 1) for (const part of parts) part.dispose()
+  if (!geometry) throw new Error('The model has no compatible mesh.')
+  if (cap) geometry.userData.bottleCap = cap
+  geometry.computeBoundingBox()
+  const size = geometry.boundingBox!.getSize(new Vector3())
+  geometry.center()
+  return { geometry, materials, size }
+}
+
+export function loadWorkpieceAssets() {
+  if (loading) return loading
+  const loader = new GLTFLoader()
+  // The tile uses Sketchfab's legacy diffuse/gloss material, which three.js no longer reads.
+  // Keep its diffuse image and represent the glaze with the metallic-roughness model.
+  loader.register((parser) => ({
+    name: 'KHR_materials_pbrSpecularGlossiness',
+    async beforeRoot() {
+      for (const material of parser.json.materials ?? []) {
+        const legacy = material.extensions?.KHR_materials_pbrSpecularGlossiness
+        if (!legacy) continue
+        material.pbrMetallicRoughness = {
+          baseColorFactor: legacy.diffuseFactor,
+          baseColorTexture: legacy.diffuseTexture,
+          metallicFactor: 0,
+          roughnessFactor: 0.4,
+        }
+      }
+    },
+  }))
+  return loading = Promise.all(Object.entries(sources).map(async ([id, source]) => {
+    try {
+      assets.set(id, await loadAsset(loader, source))
+    } catch (error) {
+      console.warn(`The ${id} model could not load.`, error)
+    }
+  })).then(() => new Set(assets.keys()))
+}
+
+function getAsset(id: string) {
+  const asset = assets.get(id)
+  if (!asset) throw new Error(`The ${id} model is unavailable.`)
+  return asset
+}
+
+/** A copy of the model stretched to fill the box. */
+export function importedGeometry(id: string, box: Box3) {
+  const { geometry, size } = getAsset(id)
+  const target = box.getSize(new Vector3())
+  return geometry.clone()
+    .scale(target.x / size.x, target.y / size.y, target.z / size.z)
+    .translate(...box.getCenter(new Vector3()).toArray())
+}
+
+/** The model filling the workpiece's dimensions around its centre. */
+export function rigidAssetGeometry(definition: WorkpieceDefinition) {
+  const { width, height, depth } = definition.dimensions
+  const half = new Vector3(width / 2, height / 2, depth / 2)
+  return importedGeometry(definition.id, new Box3(half.clone().negate(), half))
+}
+
+export function importedMaterials(id: string) {
+  const materials = getAsset(id).materials.map((material) => material.clone())
+  return materials.length === 1 ? materials[0] : materials
+}

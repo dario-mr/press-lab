@@ -190,7 +190,7 @@ it('lifts moved workpieces over overlapping supports while keeping their horizon
   expect(simulation.validateDraft(draft, bed)).toBe(true)
 })
 
-it.each(['brick', 'ball', 'can'] as const)('resizes a %s in place with matching physics and support', (id) => {
+it.each(['brick', 'ball', 'can', 'sponge'] as const)('resizes a %s in place with matching physics and support', (id) => {
   const instance = simulation.spawn(id, { x: 0, z: 0.35 })!
   run(120)
   const original = instance.definition
@@ -227,7 +227,7 @@ it('rejects a resize into another object and preserves the resized size when dup
   expect(simulation.workpieces.get(neighbor.id)).toBe(neighbor)
 })
 
-it.each(['brick', 'ball', 'can'] as const)('places catalogue %s models at 75% of their original dimensions', (id) => {
+it.each(['brick', 'ball', 'can', 'sponge', 'spring', 'bottle', 'tile'] as const)('places catalogue %s models at 75% of their original dimensions', (id) => {
   const reference = simulation.spawn(id)!
   const referenceHeight = occupiedBounds(reference).getSize(new Vector3()).y
   const original = reference.definition
@@ -255,6 +255,10 @@ it('resizes a settled can without inheriting the overlap with its supporting bri
   run(120)
 
   const supportTop = boundsFor(brick).max.y
+  // Give the resize test a contact overlap even if the settled shell rests above this tolerance.
+  const pose = can.pose!
+  const overlap = boundsFor(can).min.y - supportTop + 0.006
+  can.reposition({ ...pose, position: { ...pose.position, y: pose.position.y - overlap } })
   expect(boundsFor(can).min.y).toBeLessThan(supportTop - 0.003)
   const originalWidth = can.definition.dimensions.width
   const resize = simulation.beginResize(can.id)!

@@ -1,8 +1,10 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
-import { createBrickFracture, type FragmentGeometry } from './brickFracture'
-import { canHeight, canSurface, canWallEnd, canWallStart } from './canSurface.mjs'
+import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
+import { canHeight, canSurface } from './canSurface.mjs'
+import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight, springSurface } from './catalogueGeometry'
+import { createCoredBrickFracture } from './brickCores'
 import {
-  aluminium, firedClay, rigidTestMaterial, rubber,
+  aluminium, bottlePlastic, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, springSteel,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -17,12 +19,6 @@ export interface WorkpieceAppearance {
   readonly roughness: number
   readonly doubleSided?: boolean
   readonly fractureColor?: string
-  readonly coating?: {
-    readonly baseColor: string
-    readonly color: string
-    readonly indexStart: number
-    readonly indexEnd: number
-  }
 }
 
 interface DefinitionMetadata {
@@ -31,7 +27,7 @@ interface DefinitionMetadata {
   readonly name: string
   readonly catalogueName?: string
   readonly description: string
-  readonly category: 'elastomers' | 'metals' | 'masonry' | 'diagnostics'
+  readonly category: 'elastomers' | 'metals' | 'masonry' | 'plastics' | 'diagnostics'
   readonly dimensions: { readonly width: number; readonly height: number; readonly depth: number }
   readonly mass: number
   readonly behaviours: readonly MaterialBehaviour[]
@@ -47,19 +43,22 @@ interface DefinitionMetadata {
 export type WorkpieceDefinition = DefinitionMetadata & (
   | {
     readonly representation: 'volumetric'
-    readonly geometry: { readonly radius: number; readonly detail: number; readonly latticeSpacing: number }
+    readonly geometry: { readonly latticeSpacing: number } & (
+      | { readonly shape: 'sphere'; readonly radius: number; readonly detail: number }
+      | { readonly shape: 'rounded-box' }
+    )
     readonly material: VolumetricMaterial
   }
   | {
     readonly representation: 'thin-shell'
-    readonly geometry: () => { vertices: number[]; faces: number[] }
+    readonly geometry: () => { vertices: number[]; faces: number[]; pitchEdges?: number[] }
     readonly material: ShellMaterial
     readonly selfContacts: boolean
     readonly crossingRecovery?: boolean
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'cuboid'
+    readonly geometry: 'cuboid' | 'cored-brick'
     readonly material: RigidMaterial
     readonly fracturePattern?: readonly FragmentGeometry[]
   }
@@ -74,7 +73,9 @@ function upright(y: number): WorkpiecePose {
 const ballDiameter = 0.9
 const blockSize = Object.freeze({ width: 0.78, height: 0.72, depth: 0.78 })
 const brickSize = Object.freeze({ width: 1.08, height: 0.48, depth: 0.63 })
-const brickSeed = 78661
+const brickSeed = 100822
+const spongeSize = Object.freeze({ width: 0.91, height: 0.2275, depth: 0.6083 })
+const tileSize = Object.freeze({ width: 0.96, height: 0.14, depth: 0.91 })
 
 export const workpieceDefinitions = Object.freeze({
   can: Object.freeze({
@@ -88,10 +89,7 @@ export const workpieceDefinitions = Object.freeze({
     behaviours: Object.freeze(['elastic', 'plastic'] as const),
     defaultPose: upright(aluminium.particleRadius + 0.008),
     appearance: Object.freeze({
-      color: '#ffffff', metalness: 0.32, roughness: 0.37, doubleSided: true,
-      coating: Object.freeze({
-        baseColor: '#b1bbc0', color: '#38aeb4', indexStart: canWallStart, indexEnd: canWallEnd,
-      }),
+      color: '#d20724', metalness: 0.12, roughness: 0.34, doubleSided: true,
     }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run can test' }), minGap: 0.36 }),
     representation: 'thin-shell',
@@ -113,7 +111,7 @@ export const workpieceDefinitions = Object.freeze({
     appearance: Object.freeze({ color: '#bb4237', metalness: 0.025, roughness: 0.48 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run ball test' }) }),
     representation: 'volumetric',
-    geometry: Object.freeze({ radius: ballDiameter / 2, detail: 4, latticeSpacing: 0.30 }),
+    geometry: Object.freeze({ shape: 'sphere', radius: ballDiameter / 2, detail: 4, latticeSpacing: 0.30 }),
     material: rubber,
   }),
   brick: Object.freeze({
@@ -126,12 +124,77 @@ export const workpieceDefinitions = Object.freeze({
     mass: 5.2,
     behaviours: Object.freeze(['rigid', 'brittle'] as const),
     defaultPose: upright(brickSize.height / 2),
-    appearance: Object.freeze({ color: '#a54e38', fractureColor: '#dc8d68', metalness: 0, roughness: 0.91 }),
+    appearance: Object.freeze({ color: '#954d43', fractureColor: '#bc7865', metalness: 0, roughness: 0.91 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run brick test' }), minGap: 0.025 }),
     representation: 'rigid',
-    geometry: 'cuboid',
+    geometry: 'cored-brick',
     material: firedClay,
-    fracturePattern: createBrickFracture(brickSize, brickSeed, 32),
+    fracturePattern: createCoredBrickFracture(brickSize, brickSeed),
+  }),
+  sponge: Object.freeze({
+    id: 'sponge',
+    name: 'Sponge',
+    description: 'Soft foam that compresses easily and slowly regains its shape.',
+    category: 'elastomers',
+    dimensions: spongeSize,
+    mass: 0.27,
+    behaviours: Object.freeze(['elastic'] as const),
+    defaultPose: upright(spongeSize.height / 2 + foam.particleRadius + 0.008),
+    appearance: Object.freeze({ color: '#e5ad35', metalness: 0, roughness: 0.94 }),
+    press: Object.freeze({ cycle: Object.freeze({ label: 'Run sponge test' }), minGap: 0.105 }),
+    representation: 'volumetric',
+    geometry: Object.freeze({ shape: 'rounded-box', latticeSpacing: 0.115 }),
+    material: foam,
+  }),
+  spring: Object.freeze({
+    id: 'spring',
+    name: 'Metal spring',
+    description: 'A steel coil that stores energy under load and rebounds on release.',
+    category: 'metals',
+    dimensions: Object.freeze({ width: springDiameter, height: springHeight, depth: springDiameter }),
+    mass: 1.85,
+    behaviours: Object.freeze(['mechanical', 'elastic'] as const),
+    defaultPose: upright(springSteel.particleRadius + 0.008),
+    appearance: Object.freeze({ color: '#aeb9ca', metalness: 0.56, roughness: 0.28 }),
+    press: Object.freeze({ cycle: Object.freeze({ label: 'Run spring test' }), minGap: 0.53 }),
+    representation: 'thin-shell',
+    geometry: springSurface,
+    material: springSteel,
+    selfContacts: true,
+  }),
+  bottle: Object.freeze({
+    id: 'bottle',
+    name: 'Plastic bottle',
+    description: 'An empty bottle that buckles and retains some creases.',
+    category: 'plastics',
+    dimensions: Object.freeze({ width: bottleDiameter, height: bottleHeight, depth: bottleDiameter }),
+    mass: 0.61,
+    behaviours: Object.freeze(['elastic', 'plastic'] as const),
+    defaultPose: upright(bottlePlastic.particleRadius + 0.008),
+    appearance: Object.freeze({ color: '#528cce', metalness: 0.04, roughness: 0.29, doubleSided: true }),
+    press: Object.freeze({ cycle: Object.freeze({ label: 'Run bottle test' }), minGap: 0.44 }),
+    representation: 'thin-shell',
+    geometry: bottleSurface,
+    material: bottlePlastic,
+    selfContacts: true,
+    crossingRecovery: true,
+  }),
+  tile: Object.freeze({
+    id: 'tile',
+    name: 'Ceramic tile',
+    catalogueName: 'Tile',
+    description: 'A thin glazed tile that snaps into sharp shards under load.',
+    category: 'masonry',
+    dimensions: tileSize,
+    mass: 2.45,
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    defaultPose: upright(tileSize.height / 2),
+    appearance: Object.freeze({ color: '#69a49d', fractureColor: '#e0cfac', metalness: 0.03, roughness: 0.29 }),
+    press: Object.freeze({ cycle: Object.freeze({ label: 'Run tile test' }), minGap: 0.025 }),
+    representation: 'rigid',
+    geometry: 'cuboid',
+    material: glazedCeramic,
+    fracturePattern: createCuboidFracture(tileSize, 62483, 15),
   }),
   block: Object.freeze({
     id: 'block',
@@ -199,7 +262,7 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
       ...base, ...metadata, material: { ...base.material, particleRadius },
       geometry: {
         ...base.geometry,
-        radius: base.geometry.radius * factor,
+        ...(base.geometry.shape === 'sphere' ? { radius: base.geometry.radius * factor } : {}),
         latticeSpacing: base.geometry.latticeSpacing * factor,
       },
     }
@@ -208,8 +271,8 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
   return {
     ...base, ...metadata, material: { ...base.material, particleRadius },
     geometry: () => {
-      const { vertices, faces } = base.geometry()
-      return { vertices: vertices.map((coordinate) => coordinate * factor), faces }
+      const surface = base.geometry()
+      return { ...surface, vertices: surface.vertices.map((coordinate) => coordinate * factor) }
     },
   }
 }

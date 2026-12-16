@@ -1,9 +1,11 @@
 import {
-  ColliderDesc, RigidBodyDesc, SoftBodyCellModel, SoftBodyDesc, SoftBodyMaterial,
+  ColliderDesc, Compound, Cuboid, RigidBodyDesc, SoftBodyCellModel, SoftBodyDesc, SoftBodyMaterial,
   type Collider, type RigidBody, type SoftBody, type World,
 } from '@dimforge/rapier3d-compat'
-import { IcosahedronGeometry, Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { volumeSurface } from './catalogueGeometry'
+import { brickSections } from './brickCores'
 import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
 
 export type WorkpiecePhysics =
@@ -20,10 +22,10 @@ function orientVertices(vertices: number[] | Float32Array, { x, y, z, w }: Workp
 }
 
 function tetrahedralLattice(
-  { radius, detail, latticeSpacing }: Extract<WorkpieceDefinition, { representation: 'volumetric' }>['geometry'],
+  definition: Extract<WorkpieceDefinition, { representation: 'volumetric' }>,
   orientation: WorkpiecePose['orientation'],
 ) {
-  const surface = new IcosahedronGeometry(radius, detail)
+  const surface = volumeSurface(definition)
   let indexed: ReturnType<typeof mergeVertices> | undefined
   try {
     surface.deleteAttribute('normal')
@@ -33,7 +35,7 @@ function tetrahedralLattice(
     if (!index) throw new Error('The volumetric surface requires triangle indices')
     const vertices = Float32Array.from(indexed.attributes.position.array)
     orientVertices(vertices, orientation)
-    return SoftBodyDesc.volumetric(vertices, Uint32Array.from(index.array), latticeSpacing, true)
+    return SoftBodyDesc.volumetric(vertices, Uint32Array.from(index.array), definition.geometry.latticeSpacing, true)
   } finally {
     indexed?.dispose()
     surface.dispose()
@@ -44,7 +46,7 @@ function volumetricBody(
   definition: Extract<WorkpieceDefinition, { representation: 'volumetric' }>,
   pose: WorkpiecePose,
 ) {
-  const descriptor = tetrahedralLattice(definition.geometry, pose.orientation)
+  const descriptor = tetrahedralLattice(definition, pose.orientation)
   if (!descriptor) throw new Error('Rapier could not generate the tetrahedral lattice')
 
   const config = definition.material
@@ -59,6 +61,7 @@ function volumetricBody(
     .setTranslation(pose.position)
     .setMaterial(material)
     .setParticleRadius(config.particleRadius)
+    .setLinearDamping(config.linearDamping ?? descriptor.linearDamping)
 }
 
 function shellEdges(faces: number[], vertexCount: number) {
@@ -93,10 +96,19 @@ function shellBody(
   definition: Extract<WorkpieceDefinition, { representation: 'thin-shell' }>,
   pose: WorkpiecePose,
 ) {
-  const { vertices, faces } = definition.geometry()
-  orientVertices(vertices, pose.orientation)
+  const { vertices, faces, pitchEdges } = definition.geometry()
   const { structural, bending } = shellEdges(faces, vertices.length / 3)
   const config = definition.material
+  const neckEdges: number[] = []
+  if (config.neckReinforcement) {
+    const neckStart = config.neckReinforcement.start * definition.dimensions.height
+    for (let i = 0; i < structural.length; i += 2) {
+      const a = structural[i]
+      const b = structural[i + 1]
+      if (vertices[a * 3 + 1] >= neckStart && vertices[b * 3 + 1] >= neckStart) neckEdges.push(a, b)
+    }
+  }
+  orientVertices(vertices, pose.orientation)
   const material = SoftBodyMaterial.uniform(config.edgeFrequency, config.edgeDampingRatio)
   material.bendSoftness = { naturalFrequency: config.bendFrequency, dampingRatio: config.bendDampingRatio }
   if (config.plasticity) {
@@ -107,7 +119,7 @@ function shellBody(
   const collider = ColliderDesc.ball(config.particleRadius).setFriction(config.friction)
     .setRestitution(config.restitution ?? 0)
 
-  return new SoftBodyDesc(vertices)
+  const descriptor = new SoftBodyDesc(vertices)
     .setSurface(faces)
     .setEdges(structural)
     .setBendEdges(bending)
@@ -117,8 +129,19 @@ function shellBody(
     .setParticleRadius(config.particleRadius)
     .setSurfaceCollider(collider)
     .setLinearDamping(config.linearDamping)
+    .setCanSleep(true)
     .setTranslation(pose.position)
     .setSelfContacts(definition.selfContacts)
+  if (pitchEdges && config.pitchFrequency !== undefined) {
+    const softness = { naturalFrequency: config.pitchFrequency, dampingRatio: config.edgeDampingRatio }
+    descriptor.addEdges(pitchEdges)
+      .setEdgeSoftness(pitchEdges, Array.from({ length: pitchEdges.length / 2 }, () => softness))
+  }
+  if (config.neckReinforcement) {
+    const softness = { naturalFrequency: config.neckReinforcement.frequency, dampingRatio: config.edgeDampingRatio }
+    descriptor.setEdgeSoftness(neckEdges, Array.from({ length: neckEdges.length / 2 }, () => softness))
+  }
+  return descriptor
 }
 
 function surfaceMeshIndex(body: SoftBody) {
@@ -128,15 +151,27 @@ function surfaceMeshIndex(body: SoftBody) {
   return 0
 }
 
+export function rigidShape(definition: Extract<WorkpieceDefinition, { representation: 'rigid' }>) {
+  if (definition.geometry === 'cored-brick') {
+    const sections = brickSections(definition.dimensions)
+    return new Compound(
+      sections.map(({ width, height, depth }) => new Cuboid(width / 2, height / 2, depth / 2)),
+      sections.map(({ center }) => center),
+      sections.map(() => ({ x: 0, y: 0, z: 0, w: 1 })),
+    )
+  }
+  const { width, height, depth } = definition.dimensions
+  return new Cuboid(width / 2, height / 2, depth / 2)
+}
+
 export function createWorkpiecePhysics(world: World, definition: WorkpieceDefinition, pose: WorkpiecePose): WorkpiecePhysics {
   if (definition.representation === 'rigid') {
-    const { width, height, depth } = definition.dimensions
     const { x, y, z } = pose.position
     const body = world.createRigidBody(RigidBodyDesc.dynamic()
-      .setTranslation(x, y, z).setRotation(pose.orientation).setCanSleep(false))
+      .setTranslation(x, y, z).setRotation(pose.orientation))
     try {
-      const collider = world.createCollider(ColliderDesc.cuboid(width / 2, height / 2, depth / 2)
-        .setDensity(definition.mass / (width * height * depth))
+      const collider = world.createCollider(new ColliderDesc(rigidShape(definition))
+        .setMass(definition.mass)
         .setFriction(definition.material.friction).setRestitution(definition.material.restitution ?? 0), body)
       return { kind: 'rigid', body, collider }
     } catch (error) {

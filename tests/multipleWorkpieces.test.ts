@@ -84,8 +84,10 @@ it('rejects overlapping or out-of-bounds placements and makes room for extra obj
   expect(simulation.workpieces.size).toBe(5)
 })
 
-it.each(['ball', 'can'] as const)('transfers a side impact between independent %s instances', (id) => {
-  const offset = id === 'can' ? 0.39 : 0.49
+it.each([
+  { id: 'ball', offset: 0.49, speed: 1 },
+  { id: 'can', offset: 0.39, speed: 1.5 },
+] as const)('transfers a side impact between independent $id instances', ({ id, offset, speed }) => {
   const left = spawn(id, { x: -offset, z: 0 })
   const right = spawn(id, { x: offset, z: 0 })
   run(60)
@@ -93,14 +95,51 @@ it.each(['ball', 'can'] as const)('transfers a side impact between independent %
   const physics = left.physics
   if (physics?.kind !== 'deformable') throw new Error('Expected a deformable workpiece')
   for (let i = 0; i < physics.body.numParticles(); i++) {
-    physics.body.setParticleVelocity(i, { x: 1, y: 0, z: 0 })
+    physics.body.setParticleVelocity(i, { x: speed, y: 0, z: 0 })
   }
   simulation.move('stop')
-  run(40)
-  expect(right.pose!.position.x).toBeGreaterThan(x + 0.02)
-  expect(right.pose!.position.x).toBeLessThan(1)
+  let furthest = x
+  for (let i = 0; i < 40; i++) {
+    run(1)
+    furthest = Math.max(furthest, right.pose!.position.x)
+  }
+  expect(furthest).toBeGreaterThan(x + 0.02)
+  expect(furthest).toBeLessThan(1)
   expect(left.surface!.positions).not.toBe(right.surface!.positions)
   expect(right.surface!.positions.every(Number.isFinite)).toBe(true)
+})
+
+it.each(['brick', 'ball'] as const)('keeps an airborne %s moving past the old one-second cutoff', (id) => {
+  const draft = simulation.beginPlacement(id, { x: 2, z: 1.6 })!
+  const workpiece = simulation.applyPlacement(draft, draft.initialPose)!
+  const restingHeight = workpiece.pose!.position.y
+  const physics = workpiece.physics!
+  const velocity = { x: 0, y: 7, z: 0 }
+  if (physics.kind === 'rigid') physics.body.setLinvel(velocity, true)
+  else for (let i = 0; i < physics.body.numParticles(); i++) physics.body.setParticleVelocity(i, velocity)
+
+  run(120)
+  expect(workpiece.pose!.position.y).toBeGreaterThan(restingHeight + 1)
+  run(240)
+  expect(Math.abs(workpiece.pose!.position.y - restingHeight)).toBeLessThan(0.06)
+})
+
+it('lets a stack sleep and wakes the upper piece when its support is removed', () => {
+  const [base, upper] = stack('brick', 'brick')
+  run(420)
+  expect(upper.physics!.body.isSleeping()).toBe(true)
+  const step = vi.spyOn(World.prototype, 'step')
+  try {
+    run(60)
+    expect(step).not.toHaveBeenCalled()
+  } finally {
+    step.mockRestore()
+  }
+
+  expect(simulation.remove(base.id)).toBe(true)
+  run(420)
+  expect(upper.pose!.position.y).toBeCloseTo(upper.definition.dimensions.height / 2, 2)
+  expect(upper.physics!.body.isSleeping()).toBe(true)
 })
 
 it.each(['ball', 'can'] as const)('compresses the %s under a brick and keeps the brick debris in the same world', (id) => {

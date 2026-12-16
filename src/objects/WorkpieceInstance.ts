@@ -2,11 +2,12 @@ import type { World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { createFragments, type RigidFragment } from './fracturePhysics'
 import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
-import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
+import { createWorkpiecePhysics, rigidShape, type WorkpiecePhysics } from './workpiecePhysics'
 
 export interface DeformableSurface {
   readonly id: number
   positions: Float32Array
+  readonly restPositions: Float32Array
   indices: Uint32Array
   revision: number
   minY: number
@@ -67,6 +68,7 @@ export class WorkpieceInstance {
   private renderSurface?: DeformableSurface
   private rigidFragments?: readonly RigidFragment[]
   private secondsAboveThreshold = 0
+  private shellBuckled = false
   private placedOrientation?: WorkpiecePose['orientation']
 
   private constructor(
@@ -106,6 +108,16 @@ export class WorkpieceInstance {
   get physics() { return this.binding }
   get surface() { return this.renderSurface }
   get fragments() { return this.rigidFragments }
+
+  get awake() {
+    if (this.rigidFragments) return this.rigidFragments.some(({ body }) => !body.isSleeping())
+    return this.state === 'active' && this.binding !== undefined && !this.binding.body.isSleeping()
+  }
+
+  wakeUp() {
+    this.binding?.body.wakeUp()
+    for (const { body } of this.rigidFragments ?? []) body.wakeUp()
+  }
 
   get loadCollider() {
     const physics = this.binding
@@ -149,9 +161,9 @@ export class WorkpieceInstance {
     const physics = this.binding
     if (!physics || !this.canResize) return false
     if (physics.kind === 'rigid') {
-      const { width, height, depth } = definition.dimensions
-      physics.collider.setHalfExtents({ x: width / 2, y: height / 2, z: depth / 2 })
-      physics.collider.setDensity(definition.mass / (width * height * depth))
+      if (definition.representation !== 'rigid') return false
+      physics.collider.setShape(rigidShape(definition))
+      physics.collider.setMass(definition.mass)
       physics.body.recomputeMassPropertiesFromColliders()
       this.currentDefinition = definition
       this.reposition(pose)
@@ -175,6 +187,7 @@ export class WorkpieceInstance {
     this.currentDefinition = definition
     this.spawnPose = pose
     this.placedOrientation = undefined
+    this.shellBuckled = false
     replacement.binding = undefined
     replacement.renderSurface = undefined
     return true
@@ -191,6 +204,29 @@ export class WorkpieceInstance {
       }
     }
     return { maxPlasticStrain, fractured: false }
+  }
+
+  updateBuckling() {
+    const { definition, binding } = this
+    if (this.shellBuckled || definition.representation !== 'thin-shell' || binding?.kind !== 'deformable') return
+    const buckling = definition.material.buckling
+    if (!buckling || binding.body.isSleeping()) return
+
+    const { body } = binding
+    const edges = body.numEdges()
+    let yieldedEdges = 0
+    for (let i = 0; i < edges; i++) {
+      if (Math.abs(body.edgePlasticStrain(i)) < buckling.strain) continue
+      // One local contact can dent the wall. Several yielded edges indicate a fold.
+      if (++yieldedEdges < 3) continue
+      const material = body.material()
+      material.edgeSoftness = { ...material.edgeSoftness, naturalFrequency: buckling.edgeFrequency }
+      material.bendSoftness = { ...material.bendSoftness, naturalFrequency: buckling.bendFrequency }
+      material.edgePlasticYield = buckling.yield
+      body.setMaterial(material)
+      this.shellBuckled = true
+      break
+    }
   }
 
   observeCompression(force: number, dt: number) {
@@ -276,13 +312,16 @@ export class WorkpieceInstance {
     if (this.state !== 'active' || physics?.kind !== 'deformable') return
 
     const positions = physics.body.meshVertices(physics.mesh)
-    const surface = reuse ?? {
-      id: this.id,
-      positions,
-      indices: physics.body.meshIndices(physics.mesh),
-      revision: 0,
-      minY: 0,
-      maxY: 0,
+    let surface = reuse
+    if (!surface) {
+      const { position, orientation } = this.spawnPose
+      const inverse = new Quaternion().copy(orientation).invert()
+      const point = new Vector3()
+      const restPositions = positions.slice()
+      for (let i = 0; i < positions.length; i += 3) {
+        point.fromArray(positions, i).sub(position).applyQuaternion(inverse).toArray(restPositions, i)
+      }
+      surface = { id: this.id, positions, restPositions, indices: physics.body.meshIndices(physics.mesh), revision: 0, minY: 0, maxY: 0 }
     }
     this.publishSurface(surface, positions)
   }

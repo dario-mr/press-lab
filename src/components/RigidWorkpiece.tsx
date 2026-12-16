@@ -1,23 +1,28 @@
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { BackSide, BufferAttribute, BufferGeometry, Color, type Mesh } from 'three'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { BackSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { fragmentHullScale } from '../objects/brickFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import { fragmentDisplayGeometry } from './fragmentGeometry'
+import { applyWorkpieceFinish } from './workpieceFinish'
+import { materialLayers, rigidDisplayGeometry, workpieceMaterial } from './workpieceVisual'
 
-function BodyMesh({ body, active, geometry, children }: {
+function BodyMesh({ body, active, hold, geometry, children }: {
   body: RigidBody
   active: () => boolean
+  /** Keeps the mesh visible at its last pose after the body stops being active. */
+  hold?: () => boolean
   geometry?: BufferGeometry
   children: ReactNode
 }) {
   const mesh = useRef<Mesh>(null)
   useFrame(() => {
     if (!mesh.current) return
-    mesh.current.visible = active()
-    if (!mesh.current.visible) return
+    const live = active()
+    mesh.current.visible = live || Boolean(hold?.())
+    if (!live) return
 
     const position = body.translation()
     const orientation = body.rotation()
@@ -27,37 +32,15 @@ function BodyMesh({ body, active, geometry, children }: {
   return <mesh ref={mesh} geometry={geometry} castShadow receiveShadow>{children}</mesh>
 }
 
-function FragmentMesh({ fragment, workpiece, appearance, selected }: {
+function FragmentMesh({ fragment, workpiece, geometry, material }: {
   fragment: RigidFragment
   workpiece: WorkpieceInstance
-  appearance: WorkpieceAppearance
-  selected: boolean
+  geometry: BufferGeometry
+  material: MeshStandardMaterial[]
 }) {
-  const geometry = useMemo(() => {
-    const { vertices, indices, exteriorIndexCount } = fragment.geometry
-    const mesh = new BufferGeometry()
-    const positions = new Float32Array(indices.length * 3)
-    const colors = new Float32Array(positions.length)
-    const exterior = new Color(appearance.color)
-    const interior = new Color(appearance.fractureColor ?? appearance.color)
-    for (let i = 0; i < indices.length; i++) {
-      const offset = indices[i] * 3
-      positions[i * 3] = vertices[offset] * fragmentHullScale
-      positions[i * 3 + 1] = vertices[offset + 1] * fragmentHullScale
-      positions[i * 3 + 2] = vertices[offset + 2] * fragmentHullScale
-      const color = i < exteriorIndexCount ? exterior : interior
-      color.toArray(colors, i * 3)
-    }
-    mesh.setAttribute('position', new BufferAttribute(positions, 3))
-    mesh.setAttribute('color', new BufferAttribute(colors, 3))
-    mesh.computeVertexNormals()
-    return mesh
-  }, [fragment.geometry, appearance])
-  useEffect(() => () => geometry.dispose(), [geometry])
-
   return (
     <BodyMesh body={fragment.body} active={() => workpiece.lifecycle === 'fractured'} geometry={geometry}>
-      <meshStandardMaterial vertexColors emissive="#ffc76d" emissiveIntensity={selected ? 0.21 : 0} metalness={appearance.metalness} roughness={appearance.roughness} />
+      <primitive attach="material" object={material} />
     </BodyMesh>
   )
 }
@@ -67,24 +50,55 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   appearance: WorkpieceAppearance
   selected: boolean
 }) {
+  const definition = workpiece.definition
   const fragments = workpiece.fragments
-  if (fragments) {
+  const geometry = useMemo(() => rigidDisplayGeometry(definition), [definition])
+  const material = useMemo(() => workpieceMaterial(definition), [definition])
+  const pattern = definition.representation === 'rigid' ? definition.fracturePattern : undefined
+  const fragmentMaterial = useMemo(() => {
+    if (!pattern) return
+    const broken = new MeshStandardMaterial({
+      color: appearance.fractureColor ?? appearance.color, metalness: 0, roughness: 0.93, emissive: '#ffc76d',
+    })
+    applyWorkpieceFinish(broken, definition, true)
+    return [...materialLayers(workpieceMaterial(definition)), broken]
+  }, [pattern, definition, appearance])
+  // Cut the pieces up front: doing it at the moment of fracture stalls the frame that should show them.
+  const pieces = useMemo(() => {
+    if (!pattern || !fragmentMaterial) return
+    const model = geometry.index ? geometry.toNonIndexed() : geometry
+    try {
+      return pattern.map((fragment) => fragmentDisplayGeometry(
+        model, fragment, definition.dimensions, fragmentMaterial.length - 1,
+      ))
+    } finally {
+      if (model !== geometry) model.dispose()
+    }
+  }, [pattern, fragmentMaterial, geometry, definition])
+  const fragmentsShown = useRef(false)
+  const showingFragments = Boolean(fragments && pieces && fragmentMaterial)
+  useLayoutEffect(() => { fragmentsShown.current = showingFragments }, [showingFragments])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  useEffect(() => () => { for (const layer of materialLayers(material)) layer.dispose() }, [material])
+  useEffect(() => () => { for (const layer of fragmentMaterial ?? []) layer.dispose() }, [fragmentMaterial])
+  useEffect(() => () => { for (const piece of pieces ?? []) piece.dispose() }, [pieces])
+  useEffect(() => {
+    for (const layer of fragmentMaterial ?? []) layer.emissiveIntensity = selected ? 0.21 : 0
+  }, [fragmentMaterial, selected])
+
+  if (fragments && pieces && fragmentMaterial) {
     return fragments.map((fragment, index) => (
-      <FragmentMesh key={index} fragment={fragment} workpiece={workpiece} appearance={appearance} selected={selected} />
+      <FragmentMesh key={index} fragment={fragment} workpiece={workpiece} geometry={pieces[index]} material={fragmentMaterial} />
     ))
   }
   const physics = workpiece.physics
   if (physics?.kind !== 'rigid') return null
 
-  const { width, height, depth } = workpiece.definition.dimensions
   return (
-    <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'}>
-      <boxGeometry args={[width, height, depth]} />
-      <meshStandardMaterial
-        color={appearance.color} metalness={appearance.metalness} roughness={appearance.roughness}
-      />
-      {selected && <mesh raycast={() => null}>
-        <boxGeometry args={[width + 0.022, height + 0.022, depth + 0.022]} />
+    <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'}
+      hold={() => workpiece.lifecycle === 'fractured' && !fragmentsShown.current} geometry={geometry}>
+      <primitive attach="material" object={material} />
+      {selected && <mesh raycast={() => null} geometry={geometry} scale={1.028}>
         <meshBasicMaterial color="#ffca52" side={BackSide} toneMapped={false} />
       </mesh>}
     </BodyMesh>

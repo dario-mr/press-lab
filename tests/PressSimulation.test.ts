@@ -455,7 +455,7 @@ describe('brittle brick', () => {
       }
       expect(simulation.snapshot()).toMatchObject({ phase: 'Complete', atTop: true, fragmentCount })
       expect(fastest).toBeLessThan(5)
-      expect(minimumGap).toBeLessThan(0.34)
+      expect(minimumGap).toBeLessThan(workpieceDefinitions.brick.dimensions.height * 0.8)
       const positions = simulation.workpiece!.fragments!.flatMap(({ body }) => {
         const { x, y, z } = body.translation()
         return [x, y, z]

@@ -1,0 +1,58 @@
+import { Box3, BufferAttribute, BufferGeometry, Plane, Triangle, Vector3 } from 'three'
+import type { FragmentGeometry } from '../objects/cuboidFracture'
+import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { clipGeometry } from './clipGeometry'
+
+const tolerance = 1e-6
+
+/**
+ * Cuts one fracture cell out of the intact display model, in the fragment's body frame.
+ * Cell faces inside the workpiece clip the model and are drawn as caps with `capMaterial`;
+ * faces on the workpiece's boundary keep the model's own surface.
+ */
+export function fragmentDisplayGeometry(
+  model: BufferGeometry, fragment: FragmentGeometry, dimensions: WorkpieceDefinition['dimensions'], capMaterial: number,
+) {
+  const { center, vertices, indices } = fragment
+  const half = [dimensions.width / 2, dimensions.height / 2, dimensions.depth / 2]
+  const points: Vector3[] = []
+  for (let i = 0; i < vertices.length; i += 3) points.push(new Vector3().fromArray(vertices, i).add(center))
+
+  const planes: Plane[] = []
+  const caps: Vector3[] = []
+  const normals: Vector3[] = []
+  for (let i = 0; i < indices.length; i += 3) {
+    const triangle = new Triangle(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]])
+    const plane = triangle.getPlane(new Plane())
+    const { normal, constant } = plane
+    const boundary = normal.toArray().some((value, axis) =>
+      Math.abs(Math.abs(value) - 1) < tolerance && Math.abs(-constant - half[axis]) < tolerance)
+    if (boundary) continue
+    if (!planes.some((other) => other.normal.distanceTo(normal) < tolerance && Math.abs(other.constant - constant) < tolerance)) {
+      planes.push(plane)
+    }
+    caps.push(triangle.a, triangle.b, triangle.c)
+    normals.push(normal, normal, normal)
+  }
+
+  const bounds = new Box3().setFromPoints(points).expandByScalar(tolerance)
+  const clipped = clipGeometry(model, planes, bounds)
+  const surfaceCount = clipped.attributes.position.count
+  const count = surfaceCount + caps.length
+  const geometry = new BufferGeometry()
+  for (const { start, count, materialIndex } of clipped.groups) geometry.addGroup(start, count, materialIndex)
+  for (const [name, attribute] of Object.entries(clipped.attributes)) {
+    const values = new Float32Array(count * attribute.itemSize)
+    values.set(attribute.array as Float32Array)
+    const extra = name === 'position' ? caps : name === 'normal' ? normals : undefined
+    extra?.forEach((vector, i) => vector.toArray(values, (surfaceCount + i) * 3))
+    geometry.setAttribute(name, new BufferAttribute(values, attribute.itemSize))
+  }
+  clipped.dispose()
+  if (!geometry.groups.length) geometry.addGroup(0, surfaceCount, 0)
+  geometry.addGroup(surfaceCount, caps.length, capMaterial)
+  // The fracture finish samples the intact workpiece's frame, so grain continues across pieces.
+  geometry.setAttribute('restPosition', geometry.attributes.position.clone())
+  // Drawn at full size, not the collider's clearance scale, so the pieces start exactly where the intact model was.
+  return geometry.translate(-center.x, -center.y, -center.z)
+}

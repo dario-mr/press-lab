@@ -1,4 +1,5 @@
-import { Box3, BoxGeometry, IcosahedronGeometry, Quaternion, Vector3, type BufferGeometry } from 'three'
+import { Box3, BoxGeometry, Quaternion, Vector3 } from 'three'
+import { volumeSurface } from '../objects/catalogueGeometry'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
 import { occupiedBounds } from './placement'
@@ -22,9 +23,9 @@ function authoredSurface(definition: WorkpieceDefinition) {
     return { positions: Float32Array.from(vertices), indices: Uint32Array.from(faces) }
   }
   const { width, height, depth } = definition.dimensions
-  const mesh: BufferGeometry = definition.representation === 'rigid'
+  const mesh = definition.representation === 'rigid'
     ? new BoxGeometry(width, height, depth)
-    : new IcosahedronGeometry(definition.geometry.radius, definition.geometry.detail)
+    : volumeSurface(definition)
   try {
     const index = mesh.getIndex()
     return {

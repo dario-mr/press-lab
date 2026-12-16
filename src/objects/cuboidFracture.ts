@@ -71,7 +71,7 @@ function cellGeometry(planes: Plane[], seed: Vector3): FragmentGeometry {
       triangles.push(face[0].index, face[i].index, face[i + 1].index)
     }
   }
-  if (volume <= epsilon) throw new Error('Brick fracture produced a degenerate cell')
+  if (volume <= epsilon) throw new Error('Fracture produced a degenerate cell')
   centroid.divideScalar(volume).add(seed)
   return Object.freeze({
     center: Object.freeze({ x: centroid.x, y: centroid.y, z: centroid.z }),
@@ -82,10 +82,11 @@ function cellGeometry(planes: Plane[], seed: Vector3): FragmentGeometry {
   })
 }
 
-export function createBrickFracture(
+export function createCuboidFracture(
   { width, height, depth }: { width: number; height: number; depth: number },
   seed: number,
   fragmentCount: number,
+  interiorFaces: readonly ('top' | 'bottom' | 'front' | 'back')[] = [],
 ): readonly FragmentGeometry[] {
   let state = seed >>> 0
   function sample() {
@@ -99,15 +100,15 @@ export function createBrickFracture(
     const point = new Vector3(width * sample(), height * sample(), depth * sample())
     if (seeds.every((other) => point.distanceToSquared(other) > separationSquared)) seeds.push(point)
   }
-  if (seeds.length < fragmentCount) throw new Error('Could not distribute brick fracture seeds')
+  if (seeds.length < fragmentCount) throw new Error('Could not distribute fracture seeds')
 
   const bounds: Plane[] = [
     { normal: new Vector3(1, 0, 0), distance: width / 2 },
     { normal: new Vector3(-1, 0, 0), distance: width / 2 },
-    { normal: new Vector3(0, 1, 0), distance: height / 2 },
-    { normal: new Vector3(0, -1, 0), distance: height / 2 },
-    { normal: new Vector3(0, 0, 1), distance: depth / 2 },
-    { normal: new Vector3(0, 0, -1), distance: depth / 2 },
+    { normal: new Vector3(0, 1, 0), distance: height / 2, interior: interiorFaces.includes('top') },
+    { normal: new Vector3(0, -1, 0), distance: height / 2, interior: interiorFaces.includes('bottom') },
+    { normal: new Vector3(0, 0, 1), distance: depth / 2, interior: interiorFaces.includes('front') },
+    { normal: new Vector3(0, 0, -1), distance: depth / 2, interior: interiorFaces.includes('back') },
   ]
 
   return Object.freeze(seeds.map((point) => {

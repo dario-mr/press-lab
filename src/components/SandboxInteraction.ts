@@ -4,7 +4,7 @@ import { workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../o
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, type PlacementDraft } from '../simulation/placementDraft'
 import { floorY, plateHalfWidth } from '../simulation/rig.mjs'
-import { disposePreview, previewMesh } from './workpieceVisual'
+import { disposePreview, materialLayers, previewMesh } from './workpieceVisual'
 
 export type GizmoMode = 'translate' | 'rotate' | 'scale'
 
@@ -205,8 +205,10 @@ export class SandboxInteraction {
     mesh.scale.setScalar(factor)
     mesh.position.copy(pose.position)
     mesh.quaternion.copy(pose.orientation)
-    mesh.material.emissive.set(valid ? '#ffc74d' : '#ff2929')
-    mesh.material.emissiveIntensity = valid ? 0.13 : 0.88
+    for (const material of materialLayers(mesh.material)) {
+      material.emissive.set(valid ? '#ffc74d' : '#ff2929')
+      material.emissiveIntensity = valid ? 0.13 : 0.88
+    }
     this.canvas.dataset.placement = valid ? 'valid' : 'invalid'
     this.updatePivot()
   }

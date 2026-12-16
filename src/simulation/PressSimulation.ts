@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { EventQueue, type Collider, type TempContactForceEvent } from '@dimforge/rapier3d-compat'
+import { EventQueue, type Collider, type TempContactForceEvent, type World } from '@dimforge/rapier3d-compat'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, type Placement } from './placement'
@@ -26,9 +26,12 @@ export class PressSimulation {
   private trial: ReturnType<typeof createTrial>
   private readonly events: EventQueue
   private experiment = false
+  // Clearance that protects the experiment's objects during a run; manual travel may go lower.
+  private runGap = closedGap
+  private crossingRecovery?: { world: World; enabled: boolean }
   private draft?: PlacementDraft
   private revision = 0
-  private readonly loadedWorkpieces = new Map<WorkpieceInstance, { collider: Collider; impulse: number }>()
+  private readonly loadedWorkpieces = new Map<number, { workpiece: WorkpieceInstance; collider: Collider; impulse: number }>()
   private cycle?: Cycle
   private idleSteps = 0
   private stillSteps = 0
@@ -98,7 +101,12 @@ export class PressSimulation {
   }
 
   private get running() {
-    return !this.draft && !this.paused && (this.cycleActive || this.idleSteps > 0 || this.press.command !== 'stop')
+    if (this.draft || this.paused) return false
+    if (this.cycleActive || this.idleSteps > 0 || this.press.command !== 'stop') return true
+    for (const workpiece of this.workpieces.values()) {
+      if (workpiece.awake) return true
+    }
+    return false
   }
 
   private get height() { return this.experiment ? undefined : this.workpiece?.height }
@@ -222,6 +230,7 @@ export class PressSimulation {
         instance.reposition(pose)
       }
       this.trial.world.propagateModifiedBodyPositionsToColliders()
+      for (const workpiece of this.workpieces.values()) workpiece.wakeUp()
       this.configureExperiment(true)
       this.cycle = undefined
       this.idleSteps = settleSteps
@@ -244,6 +253,7 @@ export class PressSimulation {
     const openForPlacement = this.canSpawn
     instance.dispose()
     this.trial.workpieces.delete(id)
+    for (const workpiece of this.workpieces.values()) workpiece.wakeUp()
     this.configureExperiment(openForPlacement)
     this.idleSteps = settleSteps
     this.revision++
@@ -272,17 +282,15 @@ export class PressSimulation {
     this.contactLoad = 0
 
     let minGap: number | undefined
-    let crossingRecovery = false
     for (const { definition, lifecycle } of this.workpieces.values()) {
       // The can's larger clearance also protects it when loaded by another workpiece.
       if (lifecycle === 'active' || definition.behaviours.includes('brittle')) {
         const clearance = definition.press?.minGap
         if (clearance !== undefined) minGap = Math.max(minGap ?? clearance, clearance)
       }
-      if (definition.representation === 'thin-shell' && definition.crossingRecovery) crossingRecovery = true
     }
-    this.press.setTravelLimits(minGap ?? closedGap, experimentOpenGap)
-    setCrossingRecovery(this.trial.world, crossingRecovery)
+    this.runGap = minGap ?? closedGap
+    this.press.setTravelLimits(this.cycleActive ? this.runGap : closedGap, experimentOpenGap)
     if (openForPlacement && this.plateY < experimentOpenGap + plateHalfHeight) {
       this.plateY = experimentOpenGap + plateHalfHeight
       this.trial.plate.setTranslation({ x: 0, y: this.plateY, z: 0 }, true)
@@ -341,6 +349,7 @@ export class PressSimulation {
     this.stillSteps = 0
     this.idleSteps = holdSteps
     if (command === 'lower') this.referenceHeight ??= this.height
+    if (this.experiment) this.press.setTravelLimits(closedGap, this.press.maxGap)
     this.press.move(command)
   }
 
@@ -382,11 +391,14 @@ export class PressSimulation {
 
     if (this.experiment) {
       if (this.workpieces.size === 0 || !this.press.atTop) return
+      this.press.setTravelLimits(this.runGap, this.press.maxGap)
     } else {
       if (!this.workpiece?.definition.press?.cycle) return
       this.reset()
     }
     this.referenceHeight = this.height
+    this.cycleTravel = 0
+    this.stillSteps = 0
     this.cycle = 'lowering'
     this.press.move('lower')
   }
@@ -414,17 +426,29 @@ export class PressSimulation {
     if (observeLoad && workpiece) this.applyCompression(workpiece, this.contactLoad)
   }
 
+  private readonly collectPlatenImpulse = (event: TempContactForceEvent) => {
+    const plate = this.trial.plateCollider.handle
+    const a = event.collider1()
+    const b = event.collider2()
+    const entry = this.loadedWorkpieces.get(a === plate ? b : b === plate ? a : -1)
+    if (entry) entry.impulse += Math.abs(event.totalForce().y) * this.trial.world.timestep
+  }
+
   private stepExperiment() {
-    const { world } = this.trial
+    const { world, plateCollider } = this.trial
     const loaded = this.loadedWorkpieces
     for (const workpiece of this.workpieces.values()) {
       const collider = workpiece.loadCollider
-      if (collider) loaded.set(workpiece, { collider, impulse: 0 })
+      if (collider) loaded.set(collider.handle, { workpiece, collider, impulse: 0 })
     }
     for (let i = 0; i < this.substeps; i++) {
-      world.step()
+      world.step(loaded.size ? this.events : undefined)
+      if (loaded.size) this.events.drainContactForceEvents(this.collectPlatenImpulse)
       for (const entry of loaded.values()) {
         world.contactPairsWith(entry.collider, (other) => {
+          // Force events include the platen's compound contacts even when its manifolds
+          // report no impulses after a coupled rigid and soft-body solve.
+          if (other.handle === plateCollider.handle) return
           world.contactPair(entry.collider, other, (manifold, flipped) => {
             // The outward normal points toward the other collider. Count loading from above
             // and exclude the opposing support reaction, which would count the same force twice.
@@ -437,7 +461,7 @@ export class PressSimulation {
         })
       }
     }
-    for (const [workpiece, { impulse }] of loaded) this.applyCompression(workpiece, impulse / fixedStep)
+    for (const { workpiece, impulse } of loaded.values()) this.applyCompression(workpiece, impulse / fixedStep)
     loaded.clear()
   }
 
@@ -446,9 +470,26 @@ export class PressSimulation {
     if (workpiece.fragments) this.revision++
   }
 
+  // Recovery untangles a shell while the platen folds or holds it. Elsewhere it can keep fighting
+  // a crossing it cannot resolve, which shows as endless vibration, so it only runs under contact.
+  private updateCrossingRecovery() {
+    const { world } = this.trial
+    const loadGap = this.press.gap - 0.03
+    let enabled = false
+    for (const { definition, surface } of this.workpieces.values()) {
+      if (definition.representation !== 'thin-shell' || !definition.crossingRecovery) continue
+      if (surface && surface.maxY >= loadGap) enabled = true
+    }
+    if (this.crossingRecovery?.world === world && this.crossingRecovery.enabled === enabled) return
+    setCrossingRecovery(world, enabled)
+    this.crossingRecovery = { world, enabled }
+  }
+
   private step() {
+    this.updateCrossingRecovery()
     if (this.experiment) this.stepExperiment()
     else this.stepSingleWorkpiece()
+    for (const workpiece of this.workpieces.values()) workpiece.updateBuckling()
 
     const press = this.press
     this.stillSteps = press.stopped ? this.stillSteps + 1 : 0

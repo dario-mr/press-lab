@@ -14,7 +14,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<number>()
   const [mode, setMode] = useState<GizmoMode>('translate')
   const interaction = useRef<SandboxInteraction>(null)
-  const images = useCatalogueThumbnails()
+  const { images, availableAssets } = useCatalogueThumbnails()
   const selected = selectedId === undefined ? undefined : simulation?.workpieces.get(selectedId)
   const canResize = Boolean(selected?.canResize)
 
@@ -114,7 +114,7 @@ export default function App() {
 
       <div className="workbench">
         <div className="workbench-sidebar">
-          <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} start={(id, event) => {
+          <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availableAssets={availableAssets} start={(id, event) => {
             interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
           }} />
           <SelectionPanel selected={selected} thumbnail={selected && images?.get(selected.definition.id)}

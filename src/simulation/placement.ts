@@ -1,5 +1,5 @@
 import { Box3, Quaternion, Vector3 } from 'three'
-import { fragmentHullScale } from '../objects/brickFracture'
+import { fragmentHullScale } from '../objects/cuboidFracture'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
 import { floorY, plateHalfWidth } from './rig.mjs'
