@@ -1,4 +1,5 @@
 import type { World } from '@dimforge/rapier3d-compat'
+import { Quaternion, Vector3 } from 'three'
 import { createFragments, type RigidFragment } from './fracturePhysics'
 import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
@@ -25,6 +26,7 @@ export class WorkpieceInstance {
   private renderSurface?: DeformableSurface
   private rigidFragments?: readonly RigidFragment[]
   private secondsAboveThreshold = 0
+  private placedOrientation?: WorkpiecePose['orientation']
 
   private constructor(
     private readonly world: World,
@@ -79,8 +81,13 @@ export class WorkpieceInstance {
   get pose(): WorkpiecePose | undefined {
     const physics = this.binding
     if (physics?.kind === 'rigid') return { position: physics.body.translation(), orientation: physics.body.rotation() }
-    // A deformable has a centre of mass and a reference orientation from its placement.
-    if (physics) return { position: physics.body.centerOfMass(), orientation: { ...this.spawnPose.orientation } }
+    if (physics) {
+      const proxy = physics.body.clusterProxy(0)?.rotation()
+      const orientation = this.placedOrientation ?? (proxy
+        ? new Quaternion().copy(proxy).multiply(new Quaternion().copy(this.spawnPose.orientation)).normalize()
+        : this.spawnPose.orientation)
+      return { position: physics.body.centerOfMass(), orientation }
+    }
   }
 
   get height() {
@@ -138,7 +145,40 @@ export class WorkpieceInstance {
   }
 
   synchronise() {
+    this.placedOrientation = undefined
     this.updateSurface(this.renderSurface)
+  }
+
+  reposition(target: WorkpiecePose) {
+    const physics = this.binding
+    const start = this.pose
+    if (!physics || !start) return
+    if (physics.kind === 'rigid') {
+      physics.body.setTranslation(target.position, true)
+      physics.body.setRotation(target.orientation, true)
+    } else {
+      const delta = new Quaternion().copy(target.orientation)
+        .multiply(new Quaternion().copy(start.orientation).invert())
+      const point = new Vector3()
+      const particles = physics.body.particlePositions()
+      for (let offset = 0; offset < particles.length; offset += 3) {
+        point.fromArray(particles, offset).sub(start.position).applyQuaternion(delta).add(target.position)
+        physics.body.setParticlePosition(offset / 3, point)
+      }
+      this.placedOrientation = target.orientation
+      // The visible skin is rebuilt by the next solver step. Move its render buffer now.
+      if (this.renderSurface) {
+        const positions = this.renderSurface.positions.slice()
+        for (let offset = 0; offset < positions.length; offset += 3) {
+          point.fromArray(positions, offset).sub(start.position).applyQuaternion(delta)
+            .add(target.position).toArray(positions, offset)
+        }
+        this.publishSurface(this.renderSurface, positions)
+      }
+      physics.body.wakeUp()
+    }
+    this.clearVelocity()
+    this.secondsAboveThreshold = 0
   }
 
   reuseSurfaceFrom(previous: WorkpieceInstance) {
@@ -160,6 +200,10 @@ export class WorkpieceInstance {
       minY: 0,
       maxY: 0,
     }
+    this.publishSurface(surface, positions)
+  }
+
+  private publishSurface(surface: DeformableSurface, positions: Float32Array) {
     let minY = Infinity
     let maxY = -Infinity
     let changed = false

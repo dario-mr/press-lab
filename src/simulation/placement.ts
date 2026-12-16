@@ -9,7 +9,7 @@ export type Placement = { stackOn: number } | { x: number; z: number }
 const clearance = 0.024
 const step = 0.025
 
-function occupiedBounds(workpiece: WorkpieceInstance) {
+export function occupiedBounds(workpiece: WorkpieceInstance) {
   const box = new Box3()
   if (workpiece.fragments) {
     const point = new Vector3()

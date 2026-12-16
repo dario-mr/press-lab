@@ -1,7 +1,8 @@
 import { EventQueue, type Collider, type TempContactForceEvent } from '@dimforge/rapier3d-compat'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { defaultWorkpiece, findWorkpiece, type WorkpieceId } from '../objects/workpieceDefinitions'
+import { defaultWorkpiece, findWorkpiece, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, type Placement } from './placement'
+import { createPlacementDraft, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
 import { closedGap, type PressCommand } from './PressController'
 import { defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
 import { createTrial, disposeTrial, setCrossingRecovery, settleSteps, type Specimen } from './trial'
@@ -24,6 +25,7 @@ export class PressSimulation {
   private trial: ReturnType<typeof createTrial>
   private readonly events: EventQueue
   private experiment = false
+  private draft?: PlacementDraft
   private revision = 0
   private readonly loadedWorkpieces = new Map<WorkpieceInstance, { collider: Collider; impulse: number }>()
   private cycle?: Cycle
@@ -60,6 +62,7 @@ export class PressSimulation {
   get workpieces(): ReadonlyMap<number, WorkpieceInstance> { return this.trial.workpieces }
   get workpiece() { return this.workpieces.size === 1 ? this.workpieces.values().next().value : undefined }
   get sceneRevision() { return this.revision }
+  get placement() { return this.draft }
   get surface() { return this.workpiece?.surface }
 
   get press() {
@@ -93,13 +96,13 @@ export class PressSimulation {
   }
 
   private get running() {
-    return !this.paused && (this.cycleActive || this.idleSteps > 0 || this.press.command !== 'stop')
+    return !this.draft && !this.paused && (this.cycleActive || this.idleSteps > 0 || this.press.command !== 'stop')
   }
 
   private get height() { return this.experiment ? undefined : this.workpiece?.height }
 
   private get canSpawn() {
-    return !this.disposed && !this.cycleActive && this.press.command === 'stop' && this.press.atTop
+    return !this.disposed && !this.draft && !this.cycleActive && this.press.command === 'stop' && this.press.atTop
   }
 
   spawn(id: WorkpieceId, placement?: Placement): WorkpieceInstance | undefined {
@@ -108,7 +111,10 @@ export class PressSimulation {
     if (!definition) return
     const pose = findPlacement(definition, this.workpieces, experimentOpenGap, placement)
     if (!pose) return
+    return this.addWorkpiece(definition, pose)
+  }
 
+  private addWorkpiece(definition: WorkpieceDefinition, pose: WorkpiecePose) {
     const instance = WorkpieceInstance.spawn(this.trial.world, definition, pose)
     try {
       instance.activate()
@@ -125,8 +131,56 @@ export class PressSimulation {
     return instance
   }
 
+  beginPlacement(
+    target: number | WorkpieceId, at?: { x: number; z: number }, orientation?: WorkpiecePose['orientation'],
+  ): PlacementDraft | undefined {
+    if (!this.canSpawn) return
+    const source = typeof target === 'number' ? this.workpieces.get(target) : undefined
+    const definition = typeof target === 'number' ? source?.definition : findWorkpiece(target)
+    if (!definition || (source && source.lifecycle !== 'active')) return
+    const pose = source?.pose ?? (at ? {
+      position: { x: at.x, y: definition.defaultPose.position.y, z: at.z },
+      orientation: definition.defaultPose.orientation,
+    } : findPlacement(definition, this.workpieces, this.press.gap) ?? definition.defaultPose)
+    const draft = createPlacementDraft(definition, { position: pose.position, orientation: orientation ?? pose.orientation }, source)
+    this.draft = at || orientation
+      ? { ...draft, initialPose: lowerOntoSupport(draft, draft.initialPose, this.workpieces.values()) }
+      : draft
+    this.accumulator = 0
+    return this.draft
+  }
+
+  validateDraft(draft: PlacementDraft, pose: WorkpiecePose) {
+    return this.draft === draft && validatePlacement(draft, pose, this.press.gap, this.workpieces.values())
+  }
+
+  alignDraft(draft: PlacementDraft, pose: WorkpiecePose) {
+    return lowerOntoSupport(draft, pose, this.workpieces.values())
+  }
+
+  applyPlacement(draft: PlacementDraft, pose: WorkpiecePose) {
+    if (!this.validateDraft(draft, pose)) return
+    let instance = draft.source
+    if (instance) {
+      instance.reposition(pose)
+      this.trial.world.propagateModifiedBodyPositionsToColliders()
+      this.configureExperiment(true)
+      this.cycle = undefined
+      this.idleSteps = settleSteps
+      this.revision++
+    } else {
+      instance = this.addWorkpiece(draft.definition, pose)
+    }
+    this.draft = undefined
+    return instance
+  }
+
+  cancelPlacement(draft: PlacementDraft) {
+    if (this.draft === draft) this.draft = undefined
+  }
+
   remove(id: number) {
-    if (this.disposed) return false
+    if (this.disposed || this.draft) return false
     const instance = this.workpieces.get(id)
     if (!instance) return false
     const openForPlacement = this.canSpawn
@@ -139,7 +193,7 @@ export class PressSimulation {
   }
 
   clear() {
-    if (this.disposed) return
+    if (this.disposed || this.draft) return
     const openForPlacement = this.canSpawn
     for (const instance of this.workpieces.values()) instance.dispose()
     this.trial.workpieces.clear()
@@ -206,6 +260,7 @@ export class PressSimulation {
     }
     const previous = this.trial
     this.trial = next
+    this.draft = undefined
     this.plateY = plateY
     disposeTrial(previous)
     this.experiment = false
@@ -223,6 +278,7 @@ export class PressSimulation {
   }
 
   move(command: PressCommand) {
+    if (this.draft) return
     this.cycle = undefined
     this.stillSteps = 0
     this.idleSteps = holdSteps
@@ -258,6 +314,7 @@ export class PressSimulation {
   }
 
   toggleRun() {
+    if (this.draft) return
     if (this.canPauseOrResume) {
       this.paused = !this.paused
       this.accumulator = 0
@@ -444,6 +501,7 @@ export class PressSimulation {
       workpieceCount: this.workpieces.size,
       experiment: this.experiment,
       canSpawn: this.canSpawn,
+      placing: Boolean(this.draft),
       specimen: this.specimen,
       cycleActive: this.cycleActive,
       canPauseOrResume: this.canPauseOrResume,
@@ -458,6 +516,7 @@ export class PressSimulation {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.draft = undefined
     this.events.free()
     disposeTrial(this.trial)
   }

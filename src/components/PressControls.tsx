@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, type ButtonHTMLAttributes } from 'react'
+import { useCallback, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { pressSettings, type PressCommand } from '../simulation/PressController'
-import { defaultWorkpiece, findWorkpiece, workpieceCatalogue } from '../objects/workpieceDefinitions'
+import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { defaultWorkpiece, findWorkpiece, workpieceCatalogue, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { ExperimentControls } from './ExperimentControls'
 
@@ -12,12 +13,16 @@ interface Props {
   simulation?: PressSimulation
   readings?: Snapshot
   refresh: () => void
+  selected?: WorkpieceInstance
+  select: (id: number) => void
+  begin: (item: number | WorkpieceId, at?: { x: number; z: number }, orientation?: WorkpiecePose['orientation']) => void
+  editor?: ReactNode
 }
 
-export function PressControls({ simulation, readings, refresh }: Props) {
+export function PressControls({ simulation, readings, refresh, selected, select, begin, editor }: Props) {
   const hold = useRef<Hold>(null)
   const { speed, force } = pressSettings
-  const canControl = Boolean(simulation && readings)
+  const canControl = Boolean(simulation && readings && !readings.placing)
   const experiment = Boolean(readings?.experiment)
   const specimen = experiment ? 'empty' : readings?.specimen ?? defaultWorkpiece.id
   const isManual = !readings?.cycleActive
@@ -56,7 +61,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
   }, [endHold])
 
   function startHold(direction: Direction, button: HTMLButtonElement, input: Hold['input']) {
-    if (!simulation || hold.current || (direction === 'lower' ? simulation.press.atBottom : simulation.press.atTop)) return
+    if (!simulation || simulation.placement || hold.current || (direction === 'lower' ? simulation.press.atBottom : simulation.press.atTop)) return
 
     hold.current = { direction, button, input }
     simulation.move(direction)
@@ -91,6 +96,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
 
   return (
     <aside className="controls" aria-label="Press controls">
+      {editor}
       <section className="control-section">
         <h2>Workpiece</h2>
         <select aria-label="Workpiece" value={specimen} disabled={!canControl}
@@ -149,7 +155,8 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             disabled={!canControl} onChange={(event) => { simulation?.setMaxForce(event.currentTarget.valueAsNumber); refresh() }} />
         </label>
       </section>
-      <ExperimentControls simulation={simulation} readings={readings} refresh={refresh} />
+      <ExperimentControls simulation={simulation} readings={readings} refresh={refresh}
+        selectedItem={selected} select={select} begin={begin} />
     </aside>
   )
 }
