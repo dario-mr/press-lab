@@ -4,7 +4,9 @@ import {
 } from '@dimforge/rapier3d-compat'
 import { aluminiumCan, createCanRig } from '../objects/AluminiumCan.mjs'
 import { openGap, PressController, type PressCommand } from './PressController'
-import { createRig, defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight, rubberBall } from './rig.mjs'
+import {
+  createRig, defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight, rubberBall, surfaceMeshIndex,
+} from './rig.mjs'
 
 export type Specimen = 'ball' | 'can' | 'block' | 'empty'
 export const blockSize = { width: 0.78, height: 0.72, depth: 0.78 }
@@ -47,9 +49,7 @@ function createUnsettledTrial(specimen: Specimen): Trial {
     const controller = new PressController(rig)
     if (isCrushable(specimen)) {
       const body = rig.world.createSoftBody(specimen === 'ball' ? rubberBall() : aluminiumCan())
-      const mesh = Array.from({ length: body.numMeshes() }, (_, i) => i)
-        .find((i) => body.isMeshSkinned(i)) ?? 0
-      return { ...rig, controller, softBody: { body, mesh } }
+      return { ...rig, controller, softBody: { body, mesh: surfaceMeshIndex(body) } }
     }
 
     if (specimen === 'block') {
@@ -81,21 +81,26 @@ function saveSettledTrial(trial: Trial): () => Trial {
 
   return () => {
     const restored = World.restoreSnapshot(snapshot)
-    const rig = {
-      world: restored,
-      plate: restored.getRigidBody(plateHandle),
-      plateCollider: restored.getCollider(plateColliderHandle),
-      joint: restored.getImpulseJoint(jointHandle) as PrismaticImpulseJoint,
-      minGap,
-    }
-    return {
-      ...rig,
-      controller: new PressController(rig),
-      softBody: bodyHandle === undefined || mesh === undefined
-        ? undefined
-        : { body: restored.getSoftBody(bodyHandle), mesh },
-      block: blockHandle === undefined ? undefined : restored.getRigidBody(blockHandle),
-      blockCollider: blockColliderHandle === undefined ? undefined : restored.getCollider(blockColliderHandle),
+    try {
+      const rig = {
+        world: restored,
+        plate: restored.getRigidBody(plateHandle),
+        plateCollider: restored.getCollider(plateColliderHandle),
+        joint: restored.getImpulseJoint(jointHandle) as PrismaticImpulseJoint,
+        minGap,
+      }
+      return {
+        ...rig,
+        controller: new PressController(rig),
+        softBody: bodyHandle === undefined || mesh === undefined
+          ? undefined
+          : { body: restored.getSoftBody(bodyHandle), mesh },
+        block: blockHandle === undefined ? undefined : restored.getRigidBody(blockHandle),
+        blockCollider: blockColliderHandle === undefined ? undefined : restored.getCollider(blockColliderHandle),
+      }
+    } catch (error) {
+      restored.free()
+      throw error
     }
   }
 }
@@ -129,8 +134,8 @@ function createTrial(specimen: Specimen): Trial {
 
 export class PressSimulation {
   specimen: Specimen = 'ball'
-  private trial = createTrial(this.specimen)
-  private events = new EventQueue(true)
+  private trial: Trial
+  private readonly events: EventQueue
   private cycle?: Cycle
   private idleSteps = 0
   private stillSteps = 0
@@ -149,8 +154,18 @@ export class PressSimulation {
   contactLoad = 0
 
   constructor() {
-    this.bindSurface()
-    this.refreshGeometry()
+    this.trial = createTrial(this.specimen)
+    let events: EventQueue | undefined
+    try {
+      events = new EventQueue(true)
+      this.events = events
+      this.surface = this.createSurface(this.trial)
+      this.refreshGeometry()
+    } catch (error) {
+      events?.free()
+      this.trial.world.free()
+      throw error
+    }
   }
 
   get block() {
@@ -197,14 +212,23 @@ export class PressSimulation {
   }
 
   reset(specimen = this.specimen) {
+    if (this.disposed) return
+
     const next = createTrial(specimen)
-    next.controller.setSpeed(this.press.speed)
-    next.controller.setMaxForce(this.press.maxForce)
-    next.world.timestep = fixedStep / this.substeps
-    next.world.numSolverIterations = this.solverIterations
+    let surface = this.surface
+    try {
+      next.controller.setSpeed(this.press.speed)
+      next.controller.setMaxForce(this.press.maxForce)
+      next.world.timestep = fixedStep / this.substeps
+      next.world.numSolverIterations = this.solverIterations
+      if (specimen !== this.specimen) surface = this.createSurface(next)
+    } catch (error) {
+      next.world.free()
+      throw error
+    }
     this.trial.world.free()
     this.trial = next
-    if (specimen !== this.specimen) this.bindSurface()
+    this.surface = surface
     this.specimen = specimen
     this.cycle = undefined
     this.paused = false
@@ -316,7 +340,7 @@ export class PressSimulation {
   }
 
   advance(delta: number) {
-    if (this.disposed) return
+    if (this.disposed || !Number.isFinite(delta) || delta <= 0) return
 
     const sample = this.performance
     sample.frames++
@@ -340,9 +364,8 @@ export class PressSimulation {
     this.refreshGeometry()
   }
 
-  private bindSurface() {
-    const softBody = this.trial.softBody
-    this.surface = softBody && {
+  private createSurface({ softBody }: Trial): DeformableSurface | undefined {
+    return softBody && {
       positions: softBody.body.meshVertices(softBody.mesh),
       indices: softBody.body.meshIndices(softBody.mesh),
       revision: 0,

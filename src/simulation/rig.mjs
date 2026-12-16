@@ -12,6 +12,14 @@ export const ballDiameter = 0.9
 export const floorY = -0.65
 export const defaultForce = 2500
 
+/** @param {RAPIER.SoftBody} body */
+export function surfaceMeshIndex(body) {
+  for (let i = 0; i < body.numMeshes(); i++) {
+    if (body.isMeshSkinned(i)) return i
+  }
+  return 0
+}
+
 export function createRig(minGap = closedPlateY - plateHalfHeight) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
   world.timestep = fixedStep

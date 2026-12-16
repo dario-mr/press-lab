@@ -1,4 +1,4 @@
-import { init, World } from '@dimforge/rapier3d-compat'
+import { EventQueue, init, SoftBody, World } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { measureShell } from '../../scripts/shell-diagnostics.mjs'
 import { canMinGap } from '../objects/AluminiumCan.mjs'
@@ -18,6 +18,25 @@ beforeEach(() => { simulation = new PressSimulation() })
 afterEach(() => simulation.dispose())
 
 describe('manual press', () => {
+  it('caps catch-up after a long frame and ignores invalid frame deltas', () => {
+    simulation.reset('empty')
+    simulation.move('lower')
+    const step = vi.spyOn(World.prototype, 'step')
+    try {
+      for (const delta of [NaN, Infinity, -fixedStep, 0]) simulation.advance(delta)
+      expect(step).not.toHaveBeenCalled()
+      expect(simulation.snapshot().gap).toBeCloseTo(openGap, 5)
+
+      simulation.advance(10)
+      expect(step).toHaveBeenCalledTimes(6)
+      expect(simulation.snapshot().gap).toBeCloseTo(openGap - simulation.press.speed * 0.05, 2)
+      simulation.advance(fixedStep)
+      expect(step).toHaveBeenCalledTimes(7)
+    } finally {
+      step.mockRestore()
+    }
+  })
+
   it('subdivides each tick and preserves the solver settings across resets', () => {
     simulation.reset('empty')
     simulation.setSubsteps(2)
@@ -140,24 +159,75 @@ describe('manual press', () => {
   })
 })
 
-it('releases the previous physics world on each of 100 resets and reuses the active mesh buffers', () => {
+it('releases each world once across 100 resets and keeps the event queue until disposal', () => {
   simulation.reset('can')
   const settledCan = simulation.surface!.positions.slice()
   simulation.reset('ball')
   const settledBall = simulation.surface!.positions.slice()
   const free = vi.spyOn(World.prototype, 'free')
+  const freeEvents = vi.spyOn(EventQueue.prototype, 'free')
   try {
     for (let i = 0; i < 100; i++) {
       const specimen = i % 4 < 2 ? 'ball' : 'can'
-      const previousSurface = specimen === simulation.specimen ? simulation.surface : undefined
+      const previousSurface = simulation.surface
+      const sameSpecimen = specimen === simulation.specimen
       simulation.reset(specimen)
-      if (previousSurface) expect(simulation.surface).toBe(previousSurface)
+      if (sameSpecimen) expect(simulation.surface).toBe(previousSurface)
+      else expect(simulation.surface).not.toBe(previousSurface)
       expect(simulation.surface!.positions).toEqual(specimen === 'ball' ? settledBall : settledCan)
     }
     expect(free).toHaveBeenCalledTimes(100)
+    expect(new Set(free.mock.contexts).size).toBe(100)
+    expect(freeEvents).not.toHaveBeenCalled()
+
+    simulation.dispose()
+    simulation.dispose()
+    simulation.reset('can')
+    simulation.advance(fixedStep)
+    expect(free).toHaveBeenCalledTimes(101)
+    expect(new Set(free.mock.contexts).size).toBe(101)
+    expect(freeEvents).toHaveBeenCalledTimes(1)
   } finally {
     free.mockRestore()
+    freeEvents.mockRestore()
   }
+})
+
+it('keeps the active trial if binding a replacement surface fails', () => {
+  simulation.reset('can')
+  simulation.reset('ball')
+  simulation.move('lower')
+  const surface = simulation.surface
+  const gap = run(30).gap
+  const free = vi.spyOn(World.prototype, 'free')
+  const indices = vi.spyOn(SoftBody.prototype, 'meshIndices').mockImplementationOnce(() => {
+    throw new Error('Surface unavailable')
+  })
+  try {
+    expect(() => simulation.reset('can')).toThrow('Surface unavailable')
+    expect(free).toHaveBeenCalledTimes(1)
+    expect(simulation.surface).toBe(surface)
+    expect(run(30)).toMatchObject({ specimen: 'ball', command: 'lower' })
+    expect(simulation.snapshot().gap).toBeLessThan(gap)
+  } finally {
+    indices.mockRestore()
+    free.mockRestore()
+  }
+})
+
+it('replaces a paused cycle with a settled workpiece and keeps the actuator settings', () => {
+  simulation.setSpeed(0.7)
+  simulation.setMaxForce(1800)
+  simulation.toggleRun()
+  run(100)
+  simulation.toggleRun()
+  expect(simulation.paused).toBe(true)
+
+  simulation.reset('can')
+  expect(run(120)).toMatchObject({
+    specimen: 'can', atTop: true, phase: 'Ready', paused: false, cycleActive: false,
+    command: 'stop', compression: 0, speed: 0.7, maxForce: 1800, stepRate: 0,
+  })
 })
 
 it.each(['ball', 'can'] as const)('starts and resets the %s on a settled plate contact', (specimen) => {
@@ -187,6 +257,17 @@ it.each(['ball', 'can'] as const)('starts and resets the %s on a settled plate c
 it('preserves the ball test, including pausing, compression and recovery', () => {
   const ready = run(120)
   const initial = ready.height!
+  const surface = simulation.surface!
+  function width() {
+    let minX = Infinity
+    let maxX = -Infinity
+    for (let i = 0; i < surface.positions.length; i += 3) {
+      minX = Math.min(minX, surface.positions[i])
+      maxX = Math.max(maxX, surface.positions[i])
+    }
+    return maxX - minX
+  }
+  const initialWidth = width()
   expect(ready.compression).toBe(0)
   simulation.toggleRun()
   let phase = simulation.snapshot().phase
@@ -198,6 +279,9 @@ it('preserves the ball test, including pausing, compression and recovery', () =>
   }
   expect(phase).toBe('Under load')
   expect(loadedHeight).toBeLessThan(initial * 0.8)
+  expect(width()).toBeGreaterThan(initialWidth * 1.05)
+  expect(surface.minY).toBeGreaterThan(-0.02)
+  expect(surface.maxY).toBeLessThan(simulation.snapshot().gap + 0.02)
 
   simulation.toggleRun()
   const paused = simulation.snapshot()
@@ -251,4 +335,20 @@ it('buckles the can under manual pressure and leaves folds after unloading', () 
   const reset = run(120)
   expect(reset.height).toBeCloseTo(initial.height!, 2)
   expect(reset.compression).toBe(0)
+}, 20_000)
+
+it('completes the automatic can cycle and retains the deformation with the press open', () => {
+  simulation.reset('can')
+  const initialHeight = simulation.snapshot().height!
+  simulation.toggleRun()
+  const phases = new Set<string>()
+  for (let i = 0; i < 1400 && simulation.cycleActive; i += 5) {
+    phases.add(run(5).phase)
+    expect(simulation.surface!.positions.every(Number.isFinite)).toBe(true)
+  }
+
+  expect([...phases]).toEqual(['Compressing', 'Under load', 'Releasing', 'Recovering', 'Complete'])
+  const unloaded = simulation.snapshot()
+  expect(unloaded).toMatchObject({ atTop: true, command: 'stop' })
+  expect(unloaded.height!).toBeLessThan(initialHeight * 0.5)
 }, 20_000)

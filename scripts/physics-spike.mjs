@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { aluminiumCan, createCanRig } from '../src/objects/AluminiumCan.mjs'
-import { createRig, fixedStep, plateHalfHeight, rubberBall } from '../src/simulation/rig.mjs'
+import { createRig, fixedStep, plateHalfHeight, rubberBall, surfaceMeshIndex } from '../src/simulation/rig.mjs'
 import { measureShell } from './shell-diagnostics.mjs'
 
 await RAPIER.init()
@@ -12,8 +12,7 @@ function trial(objectName, makeObject, { makeRig = createRig, shell = false } = 
   const geometry = new BufferGeometry()
   try {
     const body = world.createSoftBody(makeObject())
-    const skin = Array.from({ length: body.numMeshes() }, (_, i) => i)
-      .find((i) => body.isMeshSkinned(i)) ?? 0
+    const skin = surfaceMeshIndex(body)
     const indices = body.meshIndices(skin)
     geometry.setIndex(new BufferAttribute(indices, 1))
     geometry.setAttribute('position', new BufferAttribute(body.meshVertices(skin), 3))
