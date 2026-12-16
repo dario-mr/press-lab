@@ -1,0 +1,173 @@
+import { init, World } from '@dimforge/rapier3d-compat'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
+import { workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
+import type { Placement } from '../src/simulation/placement'
+import { PressSimulation } from '../src/simulation/PressSimulation'
+import { fixedStep } from '../src/simulation/rig.mjs'
+
+let simulation: PressSimulation
+
+function run(ticks: number) {
+  for (let i = 0; i < ticks; i++) simulation.advance(fixedStep)
+}
+
+function spawn(id: WorkpieceId, placement?: Placement) {
+  const instance = simulation.spawn(id, placement)
+  if (!instance) throw new Error(`Could not place ${id}`)
+  return instance
+}
+
+function stack(...ids: WorkpieceId[]) {
+  const items: WorkpieceInstance[] = []
+  for (const id of ids) {
+    const above = items.at(-1)
+    items.push(spawn(id, above ? { stackOn: above.id } : { x: 0, z: 0 }))
+    run(90)
+  }
+  return items
+}
+
+beforeAll(async () => { await init() })
+beforeEach(() => {
+  simulation = new PressSimulation()
+  simulation.resetExperiment()
+})
+afterEach(() => simulation.dispose())
+
+it('keeps five workpieces active, removes one in place, and clears or resets the workspace', () => {
+  const bricks = [-0.66, 0, 0.66].map((z) => spawn('brick', { x: 0, z }))
+  const upper = bricks.slice(0, 2).map((brick) => spawn('brick', { stackOn: brick.id }))
+  run(120)
+  const items = [...bricks, ...upper]
+  expect(simulation.snapshot()).toMatchObject({ workpieceCount: 5, experiment: true, atTop: true })
+  expect(new Set(items.map(({ id }) => id)).size).toBe(5)
+  for (const piece of upper) expect(piece.pose!.position.y).toBeCloseTo(0.72, 1)
+  for (const piece of items) expect(piece.lifecycle).toBe('active')
+
+  simulation.toggleRun()
+  run(40)
+  const [unrelated] = upper
+  const pose = unrelated.pose
+  const removed = bricks[2].physics!.body
+  expect(simulation.remove(bricks[2].id)).toBe(true)
+  expect(simulation.remove(bricks[2].id)).toBe(false)
+  expect(removed.isValid()).toBe(false)
+  expect(simulation.workpieces.get(unrelated.id)).toBe(unrelated)
+  expect(unrelated.pose).toEqual(pose)
+  const removedAt = simulation.snapshot()
+  expect(removedAt).toMatchObject({ workpieceCount: 4, phase: 'Compressing' })
+  run(40)
+  expect(simulation.snapshot().gap).toBeLessThan(removedAt.gap)
+
+  simulation.clear()
+  const cleared = simulation.snapshot()
+  expect(cleared).toMatchObject({ command: 'stop', workpieceCount: 0, fragmentCount: 0 })
+  expect(cleared.gap).toBeLessThan(1.9)
+  expect(items.every((piece) => piece.lifecycle === 'disposed')).toBe(true)
+  simulation.reset()
+  expect(simulation.snapshot()).toMatchObject({ atTop: true, phase: 'Ready', workpieceCount: 0 })
+})
+
+it('rejects overlapping or out-of-bounds placements and makes room for extra objects beside the press', () => {
+  spawn('ball', { x: 0, z: 0 })
+  expect(simulation.spawn('can', { x: 0, z: 0 })).toBeUndefined()
+  expect(simulation.spawn('can', { x: 3, z: 0 })).toBeUndefined()
+  const extras = Array.from({ length: 4 }, () => spawn('ball'))
+  run(80)
+  expect(simulation.workpieces.size).toBe(5)
+  expect(extras.some((piece) => piece.pose!.position.y < 0)).toBe(true)
+
+  simulation.move('lower')
+  run(30)
+  expect(simulation.spawn('brick')).toBeUndefined()
+  expect(simulation.workpieces.size).toBe(5)
+})
+
+it.each(['ball', 'can'] as const)('transfers a side impact between independent %s instances', (id) => {
+  const offset = id === 'can' ? 0.39 : 0.49
+  const left = spawn(id, { x: -offset, z: 0 })
+  const right = spawn(id, { x: offset, z: 0 })
+  run(60)
+  const x = right.pose!.position.x
+  const physics = left.physics
+  if (physics?.kind !== 'deformable') throw new Error('Expected a deformable workpiece')
+  for (let i = 0; i < physics.body.numParticles(); i++) {
+    physics.body.setParticleVelocity(i, { x: 1, y: 0, z: 0 })
+  }
+  simulation.move('stop')
+  run(40)
+  expect(right.pose!.position.x).toBeGreaterThan(x + 0.02)
+  expect(right.pose!.position.x).toBeLessThan(1)
+  expect(left.surface!.positions).not.toBe(right.surface!.positions)
+  expect(right.surface!.positions.every(Number.isFinite)).toBe(true)
+})
+
+it.each(['ball', 'can'] as const)('compresses the %s under a brick and keeps the brick debris in the same world', (id) => {
+  const [soft, brick] = stack(id, 'brick')
+  const height = soft.height!
+  simulation.setMaxForce(2500)
+  simulation.move('lower')
+  run(500)
+  expect(soft.height).toBeLessThan(height * 0.86)
+  expect(brick.fragments).toHaveLength(workpieceDefinitions.brick.fracturePattern.length)
+  expect(simulation.workpieces.get(soft.id)).toBe(soft)
+  expect(soft.surface!.positions.every(Number.isFinite)).toBe(true)
+})
+
+it('loads a ball between two intact bricks without applying force to the ball directly', () => {
+  const [bottom, ball, top] = stack('brick', 'ball', 'brick')
+  const height = ball.height!
+  expect(top.pose!.position.y).toBeGreaterThan(1.4)
+  simulation.setMaxForce(900)
+  simulation.toggleRun()
+  let shortest = height
+  for (let i = 0; i < 700 && simulation.cycleActive; i++) {
+    run(1)
+    shortest = Math.min(shortest, ball.height!)
+  }
+  expect(shortest).toBeLessThan(height * 0.9)
+  expect(bottom.lifecycle).toBe('active')
+  expect(top.lifecycle).toBe('active')
+  expect(simulation.snapshot()).toMatchObject({ workpieceCount: 3, phase: 'Complete' })
+})
+
+it('fractures a lower brick through a ball and solves contacts between its fragments and the ball', () => {
+  const [brick, ball] = stack('brick', 'ball')
+  const step = vi.spyOn(World.prototype, 'step')
+  let world: World
+  try {
+    simulation.move('lower')
+    run(1)
+    world = step.mock.contexts[0] as World
+  } finally {
+    step.mockRestore()
+  }
+  for (let i = 0; i < 500 && !brick.fragments; i++) run(1)
+  const fragments = brick.fragments!
+  expect(fragments).toHaveLength(workpieceDefinitions.brick.fracturePattern.length)
+  // The press is still well above the cube, so the load reached it through the ball.
+  expect(simulation.press.gap).toBeGreaterThan(workpieceDefinitions.brick.dimensions.height + 0.15)
+
+  const physics = ball.physics
+  if (physics?.kind !== 'deformable') throw new Error('Expected a deformable workpiece')
+  const surface = physics.body.meshCollider(physics.mesh)!
+  let contact = false
+  for (let i = 0; i < 90 && !contact; i++) {
+    run(1)
+    for (const fragment of fragments) {
+      world.contactPair(surface, fragment.collider, (manifold) => {
+        contact ||= manifold.numSolverContacts() > 0
+      })
+    }
+  }
+  expect(contact).toBe(true)
+  const remove = vi.spyOn(world, 'removeRigidBody')
+  expect(simulation.remove(brick.id)).toBe(true)
+  for (const { body } of fragments) expect(remove).toHaveBeenCalledWith(body)
+  expect(simulation.workpieces.get(ball.id)).toBe(ball)
+  expect(ball.lifecycle).toBe('active')
+  simulation.resetExperiment()
+  expect(ball.lifecycle).toBe('disposed')
+  expect(simulation.snapshot()).toMatchObject({ workpieceCount: 0, fragmentCount: 0, atTop: true })
+})

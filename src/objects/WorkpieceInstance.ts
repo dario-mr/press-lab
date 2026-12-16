@@ -4,6 +4,7 @@ import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
 
 export interface DeformableSurface {
+  readonly id: number
   positions: Float32Array
   indices: Uint32Array
   revision: number
@@ -152,6 +153,7 @@ export class WorkpieceInstance {
 
     const positions = physics.body.meshVertices(physics.mesh)
     const surface = reuse ?? {
+      id: this.id,
       positions,
       indices: physics.body.meshIndices(physics.mesh),
       revision: 0,

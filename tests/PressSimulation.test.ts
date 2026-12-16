@@ -18,6 +18,28 @@ beforeEach(() => { simulation = new PressSimulation() })
 afterEach(() => simulation.dispose())
 
 describe('manual press', () => {
+  it('drops overdue ticks after an expensive frame without changing the fixed timestep', () => {
+    simulation.reset('empty')
+    simulation.move('lower')
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const originalStep = World.prototype.step
+    const step = vi.spyOn(World.prototype, 'step').mockImplementation(function (this: World, queue, hooks) {
+      now += 5
+      originalStep.call(this, queue, hooks)
+    })
+    try {
+      simulation.advance(0.05)
+      expect(step).toHaveBeenCalledTimes(2)
+      simulation.advance(fixedStep)
+      expect(step).toHaveBeenCalledTimes(3)
+      expect(simulation.snapshot().gap).toBeCloseTo(openGap - 3 * fixedStep * simulation.press.speed, 3)
+    } finally {
+      clock.mockRestore()
+      step.mockRestore()
+    }
+  })
+
   it('caps catch-up after a long frame and ignores invalid frame deltas', () => {
     simulation.reset('empty')
     simulation.move('lower')
@@ -359,6 +381,7 @@ it('completes the automatic can cycle and retains the deformation with the press
 }, 20_000)
 
 describe('brittle brick', () => {
+  const fragmentCount = workpieceDefinitions.brick.fracturePattern.length
   it('resists a low load and fractures under sustained higher force', () => {
     simulation.reset('brick')
     simulation.setMaxForce(700)
@@ -370,7 +393,7 @@ describe('brittle brick', () => {
 
     simulation.setMaxForce(2500)
     for (let i = 0; i < 120 && !simulation.workpiece?.fragments; i++) run(1)
-    expect(simulation.snapshot().fragmentCount).toBe(12)
+    expect(simulation.snapshot().fragmentCount).toBe(fragmentCount)
     const fragments = simulation.workpiece!.fragments!
     const gapAtFracture = simulation.snapshot().gap
     const positions = fragments.map(({ body }) => body.translation())
@@ -402,7 +425,7 @@ describe('brittle brick', () => {
     expect(touchingFragments).toBe(true)
 
     simulation.move('raise')
-    expect(run(450)).toMatchObject({ atTop: true, fragmentCount: 12 })
+    expect(run(450)).toMatchObject({ atTop: true, fragmentCount })
     expect(simulation.workpiece?.fragments).toBe(fragments)
 
     const remove = vi.spyOn(world, 'removeRigidBody')
@@ -417,8 +440,10 @@ describe('brittle brick', () => {
     for (let repeat = 0; repeat < 4; repeat++) {
       simulation.toggleRun()
       let fastest = 0
+      let minimumGap = Infinity
       for (let i = 0; i < 1200 && simulation.cycleActive; i++) {
         simulation.advance(fixedStep)
+        minimumGap = Math.min(minimumGap, simulation.press.gap)
         for (const { body } of simulation.workpiece?.fragments ?? []) {
           const position = body.translation()
           const linear = body.linvel()
@@ -428,8 +453,9 @@ describe('brittle brick', () => {
           fastest = Math.max(fastest, Math.hypot(linear.x, linear.y, linear.z))
         }
       }
-      expect(simulation.snapshot()).toMatchObject({ phase: 'Complete', atTop: true, fragmentCount: 12 })
+      expect(simulation.snapshot()).toMatchObject({ phase: 'Complete', atTop: true, fragmentCount })
       expect(fastest).toBeLessThan(5)
+      expect(minimumGap).toBeLessThan(0.34)
       const positions = simulation.workpiece!.fragments!.flatMap(({ body }) => {
         const { x, y, z } = body.translation()
         return [x, y, z]

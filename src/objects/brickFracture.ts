@@ -85,6 +85,7 @@ function cellGeometry(planes: Plane[], seed: Vector3): FragmentGeometry {
 export function createBrickFracture(
   { width, height, depth }: { width: number; height: number; depth: number },
   seed: number,
+  fragmentCount: number,
 ): readonly FragmentGeometry[] {
   let state = seed >>> 0
   function sample() {
@@ -93,12 +94,12 @@ export function createBrickFracture(
   }
 
   const seeds: Vector3[] = []
-  const separationSquared = (Math.min(width, height, depth) * 0.35) ** 2
-  for (let attempt = 0; seeds.length < 12 && attempt < 512; attempt++) {
+  const separationSquared = (Math.min(width, height, depth) * 0.35) ** 2 * 12 / fragmentCount
+  for (let attempt = 0; seeds.length < fragmentCount && attempt < fragmentCount * 44; attempt++) {
     const point = new Vector3(width * sample(), height * sample(), depth * sample())
     if (seeds.every((other) => point.distanceToSquared(other) > separationSquared)) seeds.push(point)
   }
-  if (seeds.length < 12) throw new Error('Could not distribute brick fracture seeds')
+  if (seeds.length < fragmentCount) throw new Error('Could not distribute brick fracture seeds')
 
   const bounds: Plane[] = [
     { normal: new Vector3(1, 0, 0), distance: width / 2 },

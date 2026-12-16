@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type ButtonHTMLAttributes } from 'react
 import { pressSettings, type PressCommand } from '../simulation/PressController'
 import { defaultWorkpiece, findWorkpiece, workpieceCatalogue } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
+import { ExperimentControls } from './ExperimentControls'
 
 type Snapshot = ReturnType<PressSimulation['snapshot']>
 type Direction = Exclude<PressCommand, 'stop'>
@@ -17,13 +18,15 @@ export function PressControls({ simulation, readings, refresh }: Props) {
   const hold = useRef<Hold>(null)
   const { speed, force } = pressSettings
   const canControl = Boolean(simulation && readings)
-  const specimen = readings?.specimen ?? defaultWorkpiece.id
+  const experiment = Boolean(readings?.experiment)
+  const specimen = experiment ? 'empty' : readings?.specimen ?? defaultWorkpiece.id
   const isManual = !readings?.cycleActive
   const speedValue = readings?.speed ?? speed.initial
   const forceValue = readings?.maxForce ?? force.initial
   const compression = readings?.compression
   const fragments = readings?.fragmentCount ?? 0
-  const cycleLabel = findWorkpiece(specimen)?.press?.cycle?.label
+  const cycleLabel = experiment ? 'Run experiment' : findWorkpiece(specimen)?.press?.cycle?.label
+  const canRun = experiment ? (readings?.workpieceCount ?? 0) > 0 && readings?.atTop : Boolean(cycleLabel)
   let action = cycleLabel ?? 'Run test'
   if (readings?.cycleActive) action = readings.paused ? 'Resume' : 'Pause'
   else if (readings?.phase === 'Complete') action = 'Run again'
@@ -98,22 +101,23 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             simulation?.reset(definition.id)
             refresh()
           }}>
+          {specimen === 'empty' && <option value="empty">Experiment</option>}
           {workpieceCatalogue.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
-        <div className="workpiece-actions">
-          <button className="run-button" type="button" disabled={!canControl || !cycleLabel || (isManual && readings?.command !== 'stop')}
+        <div className={experiment ? 'workpiece-actions experiment-actions' : 'workpiece-actions'}>
+          <button className="run-button" type="button" disabled={!canControl || (isManual && (!canRun || readings?.command !== 'stop'))}
             onClick={() => { simulation?.toggleRun(); refresh() }}>
             <span className={action === 'Pause' ? 'icon-pause' : 'icon-play'} aria-hidden="true" />
             {action}
           </button>
           <button className="reset-button" type="button" disabled={!canControl}
             onClick={() => { hold.current = null; simulation?.reset(); refresh() }}>
-            <span aria-hidden="true">↺</span> Reset
+            <span aria-hidden="true">↺</span> {experiment ? 'Reset experiment' : 'Reset'}
           </button>
         </div>
         <dl className="compression-reading">
-          <dt>{fragments > 0 ? 'Fragments' : 'Compression'}</dt>
-          <dd>{fragments > 0 ? fragments : compression === undefined ? '–' : `${compression.toFixed(1)}%`}</dd>
+          <dt>{fragments > 0 ? 'Fragments' : experiment ? 'Workpieces' : 'Compression'}</dt>
+          <dd>{fragments > 0 ? fragments : experiment ? readings?.workpieceCount : compression === undefined ? '–' : `${compression.toFixed(1)}%`}</dd>
         </dl>
       </section>
 
@@ -145,6 +149,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             disabled={!canControl} onChange={(event) => { simulation?.setMaxForce(event.currentTarget.valueAsNumber); refresh() }} />
         </label>
       </section>
+      <ExperimentControls simulation={simulation} readings={readings} refresh={refresh} />
     </aside>
   )
 }

@@ -14,8 +14,11 @@ export class PressController {
   command: PressCommand = 'stop'
   speed = pressSettings.speed.initial
   maxForce = pressSettings.force.initial
+  private lowerGap: number
+  private upperGap = openGap
 
   constructor(private readonly rig: ReturnType<typeof createRig>) {
+    this.lowerGap = rig.minGap
     this.move('stop')
   }
 
@@ -28,11 +31,13 @@ export class PressController {
   }
 
   get minGap() {
-    return this.rig.minGap
+    return this.lowerGap
   }
 
+  get maxGap() { return this.upperGap }
+
   get atTop() {
-    return this.gap >= openGap - 0.001 && this.stopped
+    return this.gap >= this.maxGap - 0.001 && this.stopped
   }
 
   get atBottom() {
@@ -43,11 +48,17 @@ export class PressController {
     this.command = command
     if (command === 'stop') {
       const currentY = this.rig.plate.translation().y
-      const holdY = Math.min(openPlateY, Math.max(this.minGap + plateHalfHeight, currentY))
+      const holdY = Math.min(this.maxGap + plateHalfHeight, Math.max(this.minGap + plateHalfHeight, currentY))
       this.rig.joint.configureMotorPosition(holdY - openPlateY, 300_000, 3000)
     } else {
       this.drive()
     }
+  }
+
+  setTravelLimits(minGap: number, maxGap: number) {
+    this.lowerGap = minGap
+    this.upperGap = maxGap
+    this.rig.joint.setLimits(minGap - openGap, maxGap - openGap)
   }
 
   setSpeed(speed: number) {

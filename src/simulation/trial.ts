@@ -10,17 +10,22 @@ export const settleSteps = 120
 interface Trial extends ReturnType<typeof createRig> {
   specimen: Specimen
   controller: PressController
-  workpiece?: WorkpieceInstance
+  workpieces: Map<number, WorkpieceInstance>
+}
+
+export function setCrossingRecovery(world: World, enabled: boolean) {
+  const recovery = world.integrationParameters.softBodiesRecovery
+  if (recovery.crossingRepulsion === enabled && recovery.crossingRepulsionSelfGuide === enabled) return
+  recovery.crossingRepulsion = enabled
+  recovery.crossingRepulsionSelfGuide = enabled
+  world.integrationParameters.softBodiesRecovery = recovery
 }
 
 export function createWorkpieceRig(definition?: WorkpieceDefinition) {
   const rig = createRig(definition?.press?.minGap)
   if (definition?.representation === 'thin-shell' && definition.crossingRecovery) {
     try {
-      const recovery = rig.world.integrationParameters.softBodiesRecovery
-      recovery.crossingRepulsion = true
-      recovery.crossingRepulsionSelfGuide = true
-      rig.world.integrationParameters.softBodiesRecovery = recovery
+      setCrossingRecovery(rig.world, true)
     } catch (error) {
       rig.world.free()
       throw error
@@ -29,13 +34,13 @@ export function createWorkpieceRig(definition?: WorkpieceDefinition) {
   return rig
 }
 
-function saveSettledTrial(trial: Trial, definition: WorkpieceDefinition): () => Trial {
-  const { world, plate, plateCollider, joint, minGap, specimen, workpiece } = trial
+function saveSettledTrial(trial: Trial, workpiece: WorkpieceInstance): () => Trial {
+  const { world, plate, plateCollider, joint, minGap, specimen } = trial
+  const { definition, handles } = workpiece
   const snapshot = world.takeSnapshot()
   const plateHandle = plate.handle
   const plateColliderHandle = plateCollider.handle
   const jointHandle = joint.handle
-  const handles = workpiece?.handles
   if (!handles) throw new Error('Cannot save a trial without its workpiece')
 
   return () => {
@@ -48,11 +53,12 @@ function saveSettledTrial(trial: Trial, definition: WorkpieceDefinition): () => 
         joint: restored.getImpulseJoint(jointHandle) as PrismaticImpulseJoint,
         minGap,
       }
+      const instance = WorkpieceInstance.restore(restored, definition, handles)
       return {
         ...rig,
         specimen,
         controller: new PressController(rig),
-        workpiece: WorkpieceInstance.restore(restored, definition, handles),
+        workpieces: new Map([[instance.id, instance]]),
       }
     } catch (error) {
       restored.free()
@@ -69,29 +75,31 @@ export function createTrial(specimen: Specimen): Trial {
 
   const definition = findWorkpiece(specimen)
   const rig = createWorkpieceRig(definition)
-  let workpiece: WorkpieceInstance | undefined
+  const workpieces = new Map<number, WorkpieceInstance>()
   try {
     const controller = new PressController(rig)
-    if (!definition) return { ...rig, specimen, controller }
+    const trial = { ...rig, specimen, controller, workpieces }
+    if (!definition) return trial
 
-    workpiece = WorkpieceInstance.spawn(rig.world, definition)
+    const workpiece = WorkpieceInstance.spawn(rig.world, definition)
+    workpieces.set(workpiece.id, workpiece)
     workpiece.activate()
     // Settle the workpiece on the plate before publishing render data.
     for (let i = 0; i < settleSteps; i++) rig.world.step()
     workpiece.clearVelocity()
-    const trial = { ...rig, specimen, controller, workpiece }
-    settledTrials.set(specimen, saveSettledTrial(trial, definition))
+    settledTrials.set(specimen, saveSettledTrial(trial, workpiece))
     return trial
   } catch (error) {
-    disposeTrial({ world: rig.world, workpiece })
+    disposeTrial({ world: rig.world, workpieces })
     throw error
   }
 }
 
-export function disposeTrial({ world, workpiece }: Pick<Trial, 'world' | 'workpiece'>) {
+export function disposeTrial({ world, workpieces }: Pick<Trial, 'world' | 'workpieces'>) {
   try {
-    workpiece?.dispose()
+    for (const workpiece of workpieces.values()) workpiece.dispose()
   } finally {
+    workpieces.clear()
     world.free()
   }
 }

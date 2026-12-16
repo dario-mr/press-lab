@@ -1,8 +1,10 @@
-import { EventQueue, type TempContactForceEvent } from '@dimforge/rapier3d-compat'
-import { defaultWorkpiece } from '../objects/workpieceDefinitions'
-import { openGap, type PressCommand } from './PressController'
+import { EventQueue, type Collider, type TempContactForceEvent } from '@dimforge/rapier3d-compat'
+import { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { defaultWorkpiece, findWorkpiece, type WorkpieceId } from '../objects/workpieceDefinitions'
+import { findPlacement, type Placement } from './placement'
+import { closedGap, type PressCommand } from './PressController'
 import { defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
-import { createTrial, disposeTrial, settleSteps, type Specimen } from './trial'
+import { createTrial, disposeTrial, setCrossingRecovery, settleSteps, type Specimen } from './trial'
 
 export const simulationSpeeds = [1, 0.5, 0.25] as const
 type SimulationSpeed = typeof simulationSpeeds[number]
@@ -15,10 +17,15 @@ type SolverIterations = typeof iterationOptions[number]
 type Cycle = 'lowering' | 'loaded' | 'raising' | 'recovering' | 'complete'
 const holdSteps = 180
 const stallSteps = 16
+const experimentOpenGap = 1.98
+const solverFrameBudgetMs = 12
 
 export class PressSimulation {
   private trial: ReturnType<typeof createTrial>
   private readonly events: EventQueue
+  private experiment = false
+  private revision = 0
+  private readonly loadedWorkpieces = new Map<WorkpieceInstance, { collider: Collider; impulse: number }>()
   private cycle?: Cycle
   private idleSteps = 0
   private stillSteps = 0
@@ -50,7 +57,9 @@ export class PressSimulation {
   }
 
   get specimen() { return this.trial.specimen }
-  get workpiece() { return this.trial.workpiece }
+  get workpieces(): ReadonlyMap<number, WorkpieceInstance> { return this.trial.workpieces }
+  get workpiece() { return this.workpieces.size === 1 ? this.workpieces.values().next().value : undefined }
+  get sceneRevision() { return this.revision }
   get surface() { return this.workpiece?.surface }
 
   get press() {
@@ -87,9 +96,94 @@ export class PressSimulation {
     return !this.paused && (this.cycleActive || this.idleSteps > 0 || this.press.command !== 'stop')
   }
 
-  private get height() { return this.workpiece?.height }
+  private get height() { return this.experiment ? undefined : this.workpiece?.height }
 
-  reset(specimen = this.specimen) {
+  private get canSpawn() {
+    return !this.disposed && !this.cycleActive && this.press.command === 'stop' && this.press.atTop
+  }
+
+  spawn(id: WorkpieceId, placement?: Placement): WorkpieceInstance | undefined {
+    if (!this.canSpawn) return
+    const definition = findWorkpiece(id)
+    if (!definition) return
+    const pose = findPlacement(definition, this.workpieces, experimentOpenGap, placement)
+    if (!pose) return
+
+    const instance = WorkpieceInstance.spawn(this.trial.world, definition, pose)
+    try {
+      instance.activate()
+      instance.synchronise()
+    } catch (error) {
+      instance.dispose()
+      throw error
+    }
+    this.trial.workpieces.set(instance.id, instance)
+    this.configureExperiment(true)
+    this.cycle = undefined
+    this.idleSteps = settleSteps
+    this.revision++
+    return instance
+  }
+
+  remove(id: number) {
+    if (this.disposed) return false
+    const instance = this.workpieces.get(id)
+    if (!instance) return false
+    const openForPlacement = this.canSpawn
+    instance.dispose()
+    this.trial.workpieces.delete(id)
+    this.configureExperiment(openForPlacement)
+    this.idleSteps = settleSteps
+    this.revision++
+    return true
+  }
+
+  clear() {
+    if (this.disposed) return
+    const openForPlacement = this.canSpawn
+    for (const instance of this.workpieces.values()) instance.dispose()
+    this.trial.workpieces.clear()
+    this.move('stop')
+    this.paused = false
+    this.accumulator = 0
+    this.configureExperiment(openForPlacement)
+    this.revision++
+  }
+
+  resetExperiment() {
+    this.replaceTrial('empty', true)
+  }
+
+  private configureExperiment(openForPlacement: boolean) {
+    this.experiment = true
+    this.referenceHeight = undefined
+    this.contactLoad = 0
+
+    let minGap: number | undefined
+    let crossingRecovery = false
+    for (const { definition, lifecycle } of this.workpieces.values()) {
+      // The can's larger clearance also protects it when loaded by another workpiece.
+      if (lifecycle === 'active' || definition.behaviours.includes('brittle')) {
+        const clearance = definition.press?.minGap
+        if (clearance !== undefined) minGap = Math.max(minGap ?? clearance, clearance)
+      }
+      if (definition.representation === 'thin-shell' && definition.crossingRecovery) crossingRecovery = true
+    }
+    this.press.setTravelLimits(minGap ?? closedGap, experimentOpenGap)
+    setCrossingRecovery(this.trial.world, crossingRecovery)
+    if (openForPlacement && this.plateY < experimentOpenGap + plateHalfHeight) {
+      this.plateY = experimentOpenGap + plateHalfHeight
+      this.trial.plate.setTranslation({ x: 0, y: this.plateY, z: 0 }, true)
+      this.press.move('stop')
+    }
+  }
+
+  reset(specimen?: Specimen) {
+    if (specimen === undefined && this.experiment) this.resetExperiment()
+    else this.replaceTrial(specimen ?? this.specimen, false)
+  }
+
+  private replaceTrial(specimen: Specimen, experiment: boolean) {
     if (this.disposed) return
 
     const next = createTrial(specimen)
@@ -100,10 +194,11 @@ export class PressSimulation {
       next.world.timestep = fixedStep / this.substeps
       next.world.numSolverIterations = this.solverIterations
       plateY = next.plate.translation().y
-      if (next.workpiece && this.workpiece && specimen === this.specimen) {
-        next.workpiece.reuseSurfaceFrom(this.workpiece)
+      const instance = next.workpieces.values().next().value
+      if (instance && !this.experiment && specimen === this.specimen && this.workpiece) {
+        instance.reuseSurfaceFrom(this.workpiece)
       } else {
-        next.workpiece?.synchronise()
+        instance?.synchronise()
       }
     } catch (error) {
       disposeTrial(next)
@@ -113,6 +208,9 @@ export class PressSimulation {
     this.trial = next
     this.plateY = plateY
     disposeTrial(previous)
+    this.experiment = false
+    if (experiment) this.configureExperiment(true)
+    this.revision++
     this.cycle = undefined
     this.paused = false
     this.idleSteps = 0
@@ -167,8 +265,12 @@ export class PressSimulation {
       return
     }
 
-    if (!this.workpiece?.definition.press?.cycle) return
-    this.reset()
+    if (this.experiment) {
+      if (this.workpieces.size === 0 || !this.press.atTop) return
+    } else {
+      if (!this.workpiece?.definition.press?.cycle) return
+      this.reset()
+    }
     this.referenceHeight = this.height
     this.cycle = 'lowering'
     this.press.move('lower')
@@ -184,7 +286,7 @@ export class PressSimulation {
     }
   }
 
-  private step() {
+  private stepSingleWorkpiece() {
     const { world } = this.trial
     const workpiece = this.workpiece
     const observeLoad = workpiece?.loadCollider !== undefined
@@ -194,7 +296,44 @@ export class PressSimulation {
       if (observeLoad) this.events.drainContactForceEvents(this.collectForce)
     }
     this.contactLoad /= this.substeps
-    if (observeLoad) workpiece?.observeCompression(this.contactLoad, fixedStep)
+    if (observeLoad && workpiece) this.applyCompression(workpiece, this.contactLoad)
+  }
+
+  private stepExperiment() {
+    const { world } = this.trial
+    const loaded = this.loadedWorkpieces
+    for (const workpiece of this.workpieces.values()) {
+      const collider = workpiece.loadCollider
+      if (collider) loaded.set(workpiece, { collider, impulse: 0 })
+    }
+    for (let i = 0; i < this.substeps; i++) {
+      world.step()
+      for (const entry of loaded.values()) {
+        world.contactPairsWith(entry.collider, (other) => {
+          world.contactPair(entry.collider, other, (manifold, flipped) => {
+            // The outward normal points toward the other collider. Count loading from above
+            // and exclude the opposing support reaction, which would count the same force twice.
+            const vertical = manifold.normal().y * (flipped ? -1 : 1)
+            if (vertical <= 0) return
+            for (let j = 0; j < manifold.numContacts(); j++) {
+              entry.impulse += vertical * manifold.contactImpulse(j)
+            }
+          })
+        })
+      }
+    }
+    for (const [workpiece, { impulse }] of loaded) this.applyCompression(workpiece, impulse / fixedStep)
+    loaded.clear()
+  }
+
+  private applyCompression(workpiece: WorkpieceInstance, force: number) {
+    workpiece.observeCompression(force, fixedStep)
+    if (workpiece.fragments) this.revision++
+  }
+
+  private step() {
+    if (this.experiment) this.stepExperiment()
+    else this.stepSingleWorkpiece()
 
     const press = this.press
     this.stillSteps = press.stopped ? this.stillSteps + 1 : 0
@@ -203,7 +342,7 @@ export class PressSimulation {
     if (this.cycle === 'lowering') this.cycleTravel += press.speed * fixedStep
 
     if (this.cycle === 'lowering' && (
-      press.atBottom || this.stalled || this.cycleTravel >= openGap - press.minGap + 0.05
+      press.atBottom || this.stalled || this.cycleTravel >= press.maxGap - press.minGap + 0.05
     )) {
       this.cycle = 'loaded'
       this.idleSteps = holdSteps
@@ -238,20 +377,29 @@ export class PressSimulation {
     this.accumulator += Math.min(delta, 0.05) * this.simulationSpeed
     if (this.accumulator < fixedStep) return
     const started = performance.now()
+    let elapsed = 0
 
     while (this.accumulator >= fixedStep && this.running) {
       this.step()
       this.accumulator -= fixedStep
       sample.steps++
+      const total = performance.now() - started
+      const lastTickMs = total - elapsed
+      elapsed = total
+      if (elapsed + lastTickMs > solverFrameBudgetMs) {
+        // Drop overdue ticks so a slow frame can't trigger an even longer catch-up frame.
+        this.accumulator %= fixedStep
+        break
+      }
     }
 
-    sample.solverMs += performance.now() - started
+    sample.solverMs += elapsed
     this.refreshGeometry()
   }
 
   private refreshGeometry() {
     this.plateY = this.trial.plate.translation().y
-    this.workpiece?.synchronise()
+    for (const workpiece of this.workpieces.values()) workpiece.synchronise()
   }
 
   private resetTiming() {
@@ -291,8 +439,11 @@ export class PressSimulation {
       height,
       compression,
       gap: this.plateY - plateHalfHeight,
-      contactLoad: this.workpiece?.loadCollider ? this.contactLoad : undefined,
-      fragmentCount: this.workpiece?.fragments?.length ?? 0,
+      contactLoad: !this.experiment && this.workpiece?.loadCollider ? this.contactLoad : undefined,
+      fragmentCount: Array.from(this.workpieces.values()).reduce((count, item) => count + (item.fragments?.length ?? 0), 0),
+      workpieceCount: this.workpieces.size,
+      experiment: this.experiment,
+      canSpawn: this.canSpawn,
       specimen: this.specimen,
       cycleActive: this.cycleActive,
       canPauseOrResume: this.canPauseOrResume,

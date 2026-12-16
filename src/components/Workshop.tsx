@@ -80,24 +80,23 @@ function DeformableMesh({ surface, appearance }: { surface: DeformableSurface; a
 function Scene({ simulation }: { simulation: PressSimulation }) {
   const [, updateMeshTopology] = useReducer((revision: number) => revision + 1, 0)
   useFrame((_, delta) => {
-    const workpiece = simulation.workpiece
-    const before = workpiece?.fragments
+    const before = simulation.sceneRevision
     simulation.advance(delta)
-    if (workpiece?.fragments !== before) updateMeshTopology()
+    if (simulation.sceneRevision !== before) updateMeshTopology()
   }, -2)
-  const workpiece = simulation.workpiece
-  const appearance = workpiece?.definition.appearance
-  const surface = workpiece?.surface
   return (
     <>
       <LightingAndFloor />
       <OrbitControls target={target} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09} />
       <HydraulicPress simulation={simulation} />
-      {surface && appearance && <DeformableMesh key={workpiece.definition.id} surface={surface} appearance={appearance} />}
-      {workpiece && appearance && !surface && (
-        <RigidWorkpiece key={workpiece.id} workpiece={workpiece} appearance={appearance} />
-      )}
+      {Array.from(simulation.workpieces.values(), (workpiece) => {
+        const { surface, definition: { appearance } } = workpiece
+        if (!appearance) return null
+        return surface
+          ? <DeformableMesh key={surface.id} surface={surface} appearance={appearance} />
+          : <RigidWorkpiece key={workpiece.id} workpiece={workpiece} appearance={appearance} />
+      })}
     </>
   )
 }

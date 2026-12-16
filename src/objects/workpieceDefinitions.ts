@@ -87,7 +87,7 @@ export const workpieceDefinitions = Object.freeze({
     appearance: Object.freeze({ color: '#bb4237', metalness: 0.025, roughness: 0.48 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run ball test' }) }),
     representation: 'volumetric',
-    geometry: Object.freeze({ radius: ballDiameter / 2, detail: 4, latticeSpacing: 0.22 }),
+    geometry: Object.freeze({ radius: ballDiameter / 2, detail: 4, latticeSpacing: 0.30 }),
     material: rubber,
   }),
   can: Object.freeze({
@@ -122,11 +122,11 @@ export const workpieceDefinitions = Object.freeze({
     behaviours: Object.freeze(['rigid', 'brittle'] as const),
     defaultPose: upright(brickSize.height / 2),
     appearance: Object.freeze({ color: '#a54e38', fractureColor: '#dc8d68', metalness: 0, roughness: 0.91 }),
-    press: Object.freeze({ cycle: Object.freeze({ label: 'Run brick test' }) }),
+    press: Object.freeze({ cycle: Object.freeze({ label: 'Run brick test' }), minGap: 0.025 }),
     representation: 'rigid',
     geometry: 'cuboid',
     material: firedClay,
-    fracturePattern: createBrickFracture(brickSize, brickSeed),
+    fracturePattern: createBrickFracture(brickSize, brickSeed, 32),
   }),
   block: Object.freeze({
     id: 'block',

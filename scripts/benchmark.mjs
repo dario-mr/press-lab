@@ -11,13 +11,40 @@ function percentile(samples, fraction) {
   return sorted[Math.ceil(sorted.length * fraction) - 1].toFixed(3)
 }
 
-function measureStroke(simulation, command, frames) {
-  simulation.move(command)
-  for (let i = 0; i < framesPerStroke; i++) {
+function measureFrames(simulation, count, frames) {
+  for (let i = 0; i < count; i++) {
     const start = performance.now()
     simulation.advance(frameDelta)
     frames.push(performance.now() - start)
   }
+}
+
+function measureStroke(simulation, command, frames) {
+  simulation.move(command)
+  measureFrames(simulation, framesPerStroke, frames)
+}
+
+function measureEightBalls(simulation) {
+  simulation.resetExperiment()
+  for (let i = 0; i < 8; i++) {
+    if (!simulation.spawn('ball')) throw new Error(`Could not place ball ${i + 1}`)
+  }
+
+  const settling = []
+  const lowering = []
+  const loaded = []
+  measureFrames(simulation, 120, settling)
+  simulation.move('lower')
+  for (let frame = 0; frame < 480 && simulation.press.gap > 0.88; frame++) {
+    measureFrames(simulation, 1, lowering)
+  }
+  measureFrames(simulation, 90, loaded)
+  return Object.entries({ settling, lowering, loaded }).map(([phase, frames]) => ({
+    phase,
+    frames: frames.length,
+    'advance p50 (ms)': percentile(frames, 0.5),
+    'advance p95 (ms)': percentile(frames, 0.95),
+  }))
 }
 
 await init()
@@ -31,33 +58,37 @@ try {
   const { PressSimulation } = await server.ssrLoadModule('/src/simulation/PressSimulation.ts')
   const simulation = new PressSimulation()
   try {
-    const results = []
-    for (const specimen of ['empty', 'ball', 'can']) {
-      simulation.reset(specimen)
-      measureStroke(simulation, 'lower', [])
-      measureStroke(simulation, 'raise', [])
+    console.log(`Node ${process.version}, Rapier ${version()}, ${platform()} ${release()} ${arch()}, ${cpus()[0]?.model}`)
+    if (process.argv.includes('--eight-balls')) {
+      console.table(measureEightBalls(simulation))
+    } else {
+      const results = []
+      for (const specimen of ['empty', 'ball', 'can']) {
+        simulation.reset(specimen)
+        measureStroke(simulation, 'lower', [])
+        measureStroke(simulation, 'raise', [])
 
-      const frames = []
-      const resets = []
-      for (let i = 0; i < trials; i++) {
-        const start = performance.now()
-        simulation.reset()
-        resets.push(performance.now() - start)
-        measureStroke(simulation, 'lower', frames)
-        measureStroke(simulation, 'raise', frames)
+        const frames = []
+        const resets = []
+        for (let i = 0; i < trials; i++) {
+          const start = performance.now()
+          simulation.reset()
+          resets.push(performance.now() - start)
+          measureStroke(simulation, 'lower', frames)
+          measureStroke(simulation, 'raise', frames)
+        }
+
+        results.push({
+          specimen,
+          frames: frames.length,
+          'advance p50 (ms)': percentile(frames, 0.5),
+          'advance p95 (ms)': percentile(frames, 0.95),
+          'reset p50 (ms)': percentile(resets, 0.5),
+        })
       }
 
-      results.push({
-        specimen,
-        frames: frames.length,
-        'advance p50 (ms)': percentile(frames, 0.5),
-        'advance p95 (ms)': percentile(frames, 0.95),
-        'reset p50 (ms)': percentile(resets, 0.5),
-      })
+      console.table(results)
     }
-
-    console.log(`Node ${process.version}, Rapier ${version()}, ${platform()} ${release()} ${arch()}, ${cpus()[0]?.model}`)
-    console.table(results)
   } finally {
     simulation.dispose()
   }

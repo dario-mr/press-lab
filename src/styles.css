@@ -88,6 +88,8 @@ h1 {
   margin-top: 10px;
 }
 
+.experiment-actions { grid-template-columns: minmax(0, 1fr); }
+
 .run-button {
   display: flex;
   align-items: center;
@@ -222,9 +224,31 @@ h1 {
 .sliders output { color: var(--amber); font-variant-numeric: tabular-nums; }
 .sliders input { width: 100%; margin: 0; accent-color: var(--amber); }
 
+.experiment-controls { display: grid; gap: 8px; }
+.experiment-controls h2 { margin: 0; }
+.experiment-hint { margin: 0; color: #a9b5b4; font-size: 12px; }
+.experiment-objects { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.experiment-objects li {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid #303a3d;
+  color: #d3dddb;
+  font-size: 12px;
+}
+.experiment-objects button { min-height: 34px; font-size: 12px; }
+
 @media (max-width: 900px) {
   .workbench { grid-template-columns: minmax(0, 1fr) 220px; gap: 10px; }
   .control-section { padding: 12px; }
+}
+
+@media (min-width: 736px) {
+  .stage {
+    position: sticky;
+    top: 12px;
+    max-height: max(340px, calc(100dvh - 92px));
+  }
 }
 
 @media (max-width: 735px) {

@@ -1,0 +1,117 @@
+import { Box3, Quaternion, Vector3 } from 'three'
+import { fragmentHullScale } from '../objects/brickFracture'
+import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
+import { floorY, plateHalfWidth } from './rig.mjs'
+
+export type Placement = { stackOn: number } | { x: number; z: number }
+
+const clearance = 0.024
+const step = 0.025
+
+function occupiedBounds(workpiece: WorkpieceInstance) {
+  const box = new Box3()
+  if (workpiece.fragments) {
+    const point = new Vector3()
+    for (const { body, geometry } of workpiece.fragments) {
+      const rotation = new Quaternion().copy(body.rotation())
+      const position = body.translation()
+      for (let i = 0; i < geometry.vertices.length; i += 3) {
+        point.fromArray(geometry.vertices, i).multiplyScalar(fragmentHullScale).applyQuaternion(rotation).add(position)
+        box.expandByPoint(point)
+      }
+    }
+  } else if (workpiece.surface) {
+    box.setFromArray(workpiece.surface.positions)
+  } else {
+    const pose = workpiece.pose
+    if (!pose) return box
+    const { width, height, depth } = workpiece.definition.dimensions
+    const rotation = new Quaternion().copy(pose.orientation)
+    const point = new Vector3()
+    for (const x of [-width / 2, width / 2]) {
+      for (const y of [-height / 2, height / 2]) {
+        for (const z of [-depth / 2, depth / 2]) {
+          box.expandByPoint(point.set(x, y, z).applyQuaternion(rotation).add(pose.position))
+        }
+      }
+    }
+  }
+  return box
+}
+
+export function findPlacement(
+  definition: WorkpieceDefinition,
+  workpieces: ReadonlyMap<number, WorkpieceInstance>,
+  gap: number,
+  placement?: Placement,
+): WorkpiecePose | undefined {
+  const { width, height, depth } = definition.dimensions
+  const soft = definition.representation !== 'rigid'
+  const halfWidth = width / 2 + (soft ? clearance : clearance / 2)
+  const halfDepth = depth / 2 + (soft ? clearance : clearance / 2)
+  const top = height + (soft ? 2 * clearance : 0)
+  const maxX = plateHalfWidth - halfWidth
+  const maxZ = 1 - halfDepth
+  const occupied = new Map<number, Box3>()
+  for (const [id, workpiece] of workpieces) {
+    const box = occupiedBounds(workpiece)
+    if (!box.isEmpty()) occupied.set(id, box)
+  }
+  const candidate = new Box3()
+
+  function fits(x: number, bottom: number, z: number) {
+    if (bottom + top + clearance > gap) return false
+    candidate.min.set(x - halfWidth, bottom, z - halfDepth)
+    candidate.max.set(x + halfWidth, bottom + top, z + halfDepth)
+    for (const box of occupied.values()) {
+      if (box.intersectsBox(candidate)) return false
+    }
+    return true
+  }
+
+  function onPlate(x: number, z: number) {
+    return Math.abs(x) <= maxX && Math.abs(z) <= maxZ
+  }
+
+  function pose(x: number, bottom: number, z: number): WorkpiecePose {
+    return {
+      position: { x, y: bottom + definition.defaultPose.position.y, z },
+      orientation: definition.defaultPose.orientation,
+    }
+  }
+
+  if (placement && 'stackOn' in placement) {
+    const support = occupied.get(placement.stackOn)
+    if (!support || support.min.y < -clearance) return
+    const center = support.getCenter(new Vector3())
+    const bottom = support.max.y + clearance
+    if (onPlate(center.x, center.z) && fits(center.x, bottom, center.z)) return pose(center.x, bottom, center.z)
+    return
+  }
+  if (placement) {
+    if (onPlate(placement.x, placement.z) && fits(placement.x, 0, placement.z)) {
+      return pose(placement.x, 0, placement.z)
+    }
+    return
+  }
+
+  function nearest(xLimit: number, zMin: number, zMax: number, bottom: number, preferredX = 0, preferredZ = 0) {
+    let closest: { x: number; z: number; distance: number } | undefined
+    for (let ix = -Math.floor(xLimit / step); ix <= Math.floor(xLimit / step); ix++) {
+      for (let iz = Math.ceil(zMin / step); iz <= Math.floor(zMax / step); iz++) {
+        const x = ix * step
+        const z = iz * step
+        const distance = (x - preferredX) ** 2 + (z - preferredZ) ** 2
+        if (closest && distance >= closest.distance) continue
+        if (fits(x, bottom, z)) closest = { x, z, distance }
+      }
+    }
+    if (closest) return pose(closest.x, bottom, closest.z)
+  }
+
+  const firstSoftBody = soft && occupied.size === 0
+  const onBed = nearest(maxX, -maxZ, maxZ, 0, firstSoftBody ? -0.4 : 0, firstSoftBody ? -maxZ : 0)
+  // Place excess workpieces on the floor beyond the front of the press base.
+  return onBed ?? nearest(2.4 - halfWidth, 1.13 + halfDepth, 2.6 - halfDepth, floorY)
+}

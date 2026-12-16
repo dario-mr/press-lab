@@ -31,6 +31,7 @@ export interface RigidMaterial {
   readonly fracture?: {
     readonly forceThreshold: number
     readonly sustainedSeconds: number
+    readonly fragmentFriction: number
   }
 }
 
@@ -59,5 +60,5 @@ export const rigidTestMaterial = Object.freeze({ friction: 0.7 } satisfies Rigid
 export const firedClay = Object.freeze({
   friction: 0.35,
   restitution: 0.02,
-  fracture: Object.freeze({ forceThreshold: 1250, sustainedSeconds: 0.15 }),
+  fracture: Object.freeze({ forceThreshold: 1250, sustainedSeconds: 0.15, fragmentFriction: 0.16 }),
 } satisfies RigidMaterial)

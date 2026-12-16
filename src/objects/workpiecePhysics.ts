@@ -54,7 +54,7 @@ function volumetricBody(
   material.elasticDampingRatio = config.elasticDampingRatio
   return descriptor.setSkinCollision(true)
     .setCellModel(SoftBodyCellModel.NeoHookean)
-    .setCanSleep(false)
+    .setCanSleep(true)
     .setMass(definition.mass)
     .setTranslation(pose.position)
     .setMaterial(material)

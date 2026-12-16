@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { rubber } from '../src/objects/materials'
 import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { PressController } from '../src/simulation/PressController'
+import { createWorkpieceRig } from '../src/simulation/trial'
 
 beforeAll(async () => { await init() })
 
@@ -79,6 +81,30 @@ describe('workpiece lifecycle', () => {
       if (secondPhysics.kind === 'rigid') expect(secondPhysics.collider.isValid()).toBe(false)
     } finally {
       world.free()
+    }
+  })
+
+  it('lets a settled rubber ball sleep and wakes it on platen contact', () => {
+    const definition = workpieceDefinitions.ball
+    const rig = createWorkpieceRig(definition)
+    const press = new PressController(rig)
+    try {
+      const ball = WorkpieceInstance.spawn(rig.world, definition)
+      ball.activate()
+      const body = ball.physics!.body
+      for (let i = 0; i < 600 && !body.isSleeping(); i++) rig.world.step()
+      expect(body.isSleeping()).toBe(true)
+      ball.synchronise()
+      const height = ball.height!
+
+      press.move('lower')
+      for (let i = 0; i < 220; i++) rig.world.step()
+      ball.synchronise()
+      expect(body.isSleeping()).toBe(false)
+      expect(ball.height).toBeLessThan(height * 0.8)
+      ball.dispose()
+    } finally {
+      rig.world.free()
     }
   })
 

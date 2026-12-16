@@ -12,10 +12,11 @@ beforeAll(async () => { await init() })
 
 it('partitions the original cuboid into repeatable, irregular convex cells', () => {
   const size = brick.dimensions
-  const cells = createBrickFracture(size, 2173)
-  expect(cells).toEqual(createBrickFracture(size, 2173))
-  expect(cells).not.toEqual(createBrickFracture(size, 3333))
-  expect(cells).toHaveLength(12)
+  const cells = brick.fracturePattern
+  const regenerated = createBrickFracture(size, 2173, cells.length)
+  expect(regenerated).toEqual(createBrickFracture(size, 2173, cells.length))
+  expect(regenerated).not.toEqual(createBrickFracture(size, 3333, cells.length))
+  expect(cells).toHaveLength(32)
   expect(cells.reduce((sum, cell) => sum + cell.volume, 0)).toBeCloseTo(size.width * size.height * size.depth, 10)
   expect(new Set(cells.map((cell) => cell.volume.toFixed(5))).size).toBeGreaterThan(8)
 
