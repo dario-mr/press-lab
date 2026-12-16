@@ -7,22 +7,17 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: lts/*
@@ -33,5 +28,54 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
-      - id: deployment
+
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deployment_attempt_1
+        continue-on-error: true
         uses: actions/deploy-pages@v5
+      - name: Wait before retrying Pages deployment
+        if: steps.deployment_attempt_1.outcome == 'failure'
+        run: sleep 10
+      - id: deployment_attempt_2
+        if: steps.deployment_attempt_1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Wait before retrying Pages deployment
+        if: steps.deployment_attempt_2.outcome == 'failure'
+        run: sleep 20
+      - id: deployment_attempt_3
+        if: steps.deployment_attempt_2.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Wait before retrying Pages deployment
+        if: steps.deployment_attempt_3.outcome == 'failure'
+        run: sleep 60
+      - id: deployment_attempt_4
+        if: steps.deployment_attempt_3.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - id: deployment
+        env:
+          PAGE_URL_1: ${{ steps.deployment_attempt_1.outputs.page_url }}
+          PAGE_URL_2: ${{ steps.deployment_attempt_2.outputs.page_url }}
+          PAGE_URL_3: ${{ steps.deployment_attempt_3.outputs.page_url }}
+          PAGE_URL_4: ${{ steps.deployment_attempt_4.outputs.page_url }}
+        run: |
+          for page_url in "$PAGE_URL_4" "$PAGE_URL_3" "$PAGE_URL_2" "$PAGE_URL_1"; do
+            if [[ -n "$page_url" ]]; then
+              echo "page_url=$page_url" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+
+          echo "GitHub Pages deployment failed after four attempts." >&2
+          exit 1
