@@ -293,6 +293,12 @@ Resetting or switching objects must restore the simulation to a clean initial st
 
 ### Milestone 6 — Physics tuning and performance
 
+**Completed.** Retested in Brave on an Apple M2 Pro at 1440 × 900 with one substep and four solver iterations. Active rendering averaged 60.0 FPS for the sphere and 59.9 FPS for the can. Sustained physics ran at 120 Hz, and simulated render rates of 30, 60 and 120 FPS each produced 120 fixed ticks per second. Solver time averaged 5.5 ms per active frame for the sphere and 3.4 ms for the can. The 95th percentiles were 7.3 ms and 6.9 ms, with occasional frames above 8 ms.
+
+The browser completed 45 compression and release cycles over more than five minutes of active physics without non-finite or out-of-bounds vertices, uncaught browser errors or WebGL context loss. After 100 operations split between Reset and workpiece switching, live WebGL resource counts returned to baseline and the JavaScript heap after garbage collection was within 0.1 MB of baseline. Changing substeps and solver iterations through the UI applied the expected timestep and preserved both settings across reset. All 12 tests, the physics spike and the production build passed.
+
+The lattice comparison covered sphere voxel sizes of 0.18, 0.22 and 0.28 and can meshes with 16, 20 and 24 segments. The current 0.22 sphere lattice recovered 99.9% of its settled height. The current 20-segment can had zero detected wall crossings in the sampled loaded and unloaded states.
+
 Use a fixed physics timestep, initially targeting 120 Hz, with configurable substeps and solver iterations.
 
 Rendering must operate independently of physics stepping.

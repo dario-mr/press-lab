@@ -14,6 +14,14 @@ const chrome = { color: '#c4d2d7', metalness: 0.73, roughness: 0.23 }
 const black = { color: '#252d30', metalness: 0.26, roughness: 0.57 }
 
 const glandY = 2.19
+const crossbeamWidth = 2.78
+const crossbeamDepth = 0.68
+const crossbeamFront = crossbeamDepth / 2
+const plateDepth = 2
+const baseWidth = 2.84
+const baseHeight = 0.325
+const baseTopY = -0.18
+const baseCollarHeight = 0.16
 
 function Block({ size, at = [0, 0, 0], finish = iron, radius = 0.025 }: {
   size: Dimensions
@@ -60,24 +68,16 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
 
   return (
     <group>
-      <Block size={[2.8, 0.17, 2.14]} at={[0, -0.56, -0.04]} finish={black} />
-      <Block size={[2.58, 0.37, 1.94]} at={[0, -0.32, -0.04]} />
-      <Block size={[plateHalfWidth * 2, 0.2, 2]} at={[0, -0.1, 0]} finish={steel} radius={0.018} />
-      <Block size={[1.94, 0.046, 0.025]} at={[0, -0.125, 1.004]} finish={chrome} radius={0.006} />
-      <Block size={[0.99, 0.09, 0.023]} at={[0, -0.34, 0.941]} finish={black} radius={0.006} />
-      {Array.from({ length: 10 }, (_, i) => (
-        <mesh key={i} position={[-0.405 + i * 0.09, -0.34, 0.954]} rotation={[0, 0, -0.48]}>
-          <planeGeometry args={[0.035, 0.072]} />
-          <meshStandardMaterial {...paint} />
-        </mesh>
-      ))}
+      <Block size={[baseWidth + 0.22, 0.17, 2.14]} at={[0, -0.56, -0.04]} finish={black} />
+      <Block size={[baseWidth, baseHeight, plateDepth]} at={[0, baseTopY - baseHeight / 2, 0]} />
+      <Block size={[plateHalfWidth * 2, 0.2, plateDepth]} at={[0, -0.1, 0]} finish={steel} radius={0.018} />
 
       {[-1, 1].map((side) => (
-        <group key={side} position={[side * 1.19, 0, -0.23]}>
+        <group key={side} position={[side * 1.19, 0, 0]}>
           <Block size={[0.3, 2.67, 0.49]} at={[0, 1.15, 0]} finish={paint} />
-          <Block size={[0.165, 2.16, 0.04]} at={[0, 1.15, 0.25]} radius={0.008} />
-          <Block size={[0.027, 2.12, 0.014]} at={[-0.046, 1.15, 0.276]} finish={steel} radius={0.004} />
-          <Block size={[0.39, 0.16, 0.62]} at={[0, 0.05, 0]} />
+          <Block size={[0.165, 2.26, 0.04]} at={[0, 1.1, 0.25]} radius={0.008} />
+          <Block size={[0.027, 2.24, 0.014]} at={[-0.046, 1.09, 0.276]} finish={steel} radius={0.004} />
+          <Block size={[0.39, baseCollarHeight, 0.62]} at={[0, baseTopY + baseCollarHeight / 2, 0]} />
           <Block size={[0.39, 0.15, 0.57]} at={[0, 2.36, 0]} />
           {Array.from({ length: 11 }, (_, i) => (
             <Block key={i} size={[i % 5 === 0 ? 0.067 : 0.037, 0.012, 0.009]}
@@ -86,24 +86,18 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
         </group>
       ))}
 
-      <Block size={[2.78, 0.33, 0.68]} at={[0, 2.54, -0.17]} finish={paint} />
-      <Block size={[2.49, 0.06, 0.71]} at={[0, 2.352, -0.17]} />
-      <Block size={[1.42, 0.102, 0.035]} at={[0, 2.54, 0.175]} finish={black} radius={0.009} />
+      <Block size={[crossbeamWidth, 0.33, crossbeamDepth]} at={[0, 2.54, 0]} finish={paint} />
+      <Block size={[crossbeamWidth, 0.06, crossbeamDepth]} at={[0, 2.352, 0]} />
       {[-1, 1].map((side) => (
         <group key={side}>
-          <Cylinder radius={0.046} length={0.035} at={[side * 1.14, 2.54, 0.18]} finish={steel}
+          <Cylinder radius={0.046} length={0.035} at={[side * 1.14, 2.54, crossbeamFront + 0.01]} finish={steel}
             segments={6} rotation={[Math.PI / 2, 0, 0]} />
-          <Cylinder radius={0.046} length={0.03} at={[side * 1.08, -0.34, 0.943]} finish={steel}
+          <Cylinder radius={0.046} length={0.03} at={[side * 1.08, -0.34, plateDepth / 2 + 0.013]} finish={steel}
             segments={6} rotation={[Math.PI / 2, 0, 0]} />
         </group>
       ))}
       <Cylinder radius={0.238} length={0.36} at={[0, 2.39, 0]} />
       <Cylinder radius={0.267} length={0.088} at={[0, 2.226, 0]} finish={steel} />
-      <Cylinder radius={0.31} length={0.071} at={[0, 2.732, 0]} />
-      <Cylinder radius={0.203} length={0.157} at={[0, 2.837, 0]} finish={steel} />
-      <Cylinder radius={0.21} length={0.047} at={[0, 2.93, 0]} />
-      <Cylinder radius={0.073} length={0.29} at={[0.25, 2.848, 0]}
-        finish={black} rotation={[0, 0, Math.PI / 2]} />
       <mesh ref={rod} castShadow receiveShadow>
         <cylinderGeometry args={[0.138, 0.138, 1, 40]} />
         <meshStandardMaterial {...chrome} />
@@ -111,12 +105,11 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
 
       <group ref={moving} position={[0, openPlateY, 0]}>
         {[-1, 1].map((side) => (
-          <Block key={side} size={[0.27, 0.22, 0.37]} at={[side * 1.11, 0.035, -0.22]} />
+          <Block key={side} size={[0.27, 0.22, 0.37]} at={[side * 1.11, 0.035, 0]} />
         ))}
-        <Block size={[2.34, 0.12, 0.4]} at={[0, 0.09, -0.22]} />
+        <Block size={[2.34, 0.12, 0.45]} at={[0, 0.09, 0]} />
         <Cylinder radius={0.207} length={0.075} at={[0, 0.12, 0]} finish={steel} />
-        <Block size={[plateHalfWidth * 2, plateHalfHeight * 2, 2]} finish={steel} radius={0.02} />
-        <Block size={[1.89, 0.039, 0.026]} at={[0, 0.008, 1.004]} finish={paint} radius={0.005} />
+        <Block size={[plateHalfWidth * 2, plateHalfHeight * 2, plateDepth]} finish={steel} radius={0.02} />
       </group>
     </group>
   )

@@ -1,19 +1,20 @@
-import { OrbitControls, RoundedBox } from '@react-three/drei'
+import { OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Component, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, FrontSide, type Group } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, FrontSide } from 'three'
 import { canWallEnd, canWallStart } from '../objects/AluminiumCan.mjs'
-import { blockSize, type DeformableSurface, type PressSimulation, type Specimen } from '../simulation/PressSimulation'
+import type { DeformableSurface, PressSimulation, Specimen } from '../simulation/PressSimulation'
 import { floorY } from '../simulation/rig.mjs'
 import { HydraulicPress } from './HydraulicPress'
 
 const target: [number, number, number] = [0, 1.02, 0]
+const gridColor = '#3e4e53'
 
 function LightingAndFloor() {
   return (
     <>
       <color attach="background" args={['#283539']} />
-      <fog attach="fog" args={['#283539', 7.5, 23]} />
+      <fog attach="fog" args={['#283539', 7.5, 36]} />
       <ambientLight intensity={0.48} />
       <hemisphereLight args={['#e4f1ff', '#82735c', 1.6]} />
       <directionalLight position={[3, 7, 5]} intensity={3.1} castShadow
@@ -26,13 +27,7 @@ function LightingAndFloor() {
         <planeGeometry args={[65, 65]} />
         <meshStandardMaterial color="#354347" roughness={0.94} />
       </mesh>
-      <gridHelper args={[32, 64, '#4d5e60', '#3e4e53']} position={[0, floorY + 0.003, 0]} />
-      {[-1, 1].map((side) => (
-        <mesh key={side} rotation={[-Math.PI / 2, 0, 0]} position={[side * 1.64, floorY + 0.008, -0.05]}>
-          <planeGeometry args={[0.035, 2.65]} />
-          <meshBasicMaterial color="#907642" />
-        </mesh>
-      ))}
+      <gridHelper args={[32, 64, gridColor, gridColor]} position={[0, floorY + 0.003, 0]} />
     </>
   )
 }
@@ -79,39 +74,17 @@ function DeformableMesh({ surface, metal }: { surface: DeformableSurface; metal:
   )
 }
 
-function RigidBlock({ simulation }: { simulation: PressSimulation }) {
-  const mesh = useRef<Group>(null)
-  useFrame(() => {
-    const body = simulation.block
-    if (!mesh.current || !body) return
-    const { x, y, z } = body.translation()
-    const rotation = body.rotation()
-    mesh.current.position.set(x, y, z)
-    mesh.current.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w)
-  })
-
-  return (
-    <group ref={mesh} position={[0, blockSize.height / 2, 0]}>
-      <RoundedBox args={[blockSize.width, blockSize.height, blockSize.depth]}
-        radius={0.018} smoothness={2} castShadow receiveShadow>
-        <meshStandardMaterial color="#86969b" metalness={0.53} roughness={0.34} />
-      </RoundedBox>
-    </group>
-  )
-}
-
 function Scene({ simulation, specimen }: { simulation: PressSimulation; specimen: Specimen }) {
   useFrame((_, delta) => simulation.advance(delta), -2)
   const surface = simulation.surface
   return (
     <>
       <LightingAndFloor />
-      <OrbitControls target={target} minDistance={2.9} maxDistance={12} zoomSpeed={0.35}
+      <OrbitControls target={target} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09} />
       <HydraulicPress simulation={simulation} />
       {/* Each workpiece mounts its own material because the shell uses a different shader. */}
       {surface && <DeformableMesh key={specimen} surface={surface} metal={specimen === 'can'} />}
-      {specimen === 'block' && <RigidBlock simulation={simulation} />}
     </>
   )
 }

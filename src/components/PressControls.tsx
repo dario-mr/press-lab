@@ -1,19 +1,15 @@
-import { pressSettings } from '../simulation/PressController'
-import {
-  isCrushable, iterationOptions, simulationSpeeds, substepOptions,
-  type PressSimulation, type Specimen,
-} from '../simulation/PressSimulation'
+import { useCallback, useEffect, useRef, type ButtonHTMLAttributes } from 'react'
+import { pressSettings, type PressCommand } from '../simulation/PressController'
+import type { PressSimulation } from '../simulation/PressSimulation'
 
-const specimenNames: Record<Specimen, string> = {
+const specimenNames = {
   ball: 'Rubber sphere',
   can: 'Aluminium can',
-  block: 'Rigid block',
-  empty: 'Empty bed',
 }
 
-const simulationSpeedLabels = { 1: '1×', 0.5: '½×', 0.25: '¼×' }
-
 type Snapshot = ReturnType<PressSimulation['snapshot']>
+type Direction = Exclude<PressCommand, 'stop'>
+type Hold = { direction: Direction; button: HTMLButtonElement; input: number | string }
 
 interface Props {
   simulation?: PressSimulation
@@ -22,15 +18,75 @@ interface Props {
 }
 
 export function PressControls({ simulation, readings, refresh }: Props) {
+  const hold = useRef<Hold>(null)
   const { speed, force } = pressSettings
   const canControl = Boolean(simulation && readings)
   const specimen = readings?.specimen ?? 'ball'
   const isManual = !readings?.cycleActive
   const speedValue = readings?.speed ?? speed.initial
   const forceValue = readings?.maxForce ?? force.initial
+  const compression = readings?.compression
   let action = specimen === 'can' ? 'Run can test' : 'Run ball test'
-  if (readings?.canPauseOrResume) action = readings.paused ? 'Resume' : 'Pause'
+  if (readings?.cycleActive) action = readings.paused ? 'Resume' : 'Pause'
   else if (readings?.phase === 'Complete') action = 'Run again'
+
+  const endHold = useCallback((button?: HTMLButtonElement, input?: Hold['input']) => {
+    const active = hold.current
+    if (!active || (button && active.button !== button) || (input !== undefined && active.input !== input)) return
+
+    hold.current = null
+    if (simulation && !simulation.cycleActive && simulation.press.command === active.direction) {
+      simulation.move('stop')
+      refresh()
+    }
+  }, [simulation, refresh])
+
+  useEffect(() => {
+    function onBlur() { endHold() }
+    function onVisibilityChange() {
+      if (document.hidden) endHold()
+    }
+    window.addEventListener('blur', onBlur)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.removeEventListener('blur', onBlur)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [endHold])
+
+  function startHold(direction: Direction, button: HTMLButtonElement, input: Hold['input']) {
+    if (!simulation || hold.current || (direction === 'lower' ? simulation.press.atBottom : simulation.press.atTop)) return
+
+    hold.current = { direction, button, input }
+    simulation.move(direction)
+    if (simulation.paused) simulation.toggleRun()
+    refresh()
+  }
+
+  function holdButton(direction: Direction): ButtonHTMLAttributes<HTMLButtonElement> {
+    return {
+      onPointerDown(event) {
+        if (event.button !== 0 || !event.isPrimary) return
+        event.currentTarget.setPointerCapture(event.pointerId)
+        startHold(direction, event.currentTarget, event.pointerId)
+      },
+      onPointerUp: (event) => endHold(event.currentTarget, event.pointerId),
+      onPointerCancel: (event) => endHold(event.currentTarget, event.pointerId),
+      onLostPointerCapture: (event) => endHold(event.currentTarget, event.pointerId),
+      onContextMenu: (event) => event.preventDefault(),
+      onKeyDown(event) {
+        if (event.key !== ' ' && event.key !== 'Enter') return
+        event.preventDefault()
+        if (!event.repeat) startHold(direction, event.currentTarget, event.key)
+      },
+      onKeyUp(event) {
+        if (event.key !== ' ' && event.key !== 'Enter') return
+        event.preventDefault()
+        endHold(event.currentTarget, event.key)
+      },
+      onBlur: (event) => endHold(event.currentTarget),
+    }
+  }
 
   return (
     <aside className="controls" aria-label="Press controls">
@@ -38,51 +94,42 @@ export function PressControls({ simulation, readings, refresh }: Props) {
         <h2>Workpiece</h2>
         <select aria-label="Workpiece" value={specimen} disabled={!canControl}
           onChange={(event) => {
-            simulation?.reset(event.currentTarget.value as Specimen)
+            hold.current = null
+            simulation?.reset(event.currentTarget.value as keyof typeof specimenNames)
             refresh()
           }}>
           {Object.entries(specimenNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        {(isCrushable(specimen) || readings?.canPauseOrResume) && (
-          <button className="run-button" type="button" disabled={!canControl}
+        <div className="workpiece-actions">
+          <button className="run-button" type="button" disabled={!canControl || (isManual && readings?.command !== 'stop')}
             onClick={() => { simulation?.toggleRun(); refresh() }}>
             <span className={action === 'Pause' ? 'icon-pause' : 'icon-play'} aria-hidden="true" />
             {action}
           </button>
-        )}
+          <button className="reset-button" type="button" disabled={!canControl}
+            onClick={() => { hold.current = null; simulation?.reset(); refresh() }}>
+            <span aria-hidden="true">↺</span> Reset
+          </button>
+        </div>
+        <dl className="compression-reading">
+          <dt>Compression</dt>
+          <dd>{compression === undefined ? '–' : `${compression.toFixed(1)}%`}</dd>
+        </dl>
       </section>
 
       <section className="control-section">
         <h2>Press control</h2>
         <div className="press-buttons">
-          <button className="lower-button" type="button" disabled={!canControl || readings?.atBottom}
-            aria-pressed={isManual && readings?.command === 'lower'} onClick={() => { simulation?.move('lower'); refresh() }}>
+          <button className="lower-button hold-button" type="button" disabled={!canControl}
+            aria-disabled={readings?.atBottom} aria-describedby="press-hold-help"
+            data-active={isManual && readings?.command === 'lower'} {...holdButton('lower')}>
             <span aria-hidden="true">↓</span> Lower
           </button>
-          <button type="button" disabled={!canControl || readings?.atTop}
-            aria-pressed={isManual && readings?.command === 'raise'} onClick={() => { simulation?.move('raise'); refresh() }}>
+          <button className="raise-button hold-button" type="button" disabled={!canControl}
+            aria-disabled={readings?.atTop} aria-describedby="press-hold-help"
+            data-active={isManual && readings?.command === 'raise'} {...holdButton('raise')}>
             <span aria-hidden="true">↑</span> Raise
           </button>
-          <button type="button" disabled={!canControl || (isManual && readings?.command === 'stop')}
-            onClick={() => { simulation?.move('stop'); refresh() }}>
-            <span className="icon-stop" aria-hidden="true" /> Stop
-          </button>
-          <button type="button" disabled={!canControl} onClick={() => { simulation?.reset(); refresh() }}>
-            <span aria-hidden="true">↺</span> Reset
-          </button>
-        </div>
-      </section>
-
-      <section className="control-section" aria-labelledby="simulation-heading">
-        <h2 id="simulation-heading">Simulation</h2>
-        <div className="simulation-speeds" role="group" aria-label="Simulation speed">
-          {simulationSpeeds.map((rate) => (
-            <button key={rate} type="button" disabled={!canControl}
-              aria-pressed={(readings?.simulationSpeed ?? 1) === rate}
-              onClick={() => { simulation?.setSimulationSpeed(rate); refresh() }}>
-              {simulationSpeedLabels[rate]}
-            </button>
-          ))}
         </div>
       </section>
 
@@ -98,39 +145,6 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             disabled={!canControl} onChange={(event) => { simulation?.setMaxForce(event.currentTarget.valueAsNumber); refresh() }} />
         </label>
       </section>
-
-      <details className="control-section physics-settings">
-        <summary>Physics settings</summary>
-        <div>
-          <label>
-            Substeps per tick
-            <select value={readings?.substeps ?? substepOptions[0]} disabled={!canControl}
-              onChange={(event) => {
-                simulation?.setSubsteps(Number(event.currentTarget.value) as typeof substepOptions[number])
-                refresh()
-              }}>
-              {substepOptions.map((count) => <option key={count}>{count}</option>)}
-            </select>
-          </label>
-          <label>
-            Solver iterations
-            <select value={readings?.solverIterations ?? iterationOptions[0]} disabled={!canControl}
-              onChange={(event) => {
-                simulation?.setSolverIterations(Number(event.currentTarget.value) as typeof iterationOptions[number])
-                refresh()
-              }}>
-              {iterationOptions.map((count) => <option key={count}>{count}</option>)}
-            </select>
-          </label>
-        </div>
-      </details>
-
-      {readings?.contactLoad !== undefined && (
-        <dl className="load-reading">
-          <dt>Measured plate load</dt>
-          <dd><span>{Math.round(readings.contactLoad).toLocaleString('en-US')}</span> <small>N</small></dd>
-        </dl>
-      )}
     </aside>
   )
 }
