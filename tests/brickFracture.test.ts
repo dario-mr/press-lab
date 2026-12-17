@@ -4,6 +4,7 @@ import { beforeAll, expect, it } from 'vitest'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import { createCuboidFracture } from '../src/objects/cuboidFracture'
 import { brickCoreSpans, brickSections } from '../src/objects/brickCores'
+import { FractureVariants } from '../src/objects/fracturePatterns'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 
@@ -17,7 +18,7 @@ it('partitions the clay around the cores into repeatable, irregular convex cells
   const regenerated = createCuboidFracture(size, 2173, cells.length)
   expect(regenerated).toEqual(createCuboidFracture(size, 2173, cells.length))
   expect(regenerated).not.toEqual(createCuboidFracture(size, 3333, cells.length))
-  expect(cells).toHaveLength(32)
+  expect(cells).toHaveLength(40)
   const solidVolume = brickSections(size).reduce((sum, section) => sum + section.width * section.height * section.depth, 0)
   expect(cells.reduce((sum, cell) => sum + cell.volume, 0)).toBeCloseTo(solidVolume, 10)
   expect(new Set(cells.map((cell) => cell.volume.toFixed(5))).size).toBeGreaterThan(8)
@@ -106,9 +107,15 @@ it('requires sustained force and transfers the moving brick’s mass and momentu
     const { forceThreshold, sustainedSeconds } = brick.material.fracture
     const force = forceThreshold * 1.1
 
-    workpiece.observeCompression(force, sustainedSeconds * 0.8)
-    workpiece.observeCompression(forceThreshold * 0.9, fixedStep)
-    workpiece.observeCompression(force, sustainedSeconds * 0.8)
+    workpiece.observeCompression(force, sustainedSeconds * 0.1)
+    expect(workpiece.cracking).toBe(0)
+    workpiece.observeCompression(force, sustainedSeconds * 0.7)
+    const damage = workpiece.cracking
+    expect(damage).toBeGreaterThan(0.7)
+    expect(damage).toBeLessThan(1)
+    workpiece.observeCompression(0, fixedStep)
+    expect(workpiece.cracking).toBe(damage)
+    workpiece.observeCompression(forceThreshold * 0.95, sustainedSeconds * 0.8)
     expect(workpiece.lifecycle).toBe('active')
     workpiece.observeCompression(force, sustainedSeconds * 0.25)
 
@@ -137,5 +144,18 @@ it('requires sustained force and transfers the moving brick’s mass and momentu
     expect(fragments.every(({ body, collider }) => !body.isValid() && !collider.isValid())).toBe(true)
   } finally {
     world.free()
+  }
+})
+
+it.each([brick, workpieceDefinitions.tile])('cycles through four volume-preserving cuts for $id', (base) => {
+  const patterns = new FractureVariants()
+  const pieces = Array.from({ length: 5 }, () => patterns.forPlacement(base))
+  expect(pieces[4]).toBe(base)
+  expect(new Set(pieces).size).toBe(4)
+  const total = base.fracturePattern.reduce((sum, cell) => sum + cell.volume, 0)
+  for (const piece of pieces) {
+    if (piece.representation !== 'rigid') throw Error('Expected a rigid workpiece')
+    expect(piece.fracturePattern!.reduce((sum, cell) => sum + cell.volume, 0)).toBeCloseTo(total, 9)
+    expect(scaledWorkpiece(scaledWorkpiece(piece, 1.5), 1)).toBe(piece)
   }
 })

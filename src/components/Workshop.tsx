@@ -1,7 +1,8 @@
 import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
-import { BufferAttribute, BackSide, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { PMREMGenerator, BufferAttribute, BackSide, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
 import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -20,24 +21,40 @@ function expandSilhouette(shader: { vertexShader: string }) {
   )
 }
 
-const gridColor = '#3e4e53'
+const gridColor = '#39484d'
 
 function LightingAndFloor() {
+  const { gl, scene, invalidate, size } = useThree()
+  const resolution = size.width < 720 ? 1024 : 2048
+  useEffect(() => {
+    const room = new RoomEnvironment()
+    const generator = new PMREMGenerator(gl)
+    const studio = generator.fromScene(room, 0.04)
+    generator.dispose()
+    room.dispose()
+    scene.environment = studio.texture
+    scene.environmentIntensity = 0.65
+    invalidate()
+    return () => {
+      scene.environment = null
+      studio.dispose()
+    }
+  }, [gl, scene, invalidate])
+
   return (
     <>
       <color attach="background" args={['#283539']} />
-      <fog attach="fog" args={['#283539', 7.5, 50]} />
-      <ambientLight intensity={0.48} />
-      <hemisphereLight args={['#e4f1ff', '#82735c', 1.6]} />
-      <directionalLight position={[3, 7, 5]} intensity={3.1} castShadow
-        shadow-mapSize={[1024, 1024]}
+      <fog attach="fog" args={['#283539', 8, 36]} />
+      <hemisphereLight args={['#e4f1ff', '#82735c', 1.25]} />
+      <directionalLight position={[3, 7, 5]} color="#fff4e3" intensity={3.2} castShadow
+        shadow-mapSize={[resolution, resolution]}
         shadow-camera-left={-3.5} shadow-camera-right={3.5}
         shadow-camera-top={3.5} shadow-camera-bottom={-3.5}
-        shadow-normalBias={0.019} />
+        shadow-normalBias={0.006} shadow-bias={-0.00002} shadow-camera-far={18} />
       <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={2.25} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, floorY, 0]} receiveShadow>
-        <planeGeometry args={[65, 65]} />
-        <meshStandardMaterial color="#354347" roughness={0.94} />
+        <planeGeometry args={[128, 128]} />
+        <meshStandardMaterial color="#2c383c" roughness={0.94} envMapIntensity={0.28} />
       </mesh>
       <gridHelper args={[32, 64, gridColor, gridColor]} position={[0, floorY + 0.003, 0]} />
     </>

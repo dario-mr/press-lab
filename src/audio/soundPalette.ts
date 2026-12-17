@@ -1,0 +1,42 @@
+import type { WorkpieceId } from '../objects/workpieceDefinitions'
+import type { SoundEvent } from '../simulation/soundEvents'
+
+/** A one-shot: a random clip from a group, at a relative gain and playback-rate range. */
+interface Shot { group: string; gain: number; rate?: [number, number]; delay?: number; duration?: number }
+
+export function shotsFor(event: SoundEvent): Shot[] {
+  switch (event.kind) {
+    case 'impact': return [impactShots[event.material]]
+    case 'crack': return [{ group: event.material === 'tile' ? 'tile-break' : 'brick-break',
+      gain: 0.6, rate: [1.25, 1.45], duration: 0.075 }]
+    case 'fracture': return event.material === 'tile'
+      ? [{ group: 'tile-break', gain: 1 }, { group: 'tile-shatter', gain: 0.7, delay: 0.04 }]
+      // A brick cracks, then crumbles; a little real brick knock gives it weight without a slam.
+      : [
+          { group: 'brick-break', gain: 1, rate: [0.9, 1.05] },
+          { group: 'brick-crumble', gain: 0.55, rate: [0.9, 1.1], delay: 0.04 },
+          { group: 'brick-hit', gain: 0.3, rate: [0.95, 1.05] },
+        ]
+    case 'buckle': return event.material === 'can'
+      ? [{ group: 'can-crush', gain: 0.9, rate: [0.85, 1.1] }]
+      : [{ group: 'bottle-crunch', gain: 0.6, rate: [0.9, 1.1] }]
+    // A dry sponge is effectively silent while it compresses.
+    case 'squish': return event.material === 'ball' ? [{ group: 'rubber-squeak', gain: 0.45, rate: [0.9, 1.2] }] : []
+    case 'spring': return [{ group: 'spring-boing', gain: 0.35, rate: [0.8, 1.1] }]
+    case 'place': {
+      const touch = impactShots[event.material]
+      return [{ ...touch, gain: touch.gain * 0.65, duration: 0.11 }]
+    }
+  }
+}
+
+const impactShots: Record<WorkpieceId, Shot> = {
+  brick: { group: 'stone-hit', gain: 0.9, rate: [0.85, 1.1] },
+  tile: { group: 'stone-hit', gain: 0.6, rate: [1.4, 1.8] },
+  block: { group: 'brick-hit', gain: 0.8, rate: [1.1, 1.3] },
+  can: { group: 'can-crush', gain: 0.35, rate: [1.2, 1.5] },
+  bottle: { group: 'bottle-crunch', gain: 0.35, rate: [1.1, 1.3] },
+  ball: { group: 'ball-bounce', gain: 0.7, rate: [0.9, 1.1] },
+  spring: { group: 'spring-boing', gain: 0.4, rate: [1.2, 1.5] },
+  sponge: { group: 'ball-bounce', gain: 0.2, rate: [0.55, 0.65] },
+}

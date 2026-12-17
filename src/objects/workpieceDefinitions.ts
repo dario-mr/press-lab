@@ -1,8 +1,8 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
-import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
 import { canHeight, canSurface } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
 import { createCoredBrickFracture } from './brickCores'
+import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
 import {
   aluminium, bottlePlastic, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, springSteel,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
@@ -22,7 +22,7 @@ export interface WorkpieceAppearance {
 }
 
 interface DefinitionMetadata {
-  readonly id: string
+  readonly id: WorkpieceId
   readonly size?: { readonly definition: WorkpieceDefinition; readonly factor: number }
   readonly name: string
   readonly catalogueName?: string
@@ -62,6 +62,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly geometry: 'cuboid' | 'cored-brick'
     readonly material: RigidMaterial
     readonly fracturePattern?: readonly FragmentGeometry[]
+    readonly makePattern?: (size: DefinitionMetadata['dimensions'], variant: number) => readonly FragmentGeometry[]
   }
 )
 
@@ -74,11 +75,15 @@ function upright(y: number): WorkpiecePose {
 const ballDiameter = 0.9
 const blockSize = Object.freeze({ width: 0.78, height: 0.72, depth: 0.78 })
 const brickSize = Object.freeze({ width: 1.08, height: 0.48, depth: 0.63 })
-const brickSeed = 100822
 const spongeSize = Object.freeze({ width: 0.91, height: 0.2275, depth: 0.6083 })
 const tileSize = Object.freeze({ width: 0.96, height: 0.14, depth: 0.91 })
 
-export const workpieceDefinitions = Object.freeze({
+const brickPattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
+  createCoredBrickFracture(size, 100822 + variant * 7919)
+const tilePattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
+  createCuboidFracture(size, 62483 + variant * 7919, 24)
+
+const definitions = Object.freeze({
   can: Object.freeze({
     id: 'can',
     name: 'Aluminium can',
@@ -131,7 +136,8 @@ export const workpieceDefinitions = Object.freeze({
     representation: 'rigid',
     geometry: 'cored-brick',
     material: firedClay,
-    fracturePattern: createCoredBrickFracture(brickSize, brickSeed),
+    makePattern: brickPattern,
+    fracturePattern: brickPattern(brickSize),
   }),
   sponge: Object.freeze({
     id: 'sponge',
@@ -195,7 +201,8 @@ export const workpieceDefinitions = Object.freeze({
     representation: 'rigid',
     geometry: 'cuboid',
     material: glazedCeramic,
-    fracturePattern: createCuboidFracture(tileSize, 62483, 15),
+    makePattern: tilePattern,
+    fracturePattern: tilePattern(tileSize),
   }),
   block: Object.freeze({
     id: 'block',
@@ -211,11 +218,14 @@ export const workpieceDefinitions = Object.freeze({
     geometry: 'cuboid',
     material: rigidTestMaterial,
   }),
-} as const satisfies Record<string, WorkpieceDefinition>)
+} as const)
 
-export type WorkpieceId = keyof typeof workpieceDefinitions
+export type WorkpieceId = keyof typeof definitions
+export const workpieceDefinitions = definitions satisfies {
+  [Id in WorkpieceId]: WorkpieceDefinition & { id: Id }
+}
 export const defaultWorkpiece = workpieceDefinitions.ball
-export const workpieceCatalogue: readonly (WorkpieceDefinition & { id: WorkpieceId })[] = Object.freeze(
+export const workpieceCatalogue: readonly WorkpieceDefinition[] = Object.freeze(
   Object.values(workpieceDefinitions).filter((definition) => definition.category !== 'diagnostics'),
 )
 

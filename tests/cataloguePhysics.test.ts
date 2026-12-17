@@ -124,7 +124,7 @@ it('leaves the tile intact under light load and breaks it into removable shards 
   runCycle(tile)
   expect(tile.lifecycle).toBe('fractured')
   const fragments = tile.fragments!
-  expect(fragments).toHaveLength(15)
+  expect(fragments).toHaveLength(24)
   expect(fragments.reduce((sum, { body }) => sum + body.mass(), 0)).toBeCloseTo(tile.definition.mass, 4)
   expect(simulation.remove(tile.id)).toBe(true)
   expect(fragments.every(({ body }) => !body.isValid())).toBe(true)

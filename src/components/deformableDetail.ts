@@ -121,7 +121,9 @@ export function detailedSurface(
     // Fit the model to the simulated surface, which is what the skin is bound to.
     const bounds = new Box3().setFromArray(rest)
     const geometry = importedGeometry(definition.id, bounds)
-    const detail = bindSurfaceDetail(geometry, rest, indices, geometry.userData.bottleCap)
+    const detail = bindSurfaceDetail(geometry, rest, indices, {
+      cap: geometry.userData.bottleCap, metal: definition.id === 'can',
+    })
     detail.update(positions)
     return detail
   }

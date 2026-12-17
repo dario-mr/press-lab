@@ -1,8 +1,10 @@
-import { BoxGeometry, Matrix4, Triangle, Vector3, type BufferGeometry } from 'three'
+import { BoxGeometry, Matrix4, Triangle, Vector3, BufferGeometry, Float32BufferAttribute } from 'three'
 import { expect, it } from 'vitest'
 import { detailedSurface } from '../src/components/deformableDetail'
+import { CrackNetwork } from '../src/components/fractureDisplay'
 import { fragmentDisplayGeometry } from '../src/components/fragmentGeometry'
 import { bindSurfaceDetail } from '../src/components/workpieceModels'
+import { fragmentHullScale } from '../src/objects/cuboidFracture'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { createPlacementDraft } from '../src/simulation/placementDraft'
 
@@ -62,7 +64,7 @@ it('keeps the bottle cap rigid while the neck and shell distort', () => {
   try {
     const { position } = cap.attributes
     const before = Float32Array.from(position.array)
-    const bound = bindSurfaceDetail(cap, positions, indices!, { start: 0, count: position.count })
+    const bound = bindSurfaceDetail(cap, positions, indices!, { cap: { start: 0, count: position.count } })
     const deformed = positions.slice()
     for (let i = 0; i < deformed.length; i += 3) {
       deformed[i] = deformed[i] * 0.7 + deformed[i + 1] * 0.13
@@ -98,17 +100,46 @@ it('cuts the display model into fragments that partition its surface and cap the
     return total
   }
   try {
+    const cracks = new CrackNetwork()
     let surface = 0
     for (const fragment of definition.fracturePattern!) {
-      const piece = fragmentDisplayGeometry(model, fragment, definition.dimensions, 1)
+      const piece = fragmentDisplayGeometry(model, fragment, definition.dimensions, 1, cracks.add)
       const [outer, caps] = piece.groups
       expect(caps.materialIndex).toBe(1)
       expect(caps.count).toBeGreaterThan(0)
-      surface += area(piece, outer.start, outer.count)
+      // Every vertex steps toward the shard centre, opening the seam.
+      const { position, restPosition } = piece.attributes
+      const center = new Vector3().copy(fragment.center)
+      const delta = new Vector3().fromBufferAttribute(restPosition, 0).sub(center)
+      expect(new Vector3().fromBufferAttribute(position, 0).length()).toBeCloseTo(delta.length() * fragmentHullScale, 6)
+      surface += area(piece, outer.start, outer.count) / fragmentHullScale ** 2
       piece.dispose()
     }
+    const seams = cracks.geometry()
+    const points = seams.attributes.position
+    expect(points.count).toBeGreaterThan(definition.fracturePattern.length * 2)
+    expect(points.getY(0)).toBeCloseTo(height / 2 + 0.001, 5)
+    expect(points.getY(points.count - 1)).toBeLessThan(0)
+    seams.dispose()
     expect(surface).toBeCloseTo(area(model, 0, model.attributes.position.count), 6)
   } finally {
     model.dispose()
   }
+})
+
+it('sharpens metal highlights only near a newly bent hinge', () => {
+  const rest = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1, 0])
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute([0.2, 0.01, 0, 0.2, 0.5, 0], 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute([0.6, 0, 0.8, 0.6, 0, 0.8], 3))
+  const detail = bindSurfaceDetail(geometry, rest, [0, 1, 2, 1, 0, 3], { metal: true })
+  const { normal } = geometry.attributes
+  detail.update(rest)
+  expect(normal.getZ(0)).toBeCloseTo(0.8)
+  const folded = rest.slice()
+  folded.set([0, 0, 1], 9)
+  detail.update(folded)
+  expect(normal.getZ(0)).toBeGreaterThan(0.98)
+  expect(normal.getZ(1)).toBeCloseTo(0.8)
+  geometry.dispose()
 })

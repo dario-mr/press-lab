@@ -7,7 +7,7 @@ import { createRig } from './rig.mjs'
 export type Specimen = WorkpieceId | 'empty'
 export const settleSteps = 120
 
-interface Trial extends ReturnType<typeof createRig> {
+export interface Trial extends ReturnType<typeof createRig> {
   specimen: Specimen
   controller: PressController
   workpieces: Map<number, WorkpieceInstance>

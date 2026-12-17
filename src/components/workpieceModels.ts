@@ -95,8 +95,36 @@ function updateCageFrame(face: CageFace, points: ArrayLike<number>) {
   bitangent.crossVectors(normal, tangent)
 }
 
+// Sharpen the highlights along newly folded edges. Subtract the original
+// bend so the curved wall and rolled rim retain their authored normals.
+function foldWeights(cage: CageFace[]) {
+  type Edge = { face: CageFace; index: number }
+  const edges = new Map<string, Edge>()
+  const hinges: (Edge & { other: Edge; rest: number })[] = []
+  const weights = new Float32Array(cage.length * 3)
+  for (const face of cage) {
+    for (let i = 0; i < 3; i++) {
+      const a = face.offsets[(i + 1) % 3]
+      const b = face.offsets[(i + 2) % 3]
+      const key = a < b ? a + ':' + b : b + ':' + a
+      const index = face.index * 3 + i
+      const other = edges.get(key)
+      if (!other) edges.set(key, { face, index })
+      else hinges.push({ face, index, other, rest: face.normal.dot(other.face.normal) })
+    }
+  }
+  return () => {
+    for (const { face, index, other, rest } of hinges) {
+      const bend = rest - face.normal.dot(other.face.normal)
+      weights[index] = weights[other.index] = Math.min(0.85, Math.max(0, bend - 0.05))
+    }
+    return weights
+  }
+}
+
 export function bindSurfaceDetail(
-  geometry: BufferGeometry, vertices: ArrayLike<number>, faces: ArrayLike<number>, cap?: BottleCapRange,
+  geometry: BufferGeometry, vertices: ArrayLike<number>, faces: ArrayLike<number>,
+  { cap, metal }: { cap?: BottleCapRange; metal?: boolean } = {},
 ) {
   const updateCap = cap && bindBottleCap(geometry, vertices, cap)
   const position = geometry.attributes.position
@@ -149,6 +177,8 @@ export function bindSurfaceDetail(
     }
   }
 
+  const folds = metal ? foldWeights(cage) : undefined
+
   // Pack the barycentric weights, local offset and local normal for each vertex.
   const faceIndices = new Int32Array(position.count).fill(-1)
   const anchors = new Float32Array(position.count * 9)
@@ -172,6 +202,7 @@ export function bindSurfaceDetail(
     geometry,
     update(points: Float32Array) {
       for (const face of cage) updateCageFrame(face, points)
+      const bends = folds?.()
       for (let i = 0; i < faceIndices.length; i++) {
         const faceIndex = faceIndices[i]
         if (faceIndex < 0) continue
@@ -184,6 +215,17 @@ export function bindSurfaceDetail(
         position.setXYZ(i, point.x, point.y, point.z)
         shadingNormal.copy(tangent).multiplyScalar(anchors[offset + 6]).addScaledVector(bitangent, anchors[offset + 7])
           .addScaledVector(normal, anchors[offset + 8])
+        if (bends) {
+          // Barycentric coordinate i vanishes on the opposite edge.
+          let crease = 0
+          for (let j = 0; j < 3; j++) {
+            crease = Math.max(crease, bends[faceIndex * 3 + j] * (1 - 4 * anchors[offset + j]))
+          }
+          if (crease > 0) {
+            const side = Math.sign(shadingNormal.dot(normal))
+            shadingNormal.multiplyScalar(1 - crease).addScaledVector(normal, side * crease).normalize()
+          }
+        }
         shadingNormals.setXYZ(i, shadingNormal.x, shadingNormal.y, shadingNormal.z)
       }
       updateCap?.(points)

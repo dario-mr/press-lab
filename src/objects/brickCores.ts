@@ -31,12 +31,12 @@ export function brickSections(size: Size) {
 
 export function createCoredBrickFracture(size: Size, seed: number) {
   return Object.freeze(brickSections(size).flatMap(({ center, width, height, depth }, index) => {
-    const count = [10, 10, 3, 3, 3, 3][index]
     const lowerHeight = height * (index % 2 === 0 ? 0.46 : 0.54)
     const upperHeight = height - lowerHeight
     return [-upperHeight / 2, lowerHeight / 2].flatMap((y, layer) => {
       const bounds = { width, height: layer === 0 ? lowerHeight : upperHeight, depth }
-      const countInLayer = layer === 0 ? Math.floor(count / 2) : Math.ceil(count / 2)
+      // More, smaller chips on the loaded face of each long wall.
+      const countInLayer = index < 2 ? (layer === 0 ? 4 : 8) : 2
       const horizontalFace = layer === 0 ? 'top' : 'bottom'
       const concealed = index < 2 ? [horizontalFace] as const : [horizontalFace, 'front', 'back'] as const
       return createCuboidFracture(bounds, seed + index * 257 + layer * 971, countInLayer, concealed).map((fragment) => Object.freeze({

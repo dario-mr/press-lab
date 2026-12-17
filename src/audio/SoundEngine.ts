@@ -1,4 +1,4 @@
-import type { WorkpieceId } from '../objects/workpieceDefinitions'
+import { shotsFor } from './soundPalette'
 import type { MachineSound, SoundEvent } from '../simulation/soundEvents'
 
 const maxVoices = 14
@@ -20,44 +20,20 @@ export class VoiceLimiter {
 
 const sampleUrls = import.meta.glob<string>('../assets/audio/*.mp3', { eager: true, query: '?url', import: 'default' })
 
-/** A one-shot: a random clip from a group, at a relative gain and playback-rate range. */
-interface Shot { group: string; gain: number; rate?: [number, number]; delay?: number }
-
-function shotsFor(event: SoundEvent): Shot[] {
-  switch (event.kind) {
-    case 'impact': return impactShots[event.material] ?? []
-    case 'fracture': return event.material === 'tile'
-      ? [{ group: 'tile-break', gain: 1 }, { group: 'tile-shatter', gain: 0.7, delay: 0.04 }]
-      // A brick cracks, then crumbles; a little real brick knock gives it weight without a slam.
-      : [
-          { group: 'brick-break', gain: 1, rate: [0.9, 1.05] },
-          { group: 'brick-crumble', gain: 0.55, rate: [0.9, 1.1], delay: 0.04 },
-          { group: 'brick-hit', gain: 0.3, rate: [0.95, 1.05] },
-        ]
-    case 'buckle': return event.material === 'can'
-      ? [{ group: 'can-crush', gain: 0.9, rate: [0.85, 1.1] }]
-      : [{ group: 'bottle-crunch', gain: 0.6, rate: [0.9, 1.1] }]
-    // A dry sponge is effectively silent while it compresses.
-    case 'squish': return event.material === 'ball' ? [{ group: 'rubber-squeak', gain: 0.45, rate: [0.9, 1.2] }] : []
-    case 'spring': return [{ group: 'spring-boing', gain: 0.35, rate: [0.8, 1.1] }]
-    case 'place': return [{ group: 'stone-hit', gain: 0.25, rate: [0.7, 0.85] }]
+// Trim dead air once at decode time so even a short tap includes the attack.
+function attackOffset(buffer: AudioBuffer) {
+  let first = buffer.length
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const index = buffer.getChannelData(channel).findIndex(value => Math.abs(value) > 0.03)
+    if (index >= 0) first = Math.min(first, index)
   }
-}
-
-const impactShots: Partial<Record<WorkpieceId, Shot[]>> = {
-  brick: [{ group: 'stone-hit', gain: 0.9, rate: [0.85, 1.1] }],
-  tile: [{ group: 'stone-hit', gain: 0.6, rate: [1.4, 1.8] }],
-  block: [{ group: 'brick-hit', gain: 0.8, rate: [1.1, 1.3] }],
-  can: [{ group: 'can-crush', gain: 0.35, rate: [1.2, 1.5] }],
-  bottle: [{ group: 'bottle-crunch', gain: 0.35, rate: [1.1, 1.3] }],
-  ball: [{ group: 'ball-bounce', gain: 0.7, rate: [0.9, 1.1] }],
-  sponge: [{ group: 'ball-bounce', gain: 0.2, rate: [0.55, 0.65] }],
+  return first === buffer.length ? 0 : Math.max(0, first / buffer.sampleRate - 0.008)
 }
 
 export class SoundEngine {
   private context?: AudioContext
   private output?: GainNode
-  private readonly samples = new Map<string, AudioBuffer[]>()
+  private readonly samples = new Map<string, { buffer: AudioBuffer; offset: number }[]>()
   private motor?: { source: AudioBufferSourceNode; gain: GainNode }
   private readonly limiter = new VoiceLimiter()
 
@@ -87,15 +63,16 @@ export class SoundEngine {
       try {
         const buffer = await context.decodeAudioData(await (await fetch(url)).arrayBuffer())
         const group = path.split('/').pop()!.replace(/(-\d+)?\.mp3$/, '')
-        this.samples.set(group, [...this.samples.get(group) ?? [], buffer])
+        if (group === 'motor-loop') {
+          this.startMotor(context, buffer)
+          return
+        }
+        this.samples.set(group, [...this.samples.get(group) ?? [], { buffer, offset: attackOffset(buffer) }])
       } catch { /* A missing clip only silences that sound. */ }
     }))
-    this.startMotor(context)
   }
 
-  private startMotor(context: AudioContext) {
-    const buffer = this.samples.get('motor-loop')?.[0]
-    if (!buffer) return
+  private startMotor(context: AudioContext, buffer: AudioBuffer) {
     const gain = context.createGain()
     gain.gain.value = 0
     gain.connect(this.output!)
@@ -116,24 +93,26 @@ export class SoundEngine {
     if (!context || context.state !== 'running') return
     const now = context.currentTime
     if (motor) {
-      motor.gain.gain.setTargetAtTime(machine.motor * 0.16, now, 0.08)
+      motor.gain.gain.setTargetAtTime(machine.motor * 0.16 + machine.strain * 0.13, now, 0.08)
       // The pump labours under load.
-      motor.source.playbackRate.setTargetAtTime(1 - machine.strain * 0.12, now, 0.15)
+      motor.source.playbackRate.setTargetAtTime(1 - machine.strain * 0.25, now, 0.15)
     }
     for (const event of events) this.play(event)
   }
 
   private play(event: SoundEvent) {
     const context = this.context!
-    const key = 'material' in event ? `${event.kind}:${event.material}` : event.kind
+    const key = `${event.kind}:${event.material}`
     const now = context.currentTime
     for (const shot of shotsFor(event)) {
       const clips = this.samples.get(shot.group)
       if (!clips?.length) continue
-      const buffer = clips[Math.floor(Math.random() * clips.length)]
+      const { buffer, offset } = clips[Math.floor(Math.random() * clips.length)]
       const [low, high] = shot.rate ?? [0.95, 1.05]
       const rate = low + Math.random() * (high - low)
-      if (!this.limiter.admit(`${key}:${shot.group}`, now, buffer.duration / rate)) continue
+      const delay = shot.delay ?? 0
+      const duration = Math.min(shot.duration ?? Infinity, (buffer.duration - offset) / rate)
+      if (!this.limiter.admit(`${key}:${shot.group}`, now, delay + duration)) continue
 
       const source = context.createBufferSource()
       source.buffer = buffer
@@ -143,7 +122,13 @@ export class SoundEngine {
       gain.gain.value = shot.gain * (0.12 + 0.88 * event.intensity * event.intensity)
       source.connect(gain).connect(this.output!)
       source.onended = () => gain.disconnect()
-      source.start(now + (shot.delay ?? 0))
+      const start = now + delay
+      source.start(start, offset)
+      if (shot.duration) {
+        gain.gain.setValueAtTime(gain.gain.value, start + duration * 0.65)
+        gain.gain.linearRampToValueAtTime(0, start + duration)
+        source.stop(start + duration)
+      }
     }
   }
 }

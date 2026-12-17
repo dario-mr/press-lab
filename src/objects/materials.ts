@@ -71,7 +71,7 @@ export const rigidTestMaterial = Object.freeze({ friction: 0.7 } satisfies Rigid
 export const firedClay = Object.freeze({
   friction: 0.35,
   restitution: 0.02,
-  fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.10, fragmentFriction: 0.13 }),
+  fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13 }),
 } satisfies RigidMaterial)
 
 export const foam = Object.freeze({
@@ -111,5 +111,5 @@ export const bottlePlastic = Object.freeze({
 export const glazedCeramic = Object.freeze({
   friction: 0.48,
   restitution: 0.025,
-  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.055, fragmentFriction: 0.3 }),
+  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.125, fragmentFriction: 0.3 }),
 } satisfies RigidMaterial)

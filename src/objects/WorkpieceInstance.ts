@@ -68,6 +68,7 @@ export class WorkpieceInstance {
   private renderSurface?: DeformableSurface
   private rigidFragments?: readonly RigidFragment[]
   private secondsAboveThreshold = 0
+  private crackExtent = 0
   private shellBuckled = false
   private placedOrientation?: WorkpiecePose['orientation']
 
@@ -107,6 +108,7 @@ export class WorkpieceInstance {
   get lifecycle() { return this.state }
   get physics() { return this.binding }
   get surface() { return this.renderSurface }
+  get cracking() { return this.crackExtent }
   get fragments() { return this.rigidFragments }
 
   get awake() {
@@ -241,7 +243,12 @@ export class WorkpieceInstance {
     const pattern = definition.fracturePattern
     if (!fracture || !pattern) return
 
-    this.secondsAboveThreshold = force >= fracture.forceThreshold ? this.secondsAboveThreshold + dt : 0
+    // A brief tap leaves no mark. Sustained compression opens seams and
+    // permanently weakens the remaining section, even after unloading.
+    const threshold = fracture.forceThreshold * (1 - 0.1 * this.crackExtent)
+    this.secondsAboveThreshold = force >= threshold ? this.secondsAboveThreshold + dt : 0
+    const progress = this.secondsAboveThreshold / fracture.sustainedSeconds
+    this.crackExtent = Math.min(1, Math.max(this.crackExtent, (progress - 0.15) / 0.85))
     if (this.secondsAboveThreshold < fracture.sustainedSeconds) return
 
     const fragments = createFragments(this.world, physics.body, pattern, definition.material)

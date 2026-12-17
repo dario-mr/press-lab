@@ -4,41 +4,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'rea
 import { BackSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { RigidFragment } from '../objects/fracturePhysics'
-import type { WorkpieceAppearance, WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { fragmentDisplayGeometry } from './fragmentGeometry'
+import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import { fracturePieces } from './fractureDisplay'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { materialLayers, rigidDisplayGeometry, workpieceMaterial } from './workpieceVisual'
 
-// Keep CPU templates for the two authored fracture patterns. Each object owns
-// its cloned buffers, so removing one never disposes another object's GPU data.
-const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
-
-function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
-  const base = definition.size?.definition ?? definition
-  if (base.representation !== 'rigid' || !base.fracturePattern) return
-  let pieces = templates.get(base)
-  if (!pieces) {
-    const geometry = rigidDisplayGeometry(base)
-    const model = geometry.index ? geometry.toNonIndexed() : geometry
-    try {
-      pieces = base.fracturePattern.map((fragment) =>
-        fragmentDisplayGeometry(model, fragment, base.dimensions, capMaterial))
-      templates.set(base, pieces)
-    } finally {
-      if (model !== geometry) model.dispose()
-      geometry.dispose()
-    }
-  }
-  const scale = definition.size?.factor ?? 1
-  return pieces.map((template) => {
-    const piece = template.clone()
-    if (scale !== 1) {
-      piece.scale(scale, scale, scale)
-      const rest = piece.attributes.restPosition.array
-      for (let i = 0; i < rest.length; i++) rest[i] *= scale
-    }
-    return piece
+function Cracks({ workpiece, geometry }: { workpiece: WorkpieceInstance; geometry: BufferGeometry }) {
+  useFrame(() => {
+    geometry.setDrawRange(0, 2 * Math.floor(workpiece.cracking * geometry.attributes.position.count / 2))
   })
+  return <lineSegments geometry={geometry} raycast={() => null}>
+    <lineBasicMaterial color="#241711" />
+  </lineSegments>
 }
 
 function BodyMesh({ body, active, hold, geometry, children }: {
@@ -96,15 +73,19 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     return [...materialLayers(workpieceMaterial(definition)), broken]
   }, [pattern, definition, appearance])
   // Cut the pieces up front: doing it at the moment of fracture stalls the frame that should show them.
-  const pieces = useMemo(() => fragmentMaterial && fracturePieces(definition, fragmentMaterial.length - 1),
+  const display = useMemo(() => fragmentMaterial && fracturePieces(definition, fragmentMaterial.length - 1),
     [fragmentMaterial, definition])
+  const pieces = display?.pieces
   const fragmentsShown = useRef(false)
   const showingFragments = Boolean(fragments && pieces && fragmentMaterial)
   useLayoutEffect(() => { fragmentsShown.current = showingFragments }, [showingFragments])
   useEffect(() => () => geometry.dispose(), [geometry])
   useEffect(() => () => { for (const layer of materialLayers(material)) layer.dispose() }, [material])
   useEffect(() => () => { for (const layer of fragmentMaterial ?? []) layer.dispose() }, [fragmentMaterial])
-  useEffect(() => () => { for (const piece of pieces ?? []) piece.dispose() }, [pieces])
+  useEffect(() => () => {
+    display?.seams.dispose()
+    for (const piece of display?.pieces ?? []) piece.dispose()
+  }, [display])
   useEffect(() => {
     for (const layer of fragmentMaterial ?? []) layer.emissiveIntensity = selected ? 0.21 : 0
   }, [fragmentMaterial, selected])
@@ -121,6 +102,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'}
       hold={() => workpiece.lifecycle === 'fractured' && !fragmentsShown.current} geometry={geometry}>
       <primitive attach="material" object={material} />
+      {display && <Cracks workpiece={workpiece} geometry={display.seams} />}
       {selected && <mesh raycast={() => null} geometry={geometry} scale={1.028}>
         <meshBasicMaterial color="#ffca52" side={BackSide} toneMapped={false} />
       </mesh>}

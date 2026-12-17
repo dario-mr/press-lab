@@ -1,7 +1,7 @@
 import { Box3, BufferAttribute, BufferGeometry, Plane, Triangle, Vector3 } from 'three'
-import type { FragmentGeometry } from '../objects/cuboidFracture'
+import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { clipGeometry } from './clipGeometry'
+import { clipGeometry, type CutSegment } from './clipGeometry'
 
 const tolerance = 1e-6
 
@@ -12,6 +12,7 @@ const tolerance = 1e-6
  */
 export function fragmentDisplayGeometry(
   model: BufferGeometry, fragment: FragmentGeometry, dimensions: WorkpieceDefinition['dimensions'], capMaterial: number,
+  onCut?: CutSegment,
 ) {
   const { center, vertices, indices } = fragment
   const half = [dimensions.width / 2, dimensions.height / 2, dimensions.depth / 2]
@@ -36,7 +37,7 @@ export function fragmentDisplayGeometry(
   }
 
   const bounds = new Box3().setFromPoints(points).expandByScalar(tolerance)
-  const clipped = clipGeometry(model, planes, bounds)
+  const clipped = clipGeometry(model, planes, bounds, onCut)
   const surfaceCount = clipped.attributes.position.count
   const count = surfaceCount + caps.length
   const geometry = new BufferGeometry()
@@ -53,6 +54,8 @@ export function fragmentDisplayGeometry(
   geometry.addGroup(surfaceCount, caps.length, capMaterial)
   // The fracture finish samples the intact workpiece's frame, so grain continues across pieces.
   geometry.setAttribute('restPosition', geometry.attributes.position.clone())
-  // Drawn at full size, not the collider's clearance scale, so the pieces start exactly where the intact model was.
+  // Match collision clearance so adjacent shards remain distinguishable
+  // even when a flat plate pins them in their original arrangement.
   return geometry.translate(-center.x, -center.y, -center.z)
+    .scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
 }

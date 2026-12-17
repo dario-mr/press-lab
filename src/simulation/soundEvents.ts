@@ -3,9 +3,11 @@ import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 
 // Intensities are normalised to 0..1 so the audio layer never needs solver units.
-export type SoundEvent =
-  | { kind: 'impact' | 'fracture' | 'buckle' | 'squish' | 'spring'; material: WorkpieceId; intensity: number }
-  | { kind: 'place'; intensity: number }
+export interface SoundEvent {
+  kind: 'place' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring'
+  material: WorkpieceId
+  intensity: number
+}
 
 export interface MachineSound {
   /** Plate speed relative to the press's maximum travel speed. */
@@ -49,10 +51,20 @@ interface Surface {
 export class SoundMonitor {
   private events: SoundEvent[] = []
   private readonly bodies = new WeakMap<RigidBody, Tracked>()
+  private falls = new WeakMap<WorkpieceInstance, { y: number; speed?: number; quietFor: number }>()
+  private cracked = new WeakSet<WorkpieceInstance>()
   private surfaces = new Map<WorkpieceInstance, Surface>()
   private fractured = new WeakSet<WorkpieceInstance>()
 
-  emit(event: SoundEvent) {
+  placed(piece: WorkpieceInstance) {
+    // Moving an object discontinuously must not register as an impact.
+    this.falls.delete(piece)
+    this.surfaces.delete(piece)
+    if (piece.physics?.kind === 'rigid') this.bodies.delete(piece.physics.body)
+    this.emit({ kind: 'place', material: piece.definition.id, intensity: 0.65 })
+  }
+
+  private emit(event: SoundEvent) {
     // A stalled renderer must not accumulate an unbounded backlog.
     if (this.events.length < 64) this.events.push(event)
   }
@@ -65,9 +77,13 @@ export class SoundMonitor {
 
   // Sample velocity every fixed tick. A slow render frame can contain enough
   // free-fall acceleration to exceed the impact threshold all by itself.
-  observeRigidBodies(workpieces: Iterable<WorkpieceInstance>, dt: number) {
+  observeMotion(workpieces: Iterable<WorkpieceInstance>, dt: number) {
     for (const workpiece of workpieces) {
-      const id = workpiece.definition.id as WorkpieceId
+      const id = workpiece.definition.id
+      if (!workpiece.fragments && workpiece.cracking > 0.15 && !this.cracked.has(workpiece)) {
+        this.cracked.add(workpiece)
+        this.emit({ kind: 'crack', material: id, intensity: 0.7 })
+      }
       if (workpiece.fragments && !this.fractured.has(workpiece)) {
         this.fractured.add(workpiece)
         this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4) })
@@ -75,14 +91,29 @@ export class SoundMonitor {
 
       const physics = workpiece.physics
       if (physics?.kind === 'rigid') this.observeBody(physics.body, id, dt)
+      if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass().y, dt)
       for (const fragment of workpiece.fragments ?? []) this.observeBody(fragment.body, id, dt)
     }
+  }
+
+  // Elastic bodies stop over several ticks. Use their incoming speed for
+  // loudness and the first rapid deceleration for the timing of the hit.
+  private observeFall(piece: WorkpieceInstance, material: WorkpieceId, y: number, dt: number) {
+    const last = this.falls.get(piece)
+    const speed = last && (last.y - y) / dt
+    let quietFor = (last?.quietFor ?? impactCooldown) + dt
+    if (last?.speed !== undefined && speed !== undefined && last.speed > 0.65 &&
+        last.speed - speed > 0.18 && quietFor >= impactCooldown) {
+      this.emit({ kind: 'impact', material, intensity: clamp(last.speed / 4) })
+      quietFor = 0
+    }
+    this.falls.set(piece, { y, speed, quietFor })
   }
 
   observeSurfaces(workpieces: Iterable<WorkpieceInstance>, dt: number) {
     const seenSurfaces = new Map<WorkpieceInstance, Surface>()
     for (const workpiece of workpieces) {
-      if (workpiece.surface) this.observeSurface(workpiece, workpiece.definition.id as WorkpieceId, dt, seenSurfaces)
+      if (workpiece.surface) this.observeSurface(workpiece, workpiece.definition.id, dt, seenSurfaces)
     }
     this.surfaces = seenSurfaces
   }
@@ -151,7 +182,10 @@ export class SoundMonitor {
     tracked.rest = Math.max(tracked.rest, height)
     if (tracked.rest - height < jitter) return
     const kind = behaviours.includes('mechanical') ? 'spring' : 'squish'
-    this.emit({ kind, material, intensity: clamp(rate / 0.8) })
+    // Landing already plays the material's impact. Re-arm on rebound as usual.
+    if ((this.falls.get(workpiece)?.quietFor ?? Infinity) >= impactCooldown) {
+      this.emit({ kind, material, intensity: clamp(rate / 0.8) })
+    }
     tracked.armed = false
     tracked.low = height
   }

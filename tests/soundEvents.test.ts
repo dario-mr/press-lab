@@ -38,10 +38,12 @@ it('reports placement, one can buckle, fracture and debris impacts from the simu
   run(440)
 
   const kinds = (kind: SoundEvent['kind']) => heard.filter((event) => event.kind === kind)
+  expect(kinds('crack')).toEqual([expect.objectContaining({ material: 'brick' })])
+  expect(heard.indexOf(kinds('crack')[0])).toBeLessThan(heard.indexOf(kinds('fracture')[0]))
   expect(kinds('fracture')).toEqual([expect.objectContaining({ material: 'brick' })])
   // The can keeps crunching while it folds.
   expect(kinds('buckle').length).toBeGreaterThan(3)
-  expect(kinds('buckle').every((event) => 'material' in event && event.material === 'can')).toBe(true)
+  expect(kinds('buckle').every((event) => event.material === 'can')).toBe(true)
   expect(kinds('impact').length).toBeGreaterThan(0)
   for (const event of heard) expect(event.intensity).toBeGreaterThanOrEqual(0)
   for (const event of heard) expect(event.intensity).toBeLessThanOrEqual(1)
@@ -158,4 +160,16 @@ it.each([20, 30, 60, 120])('only sounds a dropped brick on contact at %i FPS', (
   }
   expect(heights).toHaveLength(1)
   expect(heights[0]).toBeLessThan(-0.4)
+})
+
+it.each(['ball', 'spring'] as const)('distinguishes placing a %s from its landing and rebound', (material) => {
+  const draft = simulation.beginCataloguePlacement(material)!
+  simulation.applyPlacement(draft, { ...draft.initialPose, position: { x: 3, y: 2, z: 0 } })
+  run(55)
+  expect(heard).toEqual([expect.objectContaining({ kind: 'place', material })])
+  run(95)
+  expect(heard.map(event => event.kind)).toEqual(['place', 'impact', 'impact'])
+  const impacts = heard.filter(event => event.kind === 'impact')
+  expect(impacts.map(event => event.material)).toEqual([material, material])
+  expect(impacts[1].intensity).toBeLessThan(impacts[0].intensity)
 })

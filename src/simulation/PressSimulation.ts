@@ -1,10 +1,12 @@
 import { Quaternion, Vector3 } from 'three'
-import { EventQueue, type Collider, type TempContactForceEvent, type World } from '@dimforge/rapier3d-compat'
+import { EventQueue, type World } from '@dimforge/rapier3d-compat'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { FractureVariants } from '../objects/fracturePatterns'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, occupiedBounds, type Placement } from './placement'
 import { createPlacementDraft, createResizeDraft, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
 import { closedGap, pressSettings, type PressCommand } from './PressController'
+import { stepCompression } from './compression'
 import { SoundMonitor, type MachineSound } from './soundEvents'
 import { defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 import { createTrial, disposeTrial, setCrossingRecovery, settleSteps, type Specimen } from './trial'
@@ -30,7 +32,7 @@ export class PressSimulation {
   private crossingRecovery?: { world: World; enabled: boolean }
   private draft?: PlacementDraft
   private revision = 0
-  private readonly loadedWorkpieces = new Map<number, { workpiece: WorkpieceInstance; collider: Collider; impulse: number }>()
+  private readonly patterns = new FractureVariants()
   private cycle?: Cycle
   private idleSteps = 0
   private stillSteps = 0
@@ -122,7 +124,7 @@ export class PressSimulation {
   }
 
   private addWorkpiece(definition: WorkpieceDefinition, pose: WorkpiecePose) {
-    const instance = WorkpieceInstance.spawn(this.trial.world, definition, pose)
+    const instance = WorkpieceInstance.spawn(this.trial.world, this.patterns.forPlacement(definition), pose)
     try {
       instance.activate()
       instance.synchronise()
@@ -131,12 +133,16 @@ export class PressSimulation {
       throw error
     }
     this.trial.workpieces.set(instance.id, instance)
+    this.finishEdit(instance)
+    return instance
+  }
+
+  private finishEdit(instance: WorkpieceInstance) {
     this.configureExperiment(true)
     this.cycle = undefined
     this.idleSteps = settleSteps
     this.revision++
-    this.sounds.emit({ kind: 'place', intensity: 0.5 })
-    return instance
+    this.sounds.placed(instance)
   }
 
   beginCataloguePlacement(id: WorkpieceId) {
@@ -229,11 +235,7 @@ export class PressSimulation {
       }
       this.trial.world.propagateModifiedBodyPositionsToColliders()
       for (const workpiece of this.workpieces.values()) workpiece.wakeUp()
-      this.configureExperiment(true)
-      this.cycle = undefined
-      this.idleSteps = settleSteps
-      this.revision++
-      this.sounds.emit({ kind: 'place', intensity: 0.5 })
+      this.finishEdit(instance)
     } else {
       instance = this.addWorkpiece(draft.definition, pose)
     }
@@ -411,73 +413,6 @@ export class PressSimulation {
     this.press.move('lower')
   }
 
-  private readonly collectForce = (event: TempContactForceEvent) => {
-    const plate = this.trial.plateCollider.handle
-    const workpiece = this.workpiece?.loadCollider?.handle
-    const a = event.collider1()
-    const b = event.collider2()
-    if ((a === plate && b === workpiece) || (a === workpiece && b === plate)) {
-      this.contactLoad += Math.abs(event.totalForce().y)
-    }
-  }
-
-  private stepSingleWorkpiece() {
-    const { world } = this.trial
-    const workpiece = this.workpiece
-    const observeLoad = workpiece?.loadCollider !== undefined
-    this.contactLoad = 0
-    for (let i = 0; i < this.substeps; i++) {
-      world.step(observeLoad ? this.events : undefined)
-      if (observeLoad) this.events.drainContactForceEvents(this.collectForce)
-    }
-    this.contactLoad /= this.substeps
-    if (observeLoad && workpiece) this.applyCompression(workpiece, this.contactLoad)
-  }
-
-  private readonly collectPlatenImpulse = (event: TempContactForceEvent) => {
-    const plate = this.trial.plateCollider.handle
-    const a = event.collider1()
-    const b = event.collider2()
-    const entry = this.loadedWorkpieces.get(a === plate ? b : b === plate ? a : -1)
-    if (entry) entry.impulse += Math.abs(event.totalForce().y) * this.trial.world.timestep
-  }
-
-  private stepExperiment() {
-    const { world, plateCollider } = this.trial
-    const loaded = this.loadedWorkpieces
-    for (const workpiece of this.workpieces.values()) {
-      const collider = workpiece.loadCollider
-      if (collider) loaded.set(collider.handle, { workpiece, collider, impulse: 0 })
-    }
-    for (let i = 0; i < this.substeps; i++) {
-      world.step(loaded.size ? this.events : undefined)
-      if (loaded.size) this.events.drainContactForceEvents(this.collectPlatenImpulse)
-      for (const entry of loaded.values()) {
-        world.contactPairsWith(entry.collider, (other) => {
-          // Force events include the platen's compound contacts even when its manifolds
-          // report no impulses after a coupled rigid and soft-body solve.
-          if (other.handle === plateCollider.handle) return
-          world.contactPair(entry.collider, other, (manifold, flipped) => {
-            // The outward normal points toward the other collider. Count loading from above
-            // and exclude the opposing support reaction, which would count the same force twice.
-            const vertical = manifold.normal().y * (flipped ? -1 : 1)
-            if (vertical <= 0) return
-            for (let j = 0; j < manifold.numContacts(); j++) {
-              entry.impulse += vertical * manifold.contactImpulse(j)
-            }
-          })
-        })
-      }
-    }
-    for (const { workpiece, impulse } of loaded.values()) this.applyCompression(workpiece, impulse / fixedStep)
-    loaded.clear()
-  }
-
-  private applyCompression(workpiece: WorkpieceInstance, force: number) {
-    workpiece.observeCompression(force, fixedStep)
-    if (workpiece.fragments) this.revision++
-  }
-
   // Recovery untangles a shell while the platen folds or holds it. Elsewhere it can keep fighting
   // a crossing it cannot resolve, which shows as endless vibration, so it only runs under contact.
   private updateCrossingRecovery() {
@@ -495,10 +430,11 @@ export class PressSimulation {
 
   private step() {
     this.updateCrossingRecovery()
-    if (this.experiment) this.stepExperiment()
-    else this.stepSingleWorkpiece()
+    const { singleLoad, fractured } = stepCompression(this.trial, this.events, this.substeps)
+    this.contactLoad = singleLoad
+    this.revision += fractured
     for (const workpiece of this.workpieces.values()) workpiece.updateBuckling()
-    this.sounds.observeRigidBodies(this.workpieces.values(), fixedStep)
+    this.sounds.observeMotion(this.workpieces.values(), fixedStep)
 
     const press = this.press
     // A soft stack can vibrate around a fixed height. Measure net travel over

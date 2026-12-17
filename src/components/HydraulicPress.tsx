@@ -1,7 +1,7 @@
 import { RoundedBox } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
-import type { Group, Mesh } from 'three'
+import type { Group, Mesh, MeshStandardMaterial } from 'three'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { openPlateY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 
@@ -9,8 +9,23 @@ type Dimensions = [number, number, number]
 
 const paint = { color: '#bd862e', metalness: 0.39, roughness: 0.39 }
 const iron = { color: '#354349', metalness: 0.53, roughness: 0.45 }
-const steel = { color: '#9aaab0', metalness: 0.67, roughness: 0.33 }
-const chrome = { color: '#c4d2d7', metalness: 0.73, roughness: 0.23 }
+// Machine marks run along the bed and platen. Local coordinates keep
+// the grain attached to the steel throughout the stroke.
+const brushSteel: MeshStandardMaterial['onBeforeCompile'] = (shader) => {
+  shader.vertexShader = 'varying vec3 steelPosition;\n' + shader.vertexShader.replace(
+    '#include <begin_vertex>', '#include <begin_vertex>\nsteelPosition = position;')
+  shader.fragmentShader = 'varying vec3 steelPosition;\n' + shader.fragmentShader.replace(
+    '#include <roughnessmap_fragment>', `
+    #include <roughnessmap_fragment>
+    float across = steelPosition.y + steelPosition.z;
+    float grain = sin(across * 420.0 + sin(across * 97.0) + steelPosition.x * 2.0);
+    grain *= 1.0 - smoothstep(0.004, 0.014, fwidth(across));
+    roughnessFactor += 0.055 * grain;
+    diffuseColor.rgb *= 1.0 + 0.045 * grain;
+  `)
+}
+const steel = { color: '#9aaab0', metalness: 0.8, roughness: 0.32, onBeforeCompile: brushSteel }
+const chrome = { color: '#c4d2d7', metalness: 0.94, roughness: 0.16 }
 const black = { color: '#252d30', metalness: 0.26, roughness: 0.57 }
 
 const glandY = 2.19
@@ -98,6 +113,7 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
       ))}
       <Cylinder radius={0.238} length={0.36} at={[0, 2.39, 0]} />
       <Cylinder radius={0.267} length={0.088} at={[0, 2.226, 0]} finish={steel} />
+      <Cylinder radius={0.18} length={0.028} at={[0, glandY - 0.016, 0]} finish={black} />
       <mesh ref={rod} castShadow receiveShadow>
         <cylinderGeometry args={[0.138, 0.138, 1, 40]} />
         <meshStandardMaterial {...chrome} />

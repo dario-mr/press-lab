@@ -68,7 +68,10 @@ it('creates an independent workpiece on a support and resumes physics after appl
   const draft = start('brick', { x: 0, z: 0 })
   expect(draft.initialPose.position.y).toBeGreaterThan(0.7)
   const copy = simulation.applyPlacement(draft, draft.initialPose)!
-  expect(copy.definition).toBe(first.definition)
+  expect(copy.definition.material).toBe(first.definition.material)
+  expect(copy.definition.dimensions).toEqual(first.definition.dimensions)
+  if (copy.definition.representation !== 'rigid' || first.definition.representation !== 'rigid') throw Error('Expected bricks')
+  expect(copy.definition.fracturePattern).not.toEqual(first.definition.fracturePattern)
   expect(simulation.workpieces.size).toBe(2)
   expect(copy.id).not.toBe(first.id)
   expect(copy.physics!.body.handle).not.toBe(first.physics!.body.handle)
