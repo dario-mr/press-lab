@@ -1,0 +1,50 @@
+import { init } from '@dimforge/rapier3d-compat'
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { FractureParticles } from '../src/components/fractureParticles'
+import { PressSimulation } from '../src/simulation/PressSimulation'
+import { fixedStep } from '../src/simulation/rig.mjs'
+
+let simulation: PressSimulation
+beforeAll(async () => { await init() })
+beforeEach(() => {
+  simulation = new PressSimulation('empty')
+  simulation.resetExperiment()
+})
+afterEach(() => simulation.dispose())
+
+it.each([
+  ['brick', ['chip', 'dust']],
+  ['tile', ['chip', 'dust']],
+  ['crate', ['chip', 'dust']],
+  ['phone', ['glass', 'spark']],
+  ['glass', ['glass']],
+  ['melon', []],
+] as const)('emits one material-specific burst when a %s breaks and clears it on deletion', (id, kinds) => {
+  const effects = new FractureParticles()
+  const piece = simulation.spawn(id, { x: 0, z: 0 })!
+  const advance = (dt: number) => effects.advance(simulation.workpieces, simulation.plateY, dt)
+  expect(advance(fixedStep)).toBe(0)
+  piece.observeCompression(1e5, 1)
+  const count = advance(fixedStep)
+  expect(new Set(effects.particles.map(p => p.kind))).toEqual(new Set(kinds))
+  expect(advance(0)).toBe(count)
+  expect(advance(fixedStep)).toBe(count)
+  simulation.clear()
+  expect(advance(0)).toBe(0)
+})
+
+it('emits local splinters on a secondary break without repeating the phone sparks', () => {
+  const effects = new FractureParticles()
+  const piece = simulation.spawn('phone', { x: 0, z: 0 })!
+  piece.observeCompression(1e5, 1)
+  const advance = () => effects.advance(simulation.workpieces, simulation.plateY, fixedStep)
+  expect(advance()).toBeGreaterThan(0)
+  for (let i = 0; i < 140; i++) advance()
+  expect(advance()).toBe(0)
+  const shard = piece.fragments!.find(item => item.geometry.children)!
+  expect(piece.splitShard(shard, 1e5)).toBe(true)
+  expect(advance()).toBe(2)
+  expect(effects.particles.every(p => p.kind === 'glass')).toBe(true)
+  for (let i = 0; i < 140; i++) advance()
+  expect(advance()).toBe(0)
+})

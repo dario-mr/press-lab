@@ -66,6 +66,7 @@ export class PressSimulation {
   }
 
   get specimen() { return this.trial.specimen }
+  get timeScale() { return this.simulationSpeed }
   get workpieces(): ReadonlyMap<number, WorkpieceInstance> { return this.trial.workpieces }
   get workpiece() { return this.workpieces.size === 1 ? this.workpieces.values().next().value : undefined }
   get sceneRevision() { return this.revision }

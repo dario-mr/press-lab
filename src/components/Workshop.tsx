@@ -8,6 +8,7 @@ import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { floorY } from '../simulation/rig.mjs'
+import { ParticleDisplay } from './fractureParticles'
 import { HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
 import { SandboxInteraction, type GizmoMode } from './SandboxInteraction'
@@ -151,12 +152,17 @@ function Scene({ simulation, interaction, selectedId, select, refresh, mode }: W
   const [, updateMeshTopology] = useReducer((current: number) => current + 1, 0)
   const lastRefresh = useRef(0)
   const stepping = useRef(false)
+  const particles = useMemo(() => new ParticleDisplay(), [simulation])
+  useEffect(() => () => particles.dispose(), [particles])
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
     // The first demand frame includes all the time spent idle.
-    simulation.advance(stepping.current ? delta : 0)
+    const elapsed = simulation.advance(stepping.current ? delta : 0)
     const running = simulation.running
-    if (running) invalidate()
+    // Let short-lived visual effects finish even after the solver sleeps.
+    const dt = running ? elapsed : Math.min(delta, 0.05) * simulation.timeScale
+    const emitting = particles.update(simulation.workpieces, simulation.plateY, camera, dt)
+    if (running || emitting) invalidate()
     if (stepping.current && (!running || performance.now() - lastRefresh.current >= 120)) {
       lastRefresh.current = performance.now()
       refresh()
@@ -172,6 +178,7 @@ function Scene({ simulation, interaction, selectedId, select, refresh, mode }: W
   return (
     <>
       <LightingAndFloor />
+      <primitive object={particles.group} />
       <OrbitControls ref={orbit} makeDefault target={target} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09} />
       <group ref={press}><HydraulicPress simulation={simulation} /></group>
