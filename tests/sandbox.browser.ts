@@ -192,8 +192,8 @@ test('renders, places and removes all seven detailed workpieces', async ({ page 
   const { drop, selection, run } = await sandbox(page)
   const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
   for (const [label, name] of [
-    ['Can', 'Aluminium can'], ['Rubber ball', 'Rubber sphere'], ['Brick', 'Clay brick'],
-    ['Sponge', 'Sponge'], ['Metal spring', 'Metal spring'], ['Plastic bottle', 'Plastic bottle'], ['Ceramic tile', 'Ceramic tile'],
+    ['Can', 'Aluminium can'], ['Ball', 'Rubber sphere'], ['Brick', 'Clay brick'],
+    ['Sponge', 'Sponge'], ['Spring', 'Spring'], ['Bottle', 'Bottle'], ['Tile', 'Ceramic tile'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
     await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(160)

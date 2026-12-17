@@ -1,11 +1,13 @@
 import {defineConfig} from '@playwright/test'
 
 const ci = !!process.env.CI
+const gpu = !ci && process.platform === 'darwin'
 
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.browser.ts',
-  workers: 1,
+  fullyParallel: gpu,
+  workers: gpu ? 4 : 1,
   timeout: ci ? 180_000 : 30_000,
   expect: {
     timeout: ci ? 20_000 : 5_000,
@@ -14,7 +16,7 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     viewport: {width: 1440, height: 840},
     launchOptions: {
-      args: ['--enable-unsafe-swiftshader'],
+      args: gpu ? ['--use-angle=metal', '--enable-gpu'] : ['--enable-unsafe-swiftshader'],
     },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

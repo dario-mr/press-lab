@@ -1,0 +1,146 @@
+import { init } from '@dimforge/rapier3d-compat'
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { VoiceLimiter } from '../src/audio/SoundEngine'
+import { PressSimulation } from '../src/simulation/PressSimulation'
+import { fixedStep } from '../src/simulation/rig.mjs'
+import type { SoundEvent } from '../src/simulation/soundEvents'
+
+let simulation: PressSimulation
+const heard: SoundEvent[] = []
+
+function run(ticks: number) {
+  for (let i = 0; i < ticks; i++) {
+    simulation.advance(fixedStep)
+    heard.push(...simulation.drainSoundEvents())
+  }
+}
+
+beforeAll(async () => { await init() })
+beforeEach(() => {
+  heard.length = 0
+  simulation = new PressSimulation()
+  simulation.resetExperiment()
+})
+afterEach(() => simulation.dispose())
+
+it('reports placement, one can buckle, fracture and debris impacts from the simulation', () => {
+  const can = simulation.spawn('can', { x: 0, z: 0 })!
+  run(90)
+  simulation.spawn('brick', { stackOn: can.id })
+  run(90)
+  expect(heard.filter((event) => event.kind === 'place')).toHaveLength(2)
+
+  heard.length = 0
+  simulation.setMaxForce(2500)
+  simulation.move('lower')
+  run(60)
+  expect(simulation.machineSound.motor).toBeGreaterThan(0.3)
+  run(440)
+
+  const kinds = (kind: SoundEvent['kind']) => heard.filter((event) => event.kind === kind)
+  expect(kinds('fracture')).toEqual([expect.objectContaining({ material: 'brick' })])
+  // The can keeps crunching while it folds.
+  expect(kinds('buckle').length).toBeGreaterThan(3)
+  expect(kinds('buckle').every((event) => 'material' in event && event.material === 'can')).toBe(true)
+  expect(kinds('impact').length).toBeGreaterThan(0)
+  for (const event of heard) expect(event.intensity).toBeGreaterThanOrEqual(0)
+  for (const event of heard) expect(event.intensity).toBeLessThanOrEqual(1)
+
+  simulation.toggleRun()
+  expect(simulation.paused).toBe(true)
+  expect(simulation.machineSound).toEqual({ motor: 0, strain: 0 })
+})
+
+it('crunches a can for as long as it folds and stays silent while the press holds it', () => {
+  simulation.spawn('can', { x: 0, z: 0 })
+  // The simulation stops stepping once the can settles, as in the app.
+  run(300)
+  expect(heard.filter((event) => event.kind === 'buckle')).toHaveLength(0)
+  simulation.toggleRun()
+  const crunches = () => heard.filter((event) => event.kind === 'buckle').length
+  for (let i = 0; i < 900 && simulation.phase === 'Compressing'; i++) run(1)
+  expect(simulation.phase).toBe('Under load')
+  expect(crunches()).toBeGreaterThan(3)
+  // Let the folds finish under the static load, then expect silence while it is held.
+  run(60)
+  const settled = crunches()
+  expect(simulation.phase).toBe('Under load')
+  run(100)
+  expect(crunches()).toBe(settled)
+})
+
+it.each(['can', 'bottle'] as const)('crunches the %s again when a paused crush resumes', (id) => {
+  const shell = simulation.spawn(id, { x: 0, z: 0 })!
+  run(300)
+  const height = shell.height!
+  const crunches = () => heard.filter((event) => event.kind === 'buckle').length
+  simulation.move('lower')
+  for (let i = 0; i < 900 && shell.height! > height * 0.97; i++) run(1)
+  run(25)
+  expect(crunches()).toBeGreaterThan(0)
+
+  simulation.move('stop')
+  run(15)
+  heard.length = 0
+  run(60)
+  expect(crunches()).toBe(0)
+
+  // The first fold already set the peak strain; continuing the crush must still sound.
+  simulation.move('lower')
+  run(30)
+  expect(crunches()).toBeGreaterThan(0)
+})
+
+it('limits simultaneous voices and rapid repeats of one sound', () => {
+  const limiter = new VoiceLimiter()
+  expect(limiter.admit('impact:brick', 0, 1)).toBe(true)
+  expect(limiter.admit('impact:brick', 0.01, 1)).toBe(false)
+  expect(limiter.admit('impact:brick', 0.05, 1)).toBe(true)
+  let admitted = 2
+  for (let i = 0; i < 30; i++) if (limiter.admit(`k${i}`, 0.1, 1)) admitted++
+  expect(admitted).toBe(14)
+  expect(limiter.admit('later', 2, 1)).toBe(true)
+})
+
+it('squeaks a ball once as the press closes on it and stays silent while it is held', () => {
+  const ball = simulation.spawn('ball', { x: 0, z: 0 })!
+  run(120)
+  const height = ball.height!
+  simulation.setMaxForce(2500)
+  simulation.move('lower')
+  for (let i = 0; i < 900 && ball.height! > height * 0.8; i++) run(1)
+  expect(ball.height).toBeLessThan(height * 0.8)
+  const squishes = () => heard.filter((event) => event.kind === 'squish').length
+  expect(squishes()).toBe(1)
+
+  simulation.move('stop')
+  heard.length = 0
+  run(600)
+  expect(squishes()).toBe(0)
+
+  // A force-limited press keeps pushing without moving; that is still a held load.
+  simulation.setMaxForce(600)
+  simulation.move('lower')
+  run(240)
+  expect(simulation.phase).toBe('Force limited')
+  heard.length = 0
+  run(600)
+  expect(squishes()).toBe(0)
+})
+
+it('squeaks again when the press comes straight back down after lifting off', () => {
+  const ball = simulation.spawn('ball', { x: 0, z: 0 })!
+  run(120)
+  const height = ball.height!
+  const squishes = () => heard.filter((event) => event.kind === 'squish').length
+  simulation.setMaxForce(2500)
+  for (let press = 1; press <= 3; press++) {
+    simulation.move('lower')
+    for (let i = 0; i < 900 && ball.height! > height * 0.85; i++) run(1)
+    expect(squishes()).toBe(press)
+    // Reverse only until the ball has sprung back, then press again at once: no pause to re-arm.
+    simulation.move('raise')
+    for (let i = 0; i < 900 && ball.height! < height * 0.97; i++) run(1)
+    expect(ball.height).toBeGreaterThanOrEqual(height * 0.97)
+  }
+})

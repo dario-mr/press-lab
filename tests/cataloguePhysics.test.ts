@@ -2,7 +2,7 @@ import { init } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
-import { bottleSegments } from '../src/objects/catalogueGeometry'
+import { bottleSegments, springCage, springCageVertices } from '../src/objects/catalogueGeometry'
 import { workpieceCatalogue, workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
 import { boundsFor } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -83,14 +83,15 @@ it.each([
   }
 })
 
-it.each(['sponge', 'spring'] as const)('compresses and rebounds over consecutive %s cycles', (id) => {
-  const workpiece = place(id)
-  for (let cycle = 0; cycle < 2; cycle++) {
-    const { initial, loaded, recovered } = runCycle(workpiece)
-    expect(loaded).toBeLessThan(initial * 0.8)
-    expect(recovered).toBeGreaterThan(initial * 0.9)
-    expect(recovered).toBeLessThan(initial * 1.07)
-  }
+function expectRebound({ initial, loaded, recovered }: ReturnType<typeof runCycle>) {
+  expect(loaded).toBeLessThan(initial * 0.8)
+  expect(recovered).toBeGreaterThan(initial * 0.9)
+  expect(recovered).toBeLessThan(initial * 1.07)
+}
+
+it('compresses and rebounds over consecutive sponge cycles', () => {
+  const sponge = place('sponge')
+  for (let cycle = 0; cycle < 2; cycle++) expectRebound(runCycle(sponge))
 })
 
 it('buckles the bottle, then recovers some length and keeps permanent strain', () => {
@@ -166,9 +167,11 @@ it('keeps the bottle in shape while it stands on the bed', () => {
 
 it('lowers the press manually past the clearance that protects a run', () => {
   const bottle = place('bottle')
+  const target = bottle.definition.press!.minGap! - 0.1
   simulation.move('lower')
-  for (let i = 0; i < 900; i++) simulation.advance(fixedStep)
-  expect(simulation.snapshot().gap).toBeLessThan(bottle.definition.press!.minGap! - 0.1)
+  // Stop once past the clearance: crushing on to the bed adds nothing but solver time.
+  for (let i = 0; i < 900 && simulation.snapshot().gap >= target; i++) simulation.advance(fixedStep)
+  expect(simulation.snapshot().gap).toBeLessThan(target)
 })
 
 it('lets a crushed can come to rest after the run, even while the press moves', () => {
@@ -195,4 +198,39 @@ it('lets a crushed can come to rest after the run, even while the press moves', 
   simulation.move('stop')
   for (let i = 0; i < 1200 && can.awake; i++) simulation.advance(fixedStep)
   expect(can.awake).toBe(false)
+})
+
+it('compresses and rebounds over consecutive spring cycles, keeping each turn round and in order', () => {
+  const spring = place('spring')
+  const { positions, restPositions } = spring.surface!
+  const { rings, levels } = springCage
+  const order = springCageVertices(restPositions)
+  const at = (source: Float32Array, level: number, ring: number) =>
+    new Vector3().fromArray(source, order[level * rings + ring] * 3)
+  const ringCenter = (source: Float32Array, level: number) => {
+    const center = new Vector3()
+    for (let ring = 0; ring < rings; ring++) center.add(at(source, level, ring))
+    return center.divideScalar(rings)
+  }
+  const restRadius = at(restPositions, 0, 0).distanceTo(ringCenter(restPositions, 0))
+  let roundness = 1
+  let evenness = 1
+  let maxCompression = 0
+  const underLoad = () => {
+    const centers = Array.from({ length: levels + 1 }, (_, level) => ringCenter(positions, level))
+    for (const [level, center] of centers.entries()) {
+      for (let ring = 0; ring < rings; ring++) {
+        const radius = at(positions, level, ring).distanceTo(center)
+        roundness = Math.min(roundness, radius / restRadius, restRadius / radius)
+      }
+      const meanGap = (centers[levels].y - centers[0].y) / levels
+      if (level > 0) evenness = Math.min(evenness, (center.y - centers[level - 1].y) / meanGap)
+    }
+    maxCompression = Math.max(maxCompression, 1 - spring.height! / spring.definition.dimensions.height)
+  }
+  for (let cycle = 0; cycle < 2; cycle++) expectRebound(runCycle(spring, underLoad))
+  expect(maxCompression).toBeGreaterThan(0.2)
+  expect(roundness).toBeGreaterThan(0.85)
+  // No level collapses onto its neighbor while others stay open.
+  expect(evenness).toBeGreaterThan(0.4)
 })

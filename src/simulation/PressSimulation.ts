@@ -4,7 +4,8 @@ import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, type Placement } from './placement'
 import { createPlacementDraft, createResizeDraft, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
-import { closedGap, type PressCommand } from './PressController'
+import { closedGap, pressSettings, type PressCommand } from './PressController'
+import { SoundMonitor, type MachineSound } from './soundEvents'
 import { defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
 import { createTrial, disposeTrial, setCrossingRecovery, settleSteps, type Specimen } from './trial'
 
@@ -42,6 +43,7 @@ export class PressSimulation {
   private solverIterations: SolverIterations = defaultSolverIterations
   private referenceHeight?: number
   private disposed = false
+  private readonly sounds = new SoundMonitor()
   private performance = { frames: 0, steps: 0, solverMs: 0, elapsed: 0 }
   private metrics = { fps: 0, stepRate: 0, solverMs: 0, solverStepMs: undefined as number | undefined }
   paused = false
@@ -112,14 +114,15 @@ export class PressSimulation {
   private get height() { return this.experiment ? undefined : this.workpiece?.height }
 
   get canSpawn() {
-    return !this.disposed && !this.draft && !this.cycleActive && this.press.command === 'stop' && this.press.atTop
+    // Objects can be arranged wherever the press has stopped; placements must fit below its plate.
+    return !this.disposed && !this.draft && !this.cycleActive && this.press.command === 'stop' && this.press.stopped
   }
 
   spawn(id: WorkpieceId, placement?: Placement): WorkpieceInstance | undefined {
     if (!this.canSpawn) return
     const definition = findWorkpiece(id)
     if (!definition) return
-    const pose = findPlacement(definition, this.workpieces, experimentOpenGap, placement)
+    const pose = findPlacement(definition, this.workpieces, this.press.gap, placement)
     if (!pose) return
     return this.addWorkpiece(definition, pose)
   }
@@ -138,6 +141,7 @@ export class PressSimulation {
     this.cycle = undefined
     this.idleSteps = settleSteps
     this.revision++
+    this.sounds.emit({ kind: 'place', intensity: 0.5 })
     return instance
   }
 
@@ -235,6 +239,7 @@ export class PressSimulation {
       this.cycle = undefined
       this.idleSteps = settleSteps
       this.revision++
+      this.sounds.emit({ kind: 'place', intensity: 0.5 })
     } else {
       instance = this.addWorkpiece(draft.definition, pose)
     }
@@ -277,6 +282,7 @@ export class PressSimulation {
   }
 
   private configureExperiment(openForPlacement: boolean) {
+    const entering = !this.experiment
     this.experiment = true
     this.referenceHeight = undefined
     this.contactLoad = 0
@@ -291,7 +297,8 @@ export class PressSimulation {
     }
     this.runGap = minGap ?? closedGap
     this.press.setTravelLimits(this.cycleActive ? this.runGap : closedGap, experimentOpenGap)
-    if (openForPlacement && this.plateY < experimentOpenGap + plateHalfHeight) {
+    // Only switching into experiment mode opens the press; later edits leave the plate where it is.
+    if (openForPlacement && entering && this.plateY < experimentOpenGap + plateHalfHeight) {
       this.plateY = experimentOpenGap + plateHalfHeight
       this.trial.plate.setTranslation({ x: 0, y: this.plateY, z: 0 }, true)
       this.press.move('stop')
@@ -534,10 +541,12 @@ export class PressSimulation {
     if (this.accumulator < fixedStep) return
     const started = performance.now()
     let elapsed = 0
+    let simulated = 0
 
     while (this.accumulator >= fixedStep && this.running) {
       this.step()
       this.accumulator -= fixedStep
+      simulated += fixedStep
       sample.steps++
       const total = performance.now() - started
       const lastTickMs = total - elapsed
@@ -551,6 +560,24 @@ export class PressSimulation {
 
     sample.solverMs += elapsed
     this.refreshGeometry()
+    this.sounds.observe(this.workpieces.values(), simulated)
+  }
+
+  /** Sound events produced since the last call, in simulation order. */
+  drainSoundEvents() {
+    return this.sounds.drain()
+  }
+
+  /** Continuous machine sound levels; silent whenever the simulation is not stepping. */
+  get machineSound(): MachineSound {
+    if (this.disposed || !this.running || this.press.command === 'stop') return { motor: 0, strain: 0 }
+    const velocity = Math.abs(this.trial.plate.linvel().y)
+    const press = this.press
+    const resisted = press.command === 'lower' && this.plateY - plateHalfHeight > press.minGap + 0.002
+    return {
+      motor: Math.min(1, velocity / pressSettings.speed.max),
+      strain: resisted ? Math.max(0, Math.min(1, 1 - velocity / press.speed)) : 0,
+    }
   }
 
   private refreshGeometry() {

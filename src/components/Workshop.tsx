@@ -2,6 +2,7 @@ import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
 import { BufferAttribute, BackSide, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
+import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
@@ -134,6 +135,7 @@ function Scene({ simulation, interaction, selectedId, select, refresh, mode }: W
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
     simulation.advance(delta)
+    soundEngine.update(simulation.machineSound, simulation.drainSoundEvents())
     if (simulation.sceneRevision !== before) updateMeshTopology()
     controller.updatePivot()
   }, -2)

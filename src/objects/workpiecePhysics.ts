@@ -96,7 +96,7 @@ function shellBody(
   definition: Extract<WorkpieceDefinition, { representation: 'thin-shell' }>,
   pose: WorkpiecePose,
 ) {
-  const { vertices, faces, pitchEdges } = definition.geometry()
+  const { vertices, faces } = definition.geometry()
   const { structural, bending } = shellEdges(faces, vertices.length / 3)
   const config = definition.material
   const neckEdges: number[] = []
@@ -132,11 +132,6 @@ function shellBody(
     .setCanSleep(true)
     .setTranslation(pose.position)
     .setSelfContacts(definition.selfContacts)
-  if (pitchEdges && config.pitchFrequency !== undefined) {
-    const softness = { naturalFrequency: config.pitchFrequency, dampingRatio: config.edgeDampingRatio }
-    descriptor.addEdges(pitchEdges)
-      .setEdgeSoftness(pitchEdges, Array.from({ length: pitchEdges.length / 2 }, () => softness))
-  }
   if (config.neckReinforcement) {
     const softness = { naturalFrequency: config.neckReinforcement.frequency, dampingRatio: config.edgeDampingRatio }
     descriptor.setEdgeSoftness(neckEdges, Array.from({ length: neckEdges.length / 2 }, () => softness))

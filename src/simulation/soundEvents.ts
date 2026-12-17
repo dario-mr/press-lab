@@ -1,0 +1,154 @@
+import type { RigidBody } from '@dimforge/rapier3d-compat'
+import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import type { WorkpieceId } from '../objects/workpieceDefinitions'
+
+// Intensities are normalised to 0..1 so the audio layer never needs solver units.
+export type SoundEvent =
+  | { kind: 'impact' | 'fracture' | 'buckle' | 'squish' | 'spring'; material: WorkpieceId; intensity: number }
+  | { kind: 'place'; intensity: number }
+
+export interface MachineSound {
+  /** Plate speed relative to the press's maximum travel speed. */
+  motor: number
+  /** How strongly the moving plate is being resisted. */
+  strain: number
+}
+
+const impactThreshold = 0.35 // m/s velocity change within one observation
+const impactCooldown = 0.08
+const deformingRate = 0.05 // m/s change in surface height that counts as being deformed
+const rearmSeconds = 1 // an object held still this long takes its current height as its new rest
+// Fraction of its resting height an object must give before it sounds, so solver jitter under a
+// held load never counts as a new crush.
+const crushFraction = 0.04
+// Summed edge plastic strain a shell must gain over consecutive deforming frames to crunch.
+// A real crush adds about 1 per step; a held load only creeps.
+const crunchStrain = 0.5
+const crunchInterval = 0.12 // seconds between crunches while a shell keeps folding
+const clamp = (value: number) => Math.min(1, Math.max(0, value))
+
+interface Tracked {
+  vx: number
+  vy: number
+  vz: number
+  quietFor: number
+}
+
+interface Surface {
+  height: number
+  /** Height when the object last came to rest. */
+  rest: number
+  stillFor: number
+  armed: boolean
+  /** Lowest height since the last crush sounded. */
+  low?: number
+  plastic?: number
+  sinceSound: number
+}
+
+export class SoundMonitor {
+  private events: SoundEvent[] = []
+  private bodies = new Map<RigidBody, Tracked>()
+  private surfaces = new Map<WorkpieceInstance, Surface>()
+  private fractured = new WeakSet<WorkpieceInstance>()
+
+  emit(event: SoundEvent) {
+    // A stalled renderer must not accumulate an unbounded backlog.
+    if (this.events.length < 64) this.events.push(event)
+  }
+
+  drain() {
+    const events = this.events
+    this.events = []
+    return events
+  }
+
+  observe(workpieces: Iterable<WorkpieceInstance>, dt: number) {
+    const seenBodies = new Map<RigidBody, Tracked>()
+    const seenSurfaces = new Map<WorkpieceInstance, Surface>()
+    for (const workpiece of workpieces) {
+      const id = workpiece.definition.id as WorkpieceId
+      if (workpiece.fragments && !this.fractured.has(workpiece)) {
+        this.fractured.add(workpiece)
+        this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4) })
+      }
+
+      const physics = workpiece.physics
+      const bodies = workpiece.fragments?.map(({ body }) => body) ?? (physics?.kind === 'rigid' ? [physics.body] : [])
+      for (const body of bodies) this.observeBody(body, id, dt, seenBodies)
+
+      if (workpiece.surface && physics?.kind === 'deformable') this.observeSurface(workpiece, id, dt, seenSurfaces)
+    }
+    this.bodies = seenBodies
+    this.surfaces = seenSurfaces
+  }
+
+  private observeBody(body: RigidBody, material: WorkpieceId, dt: number, seen: Map<RigidBody, Tracked>) {
+    const { x, y, z } = body.linvel()
+    const previous = this.bodies.get(body)
+    const tracked = { vx: x, vy: y, vz: z, quietFor: (previous?.quietFor ?? impactCooldown) + dt }
+    seen.set(body, tracked)
+    if (!previous || body.isSleeping()) return
+    const change = Math.hypot(x - previous.vx, y - previous.vy, z - previous.vz)
+    if (change < impactThreshold || tracked.quietFor < impactCooldown) return
+    tracked.quietFor = 0
+    // Heavier bodies sound louder for the same velocity change.
+    const intensity = clamp((change / 3) * Math.min(1.5, 0.5 + Math.sqrt(body.mass())))
+    this.emit({ kind: 'impact', material, intensity })
+  }
+
+  // Shells crunch for as long as they keep folding. Elastic objects sound once when a crush
+  // begins. Neither sounds while a load is merely held.
+  private observeSurface(workpiece: WorkpieceInstance, material: WorkpieceId, dt: number, seen: Map<WorkpieceInstance, Surface>) {
+    const height = workpiece.height ?? 0
+    const previous = this.surfaces.get(workpiece)
+    // Settling after placement moves far less than the crush threshold, so new objects start armed.
+    const tracked: Surface = previous ? { ...previous, height, sinceSound: previous.sinceSound + dt } : { height, rest: height, stillFor: 0, armed: true, sinceSound: crunchInterval }
+    seen.set(workpiece, tracked)
+    if (!previous || dt <= 0) return
+
+    const rate = Math.abs(height - previous.height) / dt
+    if (rate < deformingRate) {
+      tracked.stillFor += dt
+      // Strain must accumulate while moving; creep during a hold never adds up to a crunch.
+      tracked.plastic = undefined
+      if (tracked.stillFor >= rearmSeconds) {
+        tracked.armed = true
+        tracked.rest = height
+        tracked.low = undefined
+      }
+      return
+    }
+    tracked.stillFor = 0
+
+    const { behaviours } = workpiece.definition
+    if (behaviours.includes('plastic')) {
+      // Only scan edges while moving; the scan is linear in edge count.
+      const plastic = workpiece.damage?.totalPlasticStrain ?? 0
+      tracked.plastic ??= plastic
+      if (plastic - tracked.plastic < crunchStrain || tracked.sinceSound < crunchInterval) return
+      tracked.plastic = plastic
+      tracked.sinceSound = 0
+      this.emit({ kind: 'buckle', material, intensity: clamp(0.5 + rate) })
+      return
+    }
+
+    const jitter = crushFraction * tracked.rest
+    if (!tracked.armed) {
+      // Springing back re-arms at once, so pressing again sounds without a pause.
+      tracked.low = Math.min(tracked.low ?? height, height)
+      if (height - tracked.low < jitter) return
+      tracked.armed = true
+      tracked.low = undefined
+      // A partial rebound counts from here, not from the height before the last crush.
+      tracked.rest = height
+    }
+    // Only compression sounds; springing back after unloading is silent.
+    tracked.rest = Math.max(tracked.rest, height)
+    if (tracked.rest - height < jitter) return
+    const kind = behaviours.includes('mechanical') ? 'spring' : 'squish'
+    this.emit({ kind, material, intensity: clamp(rate / 0.8) })
+    tracked.armed = false
+    tracked.low = height
+  }
+}

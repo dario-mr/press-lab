@@ -1,5 +1,6 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { soundEngine } from './audio/SoundEngine'
 import { ObjectCatalogue, useCatalogueThumbnails } from './components/ObjectCatalogue'
 import { PressControls } from './components/PressControls'
 import { SelectionPanel } from './components/SelectionPanel'
@@ -37,6 +38,20 @@ export default function App() {
       disposed = true
       window.clearInterval(interval)
       trial?.dispose()
+    }
+  }, [])
+
+  useEffect(() => {
+    const unlock = () => soundEngine.unlock()
+    // A hidden tab stops rendering, so suspend rather than leave the motor droning.
+    const visibility = () => document.hidden ? soundEngine.suspend() : soundEngine.unlock()
+    window.addEventListener('pointerdown', unlock, true)
+    window.addEventListener('keydown', unlock, true)
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      window.removeEventListener('pointerdown', unlock, true)
+      window.removeEventListener('keydown', unlock, true)
+      document.removeEventListener('visibilitychange', visibility)
     }
   }, [])
 

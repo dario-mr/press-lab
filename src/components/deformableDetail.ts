@@ -1,5 +1,5 @@
 import { Box3, BufferAttribute, BufferGeometry, Vector3 } from 'three'
-import { springWireSides } from '../objects/catalogueGeometry'
+import { springCage, springCageVertices, springCoil } from '../objects/catalogueGeometry'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { hasWorkpieceAsset, importedGeometry } from './workpieceAssets'
 import { bindSurfaceDetail } from './workpieceModels'
@@ -9,12 +9,14 @@ interface DetailedSurface {
   update(source: Float32Array): void
 }
 
-function smootherCoil(source: Float32Array, rest: Float32Array) {
-  const rings = source.length / (springWireSides * 3)
-  const steps = (rings - 1) * 2
+/** Sweeps a round wire along the coil, carried by the simulated cage it is wound on. */
+function coilOnCage(source: Float32Array, rest: Float32Array) {
+  const { rings, levels } = springCage
+  const { samples, wireRadius, inset } = springCoil(48)
   const sides = 12
+  const steps = samples.length - 1
   const geometry = new BufferGeometry()
-  const position = new BufferAttribute(new Float32Array((steps + 1) * sides * 3), 3)
+  const position = new BufferAttribute(new Float32Array(samples.length * sides * 3), 3)
   const indices: number[] = []
   for (let step = 0; step < steps; step++) {
     for (let side = 0; side < sides; side++) {
@@ -28,39 +30,65 @@ function smootherCoil(source: Float32Array, rest: Float32Array) {
     indices.push(0, side + 1, side, end, end + side, end + side + 1)
   }
 
-  const first = new Vector3()
-  const second = new Vector3()
-  const center = new Vector3()
-  const radial = new Vector3()
-  const up = new Vector3()
+  const centers = Array.from({ length: levels + 1 }, () => new Vector3())
   const point = new Vector3()
-  const midpointWeights = [-1 / 16, 9 / 16, 9 / 16, -1 / 16]
-  function fiber(input: Float32Array, step: number, side: number, output: Vector3) {
-    const ring = Math.floor(step / 2)
-    if (step % 2 === 0) return output.fromArray(input, (ring * springWireSides + side) * 3)
-    output.set(0, 0, 0)
-    for (const [offset, weight] of midpointWeights.entries()) {
-      const neighbor = Math.max(0, Math.min(rings - 1, ring + offset - 1))
-      output.addScaledVector(point.fromArray(input, (neighbor * springWireSides + side) * 3), weight)
+  const spine = samples.map(() => new Vector3())
+  const tangent = new Vector3()
+  const normal = new Vector3()
+  const binormal = new Vector3()
+  const order = springCageVertices(rest)
+  const vertex = (input: Float32Array, level: number, ring: number) =>
+    point.fromArray(input, order[level * rings + ring % rings] * 3)
+  function wind(input: Float32Array) {
+    for (const [level, center] of centers.entries()) {
+      center.set(0, 0, 0)
+      for (let ring = 0; ring < rings; ring++) center.add(vertex(input, level, ring))
+      center.divideScalar(rings)
     }
-    return output
+    for (const [i, { around, up }] of samples.entries()) {
+      const ring = Math.floor(around)
+      const level = Math.min(levels - 1, Math.floor(up))
+      const u = around - ring
+      const v = up - level
+      const out = spine[i].set(0, 0, 0)
+      out.addScaledVector(vertex(input, level, ring), (1 - u) * (1 - v))
+        .addScaledVector(vertex(input, level, ring + 1), u * (1 - v))
+        .addScaledVector(vertex(input, level + 1, ring), (1 - u) * v)
+        .addScaledVector(vertex(input, level + 1, ring + 1), u * v)
+      // Pull the point in from the cage wall to the wire's centerline.
+      point.lerpVectors(centers[level], centers[level + 1], v)
+      out.sub(point).multiplyScalar(inset).add(point)
+    }
   }
 
-  const cos = Array.from({ length: sides }, (_, side) => Math.cos(side * Math.PI * 2 / sides))
-  const sin = Array.from({ length: sides }, (_, side) => Math.sin(side * Math.PI * 2 / sides))
+  // Bilinear points sag inside the round cage between its vertices; measure that once at rest.
+  wind(rest)
+  const restRadius = vertex(rest, 0, 0).distanceTo(centers[0])
+  const radius = wireRadius * restRadius
+  const correction = samples.map((_, i) => {
+    const level = Math.min(levels - 1, Math.floor(samples[i].up))
+    point.lerpVectors(centers[level], centers[level + 1], samples[i].up - level)
+    return restRadius * inset / Math.hypot(spine[i].x - point.x, spine[i].z - point.z)
+  })
+
   function update(input: Float32Array) {
-    for (let step = 0; step <= steps; step++) {
-      fiber(input, step, 0, first)
-      fiber(input, step, 3, second)
-      center.addVectors(first, second).multiplyScalar(0.5)
-      radial.subVectors(first, second).multiplyScalar(0.5)
-      fiber(input, step, 1, first)
-      fiber(input, step, 5, second)
-      up.subVectors(first, second).divideScalar(Math.sqrt(3))
-      const bevel = step === 0 || step === steps ? 0.88 : 1
+    wind(input)
+    for (const [i, { up }] of samples.entries()) {
+      const level = Math.min(levels - 1, Math.floor(up))
+      point.lerpVectors(centers[level], centers[level + 1], up - level)
+      spine[i].sub(point).multiplyScalar(correction[i]).add(point)
+    }
+    // Parallel transport keeps the wire's cross-section from twisting along the coil.
+    tangent.subVectors(spine[1], spine[0]).normalize()
+    normal.subVectors(spine[0], centers[0]).projectOnPlane(tangent).normalize()
+    for (const [i, center] of spine.entries()) {
+      tangent.subVectors(spine[Math.min(i + 1, steps)], spine[Math.max(i - 1, 0)]).normalize()
+      normal.projectOnPlane(tangent).normalize()
+      binormal.crossVectors(tangent, normal)
       for (let side = 0; side < sides; side++) {
-        point.copy(center).addScaledVector(radial, cos[side] * bevel).addScaledVector(up, sin[side] * bevel)
-        position.setXYZ(step * sides + side, point.x, point.y, point.z)
+        const angle = side / sides * 2 * Math.PI
+        point.copy(center).addScaledVector(normal, Math.cos(angle) * radius).addScaledVector(binormal, Math.sin(angle) * radius)
+        position.setXYZ(i * sides + side, point.x, point.y, point.z)
       }
     }
     position.needsUpdate = true
@@ -87,5 +115,5 @@ export function detailedSurface(
     detail.update(positions)
     return detail
   }
-  if (definition.id === 'spring') return smootherCoil(positions, rest)
+  if (definition.id === 'spring') return coilOnCage(positions, rest)
 }

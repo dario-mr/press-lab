@@ -1,10 +1,9 @@
-import { BoxGeometry, IcosahedronGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, Vector3 } from 'three'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
 export function volumeSurface({ geometry, dimensions }: Extract<WorkpieceDefinition, { representation: 'volumetric' }>) {
-  return geometry.shape === 'sphere'
-    ? new IcosahedronGeometry(geometry.radius, geometry.detail)
-    : spongeSurface(dimensions)
+  if (geometry.shape === 'sphere') return new IcosahedronGeometry(geometry.radius, geometry.detail)
+  return geometry.shape === 'spring-cage' ? springCageSurface(dimensions) : spongeSurface(dimensions)
 }
 
 function spongeSurface({ width, height, depth }: WorkpieceDefinition['dimensions']) {
@@ -69,50 +68,83 @@ const coilRadius = 0.265
 const wireRadius = 0.03
 const coilRise = 0.76
 const turns = 4
-const samplesPerTurn = 16
-export const springWireSides = 6
+const endTurns = 0.74
+const cageRadius = coilRadius + wireRadius
+export const springCage = Object.freeze({ rings: 16, levels: 8 })
 
-export const springDiameter = 2 * (coilRadius + wireRadius)
-export const springHeight = coilRise + Math.sqrt(3) * wireRadius
+export const springDiameter = 2 * cageRadius
+export const springHeight = coilRise + 2 * wireRadius
 
-export function springSurface() {
-  const vertices: number[] = []
-  const faces: number[] = []
-  const pitchEdges: number[] = []
-  const sections = turns * samplesPerTurn
-  const endTurns = 0.74
-  const braceOffset = 3
-  for (let section = 0; section <= sections; section++) {
-    const turn = section / samplesPerTurn
-    const t = turn * 2 * Math.PI
+/**
+ * The coil's wire centerline at rest, as cage coordinates: `around` in ring segments and `up` in
+ * levels, plus the wire radius and the ratio of the coil radius to the cage radius.
+ */
+export function springCoil(samplesPerTurn: number) {
+  const { rings, levels } = springCage
+  const samples = Array.from({ length: turns * samplesPerTurn + 1 }, (_, sample) => {
+    const turn = sample / samplesPerTurn
     // Ground ends give the spring a flat bearing surface at either end.
     const rise = Math.max(0, Math.min(1, (turn - endTurns) / (turns - 2 * endTurns))) * coilRise
-    for (let side = 0; side < springWireSides; side++) {
-      const angle = side / springWireSides * 2 * Math.PI
-      const radius = coilRadius + wireRadius * Math.cos(angle)
-      const y = rise + wireRadius * (Math.sqrt(3) / 2 + Math.sin(angle))
-      vertices.push(radius * Math.cos(t), y, radius * Math.sin(t))
-      const a = section * springWireSides + side
-      if (section < sections) {
-        const b = section * springWireSides + (side + 1) % springWireSides
-        const c = a + springWireSides
-        const d = b + springWireSides
-        faces.push(a, b, c, b, d, c)
-      }
-    }
-    // Springs between adjacent turns model the axial compliance of the coil.
-    if (section >= samplesPerTurn) {
-      const first = (section - samplesPerTurn) * springWireSides
-      const second = section * springWireSides
-      pitchEdges.push(first, second, first + springWireSides / 2, second + springWireSides / 2)
-      // Diagonal links resist a turn sliding sideways relative to its neighbor.
-      if (section + braceOffset <= sections) pitchEdges.push(first, second + braceOffset * springWireSides)
-      pitchEdges.push(first, second - braceOffset * springWireSides)
+    return { around: turn % 1 * rings, up: (wireRadius + rise) / springHeight * levels }
+  })
+  return { samples, wireRadius: wireRadius / cageRadius, inset: coilRadius / cageRadius }
+}
+
+/** Finds the simulated wall vertex at each level and ring from rest positions, as the solver renumbers them. */
+export function springCageVertices(rest: Float32Array) {
+  const { rings, levels } = springCage
+  let minY = Infinity
+  let maxY = -Infinity
+  let x = 0
+  let z = 0
+  for (let i = 0; i < rest.length; i += 3) {
+    minY = Math.min(minY, rest[i + 1])
+    maxY = Math.max(maxY, rest[i + 1])
+    x += rest[i]
+    z += rest[i + 2]
+  }
+  x /= rest.length / 3
+  z /= rest.length / 3
+  const order = new Int32Array((levels + 1) * rings).fill(-1)
+  for (let i = 0; i < rest.length / 3; i++) {
+    const dx = rest[i * 3] - x
+    const dz = rest[i * 3 + 2] - z
+    if (Math.hypot(dx, dz) < (maxY - minY) / levels) continue // a cap center
+    const level = Math.round((rest[i * 3 + 1] - minY) / (maxY - minY) * levels)
+    const ring = Math.round(Math.atan2(dz, dx) / (2 * Math.PI) * rings + rings) % rings
+    order[level * rings + ring] = i
+  }
+  if (order.includes(-1)) throw new Error('The spring cage is missing wall vertices')
+  return order
+}
+
+/**
+ * A solid cylinder that stands in for the coil in the simulation: it carries the contacts and the
+ * axial stiffness, and the rendered wire is wound on its wall. Its tetrahedra cannot invert, so the
+ * turns can never pass through each other.
+ */
+function springCageSurface({ width, height }: WorkpieceDefinition['dimensions']) {
+  const { rings, levels } = springCage
+  const vertices: number[] = []
+  const faces: number[] = []
+  for (let level = 0; level <= levels; level++) {
+    for (let ring = 0; ring < rings; ring++) {
+      const angle = ring / rings * 2 * Math.PI
+      vertices.push(width / 2 * Math.cos(angle), (level / levels - 0.5) * height, width / 2 * Math.sin(angle))
+      const a = level * rings + ring
+      const b = level * rings + (ring + 1) % rings
+      if (level < levels) faces.push(a, a + rings, b, b, a + rings, b + rings)
     }
   }
-  const last = sections * springWireSides
-  for (let side = 1; side < springWireSides - 1; side++) {
-    faces.push(0, side + 1, side, last, last + side, last + side + 1)
+  const bottom = vertices.length / 3
+  vertices.push(0, -height / 2, 0, 0, height / 2, 0)
+  const top = levels * rings
+  for (let ring = 0; ring < rings; ring++) {
+    const next = (ring + 1) % rings
+    faces.push(bottom, ring, next, bottom + 1, top + next, top + ring)
   }
-  return { vertices, faces, pitchEdges }
+  const mesh = new BufferGeometry()
+  mesh.setAttribute('position', new Float32BufferAttribute(vertices, 3))
+  mesh.setIndex(faces)
+  return mesh
 }

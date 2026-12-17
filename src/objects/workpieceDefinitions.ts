@@ -1,7 +1,7 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
 import { canHeight, canSurface } from './canSurface.mjs'
-import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight, springSurface } from './catalogueGeometry'
+import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
 import { createCoredBrickFracture } from './brickCores'
 import {
   aluminium, bottlePlastic, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, springSteel,
@@ -46,12 +46,13 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly geometry: { readonly latticeSpacing: number } & (
       | { readonly shape: 'sphere'; readonly radius: number; readonly detail: number }
       | { readonly shape: 'rounded-box' }
+      | { readonly shape: 'spring-cage' }
     )
     readonly material: VolumetricMaterial
   }
   | {
     readonly representation: 'thin-shell'
-    readonly geometry: () => { vertices: number[]; faces: number[]; pitchEdges?: number[] }
+    readonly geometry: () => { vertices: number[]; faces: number[] }
     readonly material: ShellMaterial
     readonly selfContacts: boolean
     readonly crossingRecovery?: boolean
@@ -101,7 +102,7 @@ export const workpieceDefinitions = Object.freeze({
   ball: Object.freeze({
     id: 'ball',
     name: 'Rubber sphere',
-    catalogueName: 'Rubber ball',
+    catalogueName: 'Ball',
     description: 'A solid rubber sphere that recovers its shape after compression.',
     category: 'elastomers',
     dimensions: Object.freeze({ width: ballDiameter, height: ballDiameter, depth: ballDiameter }),
@@ -148,23 +149,22 @@ export const workpieceDefinitions = Object.freeze({
   }),
   spring: Object.freeze({
     id: 'spring',
-    name: 'Metal spring',
+    name: 'Spring',
     description: 'A steel coil that stores energy under load and rebounds on release.',
     category: 'metals',
     dimensions: Object.freeze({ width: springDiameter, height: springHeight, depth: springDiameter }),
     mass: 1.85,
     behaviours: Object.freeze(['mechanical', 'elastic'] as const),
-    defaultPose: upright(springSteel.particleRadius + 0.008),
+    defaultPose: upright(springHeight / 2 + springSteel.particleRadius + 0.008),
     appearance: Object.freeze({ color: '#aeb9ca', metalness: 0.56, roughness: 0.28 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run spring test' }), minGap: 0.53 }),
-    representation: 'thin-shell',
-    geometry: springSurface,
+    representation: 'volumetric',
+    geometry: Object.freeze({ shape: 'spring-cage', latticeSpacing: 0.24 }),
     material: springSteel,
-    selfContacts: true,
   }),
   bottle: Object.freeze({
     id: 'bottle',
-    name: 'Plastic bottle',
+    name: 'Bottle',
     description: 'An empty bottle that buckles and retains some creases.',
     category: 'plastics',
     dimensions: Object.freeze({ width: bottleDiameter, height: bottleHeight, depth: bottleDiameter }),

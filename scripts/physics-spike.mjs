@@ -33,7 +33,11 @@ try {
       function sample(phase, steps, velocity) {
         joint.configureMotorVelocity(velocity, 100_000)
         const started = performance.now()
-        for (let i = 0; i < steps; i++) world.step()
+        for (let i = 0; i < steps; i++) {
+          world.step()
+          // As PressSimulation does each step: a folding can softens once it buckles.
+          workpiece.updateBuckling()
+        }
         const averageSolverMs = (performance.now() - started) / steps
         const vertices = body.meshVertices(skin)
         assert(vertices.every(Number.isFinite), `${objectName} has non-finite vertices`)

@@ -51,7 +51,9 @@ export function PressControls({ simulation, readings, refresh, toggleRun, reset 
   }, [endHold])
 
   const startHold = useCallback((direction: Direction, button: HTMLButtonElement, input: Hold['input']) => {
-    if (!simulation || simulation.placement || hold.current || (direction === 'lower' ? simulation.press.atBottom : simulation.press.atTop)) return
+    // A new press of the other direction takes over; its release or the old one's no longer matters.
+    if (!simulation || simulation.placement || hold.current?.direction === direction
+      || (direction === 'lower' ? simulation.press.atBottom : simulation.press.atTop)) return
 
     hold.current = { direction, button, input }
     simulation.move(direction)
@@ -91,7 +93,8 @@ export function PressControls({ simulation, readings, refresh, toggleRun, reset 
   function holdButton(direction: Direction): ButtonHTMLAttributes<HTMLButtonElement> {
     return {
       onPointerDown(event) {
-        if (event.button !== 0 || !event.isPrimary) return
+        // A second finger counts too, so both buttons can be held at once.
+        if (event.button !== 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
         startHold(direction, event.currentTarget, event.pointerId)
       },

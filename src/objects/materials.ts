@@ -30,7 +30,6 @@ export interface ShellMaterial {
   readonly friction: number
   readonly restitution?: number
   readonly linearDamping: number
-  readonly pitchFrequency?: number
   readonly neckReinforcement?: { readonly start: number; readonly frequency: number }
 }
 
@@ -85,15 +84,15 @@ export const foam = Object.freeze({
 } satisfies VolumetricMaterial)
 
 export const springSteel = Object.freeze({
-  edgeFrequency: 185,
-  edgeDampingRatio: 0.7,
-  bendFrequency: 110,
-  bendDampingRatio: 0.8,
-  pitchFrequency: 48,
+  // The coil's rate, not steel's: the cylinder stands in for the whole spring and must not bulge.
+  edgeFrequency: 20,
+  edgeDampingRatio: 1,
+  youngModulus: 4000,
+  poissonRatio: 0.25,
+  elasticDampingRatio: 0.6,
   particleRadius: 0.007,
-  friction: 0.58,
   linearDamping: 0.65,
-} satisfies ShellMaterial)
+} satisfies VolumetricMaterial)
 
 export const bottlePlastic = Object.freeze({
   // Stiff, well-damped walls keep the bottle from sagging and swaying under its own weight.

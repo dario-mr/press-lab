@@ -278,3 +278,25 @@ it('resizes a settled can without inheriting the overlap with its supporting bri
   expect(boundsFor(can).min.y).toBeGreaterThan(supportTop)
   expect(simulation.workpieces.get(brick.id)).toBe(brick)
 })
+
+it('places and moves objects below a lowered press without moving its plate', () => {
+  const ball = simulation.spawn('ball', { x: 0.5, z: 0 })!
+  run(60)
+  simulation.move('lower')
+  for (let i = 0; i < 600 && simulation.snapshot().gap > 1.1; i++) run(1)
+  simulation.move('stop')
+  run(30)
+  const { gap } = simulation.snapshot()
+  expect(gap).toBeLessThan(1.1)
+  expect(simulation.snapshot()).toMatchObject({ atTop: false, canSpawn: true })
+
+  const brick = simulation.spawn('brick')!
+  expect(brick.pose!.position.y + brick.definition.dimensions.height / 2).toBeLessThan(gap)
+
+  const draft = start(ball.id)
+  expect(simulation.validateDraft(draft, position(draft, 0.5, gap + 0.3, 0))).toBe(false)
+  const moved = simulation.alignDraft(draft, position(draft, 0.3, 1, 0.3))
+  expect(simulation.applyPlacement(draft, moved)).toBe(ball)
+  run(60)
+  expect(simulation.snapshot().gap).toBeCloseTo(gap, 2)
+})

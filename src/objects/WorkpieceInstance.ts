@@ -195,15 +195,19 @@ export class WorkpieceInstance {
 
   get damage() {
     const physics = this.binding
-    if (this.rigidFragments) return { maxPlasticStrain: 0, fractured: true }
+    if (this.rigidFragments) return { maxPlasticStrain: 0, totalPlasticStrain: 0, fractured: true }
     if (!physics) return
     let maxPlasticStrain = 0
+    // The total keeps growing as new edges yield after the peak has stopped changing.
+    let totalPlasticStrain = 0
     if (physics.kind === 'deformable' && this.definition.behaviours.includes('plastic')) {
       for (let i = 0; i < physics.body.numEdges(); i++) {
-        maxPlasticStrain = Math.max(maxPlasticStrain, Math.abs(physics.body.edgePlasticStrain(i)))
+        const strain = Math.abs(physics.body.edgePlasticStrain(i))
+        maxPlasticStrain = Math.max(maxPlasticStrain, strain)
+        totalPlasticStrain += strain
       }
     }
-    return { maxPlasticStrain, fractured: false }
+    return { maxPlasticStrain, totalPlasticStrain, fractured: false }
   }
 
   updateBuckling() {
