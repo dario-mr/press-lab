@@ -2,26 +2,53 @@ import { RoundedBox } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
 import type { Group, Mesh, MeshStandardMaterial } from 'three'
+import { surfaceNoise } from './surfaceNoise'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { openPlateY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 
 type Dimensions = [number, number, number]
 
-const paint = { color: '#bd862e', metalness: 0.39, roughness: 0.39 }
+// The bevel normals identify exposed edges without hard-coded part dimensions.
+const wornEnamel: MeshStandardMaterial['onBeforeCompile'] = shader => {
+  const varyings = 'varying vec3 enamelPosition; varying vec3 enamelNormal;\n'
+  shader.vertexShader = varyings + shader.vertexShader.replace('#include <begin_vertex>', `
+    #include <begin_vertex>
+    enamelPosition = position + modelMatrix[3].xyz;
+    enamelNormal = normal;
+  `)
+  shader.fragmentShader = varyings + surfaceNoise + shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
+    #include <roughnessmap_fragment>
+    vec3 n = abs(normalize(enamelNormal));
+    float bevel = smoothstep(0.005, 0.12, 1.0 - max(max(n.x, n.y), n.z));
+    float scuff = grain(enamelPosition * 28.0);
+    float fleck = grain(enamelPosition * 113.0);
+    float chip = smoothstep(0.72, 0.82, scuff * 0.6 + fleck * 0.4 + bevel * 0.18);
+    chip *= 1.0 - smoothstep(0.006, 0.016, length(fwidth(enamelPosition)));
+    diffuseColor.rgb *= 0.95 + 0.1 * scuff;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.12, 0.13), chip);
+    roughnessFactor += 0.11 * (fleck - 0.5) + 0.12 * chip;
+  `)
+}
+const paint = { color: '#bd862e', metalness: 0.39, roughness: 0.39, onBeforeCompile: wornEnamel }
 const iron = { color: '#354349', metalness: 0.53, roughness: 0.45 }
 // Machine marks run along the bed and platen. Local coordinates keep
 // the grain attached to the steel throughout the stroke.
 const brushSteel: MeshStandardMaterial['onBeforeCompile'] = (shader) => {
   shader.vertexShader = 'varying vec3 steelPosition;\n' + shader.vertexShader.replace(
     '#include <begin_vertex>', '#include <begin_vertex>\nsteelPosition = position;')
-  shader.fragmentShader = 'varying vec3 steelPosition;\n' + shader.fragmentShader.replace(
+  shader.fragmentShader = 'varying vec3 steelPosition;\n' + surfaceNoise + shader.fragmentShader.replace(
     '#include <roughnessmap_fragment>', `
     #include <roughnessmap_fragment>
     float across = steelPosition.y + steelPosition.z;
-    float grain = sin(across * 420.0 + sin(across * 97.0) + steelPosition.x * 2.0);
-    grain *= 1.0 - smoothstep(0.004, 0.014, fwidth(across));
-    roughnessFactor += 0.055 * grain;
-    diffuseColor.rgb *= 1.0 + 0.045 * grain;
+    float brush = sin(across * 420.0 + sin(across * 97.0) + steelPosition.x * 2.0);
+    brush *= 1.0 - smoothstep(0.004, 0.014, fwidth(across));
+    float polish = 1.0 - smoothstep(0.12, 0.86, length(steelPosition.xz));
+    vec3 scratchUV = vec3(steelPosition.x * 6.0, steelPosition.y * 88.0,
+      (steelPosition.z + steelPosition.x * 0.22) * 145.0);
+    float score = smoothstep(0.73, 0.9, grain(scratchUV)) * polish;
+    score *= 1.0 - smoothstep(0.6, 1.5, length(fwidth(scratchUV)));
+    roughnessFactor += 0.055 * brush + 0.22 * score - 0.065 * polish;
+    diffuseColor.rgb *= 1.0 + 0.045 * brush - 0.26 * score;
   `)
 }
 const steel = { color: '#9aaab0', metalness: 0.8, roughness: 0.32, onBeforeCompile: brushSteel }
@@ -105,6 +132,8 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
       <Block size={[crossbeamWidth, 0.06, crossbeamDepth]} at={[0, 2.352, 0]} />
       {[-1, 1].map((side) => (
         <group key={side}>
+          <Cylinder radius={0.074} length={0.012} at={[side * 1.14, 2.54, crossbeamFront + 0.004]} finish={iron}
+            rotation={[Math.PI / 2, 0, 0]} />
           <Cylinder radius={0.046} length={0.035} at={[side * 1.14, 2.54, crossbeamFront + 0.01]} finish={steel}
             segments={6} rotation={[Math.PI / 2, 0, 0]} />
           <Cylinder radius={0.046} length={0.03} at={[side * 1.08, -0.34, plateDepth / 2 + 0.013]} finish={steel}

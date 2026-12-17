@@ -7,7 +7,7 @@ import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
-import { floorY } from '../simulation/rig.mjs'
+import { WorkshopInterior } from './WorkshopInterior'
 import { ParticleDisplay } from './fractureParticles'
 import { HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
@@ -20,8 +20,6 @@ function expandSilhouette(shader: { vertexShader: string }) {
     '#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.013;',
   )
 }
-
-const gridColor = '#39484d'
 
 function LightingAndFloor() {
   const { gl, scene, invalidate, size } = useThree()
@@ -44,7 +42,7 @@ function LightingAndFloor() {
   return (
     <>
       <color attach="background" args={['#283539']} />
-      <fog attach="fog" args={['#283539', 8, 36]} />
+      <fog attach="fog" args={['#283539', 9, 100]} />
       <hemisphereLight args={['#e4f1ff', '#82735c', 1.25]} />
       <directionalLight position={[3, 7, 5]} color="#fff4e3" intensity={3.2} castShadow
         shadow-mapSize={[resolution, resolution]}
@@ -52,11 +50,7 @@ function LightingAndFloor() {
         shadow-camera-top={3.5} shadow-camera-bottom={-3.5}
         shadow-normalBias={0.006} shadow-bias={-0.00002} shadow-camera-far={18} />
       <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={2.25} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, floorY, 0]} receiveShadow>
-        <planeGeometry args={[128, 128]} />
-        <meshStandardMaterial color="#2c383c" roughness={0.94} envMapIntensity={0.28} />
-      </mesh>
-      <gridHelper args={[32, 64, gridColor, gridColor]} position={[0, floorY + 0.003, 0]} />
+      <WorkshopInterior />
     </>
   )
 }
@@ -221,7 +215,7 @@ class ViewportBoundary extends Component<{ children: ReactNode }, { failed: bool
 export function Workshop(props: WorkshopProps) {
   return (
     <ViewportBoundary>
-      <Canvas frameloop="demand" shadows="percentage" dpr={[1, 1.5]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 60 }}
+      <Canvas frameloop="demand" shadows="percentage" dpr={[1, 1.5]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} />
       </Canvas>
