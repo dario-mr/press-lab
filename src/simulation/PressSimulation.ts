@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { EventQueue, type World } from '@dimforge/rapier3d-compat'
+import { EventQueue, type RigidBody, type World } from '@dimforge/rapier3d-compat'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { FractureVariants } from '../objects/fracturePatterns'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
@@ -22,6 +22,7 @@ type SolverIterations = typeof iterationOptions[number]
 
 type Cycle = 'lowering' | 'loaded' | 'raising' | 'recovering' | 'complete'
 const holdSteps = 180
+const quietSamples = 5
 const stallSteps = 16
 const experimentOpenGap = 1.98
 const solverFrameBudgetMs = 12
@@ -37,6 +38,8 @@ export class PressSimulation {
   private readonly patterns = new FractureVariants()
   private cycle?: Cycle
   private idleSteps = 0
+  private debrisTicks = 0
+  private resting = new WeakMap<RigidBody, { position: Vector3; rotation: Quaternion; samples: number }>()
   private stillSteps = 0
   private stillGap = 0
   private cycleTravel = 0
@@ -141,7 +144,11 @@ export class PressSimulation {
     if (this.disposed || this.draft) return false
     if (this.cycleActive || this.idleSteps > 0 || this.press.command !== 'stop') return true
     for (const workpiece of this.workpieces.values()) {
-      if (workpiece.awake) return true
+      if (workpiece.fragments) {
+        for (const { body } of workpiece.fragments) {
+          if (!body.isSleeping() && (this.resting.get(body)?.samples ?? 0) < quietSamples) return true
+        }
+      } else if (workpiece.awake) return true
     }
     return false
   }
@@ -556,9 +563,37 @@ export class PressSimulation {
     this.crossingRecovery = { world, enabled }
   }
 
+  // Contact jitter can keep a pile awake indefinitely. Sample net motion at 10 Hz.
+  // Stop demand frames only when every shard has settled for half a second.
+  // Leave the bodies untouched so the next stroke or edit resumes the pile.
+  private settleDebris() {
+    if (this.press.command !== 'stop' || this.cycleActive) {
+      if (this.debrisTicks) this.resting = new WeakMap()
+      this.debrisTicks = 0
+      return
+    }
+    if (++this.debrisTicks % Math.round(0.1 / fixedStep)) return
+    for (const piece of this.workpieces.values()) {
+      for (const { body } of piece.fragments ?? []) {
+        if (body.isSleeping()) {
+          this.resting.delete(body)
+          continue
+        }
+        const position = body.translation()
+        const rotation = new Quaternion().copy(body.rotation())
+        const anchor = this.resting.get(body)
+        if (!anchor || anchor.position.distanceToSquared(position) > 0.012 ** 2 ||
+            Math.abs(anchor.rotation.dot(rotation)) < Math.cos(0.15)) {
+          this.resting.set(body, { position: new Vector3().copy(position), rotation, samples: 0 })
+        } else anchor.samples++
+      }
+    }
+  }
+
   private step() {
     this.updateCrossingRecovery()
     const { singleLoad, fractured } = stepCompression(this.trial, this.events, this.substeps)
+    this.settleDebris()
     this.contactLoad = singleLoad
     this.revision += fractured
     for (const workpiece of this.workpieces.values()) workpiece.updateBuckling()

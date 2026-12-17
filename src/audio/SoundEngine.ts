@@ -37,14 +37,24 @@ export class SoundEngine {
   private motor?: { source: AudioBufferSourceNode; gain: GainNode }
   private readonly limiter = new VoiceLimiter()
 
+  private idleTimer?: number
+
+  // The looping pump still consumes audio render time even at zero gain.
+  private scheduleSuspend() {
+    window.clearTimeout(this.idleTimer)
+    this.idleTimer = window.setTimeout(() => this.suspend(), 2500)
+  }
+
   /** Browsers only allow audio after a user gesture, so call this from one. */
   unlock() {
     if (typeof AudioContext === 'undefined') return
     if (!this.context) this.build(new AudioContext())
+    this.scheduleSuspend()
     if (this.context?.state === 'suspended' && !document.hidden) void this.context.resume()
   }
 
   suspend() {
+    window.clearTimeout(this.idleTimer)
     if (this.context?.state === 'running') void this.context.suspend()
   }
 
@@ -90,7 +100,11 @@ export class SoundEngine {
   /** Call once per rendered frame with the simulation's current output. */
   update(machine: MachineSound, events: readonly SoundEvent[]) {
     const { context, motor } = this
-    if (!context || context.state !== 'running') return
+    if (!context || document.hidden) return
+    if (machine.motor || machine.strain || events.length) {
+      this.scheduleSuspend()
+      if (context.state === 'suspended') void context.resume()
+    } else if (context.state !== 'running') return
     const now = context.currentTime
     if (motor) {
       motor.gain.gain.setTargetAtTime(machine.motor * 0.16 + machine.strain * 0.13, now, 0.08)

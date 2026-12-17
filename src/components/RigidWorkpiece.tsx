@@ -3,9 +3,8 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { BackSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
-import { fracturePieces } from './fractureDisplay'
+import { fragmentBatches } from './fractureDisplay'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { materialLayers, rigidDisplayGeometry, workpieceMaterial } from './workpieceVisual'
 
@@ -32,19 +31,6 @@ function BodyMesh({ body, active, hold, geometry, children }: {
   return <mesh ref={mesh} geometry={geometry} castShadow receiveShadow>{children}</mesh>
 }
 
-function FragmentMesh({ fragment, workpiece, geometry, material }: {
-  fragment: RigidFragment
-  workpiece: WorkpieceInstance
-  geometry: BufferGeometry
-  material: MeshStandardMaterial[]
-}) {
-  return (
-    <BodyMesh body={fragment.body} active={() => workpiece.lifecycle === 'fractured' && fragment.body.isValid()} geometry={geometry}>
-      <primitive attach="material" object={material} />
-    </BodyMesh>
-  )
-}
-
 export function RigidWorkpiece({ workpiece, appearance, selected }: {
   workpiece: WorkpieceInstance
   appearance: WorkpieceAppearance
@@ -65,27 +51,25 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     return [...materialLayers(workpieceMaterial(definition)), broken]
   }, [pattern, definition, appearance])
   // Cut the pieces up front: doing it at the moment of fracture stalls the frame that should show them.
-  const display = useMemo(() => fragmentMaterial && fracturePieces(definition, fragmentMaterial.length - 1),
+  const display = useMemo(() => fragmentMaterial && fragmentBatches(definition, fragmentMaterial),
     [fragmentMaterial, definition])
-  const pieces = display?.pieces
+  useFrame(() => {
+    if (workpiece.fragments) display?.update(workpiece.fragments)
+  })
   const fragmentsShown = useRef(false)
-  const showingFragments = Boolean(fragments && pieces && fragmentMaterial)
+  const showingFragments = Boolean(fragments && display)
   useLayoutEffect(() => { fragmentsShown.current = showingFragments }, [showingFragments])
   useEffect(() => () => geometry.dispose(), [geometry])
   useEffect(() => () => { for (const layer of materialLayers(material)) layer.dispose() }, [material])
   useEffect(() => () => { for (const layer of fragmentMaterial ?? []) layer.dispose() }, [fragmentMaterial])
   useEffect(() => () => {
-    for (const piece of display?.pieces ?? []) piece.dispose()
+    display?.dispose()
   }, [display])
   useEffect(() => {
     for (const layer of fragmentMaterial ?? []) layer.emissiveIntensity = selected ? 0.21 : 0
   }, [fragmentMaterial, selected])
 
-  if (fragments && pieces && fragmentMaterial) {
-    return fragments.map(fragment => (
-      <FragmentMesh key={fragment.body.handle} fragment={fragment} workpiece={workpiece} geometry={pieces[display.indices.get(fragment.geometry)!]} material={fragmentMaterial} />
-    ))
-  }
+  if (fragments && display) return <primitive object={display.group} />
   const physics = workpiece.physics
   if (physics?.kind !== 'rigid') return null
 
