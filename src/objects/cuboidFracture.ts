@@ -144,3 +144,7 @@ export function scaleFragment(cell: FragmentGeometry, factor: number): FragmentG
     children: children?.map(child => scaleFragment(child, factor)),
   }
 }
+
+export function flatten(cell: FragmentGeometry): FragmentGeometry[] {
+  return [cell, ...cell.children?.flatMap(flatten) ?? []]
+}

@@ -7,6 +7,7 @@ export interface SoundEvent {
   kind: 'place' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring'
   material: WorkpieceId
   intensity: number
+  fragment?: boolean
 }
 
 export interface MachineSound {
@@ -85,7 +86,7 @@ export class SoundMonitor {
         this.emit({ kind: 'crack', material: id, intensity: 0.7 })
       }
       if (workpiece.fragments) {
-        const previous = this.fragmentCounts.get(workpiece)
+        const previous = this.fragmentCounts.get(workpiece) ?? workpiece.restoredFragments?.length
         if (!previous) this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4) })
         else if (workpiece.fragments.length > previous) this.emit({ kind: 'crack', material: id, intensity: 0.55 })
         this.fragmentCounts.set(workpiece, workpiece.fragments.length)
@@ -94,7 +95,7 @@ export class SoundMonitor {
       const physics = workpiece.physics
       if (physics?.kind === 'rigid') this.observeBody(physics.body, id, dt)
       if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass().y, dt)
-      for (const fragment of workpiece.fragments ?? []) this.observeBody(fragment.body, id, dt)
+      for (const fragment of workpiece.fragments ?? []) this.observeBody(fragment.body, id, dt, true)
     }
   }
 
@@ -120,7 +121,7 @@ export class SoundMonitor {
     this.surfaces = seenSurfaces
   }
 
-  private observeBody(body: RigidBody, material: WorkpieceId, dt: number) {
+  private observeBody(body: RigidBody, material: WorkpieceId, dt: number, fragment = false) {
     const { x, y, z } = body.linvel()
     const previous = this.bodies.get(body)
     const tracked = { vx: x, vy: y, vz: z, quietFor: (previous?.quietFor ?? impactCooldown) + dt }
@@ -131,7 +132,7 @@ export class SoundMonitor {
     tracked.quietFor = 0
     // Heavier bodies sound louder for the same velocity change.
     const intensity = clamp((change / 3) * Math.min(1.5, 0.5 + Math.sqrt(body.mass())))
-    this.emit({ kind: 'impact', material, intensity })
+    this.emit({ kind: 'impact', material, intensity, fragment })
   }
 
   // Shells crunch for as long as they keep folding. Elastic objects sound once when a crush

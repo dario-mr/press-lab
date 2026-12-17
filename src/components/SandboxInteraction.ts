@@ -1,4 +1,4 @@
-import { Group, MathUtils, Plane, Raycaster, Vector2, Vector3, type Camera, type Intersection } from 'three'
+import { Group, MathUtils, Plane, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Intersection } from 'three'
 import type { RefObject } from 'react'
 import { workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
@@ -13,6 +13,7 @@ type Capture = { id: number; element: HTMLElement }
 type Grab = { offsetX: number; offsetZ: number; heightAboveBase: number }
 type Drag = {
   draft: PlacementDraft
+  companions?: ReturnType<typeof previewMesh>[]
   mesh: ReturnType<typeof previewMesh>
   pose?: WorkpiecePose
   lastValid?: { pose: WorkpiecePose; factor: number }
@@ -23,6 +24,8 @@ type Drag = {
 )
 type Press = { pointerId: number; x: number; y: number; source?: number; grab?: Grab }
 
+export const homePosition: [number, number, number] = [3.8, 3.45, 7.6]
+export const homeTarget: [number, number, number] = [0, 1.02, 0]
 const up = new Vector3(0, 1, 0)
 const threshold = 4
 
@@ -32,24 +35,28 @@ export class SandboxInteraction {
   private readonly pointer = new Vector2()
   private readonly plane = new Plane(up)
   private readonly point = new Vector3()
+  private cameraMove?: { from: Vector3; to: Vector3; start: Vector3; end: Vector3; time: number }
   private pressed?: Press
   private drag?: Drag
-  private selectedId?: number
+  private selection: number[] = []
+  private get selectedId() { return this.selection.at(-1) }
 
   constructor(
     private readonly simulation: PressSimulation,
-    private readonly camera: Camera,
+    private readonly camera: PerspectiveCamera,
     private readonly canvas: HTMLCanvasElement,
     private readonly previews: RefObject<Group | null>,
     private readonly workpieces: RefObject<Group | null>,
     private readonly press: RefObject<Group | null>,
-    private readonly orbit: RefObject<{ enabled: boolean } | null>,
-    private readonly onSelect: (id?: number) => void,
+    private readonly orbit: RefObject<{ enabled: boolean; target: Vector3; update(): void } | null>,
+    private readonly onSelect: (ids: number[]) => void,
     private readonly refresh: () => void,
     readonly invalidate: () => void,
   ) {}
 
   connect() {
+    this.canvas.addEventListener('dblclick', this.focus)
+    this.canvas.addEventListener('wheel', this.stopCamera)
     this.canvas.addEventListener('pointerdown', this.down, true)
     window.addEventListener('pointermove', this.move)
     window.addEventListener('pointerup', this.up)
@@ -60,6 +67,8 @@ export class SandboxInteraction {
     return () => {
       this.pressed = undefined
       this.finish(false, false)
+      this.canvas.removeEventListener('dblclick', this.focus)
+      this.canvas.removeEventListener('wheel', this.stopCamera)
       this.canvas.removeEventListener('pointerdown', this.down, true)
       window.removeEventListener('pointermove', this.move)
       window.removeEventListener('pointerup', this.up)
@@ -70,11 +79,66 @@ export class SandboxInteraction {
     }
   }
 
-  select(id?: number) {
-    if (id === this.selectedId) return
-    this.selectedId = id
+  private stopCamera = () => { this.cameraMove = undefined }
+
+  private focus = (event: MouseEvent) => {
+    const orbit = this.orbit.current
+    if (!orbit || this.busy || !this.aim(event)) return
+    const picked = this.hitWorkpiece()
+    if (!picked || picked.hit.distance >= (this.hitPress()?.distance ?? Infinity)) return
+    const piece = this.simulation.workpieces.get(picked.id)
+    if (!piece) return
+    const box = boundsFor(piece)
+    const center = piece.fragments ? picked.hit.point : box.getCenter(new Vector3())
+    const radius = piece.fragments ? 0.3 : box.getSize(new Vector3()).length() / 2
+    const halfAngle = MathUtils.degToRad(this.camera.getEffectiveFOV()) / 2
+    const distance = MathUtils.clamp(radius * 1.35 / (Math.sin(halfAngle) * Math.min(1, this.camera.aspect)), 1.8, 20)
+    const offset = this.camera.position.clone().sub(orbit.target).setLength(distance)
+    this.moveCamera(center.clone().add(offset), center)
+  }
+
+  resetCamera() {
+    if (!this.busy) this.moveCamera(new Vector3(...homePosition), new Vector3(...homeTarget))
+  }
+
+  private moveCamera(to: Vector3, end: Vector3) {
+    const orbit = this.orbit.current
+    if (!orbit) return
+    this.cameraMove = { from: this.camera.position.clone(), to, start: orbit.target.clone(), end, time: performance.now() }
+    this.invalidate()
+  }
+
+  updateCamera() {
+    const move = this.cameraMove
+    const orbit = this.orbit.current
+    if (!move || !orbit) return
+    const t = MathUtils.smoothstep(performance.now() - move.time, 0, 320)
+    orbit.target.lerpVectors(move.start, move.end, t)
+    this.camera.position.lerpVectors(move.from, move.to, t)
+    orbit.update()
+    if (t === 1) this.stopCamera()
+    else this.invalidate()
+  }
+
+  select(id?: number, toggle = false) {
+    if (toggle && id !== undefined) {
+      this.selectMany(this.selection.includes(id) ? this.selection.filter(current => current !== id) : [...this.selection, id])
+    } else {
+      this.selectMany(id === undefined ? [] : [id])
+    }
+  }
+
+  private selectMany(ids: number[]) {
+    this.selection = ids
     this.updatePivot()
-    this.onSelect(id)
+    this.onSelect(ids)
+    this.invalidate()
+  }
+
+  private beginMove(id: number) {
+    return this.selection.length > 1 && this.selection.includes(id)
+      ? this.simulation.beginGroupMove(id, this.selection)
+      : this.simulation.beginPlacement(id)
   }
 
   get busy() { return Boolean(this.drag) }
@@ -94,6 +158,12 @@ export class SandboxInteraction {
     if (this.drag || this.pressed || this.selectedId === undefined) return
     const source = this.simulation.workpieces.get(this.selectedId)
     if (!source) return
+    if (this.selection.length > 1) {
+      const copies = this.simulation.duplicateGroup(this.selection)
+      if (copies) this.selectMany(copies)
+      this.refresh()
+      return
+    }
     const result = this.simulation.duplicatePlacement(source)
     if (result?.instance) {
       this.select(result.instance.id)
@@ -134,7 +204,7 @@ export class SandboxInteraction {
     if (!press || this.selectedId === undefined || this.drag) return
     const draft = mode === 'scale'
       ? this.simulation.beginResize(this.selectedId)
-      : this.simulation.beginPlacement(this.selectedId)
+      : this.beginMove(this.selectedId)
     if (!draft) return
     this.pressed = undefined
     this.open({
@@ -168,7 +238,7 @@ export class SandboxInteraction {
     const start = drag.draft.initialPose.position
     const movingHorizontally = drag.mode === 'translate' && Math.abs(pose.position.y - start.y) < 1e-6
       && (pose.position.x !== start.x || pose.position.z !== start.z)
-    this.show(movingHorizontally ? liftOverSupports(drag.draft, pose, this.simulation.workpieces.values()) : pose)
+    this.show(movingHorizontally ? liftOverSupports(drag.draft, pose, this.obstacles(drag.draft)) : pose)
   }
 
   gizmoEnd() {
@@ -191,6 +261,17 @@ export class SandboxInteraction {
     const source = drag.draft.source
     const group = source && this.objectGroup(source.id)
     if (group) group.visible = false
+    drag.companions = drag.draft.companions?.map(other => {
+      const original = this.objectGroup(other.source!.id)
+      if (original) original.visible = false
+      const mesh = previewMesh(other)
+      const origin = drag.draft.initialPose
+      const inverse = drag.mesh.quaternion.clone().copy(origin.orientation).invert()
+      mesh.position.copy(other.initialPose.position).sub(origin.position).applyQuaternion(inverse)
+      mesh.quaternion.copy(other.initialPose.orientation).premultiply(inverse)
+      drag.mesh.add(mesh)
+      return mesh
+    })
     this.enableOrbit(false)
     this.refresh()
   }
@@ -207,7 +288,7 @@ export class SandboxInteraction {
     mesh.scale.setScalar(factor)
     mesh.position.copy(pose.position)
     mesh.quaternion.copy(pose.orientation)
-    for (const material of materialLayers(mesh.material)) {
+    for (const part of [mesh, ...drag.companions ?? []]) for (const material of materialLayers(part.material)) {
       material.emissive.set(valid ? '#ffc74d' : '#ff2929')
       material.emissiveIntensity = valid ? 0.13 : 0.88
     }
@@ -222,6 +303,11 @@ export class SandboxInteraction {
     const source = drag.draft.source
     const group = source && this.objectGroup(source.id)
     if (group) group.visible = true
+    drag.draft.companions?.forEach((other, index) => {
+      const original = this.objectGroup(other.source!.id)
+      if (original) original.visible = true
+      disposePreview(drag.companions![index])
+    })
     drag.mesh.removeFromParent()
     disposePreview(drag.mesh)
     delete this.canvas.dataset.placement
@@ -232,8 +318,9 @@ export class SandboxInteraction {
     this.enableOrbit(true)
     const candidate = drag.lastValid
     const result = commit && candidate && this.simulation.applyPlacement(drag.draft, candidate.pose, candidate.factor)
-    if (result) this.select(result.id)
-    else this.simulation.cancelPlacement(drag.draft)
+    if (result) {
+      if (!drag.draft.companions) this.select(result.id)
+    } else this.simulation.cancelPlacement(drag.draft)
     if (notify) {
       this.updatePivot()
       this.refresh()
@@ -269,6 +356,10 @@ export class SandboxInteraction {
     return this.press.current && this.ray.intersectObject(this.press.current)[0] || undefined
   }
 
+  private obstacles(draft: PlacementDraft) {
+    return [...this.simulation.workpieces.values()].filter(piece => !draft.companions?.some(item => item.source === piece))
+  }
+
   private updatePlacement(event: Pointer) {
     const drag = this.drag
     if (!drag || drag.kind === 'gizmo') return
@@ -293,12 +384,17 @@ export class SandboxInteraction {
       if (drag.kind === 'new') this.hideNewPreview(drag)
       return
     }
-    const pose = lowerOntoSupport(drag.draft, {
+    let pose = lowerOntoSupport(drag.draft, {
       position: { x: point.x + (grab?.offsetX ?? 0), y: height, z: point.z + (grab?.offsetZ ?? 0) },
       orientation: drag.draft.initialPose.orientation,
     }, [], height)
     if (drag.kind === 'move') {
-      this.show(liftOverSupports(drag.draft, pose, this.simulation.workpieces.values()))
+      if (drag.draft.companions) {
+        const bottom = Math.min(...[drag.draft, ...drag.draft.companions].map(item => placedBounds(item, item.initialPose).min.y))
+        const y = pose.position.y + placedBounds(drag.draft, drag.draft.initialPose).min.y - bottom
+        pose = { ...pose, position: { ...pose.position, y } }
+      }
+      this.show(liftOverSupports(drag.draft, pose, this.obstacles(drag.draft)))
     } else {
       drag.lastValid = undefined
       this.show(pose, !obstructed)
@@ -313,6 +409,7 @@ export class SandboxInteraction {
   }
 
   private down = (event: PointerEvent) => {
+    this.stopCamera()
     if (this.drag || !event.isPrimary || event.button !== 0 || !this.aim(event)) return
     const picked = this.hitWorkpiece()
     const rig = this.hitPress()
@@ -335,12 +432,12 @@ export class SandboxInteraction {
     if (press?.pointerId === event.pointerId && press.grab && press.source !== undefined
       && Math.hypot(event.clientX - press.x, event.clientY - press.y) > threshold) {
       this.pressed = undefined
-      const draft = this.simulation.beginPlacement(press.source)
+      const draft = this.beginMove(press.source)
       if (!draft) {
         this.enableOrbit(true)
         return
       }
-      this.select(press.source)
+      if (!draft.companions) this.select(press.source)
       this.open({
         kind: 'move', draft, grab: press.grab, lastValid: { pose: draft.initialPose, factor: 1 },
         mesh: previewMesh(draft), capture: this.capture(press.pointerId, this.canvas),
@@ -363,7 +460,7 @@ export class SandboxInteraction {
       this.pressed = undefined
       if (press.grab) this.enableOrbit(true)
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= threshold && this.aim(event)) {
-        this.select(press.source)
+        this.select(press.source, event.shiftKey)
       }
     }
   }

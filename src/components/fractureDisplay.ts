@@ -1,15 +1,11 @@
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { crateBoards } from '../objects/catalogueSolids'
 import type { BufferGeometry } from 'three'
-import type { FragmentGeometry } from '../objects/cuboidFracture'
+import { flatten } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { curvedPiece } from './catalogueModels'
 import { fragmentDisplayGeometry } from './fragmentGeometry'
 import { rigidDisplayGeometry } from './workpieceVisual'
-
-function flatten(cell: FragmentGeometry): FragmentGeometry[] {
-  return [cell, ...cell.children?.flatMap(flatten) ?? []]
-}
 
 // Cut each pattern once. Every instance owns its GPU buffers, even when
 // the same template is reused at a different scale.

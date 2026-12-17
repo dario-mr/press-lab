@@ -9,9 +9,9 @@ export class VoiceLimiter {
   private ends: number[] = []
   private last = new Map<string, number>()
 
-  admit(key: string, now: number, duration: number) {
+  admit(key: string, now: number, duration: number, cooldown = kindCooldown) {
     this.ends = this.ends.filter((end) => end > now)
-    if (this.ends.length >= maxVoices || now - (this.last.get(key) ?? -Infinity) < kindCooldown) return false
+    if (this.ends.length >= maxVoices || now - (this.last.get(key) ?? -Infinity) < cooldown) return false
     this.ends.push(now + duration)
     this.last.set(key, now)
     return true
@@ -112,7 +112,7 @@ export class SoundEngine {
       const rate = low + Math.random() * (high - low)
       const delay = shot.delay ?? 0
       const duration = Math.min(shot.duration ?? Infinity, (buffer.duration - offset) / rate)
-      if (!this.limiter.admit(`${key}:${shot.group}`, now, delay + duration)) continue
+      if (!this.limiter.admit(`${key}:${shot.group}`, now, delay + duration, shot.cooldown)) continue
 
       const source = context.createBufferSource()
       source.buffer = buffer

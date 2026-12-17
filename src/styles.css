@@ -18,6 +18,7 @@ body { margin: 0; }
   display: flex;
   flex-direction: column;
   height: 100dvh;
+  min-height: 600px;
   padding: 0 clamp(12px, 1.4vw, 24px) clamp(12px, 1.4vw, 24px);
   overflow: hidden;
   background: radial-gradient(ellipse at 38% 0%, #1a2328, transparent 65%), #14191d;
@@ -81,8 +82,7 @@ body { margin: 0; }
   flex-direction: column;
   gap: 14px;
   min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
+  container: panels / size;
 }
 
 .workbench-sidebar > * { flex: 0 0 auto; }
@@ -283,6 +283,42 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .sliders output { color: var(--amber); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sliders input { width: 100%; margin: 0; accent-color: var(--amber); }
 
+/* The catalogue grows with width, but the available vertical space
+   belongs to the workbench, after header and page padding. */
+@container panels (height < 824px) {
+  .catalogue, .control-section {
+    --panel-padding: clamp(8px, calc(3cqh - 12px), 12px);
+    --panel-heading-gap: clamp(6px, calc(3cqh - 13px), 12px);
+  }
+  .catalogue-grid { gap: clamp(4px, 0.9cqh, 8px); margin-top: 6px; }
+  .catalogue-item { padding-block: 2px 4px; font-size: clamp(10px, 1.65cqh, 13px); }
+  .catalogue-item .workpiece-thumbnail { width: min(100%, clamp(32px, calc(14cqh - 58px), 54px)); }
+  .sliders { gap: 8px; margin-top: 10px; }
+  .sliders label { gap: 4px; }
+}
+@container panels (height < 690px) {
+  .catalogue, .control-section { --panel-heading-size: 15px; }
+  .selection-toolbar { margin-top: 10px; }
+  .selection { min-height: 98px; }
+  .press-actions { gap: 5px; }
+  .press-actions > button, .press-buttons button { min-height: 33px; padding-block: 2px; }
+  .sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; font-size: 12px; }
+  .sliders label > span { flex-direction: column; gap: 0; }
+}
+@container panels (height < 590px) {
+  .catalogue p { display: none; }
+  .catalogue-item .workpiece-thumbnail { width: 26px; }
+  .catalogue-item { padding-block: 1px 2px; }
+  .sliders { margin-top: 6px; }
+  .selection-toolbar { margin-top: 6px; }
+  .selection { min-height: 94px; }
+}
+@media (max-height: 810px) {
+  .intro { padding-block: 10px; }
+  .workbench-sidebar { gap: 8px; }
+  .lab { padding-bottom: 10px; }
+}
+
 @media (max-width: 768px), (max-width: 950px) and (hover: none) and (pointer: coarse) {
   .lab {
     height: auto;
@@ -301,10 +337,49 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     height: clamp(170px, 45svh, 460px);
   }
 
-  .workbench-sidebar { overflow: visible; }
+  .workbench-sidebar { container-type: normal; }
   .press-control { order: -1; }
   .press-buttons button { min-height: 44px; }
   .sliders { grid-template-columns: 1fr 1fr; font-size: 12px; }
   .sliders label > span { flex-wrap: wrap; gap: 2px 6px; }
   .intro { padding-block: 8px; }
 }
+
+.intro, .scene-tools, .scene-heading, .saved-scene, .scene-dialog form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.intro, .scene-heading { justify-content: space-between; }
+.scene-tools button, .scene-dialog input {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #edf0f1;
+  background: #253036;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.scene-tools > button[aria-label] { padding: 7px; }
+.scene-tools svg { display: block; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.scene-tools button:disabled { opacity: 0.42; cursor: default; }
+.scene-tools button:hover:enabled { border-color: var(--amber); }
+.scene-dialog {
+  width: min(440px, 94vw);
+  max-height: 80dvh;
+  color: inherit;
+  background: #1d262b;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+}
+.scene-dialog::backdrop { background: #060c11aa; }
+.scene-dialog h2 { font-size: 20px; margin: 0; }
+.scene-dialog p { color: var(--muted); font-size: 13px; }
+.scene-dialog [role=alert] { color: #ffa89d; }
+.scene-dialog input { flex: 1; min-width: 0; cursor: text; background: #131a1e; }
+.scene-dialog form button { background: var(--amber); color: #211b0d; }
+.saved-scene { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.saved-scene span { flex: 1; overflow-wrap: anywhere; min-width: 0; }

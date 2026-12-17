@@ -2,12 +2,19 @@ import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import type { SoundEvent } from '../simulation/soundEvents'
 
 /** A one-shot: a random clip from a group, at a relative gain and playback-rate range. */
-interface Shot { group: string; gain: number; rate?: [number, number]; delay?: number; duration?: number }
+interface Shot { group: string; gain: number; rate?: [number, number]; delay?: number; duration?: number; cooldown?: number }
 
 export function shotsFor(event: SoundEvent): Shot[] {
   switch (event.kind) {
-    case 'impact': return [impactShots[event.material]]
+    case 'impact':
+      // Many pieces land together. Keep the small wet splats behind the main split.
+      if (event.material === 'melon' && event.fragment) {
+        if (event.intensity < 0.2) return []
+        return [{ group: 'melon-pulp', gain: 0.32, rate: [0.92, 1.16], cooldown: 0.13 }]
+      }
+      return [impactShots[event.material]]
     case 'crack':
+      if (event.material === 'melon') return [{ group: 'melon-pulp', gain: 0.54, rate: [0.74, 0.94], cooldown: 0.14 }]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.6, duration: 0.11 }]
       return [{ group: ['tile', 'glass', 'phone'].includes(event.material) ? 'tile-break' : 'brick-break',
       gain: 0.6, rate: [1.25, 1.45], duration: 0.075 }]
@@ -15,7 +22,7 @@ export function shotsFor(event: SoundEvent): Shot[] {
       if (event.material === 'glass') return [{ group: 'tile-shatter', gain: 1, rate: [1.25, 1.4] }]
       if (event.material === 'phone') return [{ group: 'tile-break', gain: 0.85 }, { group: 'can-crush', gain: 0.4, delay: 0.06 }]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.97, rate: [0.84, 1] }]
-      if (event.material === 'melon') return [{ group: 'ball-bounce', gain: 0.8, rate: [0.55, 0.65] }, { group: 'bottle-crunch', gain: 0.5, rate: [0.6, 0.8] }]
+      if (event.material === 'melon') return [{ group: 'melon-split', gain: 0.95, rate: [0.82, 0.96] }]
       return event.material === 'tile'
       ? [{ group: 'tile-break', gain: 1 }, { group: 'tile-shatter', gain: 0.7, delay: 0.04 }]
       // A brick cracks, then crumbles; a little real brick knock gives it weight without a slam.
@@ -43,7 +50,7 @@ const impactShots: Record<WorkpieceId, Shot> = {
   glass: { group: 'stone-hit', gain: 0.6, rate: [1.65, 2] },
   crate: { group: 'wood-knock', gain: 0.63, rate: [0.81, 1.08] },
   carton: { group: 'bottle-crunch', gain: 0.28, rate: [0.6, 0.8] },
-  melon: { group: 'ball-bounce', gain: 0.7, rate: [0.52, 0.65] },
+  melon: { group: 'melon-drop', gain: 0.62, rate: [0.88, 1] },
   phone: { group: 'stone-hit', gain: 0.5, rate: [1.25, 1.4] },
   brick: { group: 'stone-hit', gain: 0.9, rate: [0.85, 1.1] },
   tile: { group: 'stone-hit', gain: 0.6, rate: [1.4, 1.8] },

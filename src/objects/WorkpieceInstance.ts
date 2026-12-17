@@ -1,5 +1,6 @@
 import type { World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
+import { flatten } from './cuboidFracture'
 import { createFragments, type RigidFragment } from './fracturePhysics'
 import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, rigidShape, type WorkpiecePhysics } from './workpiecePhysics'
@@ -103,6 +104,49 @@ export class WorkpieceInstance {
       : { kind: handles.kind, body: world.getRigidBody(handles.body), collider: world.getCollider(handles.collider) }
     return new WorkpieceInstance(world, definition, definition.defaultPose, physics, 'active')
   }
+
+  // Rapier stores the bodies. Keep the rendering and damage state that
+  // lives outside the solver, using stable indices into the fracture tree.
+  saveState() {
+    const { definition } = this
+    const { position, orientation } = this.spawnPose
+    const { x, y, z, w } = orientation
+    const cells = this.rigidFragments && definition.representation === 'rigid'
+      ? definition.fracturePattern?.flatMap(flatten) : undefined
+    return {
+      id: definition.id, scale: definition.size?.factor ?? 1,
+      variant: definition.representation === 'rigid' ? definition.variant ?? 0 : 0,
+      handles: this.handles, rest: this.surface?.restPositions,
+      spawnPose: { position: { x: position.x, y: position.y, z: position.z }, orientation: { x, y, z, w } },
+      buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
+      fragments: this.rigidFragments?.map(({ body, collider, geometry }) => ({
+        body: body.handle, collider: collider.handle, index: cells!.indexOf(geometry),
+      })),
+    }
+  }
+
+  static fromState(world: World, definition: WorkpieceDefinition, state: ReturnType<WorkpieceInstance['saveState']>) {
+    const instance = state.handles ? WorkpieceInstance.restore(world, definition, state.handles)
+      : new WorkpieceInstance(world, definition, state.spawnPose, undefined, 'fractured')
+    instance.spawnPose = state.spawnPose
+    instance.shellBuckled = state.buckled
+    instance.crackExtent = state.cracking
+    instance.secondsAboveThreshold = state.loadedFor
+    if (state.fragments) {
+      const cells = definition.representation === 'rigid' && definition.fracturePattern?.flatMap(flatten)
+      instance.rigidFragments = state.fragments.map(({ body, collider, index }) => {
+        if (!cells || !cells[index]) throw new Error('Unknown fragment in scene')
+        return { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry: cells[index] }
+      })
+      instance.restoredFragments = instance.rigidFragments
+    }
+    instance.synchronise()
+    if (instance.surface && state.rest) instance.surface.restPositions.set(state.rest)
+    return instance
+  }
+
+  // Restoring existing debris must not replay its fracture effects.
+  restoredFragments?: readonly RigidFragment[]
 
   get definition() { return this.currentDefinition }
   get lifecycle() { return this.state }

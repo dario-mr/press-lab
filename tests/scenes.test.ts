@@ -1,0 +1,75 @@
+import { init } from '@dimforge/rapier3d-compat'
+import { beforeAll, beforeEach, afterEach, expect, it } from 'vitest'
+import { PressSimulation } from '../src/simulation/PressSimulation'
+import { fixedStep } from '../src/simulation/rig.mjs'
+
+let sim: PressSimulation
+beforeAll(async () => { await init() })
+beforeEach(() => { sim = new PressSimulation('empty') })
+afterEach(() => sim.dispose())
+
+function run(ticks: number) {
+  for (let i = 0; i < ticks; i++) sim.advance(fixedStep)
+}
+
+it('undoes a group copy and deletion as single edits and drops stale redo entries', () => {
+  const first = sim.spawn('tile', { x: 0, z: 0 })!
+  const second = sim.spawn('brick', { stackOn: first.id })!
+  const copies = sim.duplicateGroup([first.id, second.id])!
+  expect(copies).toHaveLength(2)
+  const [a, b] = copies.map(id => sim.workpieces.get(id)!.pose!.position)
+  expect(b.y - a.y).toBeCloseTo(second.pose!.position.y - first.pose!.position.y)
+  expect(sim.workpieces.size).toBe(4)
+  sim.travelHistory('undo')
+  expect(sim.workpieces.size).toBe(2)
+  sim.travelHistory('redo')
+  expect(sim.workpieces.size).toBe(4)
+  sim.removeMany([...sim.workpieces.keys()])
+  expect(sim.workpieces.size).toBe(0)
+  sim.travelHistory('undo')
+  expect(sim.workpieces.size).toBe(4)
+  sim.clear()
+  expect(sim.snapshot().canRedo).toBe(false)
+})
+
+it.each(['tile', 'can', 'glass'] as const)('restores a crushed %s and can undo the entire stroke', id => {
+  const draft = sim.beginCataloguePlacement(id)!
+  const piece = sim.applyPlacement(draft, sim.alignDraft(draft, draft.initialPose))!
+  run(120)
+  const height = piece.height!
+  sim.move('lower')
+  run(560)
+  sim.move('stop')
+  run(120)
+  const state = structuredClone(sim.saveScene())
+  const fragments = piece.fragments?.length
+  const rest = piece.surface?.restPositions.slice()
+  const compressed = piece.height
+  sim.travelHistory('undo')
+  expect(sim.workpiece?.height).toBeCloseTo(height, 3)
+  expect(sim.workpiece?.fragments).toBeUndefined()
+  sim.travelHistory('redo')
+  expect(sim.workpiece?.fragments?.length).toBe(fragments)
+  sim.clear()
+  expect(sim.loadScene(state)).toBe(true)
+  expect(sim.workpiece?.height).toBe(compressed)
+  expect(sim.workpiece?.surface?.restPositions).toEqual(rest)
+  expect(sim.workpiece?.fragments?.length).toBe(fragments)
+  sim.resetPress()
+  run(100)
+  expect(sim.workpiece?.awake).toBeDefined()
+})
+
+it('moves a selection together and rejects a collision on the second piece', () => {
+  const d = sim.beginCataloguePlacement('brick')!
+  const a = sim.applyPlacement(d, sim.alignDraft(d, { ...d.initialPose, position: { x: -0.46, y: 0, z: 0.4 } }))!
+  const e = sim.beginCataloguePlacement('brick')!
+  const b = sim.applyPlacement(e, sim.alignDraft(e, { ...e.initialPose, position: { x: 0.46, y: 0, z: 0.4 } }))!
+  const move = sim.beginGroupMove(a.id, [a.id, b.id])!
+  const position = { ...move.initialPose.position, z: 0 }
+  expect(sim.validateDraft(move, { ...move.initialPose, position: { ...position, x: -0.1 } })).toBe(false)
+  expect(sim.applyPlacement(move, { ...move.initialPose, position })).toBe(a)
+  expect(b.pose!.position.z).toBeCloseTo(0)
+  sim.travelHistory('undo')
+  for (const piece of sim.workpieces.values()) expect(piece.pose!.position.z).toBeCloseTo(0.4)
+})

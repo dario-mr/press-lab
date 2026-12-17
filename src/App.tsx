@@ -2,6 +2,7 @@ import { init } from '@dimforge/rapier3d-compat'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { soundEngine } from './audio/SoundEngine'
 import { ObjectCatalogue, useCatalogueThumbnails } from './components/ObjectCatalogue'
+import { SceneControls } from './components/SceneControls'
 import { PressControls } from './components/PressControls'
 import { SelectionPanel } from './components/SelectionPanel'
 import type { GizmoMode, SandboxInteraction } from './components/SandboxInteraction'
@@ -12,12 +13,14 @@ export default function App() {
   const [simulation, setSimulation] = useState<PressSimulation>()
   const [readings, setReadings] = useState<ReturnType<PressSimulation['snapshot']>>()
   const [error, setError] = useState(false)
-  const [selectedId, setSelectedId] = useState<number>()
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const selectedId = selectedIds.at(-1)
   const [mode, setMode] = useState<GizmoMode>('translate')
   const interaction = useRef<SandboxInteraction>(null)
   const { images, availableAssets } = useCatalogueThumbnails()
   const selected = selectedId === undefined ? undefined : simulation?.workpieces.get(selectedId)
-  const canResize = Boolean(selected?.canResize)
+  const canResize = selectedIds.length === 1 && Boolean(selected?.canResize)
+  const activeSelection = selectedIds.every(id => simulation?.workpieces.get(id)?.lifecycle === 'active')
 
   useEffect(() => {
     let disposed = false
@@ -55,8 +58,8 @@ export default function App() {
     interaction.current?.invalidate()
   }, [simulation])
 
-  const select = useCallback((id?: number) => {
-    setSelectedId(id)
+  const select = useCallback((ids: number[]) => {
+    setSelectedIds(ids)
     setMode('translate')
   }, [])
 
@@ -66,10 +69,21 @@ export default function App() {
   }
 
   const remove = useCallback(() => {
-    if (selectedId === undefined || !simulation?.canSpawn || !simulation.remove(selectedId)) return
+    if (!simulation?.canSpawn || !simulation.removeMany(selectedIds)) return
     interaction.current?.select()
     refresh()
-  }, [selectedId, simulation, refresh])
+  }, [selectedIds, simulation, refresh])
+
+  const loaded = useCallback(() => {
+    interaction.current?.select()
+    refresh()
+  }, [refresh])
+
+  const history = useCallback((direction: 'undo' | 'redo') => {
+    if (!simulation?.canSpawn || !(direction === 'undo' ? readings?.canUndo : readings?.canRedo)) return
+    simulation.travelHistory(direction)
+    loaded()
+  }, [simulation, readings?.canUndo, readings?.canRedo, loaded])
 
   function clearScene() {
     interaction.current?.cancel()
@@ -80,23 +94,30 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing) return
+      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return
       const sandbox = interaction.current
       if (document.activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
       const key = event.key.toLowerCase()
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y')) {
+        event.preventDefault()
+        if (!event.repeat) history(key === 'y' || event.shiftKey ? 'redo' : 'undo')
+        return
+      }
       if ((event.ctrlKey || event.metaKey) && !event.altKey && key === 'd') {
         event.preventDefault()
         if (!event.repeat) sandbox?.duplicate()
         return
       }
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
-      if (key === 'escape') {
+      if (key === '0') {
+        sandbox?.resetCamera()
+      } else if (key === 'escape') {
         if (!sandbox?.cancel()) sandbox?.select()
       } else if (selectedId !== undefined && !sandbox?.busy) {
         if (key === 'delete' || key === 'backspace') {
           event.preventDefault()
           remove()
-        } else if ((key === 'g' || key === 'r') && simulation?.canSpawn) {
+        } else if ((key === 'g' || (key === 'r' && selectedIds.length === 1)) && simulation?.canSpawn) {
           setMode(key === 'g' ? 'translate' : 'rotate')
         } else if (key === 's' && simulation?.canSpawn && canResize) {
           setMode('scale')
@@ -105,12 +126,13 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [canResize, remove, selectedId, simulation])
+  }, [canResize, history, remove, selectedId, selectedIds, simulation])
 
   return (
     <main className="lab">
       <header className="intro">
         <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
+        <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded} />
       </header>
 
       <div className="workbench">
@@ -118,7 +140,7 @@ export default function App() {
           <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availableAssets={availableAssets} start={(id, event) => {
             interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
           }} />
-          <SelectionPanel selected={selected} thumbnail={selected && images?.get(selected.definition.id)}
+          <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
             canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
             duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
 
@@ -128,7 +150,7 @@ export default function App() {
         <section className="stage" aria-label="Compression test" onContextMenu={(event) => event.preventDefault()}>
           <div className="viewport" aria-label="Interactive 3D hydraulic press">
             {simulation
-              ? <Workshop simulation={simulation} interaction={interaction} selectedId={selected?.id} select={select}
+              ? <Workshop simulation={simulation} interaction={interaction} selectedIds={selectedIds} select={select}
                   refresh={refresh} mode={mode} />
               : <div className="viewport-message" role={error ? 'alert' : 'status'}>
                 {error ? 'The physics engine could not start.' : 'Starting physics engine…'}

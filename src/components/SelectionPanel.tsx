@@ -52,7 +52,9 @@ function ActionButton({ action, disabled = false, pressed, onClick, detail }: {
   )
 }
 
-export function SelectionPanel({ selected, thumbnail, canEdit, canResize, mode, setMode, duplicate, remove, deselect }: {
+export function SelectionPanel({ selected, count, active, thumbnail, canEdit, canResize, mode, setMode, duplicate, remove, deselect }: {
+  count: number
+  active: boolean
   selected?: WorkpieceInstance
   thumbnail?: string
   canEdit: boolean
@@ -63,7 +65,6 @@ export function SelectionPanel({ selected, thumbnail, canEdit, canResize, mode, 
   remove: () => void
   deselect: () => void
 }) {
-  const active = selected?.lifecycle === 'active'
   const transformationDisabled = !canEdit || !active
   const activeMode = mode === 'scale' && !canResize ? 'translate' : mode
 
@@ -75,7 +76,7 @@ export function SelectionPanel({ selected, thumbnail, canEdit, canResize, mode, 
             <WorkpieceThumbnail src={thumbnail} />
             <div>
               <h2 className="selection-label" id="selected-object-title">Selected object</h2>
-              <strong className="selection-name">{selected.definition.name}</strong>
+              <strong className="selection-name">{count > 1 ? `${count} objects` : selected.definition.name}</strong>
             </div>
             <ActionButton action="deselect" onClick={deselect} />
           </div>
@@ -83,10 +84,10 @@ export function SelectionPanel({ selected, thumbnail, canEdit, canResize, mode, 
             <div className="selection-modes" role="group" aria-label="Transformation modes">
               <ActionButton action="move" disabled={transformationDisabled} pressed={active && activeMode === 'translate'}
                 onClick={() => setMode('translate')} />
-              <ActionButton action="rotate" disabled={transformationDisabled} pressed={active && activeMode === 'rotate'}
+              <ActionButton action="rotate" disabled={transformationDisabled || count > 1} pressed={active && activeMode === 'rotate'}
                 onClick={() => setMode('rotate')} />
               <ActionButton action="resize" disabled={transformationDisabled || !canResize} pressed={active && activeMode === 'scale'}
-                onClick={() => setMode('scale')} detail={active && !canResize ? 'Unavailable for damaged objects' : undefined} />
+                onClick={() => setMode('scale')} detail={count > 1 ? 'Select one object to resize' : active && !canResize ? 'Unavailable for damaged objects' : undefined} />
             </div>
             <div className="selection-commands" role="group" aria-label="Object commands">
               <ActionButton action="duplicate" disabled={transformationDisabled} onClick={duplicate} />
@@ -98,6 +99,7 @@ export function SelectionPanel({ selected, thumbnail, canEdit, canResize, mode, 
         <>
           <h2 className="selection-label" id="selected-object-title">Selected object</h2>
           <p>Click an object in the scene.</p>
+          <p>Shift-click to select more.</p>
         </>
       )}
     </section>

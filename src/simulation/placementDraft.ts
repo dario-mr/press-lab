@@ -11,6 +11,7 @@ const clearance = 0.008
 export interface PlacementDraft {
   readonly definition: WorkpieceDefinition
   readonly source?: WorkpieceInstance
+  readonly companions?: PlacementDraft[]
   readonly positions: Float32Array
   readonly indices?: Uint32Array
   readonly initialPose: WorkpiecePose
@@ -197,4 +198,9 @@ export function liftOverSupports(draft: PlacementDraft, pose: WorkpiecePose, ite
     lift += distance
   }
   return lift > 0 ? { ...pose, position: { ...pose.position, y: pose.position.y + lift } } : pose
+}
+
+export function translatedPose(anchor: PlacementDraft, target: WorkpiecePose, other: PlacementDraft) {
+  const offset = new Vector3().copy(target.position).sub(anchor.initialPose.position)
+  return { position: offset.add(other.initialPose.position), orientation: other.initialPose.orientation }
 }

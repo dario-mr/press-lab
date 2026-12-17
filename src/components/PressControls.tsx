@@ -64,7 +64,7 @@ export function PressControls({ simulation, readings, refresh, clearScene }: Pro
     function onKeyDown(event: KeyboardEvent) {
       const binding = keys[event.key]
       const target = event.target
-      if (!binding || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      if (document.querySelector('dialog[open]') || !binding || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
       // Sliders and text fields use the arrow keys themselves.
       if (target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable="true"]')) return
       const [direction, button] = binding

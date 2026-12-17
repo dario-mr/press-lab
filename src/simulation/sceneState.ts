@@ -1,0 +1,77 @@
+import { version, World, type PrismaticImpulseJoint } from '@dimforge/rapier3d-compat'
+import type { FractureVariants } from '../objects/fracturePatterns'
+import { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefinitions'
+import { PressController } from './PressController'
+import type { Trial } from './trial'
+
+export function captureScene(trial: Trial) {
+  const { world, plate, plateCollider, joint, controller, workpieces } = trial
+  return {
+    format: 1, engine: version(), bytes: world.takeSnapshot(),
+    plate: plate.handle, collider: plateCollider.handle, joint: joint.handle,
+    minGap: controller.minGap, maxGap: controller.maxGap,
+    speed: controller.speed, force: controller.maxForce,
+    pieces: Array.from(workpieces.values(), piece => piece.saveState()),
+  }
+}
+
+export type SceneState = ReturnType<typeof captureScene>
+
+// Build the replacement completely before disposing the visible scene.
+export function restoreScene(state: SceneState, patterns: FractureVariants): Trial {
+  if (state.format !== 1 || state.engine !== version()) throw new Error('Incompatible scene version')
+  const world = World.restoreSnapshot(state.bytes)
+  try {
+    const rig = {
+      world, plate: world.getRigidBody(state.plate), plateCollider: world.getCollider(state.collider),
+      joint: world.getImpulseJoint(state.joint) as PrismaticImpulseJoint, minGap: state.minGap,
+    }
+    const controller = new PressController(rig)
+    controller.setTravelLimits(state.minGap, state.maxGap)
+    controller.setSpeed(state.speed)
+    controller.setMaxForce(state.force)
+    controller.move('stop')
+    const workpieces = new Map<number, WorkpieceInstance>()
+    for (const saved of state.pieces) {
+      const base = patterns.forPlacement(workpieceDefinitions[saved.id], saved.variant)
+      const piece = WorkpieceInstance.fromState(world, scaledWorkpiece(base, saved.scale), saved)
+      workpieces.set(piece.id, piece)
+    }
+    return { ...rig, controller, workpieces, specimen: 'empty' }
+  } catch (error) {
+    world.free()
+    throw error
+  }
+}
+
+export class SceneHistory {
+  private past: SceneState[] = []
+  private future: SceneState[] = []
+
+  get canUndo() { return this.past.length > 0 }
+  get canRedo() { return this.future.length > 0 }
+
+  record(state: SceneState) {
+    this.future.length = 0
+    this.past.push(state)
+    let size = 0
+    for (let i = this.past.length - 1; i >= 0; i--) {
+      size += this.past[i].bytes.byteLength
+      if (i < this.past.length - 1 && (size > 48 * 1024 * 1024 || this.past.length - i > 40)) {
+        this.past.splice(0, i + 1)
+        break
+      }
+    }
+  }
+
+  step(direction: 'undo' | 'redo', current: Trial, restore: (scene: SceneState) => void) {
+    const [from, to] = direction === 'undo' ? [this.past, this.future] : [this.future, this.past]
+    const state = from.at(-1)
+    if (!state) return
+    const before = captureScene(current)
+    restore(state)
+    from.pop()
+    to.push(before)
+  }
+}

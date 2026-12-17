@@ -63,6 +63,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly representation: 'rigid'
     readonly geometry: 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere'
     readonly material: RigidMaterial
+    readonly variant?: number
     readonly fracturePattern?: readonly FragmentGeometry[]
     readonly makePattern?: (size: DefinitionMetadata['dimensions'], variant: number) => readonly FragmentGeometry[]
   }

@@ -83,7 +83,7 @@ export class FractureParticles {
     for (const piece of pieces.values()) {
       const current = piece.fragments
       const palette = sprays[piece.definition.id]
-      const previous = this.seen.get(piece)
+      const previous = this.seen.get(piece) ?? piece.restoredFragments
       if (!palette || !current || previous === current) continue
       this.seen.set(piece, current)
       const sources = previous ? current.filter(shard => !previous.includes(shard)) : current

@@ -182,3 +182,24 @@ it('uses wood samples for placing, breaking and scattering crate boards', async 
     expect(shots.every(shot => shot.group.startsWith('wood-'))).toBe(true)
   }
 })
+
+it('separates the intact melon, the first split and the wet debris', async () => {
+  const { shotsFor } = await import('../src/audio/soundPalette')
+  simulation.spawn('melon', { x: 0, z: 0 })
+  run(90)
+  simulation.move('lower')
+  run(520)
+
+  const groups = (kind: SoundEvent['kind']) => heard.filter(event => event.kind === kind)
+    .flatMap(shotsFor).map(shot => shot.group)
+  expect(groups('place')).toEqual(['melon-drop'])
+  expect(groups('fracture')).toEqual(['melon-split'])
+  expect(groups('crack')).toContain('melon-pulp')
+  expect(shotsFor({ kind: 'impact', material: 'melon', intensity: 0.1, fragment: true })).toEqual([])
+  const debris = heard.filter(event => event.kind === 'impact' && event.fragment).flatMap(shotsFor)
+  expect(debris.length).toBeGreaterThan(1)
+  expect(debris.every(shot => shot.group === 'melon-pulp')).toBe(true)
+  const limiter = new VoiceLimiter()
+  expect(limiter.admit('pulp', 0, 0.3, debris[0].cooldown)).toBe(true)
+  expect(limiter.admit('pulp', 0.08, 0.3, debris[1].cooldown)).toBe(false)
+})

@@ -11,11 +11,10 @@ import { floorY } from '../simulation/rig.mjs'
 import { ParticleDisplay } from './fractureParticles'
 import { HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
-import { SandboxInteraction, type GizmoMode } from './SandboxInteraction'
+import { homePosition, homeTarget, SandboxInteraction, type GizmoMode } from './SandboxInteraction'
 import { detailedSurface } from './deformableDetail'
 import { materialLayers, workpieceGeometry, workpieceMaterial } from './workpieceVisual'
 
-const target: [number, number, number] = [0, 1.02, 0]
 function expandSilhouette(shader: { vertexShader: string }) {
   shader.vertexShader = shader.vertexShader.replace(
     '#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.013;',
@@ -113,8 +112,8 @@ function DeformableMesh({ surface, definition, selected }: {
 interface WorkshopProps {
   simulation: PressSimulation
   interaction: RefObject<SandboxInteraction | null>
-  selectedId?: number
-  select: (id?: number) => void
+  selectedIds: number[]
+  select: (ids: number[]) => void
   refresh: () => void
   mode: GizmoMode
 }
@@ -132,7 +131,7 @@ function Gizmo({ interaction, mode }: { interaction: SandboxInteraction; mode: G
     onObjectChange={() => interaction.gizmoChange()} onMouseUp={() => interaction.gizmoEnd()} />
 }
 
-function Scene({ simulation, interaction, selectedId, select, refresh, mode }: WorkshopProps) {
+function Scene({ simulation, interaction, selectedIds, select, refresh, mode }: WorkshopProps) {
   const { gl, camera, size, invalidate } = useThree()
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || !size.width || !size.height) return
@@ -145,7 +144,7 @@ function Scene({ simulation, interaction, selectedId, select, refresh, mode }: W
   const press = useRef<Group>(null)
   const orbit = useRef<ComponentRef<typeof OrbitControls>>(null)
   const controller = useMemo(() => new SandboxInteraction(
-    simulation, camera, gl.domElement, previews, workpieces, press, orbit, select, refresh, invalidate,
+    simulation, camera as PerspectiveCamera, gl.domElement, previews, workpieces, press, orbit, select, refresh, invalidate,
   ), [simulation, camera, gl, select, refresh, invalidate])
   useImperativeHandle(interaction, () => controller, [controller])
   useEffect(() => controller.connect(), [controller])
@@ -170,23 +169,25 @@ function Scene({ simulation, interaction, selectedId, select, refresh, mode }: W
     stepping.current = running
     soundEngine.update(simulation.machineSound, simulation.drainSoundEvents())
     if (simulation.sceneRevision !== before) updateMeshTopology()
+    controller.updateCamera()
     controller.updatePivot()
   }, -2)
+  const selectedId = selectedIds.at(-1)
   const selected = selectedId === undefined ? undefined : simulation.workpieces.get(selectedId)
   const gizmoMode = mode === 'scale' && !selected?.canResize ? 'translate' : mode
-  const gizmoVisible = selected?.lifecycle === 'active' && (simulation.canSpawn || controller.manipulatingSelection)
+  const gizmoVisible = selectedIds.every(id => simulation.workpieces.get(id)?.lifecycle === 'active') && selected?.lifecycle === 'active' && (simulation.canSpawn || controller.manipulatingSelection)
   return (
     <>
       <LightingAndFloor />
       <primitive object={particles.group} />
-      <OrbitControls ref={orbit} makeDefault target={target} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
+      <OrbitControls ref={orbit} makeDefault target={homeTarget} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09} />
       <group ref={press}><HydraulicPress simulation={simulation} /></group>
       <group ref={workpieces}>
         {Array.from(simulation.workpieces.values(), (workpiece) => {
           const { surface, definition: { appearance } } = workpiece
           if (!appearance) return null
-          const highlighted = workpiece.id === selectedId
+          const highlighted = selectedIds.includes(workpiece.id)
           return (
             <group key={workpiece.id} userData={{ workpieceId: workpiece.id }}>
               {surface
@@ -220,7 +221,7 @@ class ViewportBoundary extends Component<{ children: ReactNode }, { failed: bool
 export function Workshop(props: WorkshopProps) {
   return (
     <ViewportBoundary>
-      <Canvas frameloop="demand" shadows="percentage" dpr={[1, 1.5]} camera={{ position: [3.8, 3.45, 7.6], fov: 36, near: 0.1, far: 60 }}
+      <Canvas frameloop="demand" shadows="percentage" dpr={[1, 1.5]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 60 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} />
       </Canvas>
