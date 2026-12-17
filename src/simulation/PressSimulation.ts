@@ -196,7 +196,7 @@ export class PressSimulation {
     if (!this.canSpawn) return
     const definition = findWorkpiece(id)
     if (!definition) return
-    const model = scaledWorkpiece(definition, 0.75)
+    const model = scaledWorkpiece(definition, id === 'can' ? 0.65 : 0.75)
     return this.startDraft(createPlacementDraft(model, model.defaultPose))
   }
 

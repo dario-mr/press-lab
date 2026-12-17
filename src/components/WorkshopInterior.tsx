@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react'
-import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, type MeshStandardMaterial } from 'three'
+import { useEffect, useMemo, useState } from 'react'
+import { CanvasTexture, TextureLoader, type Texture, RepeatWrapping, SRGBColorSpace, type MeshStandardMaterial } from 'three'
+import concreteUrl from '../assets/concrete.jpg'
 import { floorY } from '../simulation/rig.mjs'
 
 // Two service bays per wall. Bake the distant details and lighting into one
@@ -77,32 +78,19 @@ function serviceBays() {
   return texture
 }
 
-function aggregateTexture() {
-  const pixels = new Uint8Array(256 * 256 * 4)
-  let seed = 173
-  for (let i = 0; i < pixels.length; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    pixels[i] = seed >>> 24
-  }
-  const texture = new DataTexture(pixels, 256, 256)
-  texture.wrapS = texture.wrapT = RepeatWrapping
-  texture.magFilter = LinearFilter
-  texture.minFilter = LinearMipmapLinearFilter
-  texture.generateMipmaps = true
-  texture.needsUpdate = true
-  return texture
-}
-
 const concrete: MeshStandardMaterial['onBeforeCompile'] = shader => {
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
-    // The plane is 128 m across. Sample the same mipmapped noise at three
-    // scales, from broad patches of cement to fine exposed aggregate.
     vec2 p = (vMapUv - 0.5) * 128.0;
     vec2 aa = max(fwidth(p), vec2(0.0001));
-    float stone = texture2D(map, p / 1.7).r;
-    float mottling = texture2D(map, p / 23.0).g;
-    float cement = texture2D(map, p / 164.0).b;
-    diffuseColor.rgb *= 0.51 + 0.48 * stone + 0.26 * mottling + 0.24 * cement;
+
+    // Offset the scan at the slab joints. Use continuous gradients so a
+    // change of offset cannot blur the edges of neighboring slabs.
+    vec2 slab = floor(p / 3.0 + 0.5);
+    vec2 uv = p / 4.5;
+    vec2 offset = mat2(0.37, 0.71, -0.57, 0.29) * slab;
+    vec3 scan = textureGrad(map, uv + offset, dFdx(uv), dFdy(uv)).rgb;
+    float cement = dot(scan, vec3(0.299, 0.587, 0.114));
+    diffuseColor.rgb *= clamp(1.0 + (cement - 0.06) * 4.0, 0.67, 1.24);
 
     vec2 joint = abs(fract(p / 3.0) - 0.5) * 3.0;
     vec2 seam = 1.0 - smoothstep(vec2(0.0), aa + 0.012, joint);
@@ -113,7 +101,7 @@ const concrete: MeshStandardMaterial['onBeforeCompile'] = shader => {
     float d = max(edge.x, edge.y);
     float width = max(fwidth(d), 0.001);
     float line = 1.0 - smoothstep(0.028 - width * 0.5, 0.028 + width * 0.5, abs(d));
-    float wear = smoothstep(0.32, 0.98, stone + mottling * 0.53);
+    float wear = smoothstep(0.021, 0.082, cement);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.205, 0.042), line * wear * 0.8);
     float foot = length(max(abs(p - vec2(0.0, 0.04)) - vec2(1.53, 1.07), 0.0));
     diffuseColor.rgb *= 0.42 + 0.58 * smoothstep(0.0, 0.34, foot);
@@ -123,12 +111,19 @@ const concrete: MeshStandardMaterial['onBeforeCompile'] = shader => {
 
 export function WorkshopInterior() {
   const walls = useMemo(serviceBays, [])
-  const floor = useMemo(aggregateTexture, [])
-  useEffect(() => () => { walls.dispose(); floor.dispose() }, [walls, floor])
+  const [floor, setFloor] = useState<Texture>()
+  useEffect(() => {
+    const texture = new TextureLoader().load(concreteUrl, setFloor)
+    texture.colorSpace = SRGBColorSpace
+    texture.wrapS = texture.wrapT = RepeatWrapping
+    texture.anisotropy = 4
+    return () => { walls.dispose(); texture.dispose() }
+  }, [walls])
   return <>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, floorY, 0]} receiveShadow>
       <planeGeometry args={[128, 128]} />
-      <meshStandardMaterial map={floor} color="#303a3d" roughness={0.88} envMapIntensity={0.28} onBeforeCompile={concrete} />
+      <meshStandardMaterial key={floor?.uuid ?? 'loading'} map={floor ?? null} color="#303a3d"
+        roughness={0.88} envMapIntensity={0.28} onBeforeCompile={floor ? concrete : undefined} />
     </mesh>
     {[0, 1, 2, 3].map(side => (
       <group key={side} rotation={[0, side * Math.PI / 2, 0]}>

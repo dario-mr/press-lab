@@ -1,5 +1,5 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
-import { canHeight, canSurface } from './canSurface.mjs'
+import { canDiameter, canHeight, canSurface } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
 import { cartonSize, cartonSurface, cratePattern } from './catalogueSolids'
 import { createCoredBrickFracture } from './brickCores'
@@ -100,7 +100,7 @@ const definitions = Object.freeze({
     catalogueName: 'Can',
     description: 'A thin aluminium shell that buckles and retains its folds.',
     category: 'metals',
-    dimensions: Object.freeze({ width: 0.712, height: canHeight, depth: 0.712 }),
+    dimensions: Object.freeze({ width: canDiameter, height: canHeight, depth: canDiameter }),
     mass: 1.6,
     behaviours: Object.freeze(['elastic', 'plastic'] as const),
     defaultPose: upright(aluminium.particleRadius + 0.008),
@@ -339,8 +339,15 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
     }
   }
 
+  // Tighter can folds need more bending resistance to stay separated.
+  // Limit the boost so small cans still crumple under the platen.
+  const material = { ...base.material, particleRadius }
+  if (base.id === 'can' && factor < 1 && material.buckling) {
+    const bendFrequency = material.buckling.bendFrequency * Math.min(1.2, 1 / factor)
+    material.buckling = { ...material.buckling, bendFrequency }
+  }
   return {
-    ...base, ...metadata, material: { ...base.material, particleRadius },
+    ...base, ...metadata, material,
     geometry: () => {
       const surface = base.geometry()
       return { ...surface, vertices: surface.vertices.map((coordinate) => coordinate * factor) }

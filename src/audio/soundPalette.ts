@@ -7,6 +7,10 @@ interface Shot { group: string; gain: number; rate?: [number, number]; delay?: n
 export function shotsFor(event: SoundEvent): Shot[] {
   switch (event.kind) {
     case 'impact':
+      if (event.material === 'glass' && event.fragment) {
+        if (event.intensity < 0.16) return []
+        return [{ group: 'glass-chip', gain: 0.34, rate: [0.92, 1.12], cooldown: 0.12 }]
+      }
       // Many pieces land together. Keep the small wet splats behind the main split.
       if (event.material === 'melon' && event.fragment) {
         if (event.intensity < 0.2) return []
@@ -14,6 +18,9 @@ export function shotsFor(event: SoundEvent): Shot[] {
       }
       return [impactShots[event.material]]
     case 'crack':
+      if (event.material === 'glass' && event.fragment) {
+        return [{ group: 'glass-crunch', gain: 0.84, rate: [0.88, 1.04], cooldown: 0.16 }]
+      }
       if (event.material === 'melon') return [{ group: 'melon-pulp', gain: 0.54, rate: [0.74, 0.94], cooldown: 0.14 }]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.6, duration: 0.11 }]
       return [{ group: ['tile', 'glass', 'phone'].includes(event.material) ? 'tile-break' : 'brick-break',

@@ -86,7 +86,7 @@ it('rejects overlapping or out-of-bounds placements and makes room for extra obj
 
 it.each([
   { id: 'ball', offset: 0.49, speed: 1 },
-  { id: 'can', offset: 0.39, speed: 1.5 },
+  { id: 'can', offset: 0.325, speed: 1.5 },
 ] as const)('transfers a side impact between independent $id instances', ({ id, offset, speed }) => {
   const left = spawn(id, { x: -offset, z: 0 })
   const right = spawn(id, { x: offset, z: 0 })

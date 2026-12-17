@@ -1,6 +1,7 @@
 import { shippingLabel } from './carton'
 import type { MeshStandardMaterial } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { pineTexture } from './workpieceAssets'
 import { surfaceNoise } from './surfaceNoise'
 
 // Finish returns pigment multiplier, surface relief in scene units, roughness offset, and accent coverage.
@@ -33,14 +34,28 @@ const finishes: Record<string, string> = {
     return vec4(0.87 + 0.08 * rib, 0.0014 * rib, 0.02 * rib, 0.0);
   `,
   crate: /* glsl */ `
-    vec3 q = abs(p.x) > 0.49 && abs(p.y) < 0.415 ? p.zyx : p.xyz;
-    float board = floor(q.y * 3.61 + 0.5);
-    float t = abs(p.y) > 0.49 ? q.z : q.y;
-    float wood = grain(vec3(q.x * 2.4, t * 38.0, board));
-    float fibre = grain(vec3(q.x * 10.0, 190.0 * t + wood * 4.0, board));
-    float nails = (1.0 - smoothstep(0.009, 0.014, length(vec2(abs(q.x) - 0.434, mod(t + 0.138, 0.276) - 0.138))));
-    float shade = 0.55 + wood * 0.6 + fibre * 0.35;
-    return vec4(shade * (1.0 - 0.8 * nails), 0.0016 * fibre - 0.003 * nails, -0.5 * nails, 0.0);
+    // Sample one photographed plank per board, keeping the grain attached
+    // to the rest pose when boards split. Avoid the seams in the source.
+    bool lid = abs(p.y) >= 0.415;
+    bool side = !lid && abs(p.z) < 0.5 - 0.085 * finishDimensions.y / finishDimensions.z;
+    float along = side ? p.z : p.x;
+    float across = lid ? p.z * 3.0 : p.y * (3.0 / 0.83);
+    float row = floor(across + 0.5);
+    float face = lid ? sign(p.y) : side ? sign(p.x) * 2.0 : sign(p.z) * 3.0;
+    float seed = gritHash(vec3(row, face, 17.0));
+    float strip = mod(row + 3.0 * face + 16.0, 8.0);
+    // Continue the grain around the narrow edges instead of stretching
+    // the outermost texel through the full thickness of the plank.
+    float inset = 0.5 - abs(lid ? p.y : side ? p.x : p.z);
+    float v = (across - row) * 0.071 + inset * 0.17 * (row - across) * 2.0;
+    vec2 uv = vec2(0.5 + along * 0.54 + (seed - 0.5) * 0.42 + inset * 0.38,
+      0.112 + strip * 0.105 + v);
+    vec3 pine = texture2D(woodBoards, uv).rgb;
+    float wood = dot(pine, vec3(0.55, 0.35, 0.1));
+    float dist = length(vec2(abs(along) - (side ? 0.355 : 0.434), (across - row) * 0.2));
+    float nail = 1.0 - smoothstep(0.006, 0.011, dist);
+    float shade = 0.27 + wood * 1.91 + (seed - 0.5) * 0.12;
+    return vec4(shade * (1.0 - 0.78 * nail), 0.0014 * wood - 0.002 * nail, -0.46 * nail, 0.0);
   `,
   carton: /* glsl */ `
     p.y -= 0.5;
@@ -97,6 +112,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
 
   material.customProgramCacheKey = () => name
   material.onBeforeCompile = (shader) => {
+    if (name === 'crate') shader.uniforms.woodBoards = { value: pineTexture }
     if (name === 'carton') shader.uniforms.parcelLabel = { value: shippingLabel() }
     shader.uniforms.finishDimensions = { value: [width, height, depth] }
     shader.uniforms.finishScale = { value: scale }
@@ -109,6 +125,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
       `)
     shader.fragmentShader = /* glsl */ `
       varying vec3 vRest;
+      ${name === 'crate' ? 'uniform sampler2D woodBoards;' : ''}
       ${name === 'carton' ? 'uniform sampler2D parcelLabel;' : ''}
       uniform vec3 finishDimensions;
       uniform float finishScale;

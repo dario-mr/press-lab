@@ -63,7 +63,7 @@ it.each([
   const surface = can.surface!
   const initialBottom = surface.minY
   const initialHeight = can.height!
-  const skin = workpieceDefinitions.can.material.particleRadius * 0.75
+  const skin = workpieceDefinitions.can.material.particleRadius * can.definition.size!.factor
   let contactedBed = false
   let rebound = 0
 

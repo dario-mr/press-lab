@@ -1,5 +1,5 @@
 import { init, World } from '@dimforge/rapier3d-compat'
-import { Quaternion, Vector3 } from 'three'
+import { Box3, Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -230,19 +230,27 @@ it('rejects a resize into another object and preserves the resized size when dup
   expect(simulation.workpieces.get(neighbor.id)).toBe(neighbor)
 })
 
-it.each(['brick', 'ball', 'can', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'phone'] as const)('places catalogue %s models at 75% of their original dimensions', (id) => {
+it.each(['brick', 'ball', 'can', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'phone'] as const)('places catalogue %s models at their default scale', (id) => {
+  const scale = id === 'can' ? 0.65 : 0.75
   const reference = simulation.spawn(id)!
   const referenceHeight = occupiedBounds(reference).getSize(new Vector3()).y
   const original = reference.definition
   simulation.remove(reference.id)
 
   const draft = simulation.beginCataloguePlacement(id)!
-  expect(draft.definition.dimensions.width).toBeCloseTo(original.dimensions.width * 0.75)
+  expect(draft.definition.dimensions.width).toBeCloseTo(original.dimensions.width * scale)
   const instance = simulation.applyPlacement(draft, draft.initialPose)!
-  expect(occupiedBounds(instance).getSize(new Vector3()).y).toBeCloseTo(referenceHeight * 0.75, 2)
-  expect(instance.physics!.body.mass()).toBeCloseTo(original.mass * 0.75 ** 3, 3)
+  expect(occupiedBounds(instance).getSize(new Vector3()).y).toBeCloseTo(referenceHeight * scale, 2)
+  expect(instance.physics!.body.mass()).toBeCloseTo(original.mass * scale ** 3, 3)
   run(120)
   expect(instance.canResize).toBe(true)
+})
+
+it('fits the catalogue can to the scan diameter without stretching the sides', () => {
+  const draft = simulation.beginCataloguePlacement('can')!
+  const size = new Box3().setFromArray(draft.positions).getSize(new Vector3())
+  expect(size.x / size.y).toBeCloseTo(0.557, 2)
+  expect(size.z / size.y).toBeCloseTo(0.557, 2)
 })
 
 it('resizes a settled can without inheriting the overlap with its supporting brick', () => {

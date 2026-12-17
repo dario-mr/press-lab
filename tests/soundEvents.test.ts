@@ -203,3 +203,18 @@ it('separates the intact melon, the first split and the wet debris', async () =>
   expect(limiter.admit('pulp', 0, 0.3, debris[0].cooldown)).toBe(true)
   expect(limiter.admit('pulp', 0.08, 0.3, debris[1].cooldown)).toBe(false)
 })
+
+it('separates the initial glass break from smaller crunches and settling chips', async () => {
+  const { shotsFor } = await import('../src/audio/soundPalette')
+  simulation.spawn('glass', { x: 0, z: 0 })
+  run(90)
+  simulation.move('lower')
+  run(560)
+  const shards = heard.filter(event => event.fragment && event.kind === 'crack')
+  expect(shards.length).toBeGreaterThan(0)
+  expect(shards.flatMap(shotsFor).every(shot => shot.group === 'glass-crunch')).toBe(true)
+  expect(heard.filter(event => event.kind === 'fracture')).toHaveLength(1)
+  const chip = { kind: 'impact', material: 'glass', fragment: true } as const
+  expect(shotsFor({ ...chip, intensity: 0.5 })[0].group).toBe('glass-chip')
+  expect(shotsFor({ ...chip, intensity: 0.1 })).toEqual([])
+})

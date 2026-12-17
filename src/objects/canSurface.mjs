@@ -1,4 +1,6 @@
 export const canHeight = 1.06
+// Match the scan's diameter/height ratio, allowing for the shell imperfections.
+export const canDiameter = 0.58
 export const canSegments = 20
 const wallStart = 2
 const wallEnd = 9
@@ -23,7 +25,7 @@ export function canSurface() {
       const imperfection = ring >= wallStart && ring <= wallEnd
         ? 0.006 * Math.sin(3 * t + 0.67 * ring) + 0.004 * Math.cos(7 * t - ring)
         : 0
-      const radialDistance = radius + imperfection
+      const radialDistance = (radius + imperfection) * (canDiameter / 0.712)
       vertices.push(radialDistance * Math.cos(t), y, radialDistance * Math.sin(t))
 
       if (ring < profile.length - 1) {

@@ -1,7 +1,7 @@
 import { Box3, BufferAttribute, BufferGeometry, SphereGeometry, Vector3 } from 'three'
 import { springCage, springCageVertices, springCoil } from '../objects/catalogueGeometry'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { hasWorkpieceAsset, importedGeometry } from './workpieceAssets'
+import { hasImportedModel, importedGeometry } from './workpieceAssets'
 import { cartonPanels } from './carton'
 import { bindSurfaceDetail } from './workpieceModels'
 
@@ -122,7 +122,7 @@ export function detailedSurface(
     detail.update(positions)
     return detail
   }
-  if (hasWorkpieceAsset(definition.id)) {
+  if (hasImportedModel(definition.id)) {
     if (!indices) throw new Error('The simulation surface requires triangle indices.')
     // Fit the model to the simulated surface, which is what the skin is bound to.
     const bounds = new Box3().setFromArray(rest)

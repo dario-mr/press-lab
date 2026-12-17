@@ -1,6 +1,7 @@
-import { Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
+import { TextureLoader, type Texture, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import pineUrl from '../assets/pine.jpg'
 import brickUrl from '../assets/brick.glb?url'
 import canUrl from '../assets/cola-can.glb?url'
 import bottleUrl from '../assets/plastic-bottle.glb?url'
@@ -51,7 +52,14 @@ interface Asset {
 const assets = new Map<string, Asset>()
 const loading = new Map<string, Promise<Asset>>()
 
+let pineLoading: Promise<Texture> | undefined
+export let pineTexture: Texture
+
 export function hasWorkpieceAsset(id: string) {
+  return id === 'crate' || hasImportedModel(id)
+}
+
+export function hasImportedModel(id: string) {
   return id in sources
 }
 
@@ -115,6 +123,14 @@ function createLoader() {
 }
 
 export function loadWorkpieceAsset(id: string) {
+  if (id === 'crate') {
+    return pineLoading ??= new TextureLoader().loadAsync(pineUrl).then(texture => {
+      texture.flipY = false
+      texture.anisotropy = 4
+      pineTexture = texture
+      return texture
+    })
+  }
   let pending = loading.get(id)
   if (!pending) {
     pending = loadAsset(createLoader(), sources[id]).then((asset) => {

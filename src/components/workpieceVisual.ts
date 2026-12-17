@@ -6,7 +6,7 @@ import type { PlacementDraft } from '../simulation/placementDraft'
 import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
 import { applyWorkpieceFinish } from './workpieceFinish'
-import { hasWorkpieceAsset, importedMaterials, rigidAssetGeometry } from './workpieceAssets'
+import { hasImportedModel, importedMaterials, rigidAssetGeometry } from './workpieceAssets'
 
 export function workpieceGeometry(
   positions: Float32Array, indices: Uint32Array | undefined, rest = positions,
@@ -21,7 +21,7 @@ export function workpieceGeometry(
 
 export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false, preview = false) {
   const appearance = definition.appearance
-  const imported = hasWorkpieceAsset(definition.id)
+  const imported = hasImportedModel(definition.id)
   const material = imported ? importedMaterials(definition.id) : new MeshStandardMaterial({
     color: appearance?.color ?? '#879499',
     metalness: appearance?.metalness, roughness: appearance?.roughness,
@@ -40,7 +40,7 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 }
 
 export function rigidDisplayGeometry(definition: WorkpieceDefinition) {
-  if (hasWorkpieceAsset(definition.id)) return rigidAssetGeometry(definition)
+  if (hasImportedModel(definition.id)) return rigidAssetGeometry(definition)
   const { width, height, depth } = definition.dimensions
   const box = catalogueModel(definition) ?? new BoxGeometry(width, height, depth)
   box.setAttribute('restPosition', box.attributes.position.clone())

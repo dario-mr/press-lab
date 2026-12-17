@@ -88,7 +88,7 @@ export class SoundMonitor {
       if (workpiece.fragments) {
         const previous = this.fragmentCounts.get(workpiece) ?? workpiece.restoredFragments?.length
         if (!previous) this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4) })
-        else if (workpiece.fragments.length > previous) this.emit({ kind: 'crack', material: id, intensity: 0.55 })
+        else if (workpiece.fragments.length > previous) this.emit({ kind: 'crack', material: id, intensity: 0.55, fragment: true })
         this.fragmentCounts.set(workpiece, workpiece.fragments.length)
       }
 
