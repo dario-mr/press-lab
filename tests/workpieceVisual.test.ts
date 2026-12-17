@@ -1,7 +1,6 @@
 import { BoxGeometry, Matrix4, Triangle, Vector3, BufferGeometry, Float32BufferAttribute } from 'three'
 import { expect, it } from 'vitest'
 import { detailedSurface } from '../src/components/deformableDetail'
-import { CrackNetwork } from '../src/components/fractureDisplay'
 import { fragmentDisplayGeometry } from '../src/components/fragmentGeometry'
 import { bindSurfaceDetail } from '../src/components/workpieceModels'
 import { fragmentHullScale } from '../src/objects/cuboidFracture'
@@ -100,10 +99,9 @@ it('cuts the display model into fragments that partition its surface and cap the
     return total
   }
   try {
-    const cracks = new CrackNetwork()
     let surface = 0
     for (const fragment of definition.fracturePattern!) {
-      const piece = fragmentDisplayGeometry(model, fragment, definition.dimensions, 1, cracks.add)
+      const piece = fragmentDisplayGeometry(model, fragment, definition.dimensions, 1)
       const [outer, caps] = piece.groups
       expect(caps.materialIndex).toBe(1)
       expect(caps.count).toBeGreaterThan(0)
@@ -115,12 +113,6 @@ it('cuts the display model into fragments that partition its surface and cap the
       surface += area(piece, outer.start, outer.count) / fragmentHullScale ** 2
       piece.dispose()
     }
-    const seams = cracks.geometry()
-    const points = seams.attributes.position
-    expect(points.count).toBeGreaterThan(definition.fracturePattern.length * 2)
-    expect(points.getY(0)).toBeCloseTo(height / 2 + 0.001, 5)
-    expect(points.getY(points.count - 1)).toBeLessThan(0)
-    seams.dispose()
     expect(surface).toBeCloseTo(area(model, 0, model.attributes.position.count), 6)
   } finally {
     model.dispose()

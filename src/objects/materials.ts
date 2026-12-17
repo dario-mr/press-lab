@@ -40,6 +40,8 @@ export interface RigidMaterial {
     readonly forceThreshold: number
     readonly sustainedSeconds: number
     readonly fragmentFriction: number
+    readonly releaseRate?: number
+    readonly secondaryForce?: number
   }
 }
 
@@ -56,7 +58,7 @@ export const aluminium = Object.freeze({
   edgeFrequency: 430,
   edgeDampingRatio: 2.5,
   bendFrequency: 200,
-  bendDampingRatio: 2.7,
+  bendDampingRatio: 2.9,
   plasticity: Object.freeze({ yield: 0.13, creep: 24, limit: 0.55 }),
   // The formed shell is stiff until enough plastic strain creates a buckle.
   // Retain bending resistance after yield so adjacent folds stay separated.
@@ -111,5 +113,32 @@ export const bottlePlastic = Object.freeze({
 export const glazedCeramic = Object.freeze({
   friction: 0.48,
   restitution: 0.025,
-  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.125, fragmentFriction: 0.3 }),
+  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.125, fragmentFriction: 0.04, releaseRate: 6.5, secondaryForce: 55 }),
+} satisfies RigidMaterial)
+
+export const cardboard = Object.freeze({
+  edgeFrequency: 415, edgeDampingRatio: 2.5, bendFrequency: 165, bendDampingRatio: 2.5,
+  buckling: { strain: 0.06, edgeFrequency: 160, bendFrequency: 48, yield: 0.04 },
+  plasticity: { yield: 0.11, creep: 18, limit: 0.72 },
+  particleRadius: 0.012, friction: 0.72, linearDamping: 4,
+} satisfies ShellMaterial)
+
+export const glass = Object.freeze({
+  friction: 0.44, restitution: 0.04,
+  fracture: { forceThreshold: 510, sustainedSeconds: 0.09, fragmentFriction: 0.26, releaseRate: 1.25, secondaryForce: 34 },
+} satisfies RigidMaterial)
+
+export const pine = Object.freeze({
+  friction: 0.64,
+  fracture: { forceThreshold: 920, sustainedSeconds: 0.18, fragmentFriction: 0.43, releaseRate: 0.85 },
+} satisfies RigidMaterial)
+
+export const rind = Object.freeze({
+  friction: 0.58,
+  fracture: { forceThreshold: 360, sustainedSeconds: 0.13, fragmentFriction: 0.42, releaseRate: 1.3, secondaryForce: 23 },
+} satisfies RigidMaterial)
+
+export const electronics = Object.freeze({
+  friction: 0.48,
+  fracture: { forceThreshold: 780, sustainedSeconds: 0.1, fragmentFriction: 0.15, releaseRate: 3.8, secondaryForce: 80 },
 } satisfies RigidMaterial)

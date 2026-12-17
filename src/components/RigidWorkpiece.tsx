@@ -9,15 +9,6 @@ import { fracturePieces } from './fractureDisplay'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { materialLayers, rigidDisplayGeometry, workpieceMaterial } from './workpieceVisual'
 
-function Cracks({ workpiece, geometry }: { workpiece: WorkpieceInstance; geometry: BufferGeometry }) {
-  useFrame(() => {
-    geometry.setDrawRange(0, 2 * Math.floor(workpiece.cracking * geometry.attributes.position.count / 2))
-  })
-  return <lineSegments geometry={geometry} raycast={() => null}>
-    <lineBasicMaterial color="#241711" />
-  </lineSegments>
-}
-
 function BodyMesh({ body, active, hold, geometry, children }: {
   body: RigidBody
   active: () => boolean
@@ -48,7 +39,7 @@ function FragmentMesh({ fragment, workpiece, geometry, material }: {
   material: MeshStandardMaterial[]
 }) {
   return (
-    <BodyMesh body={fragment.body} active={() => workpiece.lifecycle === 'fractured'} geometry={geometry}>
+    <BodyMesh body={fragment.body} active={() => workpiece.lifecycle === 'fractured' && fragment.body.isValid()} geometry={geometry}>
       <primitive attach="material" object={material} />
     </BodyMesh>
   )
@@ -69,7 +60,8 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     const broken = new MeshStandardMaterial({
       color: appearance.fractureColor ?? appearance.color, metalness: 0, roughness: 0.93, emissive: '#ffc76d',
     })
-    applyWorkpieceFinish(broken, definition, true)
+    if (definition.id === 'glass') broken.setValues({ color: appearance.color, roughness: 0.19 })
+    else applyWorkpieceFinish(broken, definition, true)
     return [...materialLayers(workpieceMaterial(definition)), broken]
   }, [pattern, definition, appearance])
   // Cut the pieces up front: doing it at the moment of fracture stalls the frame that should show them.
@@ -83,7 +75,6 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   useEffect(() => () => { for (const layer of materialLayers(material)) layer.dispose() }, [material])
   useEffect(() => () => { for (const layer of fragmentMaterial ?? []) layer.dispose() }, [fragmentMaterial])
   useEffect(() => () => {
-    display?.seams.dispose()
     for (const piece of display?.pieces ?? []) piece.dispose()
   }, [display])
   useEffect(() => {
@@ -91,8 +82,8 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   }, [fragmentMaterial, selected])
 
   if (fragments && pieces && fragmentMaterial) {
-    return fragments.map((fragment, index) => (
-      <FragmentMesh key={index} fragment={fragment} workpiece={workpiece} geometry={pieces[index]} material={fragmentMaterial} />
+    return fragments.map(fragment => (
+      <FragmentMesh key={fragment.body.handle} fragment={fragment} workpiece={workpiece} geometry={pieces[display.indices.get(fragment.geometry)!]} material={fragmentMaterial} />
     ))
   }
   const physics = workpiece.physics
@@ -102,8 +93,8 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'}
       hold={() => workpiece.lifecycle === 'fractured' && !fragmentsShown.current} geometry={geometry}>
       <primitive attach="material" object={material} />
-      {display && <Cracks workpiece={workpiece} geometry={display.seams} />}
-      {selected && <mesh raycast={() => null} geometry={geometry} scale={1.028}>
+      {selected && <mesh raycast={() => null} geometry={definition.id === 'crate' ? undefined : geometry} scale={1.028}>
+        {definition.id === 'crate' && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
         <meshBasicMaterial color="#ffca52" side={BackSide} toneMapped={false} />
       </mesh>}
     </BodyMesh>

@@ -2,6 +2,7 @@ import { Box3, BufferAttribute, BufferGeometry, SphereGeometry, Vector3 } from '
 import { springCage, springCageVertices, springCoil } from '../objects/catalogueGeometry'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { hasWorkpieceAsset, importedGeometry } from './workpieceAssets'
+import { cartonPanels } from './carton'
 import { bindSurfaceDetail } from './workpieceModels'
 
 interface DetailedSurface {
@@ -113,6 +114,11 @@ export function detailedSurface(
     geometry.setAttribute('restPosition', geometry.attributes.position.clone())
     if (!indices) return { geometry, update() {} }
     const detail = bindSurfaceDetail(geometry, rest, indices)
+    detail.update(positions)
+    return detail
+  }
+  if (definition.id === 'carton' && indices) {
+    const detail = cartonPanels(rest, indices)
     detail.update(positions)
     return detail
   }

@@ -235,6 +235,18 @@ export class WorkpieceInstance {
     }
   }
 
+  splitShard(shard: RigidFragment, force: number) {
+    const { definition, rigidFragments } = this
+    const { children } = shard.geometry
+    if (!rigidFragments || !children || definition.representation !== 'rigid') return false
+    const threshold = definition.material.fracture?.secondaryForce
+    if (!threshold || force < threshold * (definition.size?.factor ?? 1) ** 2) return false
+    const parts = createFragments(this.world, shard.body, children, definition.material, shard.geometry)
+    this.world.removeRigidBody(shard.body)
+    this.rigidFragments = rigidFragments.flatMap(item => item === shard ? parts : [item])
+    return true
+  }
+
   observeCompression(force: number, dt: number) {
     const physics = this.binding
     const definition = this.definition

@@ -173,3 +173,12 @@ it.each(['ball', 'spring'] as const)('distinguishes placing a %s from its landin
   expect(impacts.map(event => event.material)).toEqual([material, material])
   expect(impacts[1].intensity).toBeLessThan(impacts[0].intensity)
 })
+
+it('uses wood samples for placing, breaking and scattering crate boards', async () => {
+  const { shotsFor } = await import('../src/audio/soundPalette')
+  for (const kind of ['place', 'impact', 'crack', 'fracture'] as const) {
+    const shots = shotsFor({ kind, material: 'crate', intensity: 1 })
+    expect(shots.length).toBeGreaterThan(0)
+    expect(shots.every(shot => shot.group.startsWith('wood-'))).toBe(true)
+  }
+})

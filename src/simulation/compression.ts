@@ -1,4 +1,5 @@
 import type { Collider, EventQueue } from '@dimforge/rapier3d-compat'
+import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { fixedStep } from './rig.mjs'
 import type { Trial } from './trial'
@@ -7,6 +8,7 @@ interface Load {
   piece: WorkpieceInstance
   collider: Collider
   impulse: number
+  shard?: RigidFragment
 }
 
 // Only count contacts above the piece. Its supporting reaction below would
@@ -30,6 +32,9 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
   const loads = new Map<number, Load>()
   for (const piece of workpieces.values()) {
     const collider = piece.loadCollider
+    for (const shard of piece.fragments ?? []) {
+      if (shard.geometry.children) loads.set(shard.collider.handle, { piece, collider: shard.collider, shard, impulse: 0 })
+    }
     if (collider) loads.set(collider.handle, { piece, collider, impulse: 0 })
   }
 
@@ -44,16 +49,20 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
       const entry = loads.get(a === plateCollider.handle ? b : b === plateCollider.handle ? a : -1)
       if (entry) entry.impulse += Math.abs(event.totalForce().y) * world.timestep
     })
-    if (workpieces.size > 1) {
+    if (workpieces.size > 1 || loads.size > 1) {
       for (const load of loads.values()) load.impulse += transmittedImpulse(trial, load.collider)
     }
   }
 
   let fractured = 0
   let singleLoad = 0
-  for (const { piece, impulse } of loads.values()) {
+  for (const { piece, impulse, shard } of loads.values()) {
     const force = impulse / fixedStep
-    if (workpieces.size === 1) singleLoad = force
+    if (workpieces.size === 1) singleLoad += force
+    if (shard) {
+      if (piece.splitShard(shard, force)) fractured++
+      continue
+    }
     piece.observeCompression(force, fixedStep)
     if (piece.fragments) fractured++
   }

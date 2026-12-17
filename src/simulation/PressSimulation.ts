@@ -349,7 +349,19 @@ export class PressSimulation {
     this.stillSteps = 0
     this.idleSteps = holdSteps
     if (command === 'lower') this.referenceHeight ??= this.height
-    if (this.experiment) this.press.setTravelLimits(closedGap, this.press.maxGap)
+    if (this.experiment && command === 'lower') {
+      // Small flat pieces need travel below the standard bottom stop.
+      let gap = closedGap
+      for (const piece of this.workpieces.values()) {
+        const { definition } = piece
+        if (definition.representation !== 'rigid' || !definition.material.fracture) continue
+        const { min, max } = occupiedBounds(piece)
+        if (max.y > closedGap * 1.5 || min.y < -0.01 || min.x > plateHalfWidth || max.x < -plateHalfWidth ||
+            min.z > 1 || max.z < -1) continue
+        gap = Math.min(gap, definition.press?.minGap ?? closedGap)
+      }
+      this.press.setTravelLimits(gap, this.press.maxGap)
+    }
     this.press.move(command)
   }
 

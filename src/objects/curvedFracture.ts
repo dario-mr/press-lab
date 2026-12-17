@@ -1,0 +1,185 @@
+import { IcosahedronGeometry, Vector3 } from 'three'
+import { glassProfile } from './catalogueSolids'
+import type { FragmentGeometry } from './cuboidFracture'
+import type { WorkpieceDefinition } from './workpieceDefinitions'
+
+type Size = WorkpieceDefinition['dimensions']
+type Face = { points: Vector3[]; skin: boolean }
+
+function randomSequence(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+}
+
+// Clip a convex polygon and optionally collect the perimeter of a new cut.
+function clip(points: Vector3[], normal: Vector3, distance: number, rim?: Vector3[]) {
+  const result: Vector3[] = []
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]
+    const b = points[(i + 1) % points.length]
+    const da = normal.dot(a) - distance
+    const db = normal.dot(b) - distance
+    if (da <= 0) result.push(a)
+    if ((da <= 0) === (db <= 0)) continue
+    const intersection = a.clone().lerp(b, da / (da - db))
+    result.push(intersection)
+    if (rim && !rim.some(p => p.distanceToSquared(intersection) < 1e-14)) rim.push(intersection)
+  }
+  return result
+}
+
+function average(points: Vector3[]) {
+  return points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length)
+}
+
+function cutSolid(faces: Face[], normal: Vector3, distance: number) {
+  const rim: Vector3[] = []
+  const result: Face[] = []
+  for (const face of faces) {
+    const points = clip(face.points, normal, distance, rim)
+    if (points.length >= 3) result.push({ points, skin: face.skin })
+  }
+  if (rim.length >= 3) {
+    const center = average(rim)
+    const u = rim[0].clone().sub(center).normalize()
+    const v = normal.clone().cross(u).normalize()
+    const angle = (p: Vector3) => Math.atan2(p.dot(v) - center.dot(v), p.dot(u) - center.dot(u))
+    rim.sort((a, b) => angle(a) - angle(b))
+    result.push({ points: rim, skin: false })
+  }
+  return result
+}
+
+function fragment(faces: Face[]): FragmentGeometry {
+  const outer: number[] = []
+  const cuts: number[] = []
+  const points: Vector3[] = []
+  const center = new Vector3()
+  let volume = 0
+  for (const face of faces) {
+    const offset = points.length
+    points.push(...face.points)
+    const a = face.points[0]
+    for (let i = 1; i < face.points.length - 1; i++) {
+      const b = face.points[i]
+      const c = face.points[i + 1]
+      const tetra = a.dot(new Vector3().crossVectors(b, c)) / 6
+      volume += tetra
+      center.addScaledVector(a.clone().add(b).add(c), tetra / 4)
+      const indices = face.skin ? outer : cuts
+      indices.push(offset, offset + i, offset + i + 1)
+    }
+  }
+  center.divideScalar(volume)
+  return { center, volume, indices: outer.concat(cuts), exteriorIndexCount: outer.length,
+    vertices: points.flatMap(point => point.clone().sub(center).toArray()) }
+}
+
+// Start with a solid rind. Scattered seeds produce both skin pieces and
+// interior pulp. Subsequent loads split each chunk along independent planes.
+export function melonPattern(size: Size, variant = 0) {
+  const random = randomSequence(5843 + variant * 971)
+  const radius = size.width / 2
+  const mesh = new IcosahedronGeometry(radius, 3)
+  const { position } = mesh.attributes
+  const skin: Face[] = []
+  for (let i = 0; i < position.count; i += 3) {
+    skin.push({ points: [0, 1, 2].map(j => new Vector3().fromBufferAttribute(position, i + j)), skin: true })
+  }
+  mesh.dispose()
+  const direction = () => new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize()
+  const seeds = Array.from({ length: 13 }, () => direction().multiplyScalar(radius * (0.25 + 0.62 * random())))
+  function build(faces: Face[], depth: number): FragmentGeometry {
+    const cell = fragment(faces)
+    if (!depth || cell.volume < radius ** 3 * 0.085) return cell
+    const normal = direction()
+    const distance = normal.dot(cell.center)
+    const children = [1, -1].map(sign => build(cutSolid(faces, normal.clone().multiplyScalar(sign), distance * sign), depth - 1))
+    return { ...cell, children }
+  }
+  return seeds.map(seed => {
+    let faces = skin
+    for (const other of seeds) {
+      if (other === seed) continue
+      const normal = other.clone().sub(seed).normalize()
+      faces = cutSolid(faces, normal, normal.dot(seed.clone().lerp(other, 0.5)))
+    }
+    return build(faces, 2)
+  })
+}
+
+// Cut the bottle wall in unwrapped coordinates. Repeated seeds across the
+// seam make the shards meet continuously around the cylinder.
+export function glassPattern(size: Size, variant = 0) {
+  const random = randomSequence(8751 + variant * 673)
+  const width = Math.PI * size.width
+  const half = size.height / 2
+  const seeds = Array.from({ length: 28 }, () => new Vector3(random() * width, (random() - 0.5) * size.height, 0))
+  const up = new Vector3(0, 1, 0)
+  const down = new Vector3(0, -1, 0)
+  function build(polygon: Vector3[], depth: number): FragmentGeometry {
+    const faces: Face[] = []
+    // Tessellate in the flat pattern first. Every shard then follows the
+    // shoulder, lip and curved wall, even when it spans several profile rings.
+    const spacing = width / 40
+    const left = Math.floor(Math.min(...polygon.map(p => p.x)) / spacing)
+    const right = Math.ceil(Math.max(...polygon.map(p => p.x)) / spacing)
+    const east = new Vector3(1, 0, 0)
+    const west = new Vector3(-1, 0, 0)
+    const walls = polygon.map((p, i) => {
+      const q = polygon[(i + 1) % polygon.length]
+      const normal = new Vector3(q.y - p.y, p.x - q.x, 0).normalize()
+      return { normal, distance: normal.dot(p) }
+    })
+    for (let i = 1; i < glassProfile.length; i++) {
+      const [y0, r0, inner0] = glassProfile[i - 1]
+      const [y1, r1, inner1] = glassProfile[i]
+      const strip = clip(clip(polygon, down, -y0 * size.height), up, y1 * size.height)
+      if (strip.length < 3) continue
+      for (let col = left; col < right; col++) {
+        const panel = clip(clip(strip, west, -col * spacing), east, (col + 1) * spacing)
+        if (panel.length < 3) continue
+        const a = col * Math.PI / 20
+        const b = (col + 1) * Math.PI / 20
+        function wrap(p: Vector3, start: number, end: number) {
+          const t = p.x / spacing - col
+          const r = (start + (end - start) * (p.y / size.height - y0) / (y1 - y0)) * size.width / 2
+          return new Vector3(((1 - t) * Math.cos(a) + t * Math.cos(b)) * r, p.y,
+            ((1 - t) * Math.sin(a) + t * Math.sin(b)) * r)
+        }
+        const outer = panel.map(p => wrap(p, r0, r1))
+        const inner = panel.map(p => wrap(p, inner0, inner1))
+        faces.push({ points: outer.slice().reverse(), skin: true }, { points: inner, skin: true })
+        for (let j = 0; j < panel.length; j++) {
+          const k = (j + 1) % panel.length
+          if (!walls.some(({ normal, distance }) => Math.abs(normal.dot(panel[j]) - distance) < 1e-8 &&
+            Math.abs(normal.dot(panel[k]) - distance) < 1e-8)) continue
+          faces.push({ points: [outer[j], outer[k], inner[k], inner[j]], skin: false })
+        }
+      }
+    }
+    const cell = fragment(faces)
+    if (!depth || cell.volume < 0.00055) return cell
+    const angle = random() * Math.PI
+    const normal = new Vector3(Math.cos(angle), Math.sin(angle), 0)
+    const distance = normal.dot(average(polygon))
+    const children = [1, -1].map(sign => build(clip(polygon, normal.clone().multiplyScalar(sign), distance * sign), depth - 1))
+    return { ...cell, children }
+  }
+  return seeds.map(seed => {
+    let polygon = [new Vector3(seed.x - width, -half, 0), new Vector3(seed.x + width, -half, 0),
+      new Vector3(seed.x + width, half, 0), new Vector3(seed.x - width, half, 0)]
+    for (const other of seeds) {
+      for (const shift of [-width, 0, width]) {
+        if (other === seed && !shift) continue
+        const neighbour = other.clone()
+        neighbour.x += shift
+        const normal = neighbour.sub(seed)
+        polygon = clip(polygon, normal, normal.dot(seed) + normal.lengthSq() / 2)
+      }
+    }
+    return build(polygon, 2)
+  })
+}

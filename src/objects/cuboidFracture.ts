@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 
 export interface FragmentGeometry {
   readonly center: Readonly<{ x: number; y: number; z: number }>
+  readonly children?: readonly FragmentGeometry[]
   readonly volume: number
   readonly vertices: readonly number[]
   readonly indices: readonly number[]
@@ -87,6 +88,7 @@ export function createCuboidFracture(
   seed: number,
   fragmentCount: number,
   interiorFaces: readonly ('top' | 'bottom' | 'front' | 'back')[] = [],
+  splitLarge = false,
 ): readonly FragmentGeometry[] {
   let state = seed >>> 0
   function sample() {
@@ -118,6 +120,27 @@ export function createCuboidFracture(
       const normal = other.clone().sub(point).normalize()
       planes.push({ normal, distance: normal.dot(point.clone().lerp(other, 0.5)), interior: true })
     }
-    return cellGeometry(planes, point)
+    const cell = cellGeometry(planes, point)
+    if (!splitLarge || cell.volume < width * height * depth * 1.2 / fragmentCount) return cell
+    // An inclined plane across the larger shards lets them shear under
+    // renewed compression. Both children stay in the original model frame.
+    const normal = new Vector3(sample(), 0.6, sample()).normalize()
+    const children = [1, -1].map(sign => {
+      const cut = normal.clone().multiplyScalar(sign)
+      return cellGeometry([...planes, { normal: cut, distance: cut.dot(cell.center), interior: true }],
+        new Vector3().copy(cell.center))
+    })
+    return { ...cell, children }
   }))
+}
+
+export function scaleFragment(cell: FragmentGeometry, factor: number): FragmentGeometry {
+  const { center, volume, vertices, children } = cell
+  return {
+    ...cell,
+    center: { x: center.x * factor, y: center.y * factor, z: center.z * factor },
+    volume: volume * factor ** 3,
+    vertices: vertices.map(coordinate => coordinate * factor),
+    children: children?.map(child => scaleFragment(child, factor)),
+  }
 }

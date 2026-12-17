@@ -1,10 +1,12 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { canHeight, canSurface } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
+import { cartonSize, cartonSurface, cratePattern } from './catalogueSolids'
 import { createCoredBrickFracture } from './brickCores'
-import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
+import { createCuboidFracture, scaleFragment, type FragmentGeometry } from './cuboidFracture'
+import { glassPattern, melonPattern } from './curvedFracture'
 import {
-  aluminium, bottlePlastic, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, springSteel,
+  aluminium, bottlePlastic, cardboard, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, springSteel,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -27,7 +29,7 @@ interface DefinitionMetadata {
   readonly name: string
   readonly catalogueName?: string
   readonly description: string
-  readonly category: 'elastomers' | 'metals' | 'masonry' | 'plastics' | 'diagnostics'
+  readonly category: 'elastomers' | 'metals' | 'masonry' | 'plastics' | 'glass' | 'wood' | 'paper' | 'food' | 'electronics' | 'diagnostics'
   readonly dimensions: { readonly width: number; readonly height: number; readonly depth: number }
   readonly mass: number
   readonly behaviours: readonly MaterialBehaviour[]
@@ -59,7 +61,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'cuboid' | 'cored-brick'
+    readonly geometry: 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere'
     readonly material: RigidMaterial
     readonly fracturePattern?: readonly FragmentGeometry[]
     readonly makePattern?: (size: DefinitionMetadata['dimensions'], variant: number) => readonly FragmentGeometry[]
@@ -81,7 +83,14 @@ const tileSize = Object.freeze({ width: 0.96, height: 0.14, depth: 0.91 })
 const brickPattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
   createCoredBrickFracture(size, 100822 + variant * 7919)
 const tilePattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
-  createCuboidFracture(size, 62483 + variant * 7919, 24)
+  createCuboidFracture(size, 62483 + variant * 7919, 24, [], true)
+
+const glassSize = Object.freeze({ width: 0.53, height: 1.29, depth: 0.53 })
+const crateSize = Object.freeze({ width: 1.08, height: 0.78, depth: 0.88 })
+const melonSize = Object.freeze({ width: 0.94, height: 0.94, depth: 0.94 })
+const phoneSize = Object.freeze({ width: 0.54, height: 0.135, depth: 1.03 })
+const phonePattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
+  createCuboidFracture(size, 7813 + variant * 7919, 15, [], true)
 
 const definitions = Object.freeze({
   can: Object.freeze({
@@ -204,6 +213,61 @@ const definitions = Object.freeze({
     makePattern: tilePattern,
     fracturePattern: tilePattern(tileSize),
   }),
+  glass: Object.freeze({
+    id: 'glass', name: 'Glass bottle', catalogueName: 'Glass',
+    description: 'A hollow green bottle that breaks into curved glass shards.',
+    category: 'glass', dimensions: glassSize, mass: 1.25,
+    appearance: { color: '#085642', fractureColor: '#085642', metalness: 0.22, roughness: 0.18 },
+    defaultPose: upright(glassSize.height / 2),
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    representation: 'rigid', geometry: 'glass', material: glass,
+    makePattern: glassPattern, fracturePattern: glassPattern(glassSize),
+    press: { minGap: 0.025, cycle: { label: 'Run glass test' } },
+  }),
+  crate: Object.freeze({
+    id: 'crate', name: 'Wooden crate', catalogueName: 'Crate',
+    description: 'A pine crate whose boards split and collapse under load.',
+    category: 'wood', dimensions: crateSize, mass: 3.2,
+    appearance: { color: '#ad703a', fractureColor: '#d7a563', metalness: 0, roughness: 0.8 },
+    defaultPose: upright(crateSize.height / 2),
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    representation: 'rigid', geometry: 'crate', material: pine,
+    makePattern: cratePattern, fracturePattern: cratePattern(crateSize),
+    press: { minGap: 0.025, cycle: { label: 'Run crate test' } },
+  }),
+  carton: Object.freeze({
+    id: 'carton', name: 'Cardboard box', catalogueName: 'Box',
+    description: 'A taped carton that creases and stays crushed.',
+    category: 'paper', dimensions: cartonSize, mass: 0.85,
+    appearance: { color: '#b57c43', fractureColor: '#b57c43', metalness: 0, roughness: 0.87, doubleSided: true },
+    defaultPose: upright(cardboard.particleRadius + 0.008),
+    behaviours: Object.freeze(['elastic', 'plastic'] as const),
+    representation: 'thin-shell', geometry: cartonSurface, material: cardboard,
+    selfContacts: true, crossingRecovery: true,
+    press: { minGap: 0.14, cycle: { label: 'Run carton test' } },
+  }),
+  melon: Object.freeze({
+    id: 'melon', name: 'Watermelon', catalogueName: 'Melon',
+    description: 'A mottled green rind and soft red flesh that break down under pressure.',
+    category: 'food', dimensions: melonSize, mass: 3.4,
+    appearance: { color: '#547927', fractureColor: '#c72133', metalness: 0, roughness: 0.49 },
+    defaultPose: upright(melonSize.height / 2),
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    representation: 'rigid', geometry: 'sphere', material: rind,
+    makePattern: melonPattern, fracturePattern: melonPattern(melonSize),
+    press: { minGap: 0.025, cycle: { label: 'Run melon test' } },
+  }),
+  phone: Object.freeze({
+    id: 'phone', name: 'Smartphone', catalogueName: 'Phone',
+    description: 'A glass screen and metal frame that shatter under pressure.',
+    category: 'electronics', dimensions: phoneSize, mass: 1.35,
+    appearance: { color: '#1d2534', fractureColor: '#3a4745', metalness: 0.48, roughness: 0.22, doubleSided: true },
+    defaultPose: upright(phoneSize.height / 2),
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    representation: 'rigid', geometry: 'cuboid', material: electronics,
+    makePattern: phonePattern, fracturePattern: phonePattern(phoneSize),
+    press: { minGap: 0.025, cycle: { label: 'Run phone test' } },
+  }),
   block: Object.freeze({
     id: 'block',
     name: 'Rigid test block',
@@ -258,12 +322,7 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
     return {
       ...base, ...metadata,
       material: fracture ? { ...base.material, fracture: { ...fracture, forceThreshold: fracture.forceThreshold * factor ** 2 } } : base.material,
-      fracturePattern: base.fracturePattern?.map(({ center, volume, vertices, ...fragment }) => ({
-        ...fragment,
-        center: { x: center.x * factor, y: center.y * factor, z: center.z * factor },
-        volume: volume * volumeScale,
-        vertices: vertices.map((coordinate) => coordinate * factor),
-      })),
+      fracturePattern: base.fracturePattern?.map(cell => scaleFragment(cell, factor)),
     }
   }
 

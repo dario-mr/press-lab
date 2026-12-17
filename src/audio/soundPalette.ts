@@ -7,9 +7,16 @@ interface Shot { group: string; gain: number; rate?: [number, number]; delay?: n
 export function shotsFor(event: SoundEvent): Shot[] {
   switch (event.kind) {
     case 'impact': return [impactShots[event.material]]
-    case 'crack': return [{ group: event.material === 'tile' ? 'tile-break' : 'brick-break',
+    case 'crack':
+      if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.6, duration: 0.11 }]
+      return [{ group: ['tile', 'glass', 'phone'].includes(event.material) ? 'tile-break' : 'brick-break',
       gain: 0.6, rate: [1.25, 1.45], duration: 0.075 }]
-    case 'fracture': return event.material === 'tile'
+    case 'fracture':
+      if (event.material === 'glass') return [{ group: 'tile-shatter', gain: 1, rate: [1.25, 1.4] }]
+      if (event.material === 'phone') return [{ group: 'tile-break', gain: 0.85 }, { group: 'can-crush', gain: 0.4, delay: 0.06 }]
+      if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.97, rate: [0.84, 1] }]
+      if (event.material === 'melon') return [{ group: 'ball-bounce', gain: 0.8, rate: [0.55, 0.65] }, { group: 'bottle-crunch', gain: 0.5, rate: [0.6, 0.8] }]
+      return event.material === 'tile'
       ? [{ group: 'tile-break', gain: 1 }, { group: 'tile-shatter', gain: 0.7, delay: 0.04 }]
       // A brick cracks, then crumbles; a little real brick knock gives it weight without a slam.
       : [
@@ -17,7 +24,9 @@ export function shotsFor(event: SoundEvent): Shot[] {
           { group: 'brick-crumble', gain: 0.55, rate: [0.9, 1.1], delay: 0.04 },
           { group: 'brick-hit', gain: 0.3, rate: [0.95, 1.05] },
         ]
-    case 'buckle': return event.material === 'can'
+    case 'buckle':
+      if (event.material === 'carton') return [{ group: 'bottle-crunch', gain: 0.42, rate: [0.55, 0.75] }]
+      return event.material === 'can'
       ? [{ group: 'can-crush', gain: 0.9, rate: [0.85, 1.1] }]
       : [{ group: 'bottle-crunch', gain: 0.6, rate: [0.9, 1.1] }]
     // A dry sponge is effectively silent while it compresses.
@@ -31,6 +40,11 @@ export function shotsFor(event: SoundEvent): Shot[] {
 }
 
 const impactShots: Record<WorkpieceId, Shot> = {
+  glass: { group: 'stone-hit', gain: 0.6, rate: [1.65, 2] },
+  crate: { group: 'wood-knock', gain: 0.63, rate: [0.81, 1.08] },
+  carton: { group: 'bottle-crunch', gain: 0.28, rate: [0.6, 0.8] },
+  melon: { group: 'ball-bounce', gain: 0.7, rate: [0.52, 0.65] },
+  phone: { group: 'stone-hit', gain: 0.5, rate: [1.25, 1.4] },
   brick: { group: 'stone-hit', gain: 0.9, rate: [0.85, 1.1] },
   tile: { group: 'stone-hit', gain: 0.6, rate: [1.4, 1.8] },
   block: { group: 'brick-hit', gain: 0.8, rate: [1.1, 1.3] },

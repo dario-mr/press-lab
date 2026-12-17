@@ -54,7 +54,7 @@ export class SoundMonitor {
   private falls = new WeakMap<WorkpieceInstance, { y: number; speed?: number; quietFor: number }>()
   private cracked = new WeakSet<WorkpieceInstance>()
   private surfaces = new Map<WorkpieceInstance, Surface>()
-  private fractured = new WeakSet<WorkpieceInstance>()
+  private fragmentCounts = new WeakMap<WorkpieceInstance, number>()
 
   placed(piece: WorkpieceInstance) {
     // Moving an object discontinuously must not register as an impact.
@@ -84,9 +84,11 @@ export class SoundMonitor {
         this.cracked.add(workpiece)
         this.emit({ kind: 'crack', material: id, intensity: 0.7 })
       }
-      if (workpiece.fragments && !this.fractured.has(workpiece)) {
-        this.fractured.add(workpiece)
-        this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4) })
+      if (workpiece.fragments) {
+        const previous = this.fragmentCounts.get(workpiece)
+        if (!previous) this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4) })
+        else if (workpiece.fragments.length > previous) this.emit({ kind: 'crack', material: id, intensity: 0.55 })
+        this.fragmentCounts.set(workpiece, workpiece.fragments.length)
       }
 
       const physics = workpiece.physics

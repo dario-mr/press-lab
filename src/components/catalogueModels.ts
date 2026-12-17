@@ -1,0 +1,81 @@
+import { BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, Vector2, Vector3 } from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { crateBoards, glassProfile } from '../objects/catalogueSolids'
+import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
+import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+
+export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
+  const { width, height, depth } = dimensions
+  switch (id) {
+    case 'melon': return new SphereGeometry(width / 2, 64, 40)
+    case 'glass': {
+      const profile = [
+        new Vector2(0, -height / 2),
+        ...glassProfile.map(([y, r]) => new Vector2(r * width / 2, y * height)),
+        ...glassProfile.slice(1).reverse().map(([y, , r]) => new Vector2(r * width / 2, y * height)),
+        new Vector2(0, -0.47 * height),
+      ]
+      return new LatheGeometry(profile, 64)
+    }
+    case 'crate': {
+      const boards = crateBoards(dimensions).map(board => {
+        const { x, y, z } = board.center
+        return new RoundedBoxGeometry(board.width, board.height, board.depth, 1, height * 0.008).translate(x, y, z)
+      })
+      const mesh = mergeGeometries(boards)
+      for (const board of boards) board.dispose()
+      return mesh
+    }
+    case 'phone': return new RoundedBoxGeometry(width, height, depth, 5, height * 0.36)
+  }
+}
+
+// A smooth displacement field leaves matching tears across opposing faces.
+// Subdivide the longest edge first so neighbours split shared edges alike.
+function tornFace(out: number[], a: Vector3, b: Vector3, c: Vector3) {
+  const ab = a.distanceToSquared(b)
+  const bc = b.distanceToSquared(c)
+  const ca = c.distanceToSquared(a)
+  if (Math.max(ab, bc, ca) > 0.045 ** 2) {
+    if (bc > ab && bc >= ca) [a, b, c] = [b, c, a]
+    else if (ca > ab && ca > bc) [a, b, c] = [c, a, b]
+    const mid = a.clone().lerp(b, 0.5)
+    tornFace(out, a, mid, c)
+    tornFace(out, mid, b, c)
+    return
+  }
+  for (const p of [a, b, c]) {
+    const { x, y, z } = p
+    const amplitude = 0.007 * Math.min(1, Math.max(0, (0.46 - p.length()) * 20))
+    out.push(x + amplitude * Math.sin(53 * y + 23 * z),
+      y + amplitude * Math.sin(56 * z - 38 * x), z + amplitude * Math.sin(42 * x + 47 * y))
+  }
+}
+
+export function curvedPiece(cell: FragmentGeometry, cap: number, melon: boolean) {
+  const { indices, vertices, exteriorIndexCount, center } = cell
+  const mesh = new BufferGeometry()
+  const positions: number[] = []
+  const point = (index: number) => new Vector3().fromArray(vertices, indices[index] * 3).add(center)
+  for (let i = 0; i < indices.length; i += 3) {
+    if (melon && i >= exteriorIndexCount) tornFace(positions, point(i), point(i + 1), point(i + 2))
+    else for (let j = i; j < i + 3; j++) {
+      const p = point(j)
+      positions.push(p.x, p.y, p.z)
+    }
+  }
+  mesh.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  mesh.setAttribute('restPosition', mesh.attributes.position.clone())
+  mesh.addGroup(0, exteriorIndexCount, 0)
+  mesh.addGroup(exteriorIndexCount, positions.length / 3 - exteriorIndexCount, cap)
+  mesh.computeVertexNormals()
+  if (melon) {
+    const normal = new Vector3()
+    for (let i = 0; i < exteriorIndexCount; i++) {
+      normal.fromArray(positions, i * 3).normalize()
+      mesh.attributes.normal.setXYZ(i, normal.x, normal.y, normal.z)
+    }
+  }
+  return mesh.translate(-center.x, -center.y, -center.z).scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
+}

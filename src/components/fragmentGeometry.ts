@@ -1,7 +1,7 @@
 import { Box3, BufferAttribute, BufferGeometry, Plane, Triangle, Vector3 } from 'three'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { clipGeometry, type CutSegment } from './clipGeometry'
+import { clipGeometry } from './clipGeometry'
 
 const tolerance = 1e-6
 
@@ -12,7 +12,7 @@ const tolerance = 1e-6
  */
 export function fragmentDisplayGeometry(
   model: BufferGeometry, fragment: FragmentGeometry, dimensions: WorkpieceDefinition['dimensions'], capMaterial: number,
-  onCut?: CutSegment,
+  board = false,
 ) {
   const { center, vertices, indices } = fragment
   const half = [dimensions.width / 2, dimensions.height / 2, dimensions.depth / 2]
@@ -22,7 +22,7 @@ export function fragmentDisplayGeometry(
   const planes: Plane[] = []
   const caps: Vector3[] = []
   const normals: Vector3[] = []
-  for (let i = 0; i < indices.length; i += 3) {
+  for (let i = board ? fragment.exteriorIndexCount : 0; i < indices.length; i += 3) {
     const triangle = new Triangle(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]])
     const plane = triangle.getPlane(new Plane())
     const { normal, constant } = plane
@@ -37,7 +37,7 @@ export function fragmentDisplayGeometry(
   }
 
   const bounds = new Box3().setFromPoints(points).expandByScalar(tolerance)
-  const clipped = clipGeometry(model, planes, bounds, onCut)
+  const clipped = clipGeometry(model, planes, bounds)
   const surfaceCount = clipped.attributes.position.count
   const count = surfaceCount + caps.length
   const geometry = new BufferGeometry()

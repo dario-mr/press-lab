@@ -42,9 +42,9 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
   return { initial, loaded, recovered: workpiece.height ?? 0 }
 }
 
-it('offers seven crushable catalogue objects', () => {
+it('offers twelve crushable catalogue objects', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile',
+    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'phone',
   ])
 })
 
@@ -124,7 +124,7 @@ it('leaves the tile intact under light load and breaks it into removable shards 
   runCycle(tile)
   expect(tile.lifecycle).toBe('fractured')
   const fragments = tile.fragments!
-  expect(fragments).toHaveLength(24)
+  expect(fragments.length).toBeGreaterThanOrEqual(24)
   expect(fragments.reduce((sum, { body }) => sum + body.mass(), 0)).toBeCloseTo(tile.definition.mass, 4)
   expect(simulation.remove(tile.id)).toBe(true)
   expect(fragments.every(({ body }) => !body.isValid())).toBe(true)
@@ -268,4 +268,91 @@ it.each(['manual', 'automatic'])('limits shell crossings on a full %s catalogue 
   expect(simulation.press.atTop).toBe(true)
   expect(crossings()).toBeLessThan(12)
   expect(can.awake).toBe(false)
+}, 20_000)
+
+it('splits loaded tile shards a second time and releases debris beyond the original footprint', () => {
+  simulation.setSpeed(0.55)
+  const tile = place('tile')
+  simulation.move('lower')
+  for (let i = 0; i < 540 && !tile.fragments; i++) simulation.advance(fixedStep)
+  const initial = tile.fragments!
+  expect(initial).toHaveLength(24)
+  for (let i = 0; i < 150; i++) simulation.advance(fixedStep)
+  simulation.resetPress()
+  for (let i = 0; i < 180; i++) simulation.advance(fixedStep)
+  const shards = tile.fragments!
+  expect(shards.length).toBeGreaterThan(initial.length)
+  expect(shards.length).toBeLessThanOrEqual(initial.length * 2)
+  expect(shards.reduce((sum, shard) => sum + shard.body.mass(), 0)).toBeCloseTo(tile.definition.mass, 4)
+  expect(initial.some(shard => !shard.body.isValid())).toBe(true)
+  expect(shards.some(({ body }) => {
+    const { x, z } = body.translation()
+    return Math.max(Math.abs(x), Math.abs(z)) > 0.5
+  })).toBe(true)
+})
+
+it.each(['glass', 'crate', 'melon', 'phone'] as const)('breaks a manually pressed %s into independent pieces', id => {
+  const piece = place(id)
+  expect(piece.lifecycle).toBe('active')
+  simulation.move('lower')
+  for (let i = 0; i < 520; i++) simulation.advance(fixedStep)
+  expect(piece.lifecycle).toBe('fractured')
+  simulation.resetPress()
+  for (let i = 0; i < 180; i++) simulation.advance(fixedStep)
+  const shards = piece.fragments!
+  expect(shards.length).toBeGreaterThan(10)
+  expect(shards.reduce((sum, shard) => sum + shard.body.mass(), 0)).toBeCloseTo(piece.definition.mass, 4)
+  for (const { body, geometry } of shards) {
+    expect(geometry.volume).toBeGreaterThan(0)
+    expect(new Vector3().copy(body.translation()).length()).toBeLessThan(12)
+  }
+  expect(simulation.remove(piece.id)).toBe(true)
+  expect(shards.every(shard => !shard.body.isValid())).toBe(true)
+})
+
+it('folds a cardboard box permanently under manual compression', () => {
+  const box = place('carton')
+  const height = box.height!
+  simulation.move('lower')
+  for (let i = 0; i < 520; i++) simulation.advance(fixedStep)
+  expect(box.height!).toBeLessThan(height * 0.4)
+  simulation.resetPress()
+  for (let i = 0; i < 240; i++) simulation.advance(fixedStep)
+  expect(box.damage!.totalPlasticStrain).toBeGreaterThan(0)
+  expect(box.height!).toBeLessThan(height * 0.65)
+  expect(box.surface!.positions.every(Number.isFinite)).toBe(true)
+})
+
+it('keeps cardboard panels upright after a drop and while the press is idle', () => {
+  const draft = simulation.beginCataloguePlacement('carton')!
+  const box = simulation.applyPlacement(draft, {
+    ...draft.initialPose, position: { x: 0, y: 1.2, z: 0 },
+  })!
+  const height = box.height!
+  for (let i = 0; i < 600; i++) simulation.advance(fixedStep)
+  expect(box.height).toBeCloseTo(height, 2)
+  expect(box.damage!.maxPlasticStrain).toBe(0)
+  expect(box.awake).toBe(false)
+})
+
+it.each(['glass', 'melon'] as const)('breaks %s pieces again under continued pressure across all variants', id => {
+  simulation.setSpeed(0.55)
+  for (let variant = 0; variant < 4; variant++) {
+    simulation.resetExperiment()
+    const piece = place(id)
+    simulation.move('lower')
+    const counts = new Set<number>()
+    for (let i = 0; i < 550; i++) {
+      simulation.advance(fixedStep)
+      if (piece.fragments) counts.add(piece.fragments.length)
+    }
+    const primary = workpieceDefinitions[id].fracturePattern
+    expect([...counts][0]).toBe(primary.length)
+    expect(counts.size).toBeGreaterThan(2)
+    const fragments = piece.fragments!
+    expect(fragments.length).toBeGreaterThan(primary.length)
+    expect(fragments.length).toBeLessThanOrEqual(primary.length * 4)
+    expect(fragments.reduce((sum, item) => sum + item.body.mass(), 0)).toBeCloseTo(piece.definition.mass, 4)
+    expect(fragments.every(item => Number.isFinite(item.body.translation().y))).toBe(true)
+  }
 }, 20_000)

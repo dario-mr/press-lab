@@ -3,6 +3,7 @@ import {
 } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
+import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { hasWorkpieceAsset, importedMaterials, rigidAssetGeometry } from './workpieceAssets'
@@ -41,7 +42,8 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 export function rigidDisplayGeometry(definition: WorkpieceDefinition) {
   if (hasWorkpieceAsset(definition.id)) return rigidAssetGeometry(definition)
   const { width, height, depth } = definition.dimensions
-  const box = new BoxGeometry(width, height, depth)
+  const box = catalogueModel(definition) ?? new BoxGeometry(width, height, depth)
+  box.setAttribute('restPosition', box.attributes.position.clone())
   // One material: per-face groups would collide with the fracture cap's material index.
   box.clearGroups()
   return box

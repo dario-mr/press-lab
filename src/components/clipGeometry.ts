@@ -1,11 +1,7 @@
 import { BufferAttribute, BufferGeometry, Vector3, type Box3, type Plane } from 'three'
 
-export type CutSegment = (a: Vector3, b: Vector3, normal: Vector3) => void
-
 /** Keeps the parts of the triangles on the negative side of every plane, interpolating all attributes. */
-export function clipGeometry(source: BufferGeometry, planes: readonly Plane[], bounds?: Box3,
-  onCut?: CutSegment,
-) {
+export function clipGeometry(source: BufferGeometry, planes: readonly Plane[], bounds?: Box3) {
   const geometry = source.index ? source.toNonIndexed() : source
   const names = ['position', ...Object.keys(geometry.attributes).filter((name) => name !== 'position')]
   const attributes = names.map((name) => geometry.attributes[name])
@@ -77,18 +73,6 @@ export function clipGeometry(source: BufferGeometry, planes: readonly Plane[], b
         }
         polygon = clipped
         if (polygon.length < 3) break
-      }
-      if (onCut && crossing && polygon.length >= 3) {
-        const a = new Vector3().fromArray(p, o)
-        const b = new Vector3().fromArray(p, o + 3)
-        const normal = new Vector3().subVectors(b, a).cross(point.fromArray(p, o + 6).sub(a)).normalize()
-        for (let k = 0; k < polygon.length; k++) {
-          const start = polygon[k]
-          const end = polygon[(k + 1) % polygon.length]
-          if (planes.some(plane => Math.abs(distance(plane, start)) < 1e-6 && Math.abs(distance(plane, end)) < 1e-6)) {
-            onCut(a.fromArray(start), b.fromArray(end), normal)
-          }
-        }
       }
       for (let k = 1; k < polygon.length - 1; k++) {
         push(polygon[0])
