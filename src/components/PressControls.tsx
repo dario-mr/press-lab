@@ -10,28 +10,22 @@ interface Props {
   simulation?: PressSimulation
   readings?: Snapshot
   refresh: () => void
-  toggleRun: () => void
-  reset: () => void
+  clearScene: () => void
 }
 
-export function PressControls({ simulation, readings, refresh, toggleRun, reset }: Props) {
+export function PressControls({ simulation, readings, refresh, clearScene }: Props) {
   const hold = useRef<Hold>(null)
   const { speed, force } = pressSettings
   const canControl = Boolean(simulation && readings && !readings.placing)
-  const isManual = !readings?.cycleActive
+  const slow = readings?.simulationSpeed === 0.25
   const speedValue = readings?.speed ?? speed.initial
   const forceValue = readings?.maxForce ?? force.initial
-  const canRun = readings?.canPauseOrResume || ((readings?.workpieceCount ?? 0) > 0 && readings?.atTop)
-  let action = 'Run experiment'
-  if (readings?.canPauseOrResume) action = readings.paused ? 'Resume' : 'Pause'
-  else if (readings?.phase === 'Complete') action = 'Run again'
-
   const endHold = useCallback((button?: HTMLButtonElement, input?: Hold['input']) => {
     const active = hold.current
     if (!active || (button && active.button !== button) || (input !== undefined && active.input !== input)) return
 
     hold.current = null
-    if (simulation && !simulation.cycleActive && simulation.press.command === active.direction) {
+    if (simulation?.press.command === active.direction) {
       simulation.move('stop')
       refresh()
     }
@@ -57,7 +51,6 @@ export function PressControls({ simulation, readings, refresh, toggleRun, reset 
 
     hold.current = { direction, button, input }
     simulation.move(direction)
-    if (simulation.paused) simulation.toggleRun()
     refresh()
   }, [simulation, refresh])
 
@@ -103,12 +96,12 @@ export function PressControls({ simulation, readings, refresh, toggleRun, reset 
       onLostPointerCapture: (event) => endHold(event.currentTarget, event.pointerId),
       onContextMenu: (event) => event.preventDefault(),
       onKeyDown(event) {
-        if (event.key !== ' ' && event.key !== 'Enter') return
+        if (event.key !== 'Enter') return
         event.preventDefault()
         if (!event.repeat) startHold(direction, event.currentTarget, event.key)
       },
       onKeyUp(event) {
-        if (event.key !== ' ' && event.key !== 'Enter') return
+        if (event.key !== 'Enter') return
         event.preventDefault()
         endHold(event.currentTarget, event.key)
       },
@@ -120,26 +113,39 @@ export function PressControls({ simulation, readings, refresh, toggleRun, reset 
     <section className="control-section press-control" aria-labelledby="press-control-title">
       <h2 id="press-control-title">Press control</h2>
       <div className="press-actions">
-        <button className="run-button" type="button" disabled={!canControl || !canRun} onClick={toggleRun}>
-          <span className={action === 'Pause' ? 'icon-pause' : 'icon-play'} aria-hidden="true" />
-          {action}
-        </button>
-        <button className="secondary-button reset-button" type="button" disabled={!simulation}
-          onClick={() => { hold.current = null; reset() }}>
-          <span aria-hidden="true">↺</span> Reset
-        </button>
         <div className="action-row press-buttons">
           <button ref={lowerButton} className="secondary-button lower-button hold-button" type="button"
             aria-keyshortcuts="ArrowDown" title="Hold to lower (↓ key)" disabled={!canControl || readings?.atBottom}
-            data-active={isManual && readings?.command === 'lower'} {...holdButton('lower')}>
+            data-active={readings?.command === 'lower'} {...holdButton('lower')}>
             <span aria-hidden="true">↓</span> Lower
           </button>
           <button ref={raiseButton} className="secondary-button hold-button" type="button"
             aria-keyshortcuts="ArrowUp" title="Hold to raise (↑ key)" disabled={!canControl || readings?.atTop}
-            data-active={isManual && readings?.command === 'raise'} {...holdButton('raise')}>
+            data-active={readings?.command === 'raise'} {...holdButton('raise')}>
             <span aria-hidden="true">↑</span> Raise
           </button>
         </div>
+        <button className="secondary-button slow-motion" type="button" disabled={!canControl}
+          aria-label="Slow motion" aria-pressed={slow} title="Quarter-speed playback" onClick={() => {
+            simulation?.setSimulationSpeed(slow ? 1 : 0.25)
+            refresh()
+          }}>
+          {slow ? '¼× Slow' : 'Slow motion'}
+        </button>
+        <button className="secondary-button" type="button" disabled={!canControl || readings?.atTop}
+          title="Instantly return to the top and keep all objects" onClick={() => {
+            hold.current = null
+            simulation?.resetPress()
+            refresh()
+          }}>
+          Reset press
+        </button>
+        <button className="secondary-button" type="button"
+          disabled={!readings || (!readings.workpieceCount && !readings.placing && readings.atTop)}
+          title="Remove all objects and instantly return the press to the top"
+          onClick={() => { hold.current = null; clearScene() }}>
+          Clear scene
+        </button>
       </div>
       <div className="sliders" aria-label="Actuator settings">
         <label>

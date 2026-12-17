@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, Vector3 } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, SphereGeometry, Vector3 } from 'three'
 import { springCage, springCageVertices, springCoil } from '../objects/catalogueGeometry'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { hasWorkpieceAsset, importedGeometry } from './workpieceAssets'
@@ -106,6 +106,16 @@ function coilOnCage(source: Float32Array, rest: Float32Array) {
 export function detailedSurface(
   definition: WorkpieceDefinition, positions: Float32Array, indices: Uint32Array | undefined, rest: Float32Array,
 ): DetailedSurface | undefined {
+  if (definition.representation === 'volumetric' && definition.geometry.shape === 'sphere') {
+    // Smooth display mesh over the lightweight contact skin. New placement
+    // previews have no indexed solver surface yet and are already at rest.
+    const geometry = new SphereGeometry(definition.geometry.radius, 64, 40)
+    geometry.setAttribute('restPosition', geometry.attributes.position.clone())
+    if (!indices) return { geometry, update() {} }
+    const detail = bindSurfaceDetail(geometry, rest, indices)
+    detail.update(positions)
+    return detail
+  }
   if (hasWorkpieceAsset(definition.id)) {
     if (!indices) throw new Error('The simulation surface requires triangle indices.')
     // Fit the model to the simulated surface, which is what the skin is bound to.

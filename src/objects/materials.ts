@@ -59,7 +59,8 @@ export const aluminium = Object.freeze({
   bendDampingRatio: 2.7,
   plasticity: Object.freeze({ yield: 0.13, creep: 24, limit: 0.55 }),
   // The formed shell is stiff until enough plastic strain creates a buckle.
-  buckling: Object.freeze({ strain: 0.12, edgeFrequency: 115, bendFrequency: 25, yield: 0.025 }),
+  // Retain bending resistance after yield so adjacent folds stay separated.
+  buckling: Object.freeze({ strain: 0.12, edgeFrequency: 115, bendFrequency: 55, yield: 0.025 }),
   particleRadius: 0.012,
   friction: 0.63,
   linearDamping: 3,

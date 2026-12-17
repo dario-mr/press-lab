@@ -4,10 +4,42 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'rea
 import { BackSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { RigidFragment } from '../objects/fracturePhysics'
-import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import type { WorkpieceAppearance, WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { fragmentDisplayGeometry } from './fragmentGeometry'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { materialLayers, rigidDisplayGeometry, workpieceMaterial } from './workpieceVisual'
+
+// Keep CPU templates for the two authored fracture patterns. Each object owns
+// its cloned buffers, so removing one never disposes another object's GPU data.
+const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
+
+function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
+  const base = definition.size?.definition ?? definition
+  if (base.representation !== 'rigid' || !base.fracturePattern) return
+  let pieces = templates.get(base)
+  if (!pieces) {
+    const geometry = rigidDisplayGeometry(base)
+    const model = geometry.index ? geometry.toNonIndexed() : geometry
+    try {
+      pieces = base.fracturePattern.map((fragment) =>
+        fragmentDisplayGeometry(model, fragment, base.dimensions, capMaterial))
+      templates.set(base, pieces)
+    } finally {
+      if (model !== geometry) model.dispose()
+      geometry.dispose()
+    }
+  }
+  const scale = definition.size?.factor ?? 1
+  return pieces.map((template) => {
+    const piece = template.clone()
+    if (scale !== 1) {
+      piece.scale(scale, scale, scale)
+      const rest = piece.attributes.restPosition.array
+      for (let i = 0; i < rest.length; i++) rest[i] *= scale
+    }
+    return piece
+  })
+}
 
 function BodyMesh({ body, active, hold, geometry, children }: {
   body: RigidBody
@@ -64,17 +96,8 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     return [...materialLayers(workpieceMaterial(definition)), broken]
   }, [pattern, definition, appearance])
   // Cut the pieces up front: doing it at the moment of fracture stalls the frame that should show them.
-  const pieces = useMemo(() => {
-    if (!pattern || !fragmentMaterial) return
-    const model = geometry.index ? geometry.toNonIndexed() : geometry
-    try {
-      return pattern.map((fragment) => fragmentDisplayGeometry(
-        model, fragment, definition.dimensions, fragmentMaterial.length - 1,
-      ))
-    } finally {
-      if (model !== geometry) model.dispose()
-    }
-  }, [pattern, fragmentMaterial, geometry, definition])
+  const pieces = useMemo(() => fragmentMaterial && fracturePieces(definition, fragmentMaterial.length - 1),
+    [fragmentMaterial, definition])
   const fragmentsShown = useRef(false)
   const showingFragments = Boolean(fragments && pieces && fragmentMaterial)
   useLayoutEffect(() => { fragmentsShown.current = showingFragments }, [showingFragments])

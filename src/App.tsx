@@ -22,21 +22,16 @@ export default function App() {
   useEffect(() => {
     let disposed = false
     let trial: PressSimulation | undefined
-    let interval: number | undefined
     init().then(() => {
       if (disposed) return
       trial = new PressSimulation('empty')
       setSimulation(trial)
       setReadings(trial.snapshot())
-      interval = window.setInterval(() => {
-        if (trial) setReadings(trial.snapshot())
-      }, 120)
     }).catch(() => {
       if (!disposed) setError(true)
     })
     return () => {
       disposed = true
-      window.clearInterval(interval)
       trial?.dispose()
     }
   }, [])
@@ -57,6 +52,7 @@ export default function App() {
 
   const refresh = useCallback(() => {
     if (simulation) setReadings(simulation.snapshot())
+    interaction.current?.invalidate()
   }, [simulation])
 
   const select = useCallback((id?: number) => {
@@ -75,23 +71,18 @@ export default function App() {
     refresh()
   }, [selectedId, simulation, refresh])
 
-  const toggleRun = useCallback(() => {
-    simulation?.toggleRun()
-    refresh()
-  }, [simulation, refresh])
-
-  function reset() {
+  function clearScene() {
     interaction.current?.cancel()
     interaction.current?.select()
-    simulation?.resetExperiment()
+    simulation?.clear()
     refresh()
   }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing
-        || document.activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
+      if (event.defaultPrevented || event.isComposing) return
       const sandbox = interaction.current
+      if (document.activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
       const key = event.key.toLowerCase()
       if ((event.ctrlKey || event.metaKey) && !event.altKey && key === 'd') {
         event.preventDefault()
@@ -101,11 +92,6 @@ export default function App() {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
       if (key === 'escape') {
         if (!sandbox?.cancel()) sandbox?.select()
-      } else if (key === ' ' && !(event.target instanceof HTMLElement && event.target.closest('button, a'))) {
-        if (!sandbox?.busy && readings?.canPauseOrResume) {
-          event.preventDefault()
-          toggleRun()
-        }
       } else if (selectedId !== undefined && !sandbox?.busy) {
         if (key === 'delete' || key === 'backspace') {
           event.preventDefault()
@@ -119,7 +105,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [canResize, readings?.canPauseOrResume, remove, selectedId, simulation, toggleRun])
+  }, [canResize, remove, selectedId, simulation])
 
   return (
     <main className="lab">
@@ -136,7 +122,7 @@ export default function App() {
             canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
             duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
 
-          <PressControls simulation={simulation} readings={readings} refresh={refresh} toggleRun={toggleRun} reset={reset} />
+          <PressControls simulation={simulation} readings={readings} refresh={refresh} clearScene={clearScene} />
         </div>
 
         <section className="stage" aria-label="Compression test" onContextMenu={(event) => event.preventDefault()}>

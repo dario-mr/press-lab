@@ -15,7 +15,9 @@ interface Trial extends ReturnType<typeof createRig> {
 
 export function setCrossingRecovery(world: World, enabled: boolean) {
   const recovery = world.integrationParameters.softBodiesRecovery
-  if (recovery.crossingRepulsion === enabled && recovery.crossingRepulsionSelfGuide === enabled) return
+  // Plastic folds cannot spring apart like elastic cells. Keep their self
+  // contacts active on release even after the platen stops guiding recovery.
+  recovery.selfStandDown = false
   recovery.crossingRepulsion = enabled
   recovery.crossingRepulsionSelfGuide = enabled
   world.integrationParameters.softBodiesRecovery = recovery

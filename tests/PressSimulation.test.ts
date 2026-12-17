@@ -81,31 +81,6 @@ describe('manual press', () => {
     }
   })
 
-  it('pauses manual motion and applies a queued direction only after resuming', () => {
-    simulation.reset('empty')
-    simulation.move('lower')
-    const moving = run(60)
-    simulation.toggleRun()
-    const paused = run(120)
-    expect(paused.gap).toBe(moving.gap)
-    expect(paused.command).toBe('lower')
-    expect(paused.stepRate).toBe(0)
-    expect(paused.solverStepMs).toBeUndefined()
-
-    simulation.move('raise')
-    expect(run(60).gap).toBe(paused.gap)
-    expect(simulation.snapshot().paused).toBe(true)
-    simulation.toggleRun()
-    expect(run(15).gap).toBeGreaterThan(paused.gap)
-
-    simulation.setSimulationSpeed(0.25)
-    simulation.toggleRun()
-    simulation.reset('block')
-    expect(simulation.snapshot()).toMatchObject({
-      atTop: true, paused: false, simulationSpeed: 0.25, compression: 0, contactLoad: 0,
-    })
-  })
-
   it.each(simulationSpeeds)('advances manual motion at %s× with fixed-sized steps', (rate) => {
     simulation.reset('empty')
     simulation.setSimulationSpeed(rate)
@@ -241,17 +216,16 @@ it('keeps the active trial if binding a replacement surface fails', () => {
   }
 })
 
-it('replaces a paused cycle with a settled workpiece and keeps the actuator settings', () => {
+it('replaces an active cycle with a settled workpiece and keeps the actuator settings', () => {
   simulation.setSpeed(0.7)
   simulation.setMaxForce(1800)
-  simulation.toggleRun()
+  simulation.startCycle()
   run(100)
-  simulation.toggleRun()
-  expect(simulation.paused).toBe(true)
+  expect(simulation.cycleActive).toBe(true)
 
   simulation.reset('can')
   expect(run(120)).toMatchObject({
-    specimen: 'can', atTop: true, phase: 'Ready', paused: false, cycleActive: false,
+    specimen: 'can', atTop: true, phase: 'Ready', cycleActive: false,
     command: 'stop', compression: 0, speed: 0.7, maxForce: 1800, stepRate: 0,
   })
 })
@@ -264,7 +238,7 @@ it.each(['ball', 'can'] as const)('starts and resets the %s on a settled plate c
   expect(settled.positions).toEqual(initialPositions)
   expect(simulation.snapshot().stepRate).toBe(0)
 
-  simulation.toggleRun()
+  simulation.startCycle()
   const starting = simulation.surface!
   expect(starting.positions).toEqual(initialPositions)
   expect(simulation.snapshot().phase).toBe('Compressing')
@@ -280,7 +254,7 @@ it.each(['ball', 'can'] as const)('starts and resets the %s on a settled plate c
   expect(simulation.snapshot()).toMatchObject({ atTop: true, phase: 'Ready', compression: 0 })
 })
 
-it('preserves the ball test, including pausing, compression and recovery', () => {
+it('preserves the ball test, including compression and recovery', () => {
   const ready = run(120)
   const initial = ready.height!
   const surface = simulation.surface!
@@ -295,7 +269,7 @@ it('preserves the ball test, including pausing, compression and recovery', () =>
   }
   const initialWidth = width()
   expect(ready.compression).toBe(0)
-  simulation.toggleRun()
+  simulation.startCycle()
   let phase = simulation.snapshot().phase
   let loadedHeight = initial
   for (let i = 0; i < 800 && phase !== 'Under load'; i++) {
@@ -309,13 +283,7 @@ it('preserves the ball test, including pausing, compression and recovery', () =>
   expect(surface.minY).toBeGreaterThan(-0.02)
   expect(surface.maxY).toBeLessThan(simulation.snapshot().gap + 0.02)
 
-  simulation.toggleRun()
-  const paused = simulation.snapshot()
-  expect(paused.paused).toBe(true)
-  expect(paused.compression).toBeCloseTo(100 * (1 - loadedHeight / initial), 1)
-  expect(run(120).height).toBe(paused.height)
-  simulation.toggleRun()
-
+  expect(simulation.snapshot().compression).toBeCloseTo(100 * (1 - loadedHeight / initial), 1)
   const recovered = run(850)
   expect(recovered.phase).toBe('Complete')
   expect(recovered.atTop).toBe(true)
@@ -367,7 +335,7 @@ it('buckles the can under manual pressure and leaves folds after unloading', () 
 it('completes the automatic can cycle and retains the deformation with the press open', () => {
   simulation.reset('can')
   const initialHeight = simulation.snapshot().height!
-  simulation.toggleRun()
+  simulation.startCycle()
   const phases = new Set<string>()
   for (let i = 0; i < 1400 && simulation.cycleActive; i += 5) {
     phases.add(run(5).phase)
@@ -438,7 +406,7 @@ describe('brittle brick', () => {
     simulation.reset('brick')
     let firstRun: number[] | undefined
     for (let repeat = 0; repeat < 4; repeat++) {
-      simulation.toggleRun()
+      simulation.startCycle()
       let fastest = 0
       let minimumGap = Infinity
       for (let i = 0; i < 1200 && simulation.cycleActive; i++) {
@@ -464,4 +432,31 @@ describe('brittle brick', () => {
       else firstRun = positions
     }
   })
+})
+
+it('returns instantly during manual travel without replacing objects or changing settings', () => {
+  simulation.resetExperiment()
+  const brick = simulation.spawn('brick', { x: 0, z: 0 })!
+  const top = simulation.press.gap
+  simulation.setSimulationSpeed(0.25)
+  simulation.setSpeed(0.1)
+  simulation.move('lower')
+  run(120)
+  expect(simulation.press.gap).toBeLessThan(top)
+  simulation.resetPress()
+  expect(simulation.snapshot()).toMatchObject({
+    atTop: true, command: 'stop', speed: 0.1, simulationSpeed: 0.25, workpieceCount: 1,
+  })
+  expect(simulation.press.gap).toBeCloseTo(top, 5)
+  expect(simulation.workpiece).toBe(brick)
+  expect(run(120).gap).toBeCloseTo(top, 4)
+})
+
+it('clears and opens the press immediately during manual travel', () => {
+  simulation.resetExperiment()
+  simulation.spawn('brick', { x: 0, z: 0 })
+  simulation.move('lower')
+  expect(run(90).atTop).toBe(false)
+  simulation.clear()
+  expect(simulation.snapshot()).toMatchObject({ workpieceCount: 0, command: 'stop', atTop: true })
 })

@@ -46,8 +46,7 @@ it('reports placement, one can buckle, fracture and debris impacts from the simu
   for (const event of heard) expect(event.intensity).toBeGreaterThanOrEqual(0)
   for (const event of heard) expect(event.intensity).toBeLessThanOrEqual(1)
 
-  simulation.toggleRun()
-  expect(simulation.paused).toBe(true)
+  simulation.resetPress()
   expect(simulation.machineSound).toEqual({ motor: 0, strain: 0 })
 })
 
@@ -56,7 +55,7 @@ it('crunches a can for as long as it folds and stays silent while the press hold
   // The simulation stops stepping once the can settles, as in the app.
   run(300)
   expect(heard.filter((event) => event.kind === 'buckle')).toHaveLength(0)
-  simulation.toggleRun()
+  simulation.startCycle()
   const crunches = () => heard.filter((event) => event.kind === 'buckle').length
   for (let i = 0; i < 900 && simulation.phase === 'Compressing'; i++) run(1)
   expect(simulation.phase).toBe('Under load')
@@ -69,7 +68,7 @@ it('crunches a can for as long as it folds and stays silent while the press hold
   expect(crunches()).toBe(settled)
 })
 
-it.each(['can', 'bottle'] as const)('crunches the %s again when a paused crush resumes', (id) => {
+it.each(['can', 'bottle'] as const)('crunches the %s again when compression restarts', (id) => {
   const shell = simulation.spawn(id, { x: 0, z: 0 })!
   run(300)
   const height = shell.height!
@@ -143,4 +142,20 @@ it('squeaks again when the press comes straight back down after lifting off', ()
     for (let i = 0; i < 900 && ball.height! < height * 0.97; i++) run(1)
     expect(ball.height).toBeGreaterThanOrEqual(height * 0.97)
   }
+})
+
+it.each([20, 30, 60, 120])('only sounds a dropped brick on contact at %i FPS', (fps) => {
+  const draft = simulation.beginCataloguePlacement('brick')!
+  const brick = simulation.applyPlacement(draft, {
+    ...draft.initialPose, position: { x: 3, y: 2, z: 0 },
+  })!
+  const heights: number[] = []
+  for (let frame = 0; frame < fps; frame++) {
+    simulation.advance(1 / fps)
+    for (const event of simulation.drainSoundEvents()) {
+      if (event.kind === 'impact') heights.push(brick.pose!.position.y)
+    }
+  }
+  expect(heights).toHaveLength(1)
+  expect(heights[0]).toBeLessThan(-0.4)
 })

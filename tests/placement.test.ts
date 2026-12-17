@@ -46,7 +46,7 @@ it('pauses the world during a preview, rejects unsafe placements, and cancels wi
   const step = vi.spyOn(World.prototype, 'step')
   try {
     simulation.move('lower')
-    simulation.toggleRun()
+    simulation.startCycle()
     run(45)
     expect(step).not.toHaveBeenCalled()
   } finally {

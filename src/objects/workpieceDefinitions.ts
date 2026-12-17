@@ -112,7 +112,8 @@ export const workpieceDefinitions = Object.freeze({
     appearance: Object.freeze({ color: '#bb4237', metalness: 0.025, roughness: 0.48 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run ball test' }) }),
     representation: 'volumetric',
-    geometry: Object.freeze({ shape: 'sphere', radius: ballDiameter / 2, detail: 4, latticeSpacing: 0.30 }),
+    // A 162-vertex contact skin lets stacks settle to sleep without coarsening the lattice.
+    geometry: Object.freeze({ shape: 'sphere', radius: ballDiameter / 2, detail: 3, latticeSpacing: 0.30 }),
     material: rubber,
   }),
   brick: Object.freeze({

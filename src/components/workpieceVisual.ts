@@ -1,9 +1,8 @@
 import {
-  Box3, BoxGeometry, BufferAttribute, BufferGeometry, DirectionalLight, DoubleSide, FrontSide,
-  HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sphere, Vector3, WebGLRenderer,
+  BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Mesh, MeshStandardMaterial,
 } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { createPlacementDraft, type PlacementDraft } from '../simulation/placementDraft'
+import type { PlacementDraft } from '../simulation/placementDraft'
 import { detailedSurface } from './deformableDetail'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { hasWorkpieceAsset, importedMaterials, rigidAssetGeometry } from './workpieceAssets'
@@ -68,44 +67,4 @@ export function previewMesh({ definition, positions, indices, source, resizeCent
 export function disposePreview(mesh: ReturnType<typeof previewMesh>) {
   mesh.geometry.dispose()
   for (const material of materialLayers(mesh.material)) material.dispose()
-}
-
-const thumbnails = new Map<string, string>()
-
-export function makeThumbnails(catalogue: readonly WorkpieceDefinition[]) {
-  const missing = catalogue.filter(({ id }) => !thumbnails.has(id))
-  if (missing.length === 0) return thumbnails
-  const renderer = new WebGLRenderer({ alpha: true, antialias: true })
-  try {
-    renderer.setSize(160, 160, false)
-    const scene = new Scene()
-    const key = new DirectionalLight('#fff0d6', 3.2)
-    key.position.set(3, 5, 6)
-    const rim = new DirectionalLight('#b7e5ff', 2)
-    rim.position.set(-4, 3, -5)
-    scene.add(new HemisphereLight('#edf6ff', '#7a7166', 2), key, rim)
-    const camera = new PerspectiveCamera(32, 1, 0.01, 20)
-    const view = new Vector3(0.75, 0.48, 1).normalize()
-    for (const definition of missing) {
-      const mesh = previewMesh(createPlacementDraft(definition, definition.defaultPose))
-      try {
-        for (const material of materialLayers(mesh.material)) material.emissiveIntensity = 0
-        const bounds = new Box3().setFromObject(mesh)
-        const center = bounds.getCenter(new Vector3())
-        const radius = bounds.getBoundingSphere(new Sphere()).radius
-        camera.position.copy(center).addScaledVector(view, radius * 3.75)
-        camera.lookAt(center)
-        scene.add(mesh)
-        renderer.render(scene, camera)
-        thumbnails.set(definition.id, renderer.domElement.toDataURL())
-      } finally {
-        mesh.removeFromParent()
-        disposePreview(mesh)
-      }
-    }
-    return thumbnails
-  } finally {
-    renderer.dispose()
-    renderer.forceContextLoss()
-  }
 }

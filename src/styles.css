@@ -236,7 +236,7 @@ body { margin: 0; }
 
 .action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 
-.secondary-button, .run-button {
+.secondary-button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -254,25 +254,23 @@ body { margin: 0; }
   cursor: pointer;
 }
 
-.secondary-button:hover:enabled:not([data-active="true"]) { background: #354249; }
+.secondary-button:hover:enabled:not([data-active="true"], [aria-pressed="true"]) { background: #354249; }
 button:disabled, input:disabled { opacity: 0.52; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
-.press-actions { display: grid; gap: 8px; }
+.press-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.press-buttons, .slow-motion { grid-column: 1 / -1; }
 .press-actions > button, .press-buttons button { min-height: 38px; }
-.run-button {
-  border-color: #fcc14f;
+.press-buttons .lower-button {
   background: linear-gradient(115deg, #ffd062, #f8bd46);
   color: #1b2022;
   font-weight: 750;
 }
 
-.run-button:hover:enabled { background: #ffda7c; }
-.icon-play { width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-left: 9px solid currentColor; }
-.icon-pause { width: 9px; height: 12px; border-inline: 3px solid currentColor; }
-.press-buttons button > span, .reset-button > span { font-size: 19px; line-height: 1; }
-.press-buttons .lower-button { border-color: #be9646; color: var(--amber); }
+.press-buttons button > span { font-size: 19px; line-height: 1; }
+.press-buttons .lower-button:hover:enabled:not([data-active="true"]) { background: #ffda7c; }
 .press-buttons .hold-button { touch-action: none; user-select: none; }
+.press-actions button[aria-pressed="true"],
 .press-buttons button[data-active="true"] {
   background: #49371c;
   border-color: var(--amber);
@@ -297,8 +295,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   .catalogue-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stage {
     grid-row: 1;
-    height: clamp(240px, 56svh, 520px);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: clamp(170px, 45svh, 460px);
   }
 
   .workbench-sidebar { overflow: visible; }
+  .press-control { order: -1; }
+  .press-buttons button { min-height: 44px; }
+  .sliders { grid-template-columns: 1fr 1fr; font-size: 12px; }
+  .sliders label > span { flex-wrap: wrap; gap: 2px 6px; }
+  .intro { padding-block: 8px; }
 }

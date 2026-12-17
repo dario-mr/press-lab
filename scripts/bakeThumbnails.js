@@ -1,0 +1,75 @@
+import { Box3, DirectionalLight, HemisphereLight, PerspectiveCamera, PMREMGenerator, Scene, Sphere, Vector3, WebGLRenderer } from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { workpieceCatalogue } from '../src/objects/workpieceDefinitions'
+import { createPlacementDraft } from '../src/simulation/placementDraft'
+import { disposePreview, materialLayers, previewMesh } from '../src/components/workpieceVisual'
+import { hasWorkpieceAsset, loadWorkpieceAsset } from '../src/components/workpieceAssets'
+
+export async function bakeThumbnails() {
+  await Promise.all(workpieceCatalogue.filter(({ id }) => hasWorkpieceAsset(id)).map(({ id }) => loadWorkpieceAsset(id)))
+  const renderer = new WebGLRenderer({ alpha: true, antialias: true })
+  // Transparent plastic needs something to reflect against the transparent canvas.
+  const room = new RoomEnvironment()
+  const generator = new PMREMGenerator(renderer)
+  const studio = generator.fromScene(room)
+  try {
+    // Supersample fine edges and keep the exported previews lossless.
+    const size = 1024
+    renderer.setSize(size * 2, size * 2, false)
+    const preview = document.createElement('canvas')
+    preview.width = preview.height = size
+    const context = preview.getContext('2d')
+    context.imageSmoothingQuality = 'high'
+    const scene = new Scene()
+    const key = new DirectionalLight('#fff0d6', 3.2)
+    key.position.set(3, 5, 6)
+    const rim = new DirectionalLight('#b7e5ff', 2)
+    rim.position.set(-4, 3, -5)
+    scene.add(new HemisphereLight('#edf6ff', '#7a7166', 2), key, rim)
+    const camera = new PerspectiveCamera(32, 1, 0.01, 20)
+    const view = new Vector3(0.75, 0.48, 1).normalize()
+    for (const definition of workpieceCatalogue) {
+      const mesh = previewMesh(createPlacementDraft(definition, definition.defaultPose))
+      try {
+        for (const material of materialLayers(mesh.material)) material.emissiveIntensity = 0
+        const bounds = new Box3().setFromObject(mesh)
+        const center = bounds.getCenter(new Vector3())
+        const radius = bounds.getBoundingSphere(new Sphere()).radius
+        // See more of the painted glaze and avoid a direct reflection of the rim light.
+        scene.environment = definition.id === 'bottle' ? studio.texture : null
+        const tile = definition.id === 'tile'
+        rim.intensity = tile ? 0.35 : 2
+        key.intensity = tile ? 1.6 : 3.2
+        const direction = tile ? new Vector3(0.35, 1, 0.72).normalize() : view
+        camera.position.copy(center).addScaledVector(direction, radius * 3.75)
+        camera.lookAt(center)
+        camera.zoom = 1
+        camera.updateProjectionMatrix()
+        camera.updateMatrixWorld()
+        const point = new Vector3()
+        const positions = mesh.geometry.attributes.position
+        let extent = 0
+        for (let i = 0; i < positions.count; i++) {
+          point.fromBufferAttribute(positions, i).project(camera)
+          extent = Math.max(extent, Math.abs(point.x), Math.abs(point.y))
+        }
+        camera.zoom = 0.9 / extent
+        camera.updateProjectionMatrix()
+        scene.add(mesh)
+        renderer.render(scene, camera)
+        context.clearRect(0, 0, size, size)
+        context.drawImage(renderer.domElement, 0, 0, size, size)
+        await window.saveAsset('thumbnails/' + definition.id + '.png', preview.toDataURL())
+      } finally {
+        mesh.removeFromParent()
+        disposePreview(mesh)
+      }
+    }
+  } finally {
+    studio.dispose()
+    generator.dispose()
+    room.dispose()
+    renderer.dispose()
+    renderer.forceContextLoss()
+  }
+}

@@ -49,7 +49,7 @@ interface Asset {
 }
 
 const assets = new Map<string, Asset>()
-let loading: Promise<ReadonlySet<string>> | undefined
+const loading = new Map<string, Promise<Asset>>()
 
 export function hasWorkpieceAsset(id: string) {
   return id in sources
@@ -92,8 +92,7 @@ async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMat
   return { geometry, materials, size }
 }
 
-export function loadWorkpieceAssets() {
-  if (loading) return loading
+function createLoader() {
   const loader = new GLTFLoader()
   // The tile uses Sketchfab's legacy diffuse/gloss material, which three.js no longer reads.
   // Keep its diffuse image and represent the glaze with the metallic-roughness model.
@@ -112,13 +111,19 @@ export function loadWorkpieceAssets() {
       }
     },
   }))
-  return loading = Promise.all(Object.entries(sources).map(async ([id, source]) => {
-    try {
-      assets.set(id, await loadAsset(loader, source))
-    } catch (error) {
-      console.warn(`The ${id} model could not load.`, error)
-    }
-  })).then(() => new Set(assets.keys()))
+  return loader
+}
+
+export function loadWorkpieceAsset(id: string) {
+  let pending = loading.get(id)
+  if (!pending) {
+    pending = loadAsset(createLoader(), sources[id]).then((asset) => {
+      assets.set(id, asset)
+      return asset
+    })
+    loading.set(id, pending)
+  }
+  return pending
 }
 
 function getAsset(id: string) {

@@ -8,8 +8,8 @@ async function sandbox(page: Page) {
   const canvas = page.locator('.viewport canvas')
   const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
   const selection = page.getByRole('region', { name: 'Selected object' })
-  const run = page.getByRole('button', { name: 'Run experiment' })
-  const reset = page.getByRole('button', { name: 'Reset' })
+  const clear = page.getByRole('button', { name: 'Clear scene' })
+  const reset = page.getByRole('button', { name: 'Reset press' })
   // Wait for the renderer to size the canvas before projecting scene coordinates.
   await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(500)
   const box = (await canvas.boundingBox())!
@@ -42,11 +42,11 @@ async function sandbox(page: Page) {
     await expect(canvas).not.toHaveAttribute('data-placement')
   }
 
-  return { canvas, box, camera, selection, run, reset, project, aim, drag, drop }
+  return { canvas, box, camera, selection, clear, reset, project, aim, drag, drop }
 }
 
-test('creates from the catalogue, stacks on the bed, selects by click, and runs an experiment', async ({ page }) => {
-  const { canvas, box, selection, run, reset, drop, project } = await sandbox(page)
+test('creates from the catalogue, stacks on the bed, selects by click, and operates the press manually', async ({ page }) => {
+  const { canvas, box, selection, clear, reset, drop, project } = await sandbox(page)
   const pressControl = page.getByRole('region', { name: 'Press control' })
   const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
   const catalogueBox = (await catalogue.boundingBox())!
@@ -106,13 +106,20 @@ test('creates from the catalogue, stacks on the bed, selects by click, and runs 
   await page.mouse.click(360, 115)
   await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
 
-  await run.click()
-  const pause = page.getByRole('button', { name: 'Pause', exact: true })
-  await expect(pause).toBeEnabled()
-  await pause.click()
-  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Run experiment' })).toHaveCount(0)
+  const slow = page.getByRole('button', { name: 'Slow motion' })
+  await slow.click()
+  await expect(slow).toHaveAttribute('aria-pressed', 'true')
+  await slow.click()
+  await page.keyboard.down('ArrowDown')
+  await expect(reset).toBeEnabled()
+  await page.keyboard.up('ArrowDown')
+  await expect(page.getByRole('button', { name: /Pause|Resume/ })).toHaveCount(0)
   await reset.click()
-  await expect(run).toBeDisabled()
+  await expect(reset).toBeDisabled()
+  await expect(clear).toBeEnabled()
+  await clear.click()
+  await expect(clear).toBeDisabled()
   await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
   const lower = page.getByRole('button', { name: 'Lower', exact: true })
   await lower.hover()
@@ -149,35 +156,35 @@ test('creates from the catalogue, stacks on the bed, selects by click, and runs 
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720)
 })
 
-test('rejects invalid drops and cleans up interrupted, outside, and reset placement', async ({ page }) => {
-  const { canvas, selection, run, reset, drag, drop } = await sandbox(page)
+test('rejects invalid drops and cleans up interrupted, outside, and cleared placement', async ({ page }) => {
+  const { canvas, selection, clear, drag, drop } = await sandbox(page)
   await drag('Can', [1.19, 0.86, 0.2])
   await expect(canvas).toHaveAttribute('data-placement', 'invalid')
   await page.mouse.up()
-  await expect(run).toBeDisabled()
+  await expect(clear).toBeDisabled()
 
   await drag('Can', [0, 0, 0.5])
   await expect(canvas).toHaveAttribute('data-placement', 'valid')
   await page.keyboard.press('Escape')
   await expect(canvas).not.toHaveAttribute('data-placement')
   await page.mouse.up()
-  await expect(run).toBeDisabled()
+  await expect(clear).toBeDisabled()
 
   await drag('Can', [0, 0, 0.5])
   await page.mouse.move(110, 150)
   await expect(canvas).not.toHaveAttribute('data-placement')
   await page.mouse.up()
-  await expect(run).toBeDisabled()
+  await expect(clear).toBeDisabled()
 
   // Starting from the keyboard leaves placement pending until the next viewport click.
   const can = page.getByRole('button', { name: 'Can', exact: true })
   await can.press('Enter')
   await expect(page.getByText('Place in the scene · Esc to cancel')).toBeVisible()
-  await reset.click()
+  await clear.click()
   await expect(page.getByText('Place in the scene · Esc to cancel')).toHaveCount(0)
   await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
   await drop('Can', [0, 0, 0.5])
-  await expect(run).toBeEnabled()
+  await expect(clear).toBeEnabled()
 })
 
 test('renders, places and removes all seven detailed workpieces', async ({ page }) => {
@@ -189,14 +196,14 @@ test('renders, places and removes all seven detailed workpieces', async ({ page 
       graphicsErrors.push(message.text())
     }
   })
-  const { drop, selection, run } = await sandbox(page)
+  const { drop, selection, clear } = await sandbox(page)
   const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
   for (const [label, name] of [
     ['Can', 'Aluminium can'], ['Ball', 'Rubber sphere'], ['Brick', 'Clay brick'],
     ['Sponge', 'Sponge'], ['Spring', 'Spring'], ['Bottle', 'Bottle'], ['Tile', 'Ceramic tile'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
-    await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(160)
+    await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024)
     await drop(label, [0, 0, 0.45])
     await expect(selection.getByText(name, { exact: true })).toBeVisible()
     if (name === 'Sponge') {
@@ -218,9 +225,27 @@ test('renders, places and removes all seven detailed workpieces', async ({ page 
     await expect(selection.getByRole('button', { name: 'Move' })).toBeEnabled()
     await expect(selection.getByRole('button', { name: 'Rotate' })).toBeEnabled()
     await selection.getByRole('button', { name: 'Delete' }).click()
-    await expect(run).toBeDisabled()
+    await expect(clear).toBeDisabled()
   }
   expect(graphicsErrors).toEqual([])
+})
+
+test('a slow tile does not delay placing other models', async ({ page }) => {
+  let release!: () => void
+  const delayed = new Promise<void>((resolve) => { release = resolve })
+  await page.route(/\/ceramic-tile(?:-[^/]+)?\.glb$/, async (route) => {
+    await delayed
+    await route.continue()
+  })
+  try {
+    const { drop, selection } = await sandbox(page)
+    await expect(page.getByRole('button', { name: 'Tile', exact: true })).toBeDisabled()
+    await drop('Can', [0, 0, 0.4])
+    await expect(selection.getByText('Aluminium can')).toBeVisible()
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('button', { name: 'Tile', exact: true })).toBeEnabled()
 })
 
 test('marks only the sponge unavailable if its GLB fails to load', async ({ page }) => {
@@ -235,7 +260,7 @@ test('marks only the sponge unavailable if its GLB fails to load', async ({ page
 })
 
 test('moves a body directly, restores its last valid pose, duplicates and deletes by shortcut', async ({ page }) => {
-  const { canvas, selection, run, drop, aim, project } = await sandbox(page)
+  const { canvas, selection, clear, drop, aim, project } = await sandbox(page)
   await drop('Can', [-0.36, 0, 0.58])
   await page.keyboard.press('Escape')
   await page.mouse.move(...project([-0.39, 0.45, 0.79]))
@@ -261,11 +286,11 @@ test('moves a body directly, restores its last valid pose, duplicates and delete
   await page.keyboard.press('Control+d')
   await expect(selection.getByText('Aluminium can')).toBeVisible()
   await page.keyboard.press('Delete')
-  await expect(run).toBeEnabled()
+  await expect(clear).toBeEnabled()
   await page.mouse.click(...project([0.38, 0.45, 0.79]))
   await expect(selection.getByText('Aluminium can')).toBeVisible()
   await page.keyboard.press('Backspace')
-  await expect(run).toBeDisabled()
+  await expect(clear).toBeDisabled()
 })
 
 test('snaps an existing workpiece onto another when dragging it from the floor', async ({ page }) => {
@@ -391,7 +416,7 @@ test.describe('mobile layout', () => {
     const selection = page.getByRole('region', { name: 'Selected object' })
     const press = page.getByRole('region', { name: 'Press control' })
 
-    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    for (const viewport of [{ width: 390, height: 667 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport)
       await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(viewport.width - 22)
       await expect(stage).toHaveCSS('border-radius', '12px')
@@ -424,14 +449,30 @@ test.describe('mobile layout', () => {
       for (const panel of [catalogue, press]) {
         await expect(panel.getByRole('heading')).toHaveCSS('margin-bottom', '14px')
       }
-      expect(catalogueBox.y).toBeGreaterThan(scene.y + scene.height)
       expect(selectionBox.y).toBeGreaterThan(catalogueBox.y + catalogueBox.height)
-      expect(pressBox.y).toBeGreaterThan(selectionBox.y + selectionBox.height)
+      expect(pressBox.y).toBeGreaterThan(scene.y + scene.height)
+      expect(catalogueBox.y).toBeGreaterThan(pressBox.y + pressBox.height)
+      const lower = press.getByRole('button', { name: 'Lower' })
+      await lower.scrollIntoViewIfNeeded()
+      await expect(lower).toBeInViewport({ ratio: 1 })
+      await expect(stage).toBeInViewport({ ratio: 0.99 })
+      const touch = await page.context().newCDPSession(page)
+      const box = (await lower.boundingBox())!
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+      })
+      await expect(lower).toHaveAttribute('data-active', 'true')
+      await expect(press.getByRole('button', { name: 'Raise' })).toBeEnabled()
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await touch.detach()
+      await expect(lower).toHaveAttribute('data-active', 'false')
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
 
       const force = press.getByRole('slider', { name: 'Maximum force' })
-      await force.scrollIntoViewIfNeeded()
+      await force.evaluate(element => element.scrollIntoView({ block: 'end' }))
       await expect(force).toBeInViewport()
+      await catalogue.evaluate(element => element.scrollIntoView({ block: 'end' }))
+      await expect(stage).toBeInViewport({ ratio: 0.99 })
       expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0)
       await page.evaluate(() => scrollTo(0, 0))
     }

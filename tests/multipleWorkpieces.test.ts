@@ -45,7 +45,7 @@ it('keeps five workpieces active, removes one in place, and clears or resets the
   for (const piece of upper) expect(piece.pose!.position.y).toBeCloseTo(0.72, 1)
   for (const piece of items) expect(piece.lifecycle).toBe('active')
 
-  simulation.toggleRun()
+  simulation.startCycle()
   run(40)
   const [unrelated] = upper
   const pose = unrelated.pose
@@ -63,7 +63,7 @@ it('keeps five workpieces active, removes one in place, and clears or resets the
   simulation.clear()
   const cleared = simulation.snapshot()
   expect(cleared).toMatchObject({ command: 'stop', workpieceCount: 0, fragmentCount: 0 })
-  expect(cleared.gap).toBeLessThan(1.9)
+  expect(cleared.atTop).toBe(true)
   expect(items.every((piece) => piece.lifecycle === 'disposed')).toBe(true)
   simulation.reset()
   expect(simulation.snapshot()).toMatchObject({ atTop: true, phase: 'Ready', workpieceCount: 0 })
@@ -159,7 +159,7 @@ it('loads a ball between two intact bricks without applying force to the ball di
   const height = ball.height!
   expect(top.pose!.position.y).toBeGreaterThan(1.4)
   simulation.setMaxForce(900)
-  simulation.toggleRun()
+  simulation.startCycle()
   let shortest = height
   for (let i = 0; i < 700 && simulation.cycleActive; i++) {
     run(1)

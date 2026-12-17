@@ -1,5 +1,6 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
+import { measureShell } from '../scripts/shell-diagnostics.mjs'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { bottleSegments, springCage, springCageVertices } from '../src/objects/catalogueGeometry'
@@ -28,7 +29,7 @@ function place(id: WorkpieceId) {
 function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
   const initial = workpiece.height!
   let loaded = initial
-  simulation.toggleRun()
+  simulation.startCycle()
   for (let i = 0; i < 1600 && simulation.cycleActive; i++) {
     simulation.advance(fixedStep)
     if (simulation.phase === 'Under load') {
@@ -234,3 +235,37 @@ it('compresses and rebounds over consecutive spring cycles, keeping each turn ro
   // No level collapses onto its neighbor while others stay open.
   expect(evenness).toBeGreaterThan(0.4)
 })
+
+it('ignores a spring parked on the floor when pressing a tile', () => {
+  const draft = simulation.beginCataloguePlacement('spring')!
+  const pose = simulation.alignDraft(draft, { ...draft.initialPose, position: { x: 3, y: 0, z: 0 } })
+  expect(simulation.applyPlacement(draft, pose)).toBeDefined()
+  expect(simulation.snapshot().canStartCycle).toBe(false)
+  simulation.startCycle()
+  expect(simulation.cycleActive).toBe(false)
+  const tile = place('tile')
+  expect(simulation.snapshot().canStartCycle).toBe(true)
+  runCycle(tile)
+  expect(tile.lifecycle).toBe('fractured')
+})
+
+it.each(['manual', 'automatic'])('limits shell crossings on a full %s catalogue can crush', (mode) => {
+  simulation.setSpeed(pressSettings.speed.initial)
+  const can = place('can')
+  const surface = can.surface!
+  const crossings = () => measureShell(surface.positions, surface.indices).crossings
+  const run = (ticks: number) => {
+    for (let i = 0; i < ticks; i++) simulation.advance(fixedStep)
+  }
+  run(120)
+  if (mode === 'manual') simulation.move('lower')
+  else simulation.startCycle()
+  run(525)
+  expect(can.height!).toBeLessThan(can.definition.dimensions.height * 0.4)
+  expect(crossings()).toBeLessThan(12)
+  if (mode === 'manual') simulation.move('raise')
+  run(840)
+  expect(simulation.press.atTop).toBe(true)
+  expect(crossings()).toBeLessThan(12)
+  expect(can.awake).toBe(false)
+}, 20_000)

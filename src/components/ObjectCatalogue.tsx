@@ -1,20 +1,24 @@
 import { useEffect, useState, type PointerEvent } from 'react'
 import { workpieceCatalogue, type WorkpieceId } from '../objects/workpieceDefinitions'
-import { makeThumbnails } from './workpieceVisual'
-import { hasWorkpieceAsset, loadWorkpieceAssets } from './workpieceAssets'
+import { hasWorkpieceAsset, loadWorkpieceAsset } from './workpieceAssets'
+
+const thumbnails = import.meta.glob<string>('../assets/thumbnails/*.png', { eager: true, query: '?url', import: 'default' })
+const images = new Map<string, string>(workpieceCatalogue.map(({ id }) => [id, thumbnails[`../assets/thumbnails/${id}.png`]]))
 
 export function useCatalogueThumbnails() {
-  const [images, setImages] = useState<ReadonlyMap<string, string>>()
-  const [availableAssets, setAvailableAssets] = useState<ReadonlySet<string>>()
+  const [availableAssets, setAvailableAssets] = useState(new Map<string, boolean>())
   useEffect(() => {
     let active = true
-    loadWorkpieceAssets().then((available) => {
-      if (!active) return
-      setAvailableAssets(available)
-      setImages(makeThumbnails(workpieceCatalogue.filter(({ id }) => !hasWorkpieceAsset(id) || available.has(id))))
-    }).catch((error: unknown) => {
-      console.warn('Workpiece previews require WebGL.', error)
-    })
+    function mark(id: string, ready: boolean) {
+      if (active) setAvailableAssets((previous) => new Map(previous).set(id, ready))
+    }
+    for (const { id } of workpieceCatalogue) {
+      if (!hasWorkpieceAsset(id)) continue
+      loadWorkpieceAsset(id).then(() => mark(id, true), (error) => {
+        console.warn(`The ${id} model could not load.`, error)
+        mark(id, false)
+      })
+    }
     return () => { active = false }
   }, [])
   return { images, availableAssets }
@@ -29,7 +33,7 @@ export function WorkpieceThumbnail({ src }: { src?: string }) {
 export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
   images?: ReadonlyMap<string, string>
   enabled: boolean
-  availableAssets?: ReadonlySet<string>
+  availableAssets: ReadonlyMap<string, boolean>
   start: (id: WorkpieceId, event?: PointerEvent<HTMLButtonElement>) => void
 }) {
   return (
@@ -39,14 +43,14 @@ export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
       <div className="catalogue-grid">
         {workpieceCatalogue.map(({ id, name, catalogueName }) => (
           <button key={id} type="button" className="catalogue-item"
-            disabled={!enabled || (hasWorkpieceAsset(id) && !availableAssets?.has(id))}
+            disabled={!enabled || (hasWorkpieceAsset(id) && !availableAssets.get(id))}
             onDragStart={(event) => event.preventDefault()}
             onPointerDown={(event) => {
               if (event.button === 0 && event.isPrimary) start(id, event)
             }}
             onClick={(event) => { if (event.detail === 0) start(id) }}>
-            <WorkpieceThumbnail src={images?.get(id)} />
-            <span>{hasWorkpieceAsset(id) && availableAssets && !availableAssets.has(id) ? `${catalogueName ?? name} unavailable` : catalogueName ?? name}</span>
+            <WorkpieceThumbnail src={availableAssets.get(id) === false ? undefined : images?.get(id)} />
+            <span>{availableAssets.get(id) === false ? `${catalogueName ?? name} unavailable` : catalogueName ?? name}</span>
           </button>
         ))}
       </div>

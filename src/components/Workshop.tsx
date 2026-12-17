@@ -115,7 +115,7 @@ function Gizmo({ interaction, mode }: { interaction: SandboxInteraction; mode: G
 }
 
 function Scene({ simulation, interaction, selectedId, select, refresh, mode }: WorkshopProps) {
-  const { gl, camera, size } = useThree()
+  const { gl, camera, size, invalidate } = useThree()
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || !size.width || !size.height) return
     const aspect = size.width / size.height
@@ -127,14 +127,24 @@ function Scene({ simulation, interaction, selectedId, select, refresh, mode }: W
   const press = useRef<Group>(null)
   const orbit = useRef<ComponentRef<typeof OrbitControls>>(null)
   const controller = useMemo(() => new SandboxInteraction(
-    simulation, camera, gl.domElement, previews, workpieces, press, orbit, select, refresh,
-  ), [simulation, camera, gl, select, refresh])
+    simulation, camera, gl.domElement, previews, workpieces, press, orbit, select, refresh, invalidate,
+  ), [simulation, camera, gl, select, refresh, invalidate])
   useImperativeHandle(interaction, () => controller, [controller])
   useEffect(() => controller.connect(), [controller])
   const [, updateMeshTopology] = useReducer((current: number) => current + 1, 0)
+  const lastRefresh = useRef(0)
+  const stepping = useRef(false)
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
-    simulation.advance(delta)
+    // The first demand frame includes all the time spent idle.
+    simulation.advance(stepping.current ? delta : 0)
+    const running = simulation.running
+    if (running) invalidate()
+    if (stepping.current && (!running || performance.now() - lastRefresh.current >= 120)) {
+      lastRefresh.current = performance.now()
+      refresh()
+    }
+    stepping.current = running
     soundEngine.update(simulation.machineSound, simulation.drainSoundEvents())
     if (simulation.sceneRevision !== before) updateMeshTopology()
     controller.updatePivot()
@@ -186,7 +196,7 @@ class ViewportBoundary extends Component<{ children: ReactNode }, { failed: bool
 export function Workshop(props: WorkshopProps) {
   return (
     <ViewportBoundary>
-      <Canvas shadows="percentage" dpr={[1, 1.5]} camera={{ position: [3.8, 3.45, 7.6], fov: 36, near: 0.1, far: 60 }}
+      <Canvas frameloop="demand" shadows="percentage" dpr={[1, 1.5]} camera={{ position: [3.8, 3.45, 7.6], fov: 36, near: 0.1, far: 60 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} />
       </Canvas>

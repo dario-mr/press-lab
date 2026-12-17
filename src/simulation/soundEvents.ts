@@ -48,7 +48,7 @@ interface Surface {
 
 export class SoundMonitor {
   private events: SoundEvent[] = []
-  private bodies = new Map<RigidBody, Tracked>()
+  private readonly bodies = new WeakMap<RigidBody, Tracked>()
   private surfaces = new Map<WorkpieceInstance, Surface>()
   private fractured = new WeakSet<WorkpieceInstance>()
 
@@ -63,9 +63,9 @@ export class SoundMonitor {
     return events
   }
 
-  observe(workpieces: Iterable<WorkpieceInstance>, dt: number) {
-    const seenBodies = new Map<RigidBody, Tracked>()
-    const seenSurfaces = new Map<WorkpieceInstance, Surface>()
+  // Sample velocity every fixed tick. A slow render frame can contain enough
+  // free-fall acceleration to exceed the impact threshold all by itself.
+  observeRigidBodies(workpieces: Iterable<WorkpieceInstance>, dt: number) {
     for (const workpiece of workpieces) {
       const id = workpiece.definition.id as WorkpieceId
       if (workpiece.fragments && !this.fractured.has(workpiece)) {
@@ -74,20 +74,24 @@ export class SoundMonitor {
       }
 
       const physics = workpiece.physics
-      const bodies = workpiece.fragments?.map(({ body }) => body) ?? (physics?.kind === 'rigid' ? [physics.body] : [])
-      for (const body of bodies) this.observeBody(body, id, dt, seenBodies)
-
-      if (workpiece.surface && physics?.kind === 'deformable') this.observeSurface(workpiece, id, dt, seenSurfaces)
+      if (physics?.kind === 'rigid') this.observeBody(physics.body, id, dt)
+      for (const fragment of workpiece.fragments ?? []) this.observeBody(fragment.body, id, dt)
     }
-    this.bodies = seenBodies
+  }
+
+  observeSurfaces(workpieces: Iterable<WorkpieceInstance>, dt: number) {
+    const seenSurfaces = new Map<WorkpieceInstance, Surface>()
+    for (const workpiece of workpieces) {
+      if (workpiece.surface) this.observeSurface(workpiece, workpiece.definition.id as WorkpieceId, dt, seenSurfaces)
+    }
     this.surfaces = seenSurfaces
   }
 
-  private observeBody(body: RigidBody, material: WorkpieceId, dt: number, seen: Map<RigidBody, Tracked>) {
+  private observeBody(body: RigidBody, material: WorkpieceId, dt: number) {
     const { x, y, z } = body.linvel()
     const previous = this.bodies.get(body)
     const tracked = { vx: x, vy: y, vz: z, quietFor: (previous?.quietFor ?? impactCooldown) + dt }
-    seen.set(body, tracked)
+    this.bodies.set(body, tracked)
     if (!previous || body.isSleeping()) return
     const change = Math.hypot(x - previous.vx, y - previous.vy, z - previous.vz)
     if (change < impactThreshold || tracked.quietFor < impactCooldown) return

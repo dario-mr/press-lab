@@ -46,6 +46,7 @@ export class SandboxInteraction {
     private readonly orbit: RefObject<{ enabled: boolean } | null>,
     private readonly onSelect: (id?: number) => void,
     private readonly refresh: () => void,
+    readonly invalidate: () => void,
   ) {}
 
   connect() {
@@ -201,6 +202,7 @@ export class SandboxInteraction {
     drag.pose = pose
     if (valid) drag.lastValid = { pose, factor }
     const { mesh } = drag
+    this.invalidate()
     mesh.visible = true
     mesh.scale.setScalar(factor)
     mesh.position.copy(pose.position)
@@ -304,6 +306,7 @@ export class SandboxInteraction {
   }
 
   private hideNewPreview(drag: Extract<Drag, { kind: 'new' }>) {
+    this.invalidate()
     drag.mesh.visible = false
     drag.lastValid = undefined
     delete this.canvas.dataset.placement

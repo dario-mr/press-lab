@@ -2,11 +2,11 @@ import { Quaternion, Vector3 } from 'three'
 import { EventQueue, type Collider, type TempContactForceEvent, type World } from '@dimforge/rapier3d-compat'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
-import { findPlacement, type Placement } from './placement'
+import { findPlacement, occupiedBounds, type Placement } from './placement'
 import { createPlacementDraft, createResizeDraft, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
 import { closedGap, pressSettings, type PressCommand } from './PressController'
 import { SoundMonitor, type MachineSound } from './soundEvents'
-import { defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
+import { defaultSolverIterations, fixedStep, openPlateY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 import { createTrial, disposeTrial, setCrossingRecovery, settleSteps, type Specimen } from './trial'
 
 export const simulationSpeeds = [1, 0.5, 0.25] as const
@@ -27,8 +27,6 @@ export class PressSimulation {
   private trial: ReturnType<typeof createTrial>
   private readonly events: EventQueue
   private experiment = false
-  // Clearance that protects the experiment's objects during a run; manual travel may go lower.
-  private runGap = closedGap
   private crossingRecovery?: { world: World; enabled: boolean }
   private draft?: PlacementDraft
   private revision = 0
@@ -36,6 +34,7 @@ export class PressSimulation {
   private cycle?: Cycle
   private idleSteps = 0
   private stillSteps = 0
+  private stillGap = 0
   private cycleTravel = 0
   private accumulator = 0
   private simulationSpeed: SimulationSpeed = 1
@@ -46,7 +45,6 @@ export class PressSimulation {
   private readonly sounds = new SoundMonitor()
   private performance = { frames: 0, steps: 0, solverMs: 0, elapsed: 0 }
   private metrics = { fps: 0, stepRate: 0, solverMs: 0, solverStepMs: undefined as number | undefined }
-  paused = false
   plateY = openPlateY
   contactLoad = 0
 
@@ -80,10 +78,6 @@ export class PressSimulation {
     return this.cycle !== undefined && this.cycle !== 'complete'
   }
 
-  private get canPauseOrResume() {
-    return this.paused || this.cycleActive || this.press.command !== 'stop'
-  }
-
   private get stalled() {
     return this.press.command === 'lower' && !this.press.atBottom && this.stillSteps >= stallSteps
   }
@@ -102,8 +96,8 @@ export class PressSimulation {
     return this.press.atTop ? 'Ready' : 'Holding'
   }
 
-  private get running() {
-    if (this.draft || this.paused) return false
+  get running() {
+    if (this.disposed || this.draft) return false
     if (this.cycleActive || this.idleSteps > 0 || this.press.command !== 'stop') return true
     for (const workpiece of this.workpieces.values()) {
       if (workpiece.awake) return true
@@ -267,14 +261,7 @@ export class PressSimulation {
 
   clear() {
     if (this.disposed || this.draft) return
-    const openForPlacement = this.canSpawn
-    for (const instance of this.workpieces.values()) instance.dispose()
-    this.trial.workpieces.clear()
-    this.move('stop')
-    this.paused = false
-    this.accumulator = 0
-    this.configureExperiment(openForPlacement)
-    this.revision++
+    this.resetExperiment()
   }
 
   resetExperiment() {
@@ -287,22 +274,27 @@ export class PressSimulation {
     this.referenceHeight = undefined
     this.contactLoad = 0
 
-    let minGap: number | undefined
-    for (const { definition, lifecycle } of this.workpieces.values()) {
-      // The can's larger clearance also protects it when loaded by another workpiece.
-      if (lifecycle === 'active' || definition.behaviours.includes('brittle')) {
-        const clearance = definition.press?.minGap
-        if (clearance !== undefined) minGap = Math.max(minGap ?? clearance, clearance)
-      }
-    }
-    this.runGap = minGap ?? closedGap
-    this.press.setTravelLimits(this.cycleActive ? this.runGap : closedGap, experimentOpenGap)
+    this.press.setTravelLimits(this.cycleActive ? this.strokeLimit() ?? closedGap : closedGap, experimentOpenGap)
     // Only switching into experiment mode opens the press; later edits leave the plate where it is.
     if (openForPlacement && entering && this.plateY < experimentOpenGap + plateHalfHeight) {
       this.plateY = experimentOpenGap + plateHalfHeight
       this.trial.plate.setTranslation({ x: 0, y: this.plateY, z: 0 }, true)
       this.press.move('stop')
     }
+  }
+
+  // Check at the start of the stroke, after objects have had a chance to roll or settle.
+  private strokeLimit() {
+    let limit: number | undefined
+    let overlaps = false
+    for (const piece of this.workpieces.values()) {
+      const { min, max } = occupiedBounds(piece)
+      if (max.x < -plateHalfWidth || min.x > plateHalfWidth || max.z < -1 || min.z > 1) continue
+      overlaps = true
+      const clearance = piece.definition.press?.minGap
+      if (clearance !== undefined) limit = Math.max(limit ?? clearance, clearance)
+    }
+    return overlaps ? limit ?? closedGap : undefined
   }
 
   reset(specimen?: Specimen) {
@@ -340,7 +332,6 @@ export class PressSimulation {
     if (experiment) this.configureExperiment(true)
     this.revision++
     this.cycle = undefined
-    this.paused = false
     this.idleSteps = 0
     this.stillSteps = 0
     this.cycleTravel = 0
@@ -387,18 +378,28 @@ export class PressSimulation {
     this.resetTiming()
   }
 
-  toggleRun() {
-    if (this.draft) return
-    if (this.canPauseOrResume) {
-      this.paused = !this.paused
-      this.accumulator = 0
-      this.resetTiming()
-      return
-    }
+  resetPress() {
+    if (this.disposed || this.draft) return
+    const { plate, world } = this.trial
+    this.plateY = this.press.maxGap + plateHalfHeight
+    plate.setTranslation({ x: 0, y: this.plateY, z: 0 }, true)
+    plate.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    world.propagateModifiedBodyPositionsToColliders()
+    this.move('stop')
+    this.accumulator = 0
+    this.contactLoad = 0
+    this.referenceHeight = undefined
+    for (const piece of this.workpieces.values()) piece.wakeUp()
+  }
 
+  // Automatic specimen cycles are used by physics tests only.
+  startCycle() {
+    if (this.disposed || this.draft || this.cycleActive || this.press.command !== 'stop') return
     if (this.experiment) {
-      if (this.workpieces.size === 0 || !this.press.atTop) return
-      this.press.setTravelLimits(this.runGap, this.press.maxGap)
+      if (!this.press.atTop) return
+      const limit = this.strokeLimit()
+      if (limit === undefined) return
+      this.press.setTravelLimits(limit, this.press.maxGap)
     } else {
       if (!this.workpiece?.definition.press?.cycle) return
       this.reset()
@@ -497,9 +498,18 @@ export class PressSimulation {
     if (this.experiment) this.stepExperiment()
     else this.stepSingleWorkpiece()
     for (const workpiece of this.workpieces.values()) workpiece.updateBuckling()
+    this.sounds.observeRigidBodies(this.workpieces.values(), fixedStep)
 
     const press = this.press
-    this.stillSteps = press.stopped ? this.stillSteps + 1 : 0
+    // A soft stack can vibrate around a fixed height. Measure net travel over
+    // the stall window instead of requiring perfectly quiet consecutive ticks.
+    const gap = press.gap
+    if (!this.stillSteps || Math.abs(gap - this.stillGap) > 0.012 * stallSteps * fixedStep) {
+      this.stillGap = gap
+      this.stillSteps = 1
+    } else {
+      this.stillSteps++
+    }
     if (this.idleSteps > 0) this.idleSteps--
     // Measure the requested stroke so a slowly yielding specimen cannot delay the test indefinitely.
     if (this.cycle === 'lowering') this.cycleTravel += press.speed * fixedStep
@@ -527,18 +537,18 @@ export class PressSimulation {
   }
 
   advance(delta: number) {
-    if (this.disposed || !Number.isFinite(delta) || delta <= 0) return
+    if (this.disposed || !Number.isFinite(delta) || delta <= 0) return 0
 
     const sample = this.performance
     sample.frames++
     sample.elapsed += delta
     if (!this.running) {
       this.accumulator = 0
-      return
+      return 0
     }
 
     this.accumulator += Math.min(delta, 0.05) * this.simulationSpeed
-    if (this.accumulator < fixedStep) return
+    if (this.accumulator < fixedStep) return 0
     const started = performance.now()
     let elapsed = 0
     let simulated = 0
@@ -560,7 +570,8 @@ export class PressSimulation {
 
     sample.solverMs += elapsed
     this.refreshGeometry()
-    this.sounds.observe(this.workpieces.values(), simulated)
+    this.sounds.observeSurfaces(this.workpieces.values(), simulated)
+    return simulated
   }
 
   /** Sound events produced since the last call, in simulation order. */
@@ -615,7 +626,6 @@ export class PressSimulation {
       solverMs: this.running ? this.metrics.solverMs : 0,
       solverStepMs: this.running ? this.metrics.solverStepMs : undefined,
       phase: this.phase,
-      paused: this.paused,
       simulationSpeed: this.simulationSpeed,
       substeps: this.substeps,
       solverIterations: this.solverIterations,
@@ -630,7 +640,9 @@ export class PressSimulation {
       placing: Boolean(this.draft),
       specimen: this.specimen,
       cycleActive: this.cycleActive,
-      canPauseOrResume: this.canPauseOrResume,
+      canStartCycle: this.experiment
+        ? this.press.atTop && this.strokeLimit() !== undefined
+        : Boolean(this.workpiece?.definition.press?.cycle),
       command: this.press.command,
       speed: this.press.speed,
       maxForce: this.press.maxForce,

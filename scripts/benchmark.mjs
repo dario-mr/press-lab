@@ -12,11 +12,13 @@ function percentile(samples, fraction) {
 }
 
 function measureFrames(simulation, count, frames) {
+  let simulated = 0
   for (let i = 0; i < count; i++) {
     const start = performance.now()
-    simulation.advance(frameDelta)
+    simulated += simulation.advance(frameDelta)
     frames.push(performance.now() - start)
   }
+  return simulated
 }
 
 function measureStroke(simulation, command, frames) {
@@ -35,9 +37,17 @@ function measureEightBalls(simulation) {
   const loaded = []
   measureFrames(simulation, 120, settling)
   simulation.move('lower')
+  const startGap = simulation.press.gap
+  let simulated = 0
   for (let frame = 0; frame < 480 && simulation.press.gap > 0.88; frame++) {
-    measureFrames(simulation, 1, lowering)
+    simulated += measureFrames(simulation, 1, lowering)
   }
+  const elapsed = lowering.length * frameDelta
+  console.log({
+    simulatedSecondsPerInputSecond: +(simulated / elapsed).toFixed(3),
+    travelMetersPerInputSecond: +((startGap - simulation.press.gap) / elapsed).toFixed(3),
+    requestedMetersPerSecond: simulation.press.speed,
+  })
   measureFrames(simulation, 90, loaded)
   return Object.entries({ settling, lowering, loaded }).map(([phase, frames]) => ({
     phase,
