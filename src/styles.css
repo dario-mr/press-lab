@@ -297,6 +297,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   color: #fff2c6;
 }
 
+.press-heads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
+.press-heads button { flex-direction: column; gap: 2px; min-height: 44px; padding: 4px 2px; font-size: 11px; }
+.press-heads svg { width: 20px; height: 18px; fill: currentColor; }
+.press-heads button[aria-pressed="true"] { background: #49371c; border-color: var(--amber); color: #fff2c6; }
 .sliders { display: grid; gap: 12px; margin-top: 14px; font-size: 13px; }
 .sliders label { display: grid; gap: 6px; }
 .sliders label > span { display: flex; justify-content: space-between; gap: 7px; }

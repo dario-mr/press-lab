@@ -156,7 +156,8 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
     const running = simulation.running
     // Let short-lived visual effects finish even after the solver sleeps.
     const dt = running ? elapsed : Math.min(delta, 0.05) * simulation.timeScale
-    const emitting = particles.update(simulation.workpieces, simulation.plateY, camera, dt)
+    // Only the flat platen roofs the bed; dust rises freely past a narrow head.
+    const emitting = particles.update(simulation.workpieces, simulation.press.head === 'flat' ? simulation.plateY : Infinity, camera, dt)
     if (running || emitting) invalidate()
     if (stepping.current && (!running || performance.now() - lastRefresh.current >= 120)) {
       lastRefresh.current = performance.now()

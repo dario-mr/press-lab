@@ -13,5 +13,5 @@
 - [x] **11. Restore object** — Restore a damaged object at its last placed position, rotation and size.
 - [x] **12. Sound overhaul** — Added spatial audio that follows the camera, layered body and debris sounds for heavy and brittle materials, and hydraulic strain under load.
 - [ ] **13. Replay and recording** — Replay the last crush from different angles, scrub through it and export a video.
-- [ ] **14. Press customization** — Add interchangeable flat plates, pointed tips, wedges and cylindrical heads with distinct contact physics.
+- [x] **14. Press customization** — Added interchangeable flat, pointed, wedge and cylindrical heads; each has its own contact shape, and sharper heads concentrate the load so brittle objects break at lower force.
 - [ ] **15. Code architecture** — Separate simulation responsibilities, simplify adding materials and automate performance regression tests.

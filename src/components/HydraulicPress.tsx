@@ -1,8 +1,9 @@
 import { RoundedBox } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
-import type { Group, Mesh, MeshStandardMaterial } from 'three'
+import { ExtrudeGeometry, Shape, type Group, type Mesh, type MeshStandardMaterial } from 'three'
 import { surfaceNoise } from './surfaceNoise'
+import { pressHeads, ramRadius } from '../simulation/pressHeads'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { openPlateY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 
@@ -55,7 +56,8 @@ const steel = { color: '#9aaab0', metalness: 0.8, roughness: 0.32, onBeforeCompi
 const chrome = { color: '#c4d2d7', metalness: 0.94, roughness: 0.16 }
 const black = { color: '#252d30', metalness: 0.26, roughness: 0.57 }
 
-const glandY = 2.19
+// The cylinder's flange and gland sit high enough to clear the flat plate's carriage when fully open.
+const glandY = 2.27
 const crossbeamWidth = 2.78
 const crossbeamDepth = 0.68
 const crossbeamFront = crossbeamDepth / 2
@@ -64,6 +66,12 @@ const baseWidth = 2.84
 const baseHeight = 0.325
 const baseTopY = -0.18
 const baseCollarHeight = 0.16
+
+const { point, wedge, cylinder } = pressHeads
+const wedgeGeometry = new ExtrudeGeometry(
+  new Shape().moveTo(-wedge.halfWidth, wedge.length).lineTo(0, 0).lineTo(wedge.halfWidth, wedge.length).closePath(),
+  { depth: wedge.halfLength * 2, bevelEnabled: false },
+).translate(0, -plateHalfHeight, -wedge.halfLength)
 
 function Block({ size, at = [0, 0, 0], finish = iron, radius = 0.025 }: {
   size: Dimensions
@@ -96,13 +104,18 @@ function Cylinder({ radius, length, at, finish = iron, rotation = [0, 0, 0], seg
 
 export function HydraulicPress({ simulation }: { simulation: PressSimulation }) {
   const moving = useRef<Group>(null)
+  const platen = useRef<Group>(null)
+  const heads = useRef<Group>(null)
   const rod = useRef<Mesh>(null)
 
   useFrame(() => {
     const y = simulation.plateY
+    const { head, headDepth } = simulation.press
     if (moving.current) moving.current.position.y = y
+    if (platen.current) platen.current.visible = head === 'flat'
+    for (const mesh of heads.current?.children ?? []) mesh.visible = mesh.name === head
     if (rod.current) {
-      const bottom = y + plateHalfHeight
+      const bottom = y + headDepth + plateHalfHeight
       rod.current.position.y = (glandY + bottom) / 2
       rod.current.scale.y = glandY - bottom
     }
@@ -140,21 +153,38 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
             segments={6} rotation={[Math.PI / 2, 0, 0]} />
         </group>
       ))}
-      <Cylinder radius={0.238} length={0.36} at={[0, 2.39, 0]} />
-      <Cylinder radius={0.267} length={0.088} at={[0, 2.226, 0]} finish={steel} />
+      <Cylinder radius={0.238} length={0.36} at={[0, 2.47, 0]} />
+      <Cylinder radius={0.267} length={0.088} at={[0, glandY + 0.036, 0]} finish={steel} />
       <Cylinder radius={0.18} length={0.028} at={[0, glandY - 0.016, 0]} finish={black} />
       <mesh ref={rod} castShadow receiveShadow>
-        <cylinderGeometry args={[0.138, 0.138, 1, 40]} />
+        <cylinderGeometry args={[ramRadius, ramRadius, 1, 40]} />
         <meshStandardMaterial {...chrome} />
       </mesh>
 
       <group ref={moving} position={[0, openPlateY, 0]}>
-        {[-1, 1].map((side) => (
-          <Block key={side} size={[0.27, 0.22, 0.37]} at={[side * 1.11, 0.035, 0]} />
-        ))}
-        <Block size={[2.34, 0.12, 0.45]} at={[0, 0.09, 0]} />
-        <Cylinder radius={0.207} length={0.075} at={[0, 0.12, 0]} finish={steel} />
-        <Block size={[plateHalfWidth * 2, plateHalfHeight * 2, plateDepth]} finish={steel} radius={0.02} />
+        {/* The flat plate comes with its carriage; any other head replaces both on the ram's end. */}
+        <group ref={platen}>
+          {[-1, 1].map((side) => (
+            <Block key={side} size={[0.27, 0.22, 0.37]} at={[side * 1.11, 0.035, 0]} />
+          ))}
+          <Block size={[2.34, 0.12, 0.45]} at={[0, 0.09, 0]} />
+          <Cylinder radius={0.207} length={0.075} at={[0, 0.12, 0]} finish={steel} />
+          <Block size={[plateHalfWidth * 2, plateHalfHeight * 2, plateDepth]} finish={steel} radius={0.02} />
+        </group>
+        {/* Each head matches its collider in pressHeads, from its tip up to the ram. */}
+        <group ref={heads}>
+          <mesh name="point" visible={false} position={[0, point.length / 2 - plateHalfHeight, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[point.radius, 0, point.length, 48]} />
+            <meshStandardMaterial {...chrome} />
+          </mesh>
+          <mesh name="wedge" visible={false} geometry={wedgeGeometry} castShadow receiveShadow>
+            <meshStandardMaterial {...chrome} />
+          </mesh>
+          <group name="cylinder" visible={false}>
+            <Cylinder radius={cylinder.radius} length={cylinder.length} at={[0, cylinder.length / 2 - plateHalfHeight, 0]}
+              finish={chrome} segments={40} />
+          </group>
+        </group>
       </group>
     </group>
   )

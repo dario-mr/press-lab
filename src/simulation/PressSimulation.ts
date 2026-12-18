@@ -12,6 +12,7 @@ import { closedGap, pressSettings, type PressCommand } from './PressController'
 import { captureScene, restoreScene, SceneHistory, type SceneState } from './sceneState'
 import { stepCompression } from './compression'
 import { SoundMonitor, type MachineSound } from './soundEvents'
+import { pressHeadIds, pressHeads, type PressHead } from './pressHeads'
 import { defaultSolverIterations, fixedStep, floorY, openPlateY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 import { createTrial, disposeTrial, setCrossingRecovery, settleSteps, type Specimen } from './trial'
 
@@ -275,7 +276,7 @@ export class PressSimulation {
           if (!drafts.every((draft, i) => {
             const box = placedBounds(draft, poses[i])
             if (surface === 0 && (box.min.x < -plateHalfWidth || box.max.x > plateHalfWidth || box.min.z < -1 || box.max.z > 1)) return false
-            return validatePlacement(draft, poses[i], this.press.gap, this.workpieces.values())
+            return validatePlacement(draft, poses[i], this.press, this.workpieces.values())
           })) continue
           const before = this.saveScene()
           try {
@@ -317,11 +318,11 @@ export class PressSimulation {
     if (draft.companions) {
       const group = [draft, ...draft.companions]
       const others = [...this.workpieces.values()].filter(item => !group.some(d => d.source === item))
-      return group.every(item => validatePlacement(item, translatedPose(draft, pose, item), this.press.gap, others))
+      return group.every(item => validatePlacement(item, translatedPose(draft, pose, item), this.press, others))
     }
     const size = (draft.definition.size?.factor ?? 1) * factor
     return size >= workpieceScaleLimits.min && size <= workpieceScaleLimits.max
-      && validatePlacement(draft, pose, this.press.gap, this.workpieces.values(), factor)
+      && validatePlacement(draft, pose, this.press, this.workpieces.values(), factor)
   }
 
   alignDraft(draft: PlacementDraft, pose: WorkpiecePose) {
@@ -386,7 +387,7 @@ export class PressSimulation {
     // Validate the fresh geometry, ignoring only the object being replaced.
     const draft = createPlacementDraft(source.definition, pose)
     const others = [...this.workpieces.values()].filter(piece => piece !== source)
-    if (!validatePlacement(draft, pose, this.press.gap, others)) return
+    if (!validatePlacement(draft, pose, this.press, others)) return
 
     const before = this.saveScene()
     const fresh = this.addWorkpiece(source.definition, pose)
@@ -433,13 +434,46 @@ export class PressSimulation {
     this.referenceHeight = undefined
     this.contactLoad = 0
 
-    this.press.setTravelLimits(this.cycleActive ? this.strokeLimit() ?? closedGap : closedGap, experimentOpenGap)
+    this.press.setTravelLimits(this.cycleActive ? this.strokeLimit() ?? closedGap : closedGap, this.openGap)
     // Only switching into experiment mode opens the press; later edits leave the plate where it is.
-    if (openForPlacement && entering && this.plateY < experimentOpenGap + plateHalfHeight) {
-      this.plateY = experimentOpenGap + plateHalfHeight
+    if (openForPlacement && entering && this.plateY < this.openGap + plateHalfHeight) {
+      this.plateY = this.openGap + plateHalfHeight
       this.trial.plate.setTranslation({ x: 0, y: this.plateY, z: 0 }, true)
       this.press.move('stop')
     }
+  }
+
+  // The ram's end opens just under the gland, so a longer head opens to a lower tip.
+  private get openGap() {
+    return experimentOpenGap - this.press.headDepth
+  }
+
+  // An open press stays open. Mid-stroke a new head keeps the tip where it is and rises only clear
+  // of anything beneath it. Undefined when even the fully open position would not clear.
+  private headTip(head: PressHead) {
+    const { depth, footprint: [halfX, halfZ] } = pressHeads[head]
+    const maxGap = this.experiment ? experimentOpenGap - depth : this.press.maxGap
+    let tip = this.press.atTop ? maxGap : Math.min(this.press.gap, maxGap)
+    for (const piece of this.workpieces.values()) {
+      const { min, max } = occupiedBounds(piece)
+      if (max.x > -halfX && min.x < halfX && max.z > -halfZ && min.z < halfZ) tip = Math.max(tip, max.y + 0.005)
+    }
+    return tip <= maxGap ? tip : undefined
+  }
+
+  canFitHead(head: PressHead) {
+    return !this.disposed && !this.draft && !this.cycleActive && this.headTip(head) !== undefined
+  }
+
+  setHead(head: PressHead) {
+    if (head === this.press.head || !this.canFitHead(head)) return
+    const tip = this.headTip(head)!
+    this.checkpoint()
+    this.press.fitHead(head)
+    if (this.experiment) this.press.setTravelLimits(this.press.minGap, this.openGap)
+    this.placePlate(tip)
+    this.contactLoad = 0
+    for (const piece of this.workpieces.values()) piece.wakeUp()
   }
 
   // Check at the start of the stroke, after objects have had a chance to roll or settle.
@@ -469,6 +503,7 @@ export class PressSimulation {
     try {
       next.controller.setSpeed(this.press.speed)
       next.controller.setMaxForce(this.press.maxForce)
+      next.controller.fitHead(this.press.head)
       next.world.timestep = fixedStep / this.substeps
       next.world.numSolverIterations = this.solverIterations
       plateY = next.plate.translation().y
@@ -553,16 +588,20 @@ export class PressSimulation {
   resetPress() {
     if (this.disposed || this.draft) return
     this.checkpoint()
-    const { plate, world } = this.trial
-    this.plateY = this.press.maxGap + plateHalfHeight
-    plate.setTranslation({ x: 0, y: this.plateY, z: 0 }, true)
-    plate.setLinvel({ x: 0, y: 0, z: 0 }, true)
-    world.propagateModifiedBodyPositionsToColliders()
-    this.move('stop')
+    this.placePlate(this.press.maxGap)
     this.accumulator = 0
     this.contactLoad = 0
     this.referenceHeight = undefined
     for (const piece of this.workpieces.values()) piece.wakeUp()
+  }
+
+  private placePlate(gap: number) {
+    const { plate, world } = this.trial
+    this.plateY = gap + plateHalfHeight
+    plate.setTranslation({ x: 0, y: this.plateY, z: 0 }, true)
+    plate.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    world.propagateModifiedBodyPositionsToColliders()
+    this.move('stop')
   }
 
   // Automatic specimen cycles are used by physics tests only.
@@ -782,6 +821,8 @@ export class PressSimulation {
       command: this.press.command,
       speed: this.press.speed,
       maxForce: this.press.maxForce,
+      head: this.press.head,
+      fittableHeads: pressHeadIds.filter(head => this.canFitHead(head)),
       atTop: this.press.atTop,
       atBottom: this.press.atBottom,
     }

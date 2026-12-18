@@ -14,7 +14,7 @@ async function sandbox(page: Page) {
   await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(500)
   const box = (await canvas.boundingBox())!
   const camera = new PerspectiveCamera(36, box.width / box.height, 0.1, 60)
-  camera.position.set(3.8, 3.45, 7.6)
+  camera.position.set(0, 3.45, 8.5)
   camera.lookAt(0, 1.02, 0)
   camera.updateMatrixWorld()
   await expect(catalogue.getByRole('button', { name: 'Can', exact: true })).toBeEnabled()
@@ -283,7 +283,7 @@ test('moves a body directly, restores its last valid pose, duplicates and delete
   await page.mouse.down()
   await aim([0.38, 0.45, 0.79])
   await expect(canvas).toHaveAttribute('data-placement', 'valid')
-  await page.mouse.move(...project([1.13, 0.56, 0.58]))
+  await page.mouse.move(...project([0.86, 0.45, 0.3]))
   await expect(canvas).toHaveAttribute('data-placement', 'invalid')
   const marker = page.locator('.blocked-marker')
   await expect(marker).toBeVisible()

@@ -1,0 +1,141 @@
+import { init, Ray, type RigidBody, type RoundCylinder } from '@dimforge/rapier3d-compat'
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { pressHeadIds, pressHeads, ramRadius, type PressHead } from '../src/simulation/pressHeads'
+import { occupiedBounds } from '../src/simulation/placement'
+import { PressSimulation } from '../src/simulation/PressSimulation'
+import { fixedStep } from '../src/simulation/rig.mjs'
+
+let sim: PressSimulation
+beforeAll(async () => { await init() })
+beforeEach(() => { sim = new PressSimulation('empty') })
+afterEach(() => sim.dispose())
+
+function run(ticks: number) {
+  for (let i = 0; i < ticks; i++) sim.advance(fixedStep)
+  return sim.snapshot()
+}
+
+// Height at which a ray cast straight up first meets the solid tool, or Infinity if it passes.
+function underside(x: number, z = 0, plate = sim.press.headCollider!.parent()!) {
+  let lowest = Infinity
+  for (let i = 0; i < plate.numColliders(); i++) {
+    if (!plate.collider(i).isEnabled()) continue
+    const toi = plate.collider(i).castRay(new Ray({ x, y: -1, z }, { x: 0, y: 1, z: 0 }), 10, true)
+    if (toi >= 0) lowest = Math.min(lowest, toi - 1)
+  }
+  return lowest
+}
+
+it('replaces the flat plate and its carriage with each head on the end of the ram', () => {
+  const flatGap = sim.snapshot().gap
+  expect(sim.press.headCollider).toBeUndefined()
+  let plate: RigidBody | undefined
+  for (const head of ['point', 'wedge', 'cylinder'] as const) {
+    sim.setHead(head)
+    plate = sim.press.headCollider!.parent()!
+    const { gap, head: fitted } = sim.snapshot()
+    expect(fitted).toBe(head)
+    expect(plate.numColliders()).toBe(2)
+    // An open press stays open: the ram keeps its place, so a longer head opens its tip lower.
+    expect(gap).toBeCloseTo(flatGap - pressHeads[head].depth, 3)
+    expect(underside(0)).toBeCloseTo(gap, 2)
+    // Only the head is solid; nothing of the plate or its carriage remains beside it.
+    expect(underside(0.6)).toBe(Infinity)
+  }
+  // The punch is exactly as wide as the ram, its rounded edge included.
+  const punch = sim.press.headCollider!.shape as RoundCylinder
+  expect(punch.radius + punch.borderRadius).toBeCloseTo(ramRadius, 6)
+  expect(underside(ramRadius + 0.005)).toBe(Infinity)
+  sim.setHead('point')
+  // The cone narrows downwards.
+  expect(underside(pressHeads.point.radius * 0.6)).toBeGreaterThan(sim.snapshot().gap + 0.1)
+  sim.setHead('flat')
+  expect(sim.press.headCollider).toBeUndefined()
+  expect(plate!.numColliders()).toBe(1)
+  expect(sim.snapshot().gap).toBeCloseTo(flatGap, 3)
+  expect(underside(0.6, 0.6, plate)).toBeCloseTo(flatGap, 2)
+})
+
+it.each<[PressHead, boolean]>([['flat', false], ['cylinder', false], ['wedge', true], ['point', true]])(
+  'concentrates 700 N under a %s head: brick breaks %s', (head, breaks) => {
+    // The single-specimen trial reports the contact load.
+    sim.reset('brick')
+    sim.setHead(head)
+    expect(sim.press.head).toBe(head)
+    sim.setMaxForce(700)
+    sim.move('lower')
+    for (let i = 0; i < 900 && !sim.workpiece!.fragments; i++) run(1)
+    expect(sim.workpiece!.fragments?.length ?? 0).toBe(breaks ? workpieceDefinitions.brick.fracturePattern.length : 0)
+    if (!breaks) {
+      const held = sim.snapshot()
+      expect(held.phase).toBe('Force limited')
+      // The reading is the real force, never the concentrated one.
+      expect(held.contactLoad).toBeCloseTo(700, -1)
+    }
+  })
+
+it('swaps heads mid-stroke, keeping the tip unless something lies beneath it', () => {
+  sim.move('lower')
+  run(60)
+  sim.move('stop')
+  run(10)
+  const { gap } = sim.snapshot()
+  expect(sim.snapshot().fittableHeads).toEqual(pressHeadIds)
+  for (const head of ['point', 'flat'] as const) {
+    sim.setHead(head)
+    expect(sim.press.head).toBe(head)
+    expect(sim.snapshot().gap).toBeCloseTo(gap, 3)
+  }
+
+  sim.resetPress()
+  const brick = sim.spawn('brick', { x: 0, z: 0 })!
+  run(60)
+  sim.setMaxForce(300)
+  sim.move('lower')
+  for (let i = 0; i < 900 && sim.snapshot().phase !== 'Force limited'; i++) run(1)
+  const top = occupiedBounds(brick).max.y
+  expect(sim.snapshot().gap).toBeCloseTo(top, 1)
+  sim.setHead('point')
+  expect(sim.press.head).toBe('point')
+  // The point rests clear of the brick instead of appearing inside it.
+  expect(sim.snapshot().gap).toBeGreaterThanOrEqual(top)
+  expect(sim.snapshot().gap).toBeLessThan(top + 0.02)
+  expect(brick.fragments).toBeUndefined()
+})
+
+it('lets objects sit beside a narrow head where the carriage would be', () => {
+  sim.setHead('point')
+  const draft = sim.beginCataloguePlacement('brick')!
+  // Level with the ram's end, clear of the point, where the flat plate and carriage would be.
+  const beside = { ...draft.initialPose, position: { x: 0.6, y: sim.snapshot().gap + 0.2, z: 0 } }
+  expect(sim.validateDraft(draft, beside)).toBe(true)
+  expect(sim.validateDraft(draft, { ...beside, position: { ...beside.position, x: 0 } })).toBe(false)
+  sim.cancelPlacement(draft)
+  sim.setHead('flat')
+  expect(sim.validateDraft(sim.beginCataloguePlacement('brick')!, beside)).toBe(false)
+})
+
+it('refuses a head that even fully open would sit inside an object', () => {
+  const draft = sim.beginCataloguePlacement('brick')!
+  // Held in the air under the open plate, higher than any longer head's open tip.
+  sim.applyPlacement(draft, { ...draft.initialPose, position: { x: 0, y: 1.7, z: 0 } })
+  expect(sim.snapshot().fittableHeads).toEqual(['flat'])
+  sim.setHead('point')
+  expect(sim.press.head).toBe('flat')
+})
+
+it('restores the head with undo and saved scenes', () => {
+  sim.setHead('wedge')
+  const scene = sim.saveScene()
+  sim.setHead('cylinder')
+  sim.travelHistory('undo')
+  expect(sim.press.head).toBe('wedge')
+  expect(sim.press.headCollider!.parent()!.numColliders()).toBe(2)
+  expect(underside(0)).toBeCloseTo(sim.snapshot().gap, 2)
+
+  sim.setHead('flat')
+  expect(sim.loadScene(scene)).toBe(true)
+  expect(sim.snapshot().head).toBe('wedge')
+  expect(underside(0)).toBeCloseTo(sim.snapshot().gap, 2)
+})

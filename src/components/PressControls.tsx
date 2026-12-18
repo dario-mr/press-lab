@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useRef, type ButtonHTMLAttributes } from 'react'
 import { pressSettings, type PressCommand } from '../simulation/PressController'
+import { pressHeadIds, pressHeads, type PressHead } from '../simulation/pressHeads'
 import type { PressSimulation } from '../simulation/PressSimulation'
 
 type Snapshot = ReturnType<PressSimulation['snapshot']>
 type Direction = Exclude<PressCommand, 'stop'>
 type Hold = { direction: Direction; button: HTMLButtonElement; input: number | string }
+
+// Side profiles of each tool on the end of the ram.
+const headIcons: Record<PressHead, string> = {
+  flat: 'M8 0h4v4H8zM2 4h16v5H2z',
+  point: 'M8 0h4v6H8zM6 6h8l-4 11z',
+  wedge: 'M8 0h4v6H8zM3 6h14l-7 10z',
+  cylinder: 'M8 0h4v14H8z',
+}
 
 interface Props {
   simulation?: PressSimulation
@@ -146,6 +155,17 @@ export function PressControls({ simulation, readings, refresh, clearScene }: Pro
           onClick={() => { hold.current = null; clearScene() }}>
           Clear scene
         </button>
+      </div>
+      <div className="press-heads" role="group" aria-label="Press head">
+        {pressHeadIds.map(id => (
+          <button key={id} className="secondary-button" type="button" aria-pressed={readings?.head === id}
+            disabled={!canControl || !readings?.fittableHeads.includes(id)}
+            title={readings?.fittableHeads.includes(id) || readings?.head === id ? pressHeads[id].description : 'Something under the press leaves no room for this head'}
+            onClick={() => { simulation?.setHead(id); refresh() }}>
+            <svg viewBox="0 0 20 18" aria-hidden="true"><path d={headIcons[id]} /></svg>
+            {pressHeads[id].name}
+          </button>
+        ))}
       </div>
       <div className="sliders" aria-label="Actuator settings">
         <label>

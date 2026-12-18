@@ -1,3 +1,5 @@
+import RAPIER, { type Collider } from '@dimforge/rapier3d-compat'
+import { headColliderDesc, pressHeads, type PressHead } from './pressHeads'
 import { closedPlateY, defaultForce, openPlateY, plateHalfHeight, type createRig } from './rig.mjs'
 
 export type PressCommand = 'lower' | 'raise' | 'stop'
@@ -14,6 +16,8 @@ export class PressController {
   command: PressCommand = 'stop'
   speed = pressSettings.speed.initial
   maxForce = pressSettings.force.initial
+  head: PressHead = 'flat'
+  headCollider?: Collider
   private lowerGap: number
   private upperGap = openGap
 
@@ -35,6 +39,23 @@ export class PressController {
   }
 
   get maxGap() { return this.upperGap }
+
+  get headDepth() { return pressHeads[this.head].depth }
+
+  fitHead(head: PressHead) {
+    const { world, plate, plateCollider } = this.rig
+    // A restored world already carries a head; replace whatever hangs below the platen.
+    for (let i = plate.numColliders() - 1; i >= 0; i--) {
+      const collider = plate.collider(i)
+      if (collider.handle !== plateCollider.handle) world.removeCollider(collider, false)
+    }
+    // A head replaces the flat plate and its carriage; only the head itself is solid.
+    plateCollider.setEnabled(head === 'flat')
+    const desc = headColliderDesc(head)
+    this.headCollider = desc && world.createCollider(desc.setDensity(0)
+      .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(0), plate)
+    this.head = head
+  }
 
   get atTop() {
     return this.gap >= this.maxGap - 0.001 && this.stopped

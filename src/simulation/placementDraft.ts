@@ -3,7 +3,8 @@ import { volumeSurface } from '../objects/catalogueGeometry'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
 import { occupiedBounds } from './placement'
-import { floorY, plateHalfWidth } from './rig.mjs'
+import { pressHeads, type PressHead } from './pressHeads'
+import { floorY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 
 const tolerance = 0.003
 const clearance = 0.008
@@ -145,16 +146,19 @@ export function supportedBottom(source: WorkpieceInstance, items: Iterable<Workp
   return bottom < height - tolerance ? height + clearance : bottom
 }
 
-export function validatePlacement(draft: PlacementDraft, pose: WorkpiecePose, gap: number, items: Iterable<WorkpieceInstance>, factor = 1) {
+export function validatePlacement(draft: PlacementDraft, pose: WorkpiecePose, press: { gap: number; head: PressHead }, items: Iterable<WorkpieceInstance>, factor = 1) {
   const box = placedBounds(draft, pose, factor)
   if (box.isEmpty() || box.min.y < floorY - tolerance
     || box.min.x < -32.5 || box.max.x > 32.5 || box.min.z < -32.5 || box.max.z > 32.5) return false
   if (fixedObstacles.some((obstacle) => intersects(box, obstacle))) return false
+  const { gap, head } = press
+  const { depth, footprint: [halfX, halfZ] } = pressHeads[head]
+  const ramEnd = gap + depth + 2 * plateHalfHeight
   const movingObstacles = [
-    obstacle([-plateHalfWidth, gap, -1], [plateHalfWidth, gap + 0.2, 1]),
-    obstacle([-1.245, gap + 0.025, -0.225], [1.245, gap + 0.25, 0.225]),
-    obstacle([-0.27, gap + 0.2, -0.27], [0.27, 2.39, 0.27]),
+    obstacle([-halfX, gap, -halfZ], [halfX, ramEnd, halfZ]),
+    obstacle([-0.27, ramEnd, -0.27], [0.27, 2.39, 0.27]),
   ]
+  if (head === 'flat') movingObstacles.push(obstacle([-1.245, gap + 0.025, -0.225], [1.245, gap + 0.25, 0.225]))
   if (movingObstacles.some((obstacle) => intersects(box, obstacle))) return false
   for (const other of items) {
     if (other !== draft.source && intersects(box, boundsFor(other))) return false

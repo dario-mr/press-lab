@@ -29,7 +29,7 @@ type Drag = {
 )
 type Press = { pointerId: number; x: number; y: number; source?: number; grab?: Grab }
 
-export const homePosition: [number, number, number] = [3.8, 3.45, 7.6]
+export const homePosition: [number, number, number] = [0, 3.45, 8.5]
 export const homeTarget: [number, number, number] = [0, 1.02, 0]
 const up = new Vector3(0, 1, 0)
 const threshold = 4

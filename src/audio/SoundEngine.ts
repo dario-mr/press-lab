@@ -32,7 +32,7 @@ function attackOffset(buffer: AudioBuffer) {
   return first === buffer.length ? 0 : Math.max(0, first / buffer.sampleRate - 0.008)
 }
 
-const cylinder = { x: 0, y: 2.39, z: 0 }
+const cylinder = { x: 0, y: 2.47, z: 0 }
 
 // Full level within a few metres; the home view, about 9 m away, hears a little over half.
 const spatial = (context: AudioContext, { x, y, z }: Vector) => new PannerNode(context, {
