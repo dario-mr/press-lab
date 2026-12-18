@@ -1,4 +1,4 @@
-import type { RigidBody } from '@dimforge/rapier3d-compat'
+import type { RigidBody, Vector } from '@dimforge/rapier3d-compat'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 
@@ -8,6 +8,8 @@ export interface SoundEvent {
   material: WorkpieceId
   intensity: number
   fragment?: boolean
+  /** World position the sound comes from. */
+  position: Vector
 }
 
 export interface MachineSound {
@@ -29,6 +31,11 @@ const crushFraction = 0.04
 const crunchStrain = 0.5
 const crunchInterval = 0.12 // seconds between crunches while a shell keeps folding
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
+// Copied, so a solver that reuses its vectors cannot move a queued sound.
+const at = ({ x, y, z }: Vector): Vector => ({ x, y, z })
+// A broken object no longer has a body of its own; its first piece stands in for it.
+const positionOf = (piece: WorkpieceInstance) =>
+  at(piece.pose?.position ?? piece.fragments?.[0]?.body.translation() ?? { x: 0, y: 0, z: 0 })
 
 interface Tracked {
   vx: number
@@ -62,7 +69,7 @@ export class SoundMonitor {
     this.falls.delete(piece)
     this.surfaces.delete(piece)
     if (piece.physics?.kind === 'rigid') this.bodies.delete(piece.physics.body)
-    this.emit({ kind: 'place', material: piece.definition.id, intensity: 0.65 })
+    this.emit({ kind: 'place', material: piece.definition.id, intensity: 0.65, position: positionOf(piece) })
   }
 
   private emit(event: SoundEvent) {
@@ -83,36 +90,38 @@ export class SoundMonitor {
       const id = workpiece.definition.id
       if (!workpiece.fragments && workpiece.cracking > 0.15 && !this.cracked.has(workpiece)) {
         this.cracked.add(workpiece)
-        this.emit({ kind: 'crack', material: id, intensity: 0.7 })
+        this.emit({ kind: 'crack', material: id, intensity: 0.7, position: positionOf(workpiece) })
       }
       if (workpiece.fragments) {
         const previous = this.fragmentCounts.get(workpiece) ?? workpiece.restoredFragments?.length
         const count = workpiece.fragments.length
         if (count > (previous ?? 0)) {
-          if (id === 'laptop' && count === 2) this.emit({ kind: 'buckle', material: id, intensity: 0.66 })
+          const position = positionOf(workpiece)
+          if (id === 'laptop' && count === 2) this.emit({ kind: 'buckle', material: id, intensity: 0.66, position })
           else if (!previous || (id === 'laptop' && previous === 2)) {
-            this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4) })
-          } else this.emit({ kind: 'crack', material: id, intensity: 0.55, fragment: true })
+            this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4), position })
+          } else this.emit({ kind: 'crack', material: id, intensity: 0.55, fragment: true, position })
           this.fragmentCounts.set(workpiece, count)
         }
       }
 
       const physics = workpiece.physics
       if (physics?.kind === 'rigid') this.observeBody(physics.body, id, dt)
-      if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass().y, dt)
+      if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass(), dt)
       for (const fragment of workpiece.fragments ?? []) this.observeBody(fragment.body, id, dt, true)
     }
   }
 
   // Elastic bodies stop over several ticks. Use their incoming speed for
   // loudness and the first rapid deceleration for the timing of the hit.
-  private observeFall(piece: WorkpieceInstance, material: WorkpieceId, y: number, dt: number) {
+  private observeFall(piece: WorkpieceInstance, material: WorkpieceId, centre: Vector, dt: number) {
+    const { y } = centre
     const last = this.falls.get(piece)
     const speed = last && (last.y - y) / dt
     let quietFor = (last?.quietFor ?? impactCooldown) + dt
     if (last?.speed !== undefined && speed !== undefined && last.speed > 0.65 &&
         last.speed - speed > 0.18 && quietFor >= impactCooldown) {
-      this.emit({ kind: 'impact', material, intensity: clamp(last.speed / 4) })
+      this.emit({ kind: 'impact', material, intensity: clamp(last.speed / 4), position: at(centre) })
       quietFor = 0
     }
     this.falls.set(piece, { y, speed, quietFor })
@@ -137,7 +146,7 @@ export class SoundMonitor {
     tracked.quietFor = 0
     // Heavier bodies sound louder for the same velocity change.
     const intensity = clamp((change / 3) * Math.min(1.5, 0.5 + Math.sqrt(body.mass())))
-    this.emit({ kind: 'impact', material, intensity, fragment })
+    this.emit({ kind: 'impact', material, intensity, fragment, position: at(body.translation()) })
   }
 
   // Shells crunch for as long as they keep folding. Elastic objects sound once when a crush
@@ -172,7 +181,7 @@ export class SoundMonitor {
       if (plastic - tracked.plastic < crunchStrain || tracked.sinceSound < crunchInterval) return
       tracked.plastic = plastic
       tracked.sinceSound = 0
-      this.emit({ kind: 'buckle', material, intensity: clamp(0.5 + rate) })
+      this.emit({ kind: 'buckle', material, intensity: clamp(0.5 + rate), position: positionOf(workpiece) })
       return
     }
 
@@ -192,7 +201,7 @@ export class SoundMonitor {
     const kind = behaviours.includes('mechanical') ? 'spring' : 'squish'
     // Landing already plays the material's impact. Re-arm on rebound as usual.
     if ((this.falls.get(workpiece)?.quietFor ?? Infinity) >= impactCooldown) {
-      this.emit({ kind, material, intensity: clamp(rate / 0.8) })
+      this.emit({ kind, material, intensity: clamp(rate / 0.8), position: positionOf(workpiece) })
     }
     tracked.armed = false
     tracked.low = height

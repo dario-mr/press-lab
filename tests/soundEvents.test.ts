@@ -47,6 +47,9 @@ it('reports placement, one can buckle, fracture and debris impacts from the simu
   expect(kinds('impact').length).toBeGreaterThan(0)
   for (const event of heard) expect(event.intensity).toBeGreaterThanOrEqual(0)
   for (const event of heard) expect(event.intensity).toBeLessThanOrEqual(1)
+  // Everything is heard from inside the press bay, not the world origin by default.
+  for (const event of heard) expect(Math.hypot(event.position.x, event.position.z)).toBeLessThan(3)
+  expect(kinds('fracture')[0].position.y).toBeGreaterThan(-0.6)
 
   simulation.resetPress()
   expect(simulation.machineSound).toEqual({ motor: 0, strain: 0 })
@@ -155,11 +158,13 @@ it.each([20, 30, 60, 120])('only sounds a dropped brick on contact at %i FPS', (
   for (let frame = 0; frame < fps; frame++) {
     simulation.advance(1 / fps)
     for (const event of simulation.drainSoundEvents()) {
-      if (event.kind === 'impact') heights.push(brick.pose!.position.y)
+      if (event.kind === 'impact') heights.push(brick.pose!.position.y, event.position.y)
     }
   }
-  expect(heights).toHaveLength(1)
+  expect(heights).toHaveLength(2)
   expect(heights[0]).toBeLessThan(-0.4)
+  // The impact is heard where the brick landed.
+  expect(heights[1]).toBeCloseTo(heights[0], 1)
 })
 
 it.each(['ball', 'spring'] as const)('distinguishes placing a %s from its landing and rebound', (material) => {
@@ -193,7 +198,7 @@ it('separates the intact melon, the first split and the wet debris', async () =>
   const groups = (kind: SoundEvent['kind']) => heard.filter(event => event.kind === kind)
     .flatMap(shotsFor).map(shot => shot.group)
   expect(groups('place')).toEqual(['melon-drop'])
-  expect(groups('fracture')).toEqual(['melon-split'])
+  expect(groups('fracture')).toEqual(['melon-split', 'melon-drop'])
   expect(groups('crack')).toContain('melon-pulp')
   expect(shotsFor({ kind: 'impact', material: 'melon', intensity: 0.1, fragment: true })).toEqual([])
   const debris = heard.filter(event => event.kind === 'impact' && event.fragment).flatMap(shotsFor)
@@ -233,4 +238,20 @@ it('sounds the laptop hinge once before the screen breaks', () => {
   run(540)
   expect(heard.filter(e => e.kind === 'buckle' || e.kind === 'fracture').map(e => e.kind))
     .toEqual(['buckle', 'fracture'])
+})
+
+it('adds weight to hard hits and breaks, and debris after a break, but not to soft touches or pieces', async () => {
+  const { shotsFor } = await import('../src/audio/soundPalette')
+  const concrete = { material: 'concrete' } as const
+  expect(shotsFor({ ...concrete, kind: 'impact', intensity: 0.3 })).toHaveLength(1)
+  const hard = shotsFor({ ...concrete, kind: 'impact', intensity: 0.8 })
+  expect(hard).toHaveLength(2)
+  expect(hard[1].lowpass).toBeLessThan(500)
+  expect(shotsFor({ ...concrete, kind: 'place', intensity: 1 })).toHaveLength(1)
+  const fracture = shotsFor({ ...concrete, kind: 'fracture', intensity: 1 })
+  expect(fracture.at(-2)?.lowpass).toBeDefined()
+  expect(fracture.at(-1)?.delay).toBeGreaterThan(0.1)
+  expect(shotsFor({ ...concrete, kind: 'impact', intensity: 1, fragment: true })).toHaveLength(1)
+  // Light objects have no body layer of their own.
+  expect(shotsFor({ kind: 'impact', material: 'egg', intensity: 1 })).toHaveLength(1)
 })

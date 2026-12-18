@@ -2,9 +2,27 @@ import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import type { SoundEvent } from '../simulation/soundEvents'
 
 /** A one-shot: a random clip from a group, at a relative gain and playback-rate range. */
-interface Shot { group: string; gain: number; rate?: [number, number]; delay?: number; duration?: number; cooldown?: number }
+interface Shot {
+  group: string; gain: number; rate?: [number, number]; delay?: number; duration?: number; cooldown?: number
+  /** Cutoff in Hz; a slowed, muffled clip becomes the low body under a brighter layer. */
+  lowpass?: number
+}
 
-export function shotsFor(event: SoundEvent): Shot[] {
+type Heard = Omit<SoundEvent, 'position'>
+
+/** Every layer one event plays: the material's surface sound, then its weight and debris when they are heard. */
+export function shotsFor(event: Heard): Shot[] {
+  const shots = surfaceShots(event)
+  if (!shots.length || event.fragment) return shots
+  const body = bodyLayers[event.material]
+  // A soft touch is only its surface; a hard hit or a break also carries the object's weight.
+  if (body && (event.kind === 'fracture' || (event.kind === 'impact' && event.intensity > 0.45))) shots.push(body)
+  const debris = debrisLayers[event.material]
+  if (debris && event.kind === 'fracture') shots.push(debris)
+  return shots
+}
+
+function surfaceShots(event: Heard): Shot[] {
   switch (event.kind) {
     case 'impact':
       if (event.material === 'egg' && event.fragment) return []
@@ -58,6 +76,27 @@ export function shotsFor(event: SoundEvent): Shot[] {
       return [{ ...touch, gain: touch.gain * 0.65, duration: 0.11 }]
     }
   }
+}
+
+const bodyLayers: Partial<Record<WorkpieceId, Shot>> = {
+  concrete: { group: 'brick-hit', gain: 0.6, rate: [0.5, 0.58], lowpass: 260 },
+  brick: { group: 'brick-hit', gain: 0.5, rate: [0.58, 0.66], lowpass: 300 },
+  block: { group: 'brick-hit', gain: 0.42, rate: [0.66, 0.74], lowpass: 320 },
+  crate: { group: 'wood-knock', gain: 0.46, rate: [0.5, 0.58], lowpass: 380 },
+  melon: { group: 'melon-drop', gain: 0.42, rate: [0.6, 0.68], lowpass: 300 },
+  laptop: { group: 'stone-hit', gain: 0.3, rate: [0.62, 0.7], lowpass: 420 },
+}
+
+// Pieces settling just after the break.
+const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
+  glass: { group: 'glass-chip', gain: 0.3, rate: [0.95, 1.15], delay: 0.14 },
+  bulb: { group: 'glass-chip', gain: 0.22, rate: [1.1, 1.3], delay: 0.1 },
+  laptop: { group: 'glass-chip', gain: 0.2, rate: [0.9, 1.05], delay: 0.16 },
+  tile: { group: 'stone-hit', gain: 0.24, rate: [1.9, 2.2], delay: 0.15 },
+  mug: { group: 'stone-hit', gain: 0.22, rate: [1.8, 2.1], delay: 0.15 },
+  concrete: { group: 'stone-hit', gain: 0.32, rate: [0.72, 0.85], delay: 0.18 },
+  block: { group: 'stone-hit', gain: 0.28, rate: [0.9, 1.05], delay: 0.16 },
+  crate: { group: 'wood-knock', gain: 0.3, rate: [1.3, 1.6], delay: 0.16 },
 }
 
 const impactShots: Record<WorkpieceId, Shot> = {

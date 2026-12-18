@@ -163,7 +163,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
       refresh()
     }
     stepping.current = running
-    soundEngine.update(simulation.machineSound, simulation.drainSoundEvents())
+    soundEngine.update(simulation.machineSound, simulation.drainSoundEvents(), camera.matrixWorld)
     if (simulation.sceneRevision !== before) updateMeshTopology()
     controller.updateCamera()
     controller.updatePivot()

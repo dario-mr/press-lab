@@ -1,3 +1,5 @@
+import type { Vector } from '@dimforge/rapier3d-compat'
+import type { Matrix4 } from 'three'
 import { shotsFor } from './soundPalette'
 import type { MachineSound, SoundEvent } from '../simulation/soundEvents'
 
@@ -30,9 +32,20 @@ function attackOffset(buffer: AudioBuffer) {
   return first === buffer.length ? 0 : Math.max(0, first / buffer.sampleRate - 0.008)
 }
 
+const cylinder = { x: 0, y: 2.39, z: 0 }
+
+// Full level within a few metres; the home view, about 9 m away, hears a little over half.
+const spatial = (context: AudioContext, { x, y, z }: Vector) => new PannerNode(context, {
+  panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 4, rolloffFactor: 0.6, positionX: x, positionY: y, positionZ: z,
+})
+
+interface Band { filter: BiquadFilterNode; gain: GainNode }
+
 export class SoundEngine {
   private context?: AudioContext
   private output?: GainNode
+  private machine?: PannerNode
+  private hydraulics?: { rumble: Band; whine: Band; hiss: Band }
   private readonly samples = new Map<string, { buffer: AudioBuffer; offset: number }[]>()
   private motor?: { source: AudioBufferSourceNode; gain: GainNode }
   private readonly limiter = new VoiceLimiter()
@@ -63,8 +76,12 @@ export class SoundEngine {
     const compressor = context.createDynamicsCompressor()
     compressor.connect(context.destination)
     this.output = context.createGain()
-    this.output.gain.value = 0.6
+    // Distance attenuation brings the home view back to its former level.
+    this.output.gain.value = 1.05
     this.output.connect(compressor)
+    this.machine = spatial(context, cylinder)
+    this.machine.connect(this.output)
+    this.startHydraulics(context)
     void this.load(context)
   }
 
@@ -85,7 +102,7 @@ export class SoundEngine {
   private startMotor(context: AudioContext, buffer: AudioBuffer) {
     const gain = context.createGain()
     gain.gain.value = 0
-    gain.connect(this.output!)
+    gain.connect(this.machine!)
     const source = context.createBufferSource()
     source.buffer = buffer
     source.loop = true
@@ -97,15 +114,45 @@ export class SoundEngine {
     this.motor = { source, gain }
   }
 
-  /** Call once per rendered frame with the simulation's current output. */
-  update(machine: MachineSound, events: readonly SoundEvent[]) {
-    const { context, motor } = this
+  // Under load the cylinder labours, the pump whines higher and the relief valve hisses.
+  private startHydraulics(context: AudioContext) {
+    // A second of noise loops without an audible seam.
+    const noise = context.createBuffer(1, context.sampleRate, context.sampleRate)
+    const samples = noise.getChannelData(0)
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
+    const source = new AudioBufferSourceNode(context, { buffer: noise, loop: true })
+    const band = (type: BiquadFilterType, frequency: number, Q: number): Band => {
+      const filter = new BiquadFilterNode(context, { type, frequency, Q })
+      const gain = new GainNode(context, { gain: 0 })
+      source.connect(filter).connect(gain).connect(this.machine!)
+      return { filter, gain }
+    }
+    this.hydraulics = { rumble: band('lowpass', 120, 0.7), whine: band('bandpass', 560, 24), hiss: band('bandpass', 3200, 0.9) }
+    source.start()
+  }
+
+  /** Call once per rendered frame with the simulation's current output and the camera's world matrix. */
+  update(machine: MachineSound, events: readonly SoundEvent[], listener: Matrix4) {
+    const { context, motor, hydraulics } = this
     if (!context || document.hidden) return
     if (machine.motor || machine.strain || events.length) {
       this.scheduleSuspend()
       if (context.state === 'suspended') void context.resume()
     } else if (context.state !== 'running') return
     const now = context.currentTime
+    const e = listener.elements
+    // The AudioParam form is missing in Firefox. A camera looks down its local -Z with +Y up.
+    context.listener.setPosition(e[12], e[13], e[14])
+    context.listener.setOrientation(-e[8], -e[9], -e[10], e[4], e[5], e[6])
+    if (hydraulics) {
+      // Measured against the labouring pump loop: rumble about level with it, whine and hiss below.
+      const { strain } = machine
+      hydraulics.rumble.gain.gain.setTargetAtTime(strain * 0.2, now, 0.12)
+      hydraulics.whine.filter.frequency.setTargetAtTime(560 + strain * 340, now, 0.25)
+      hydraulics.whine.gain.gain.setTargetAtTime(strain * strain * 0.13, now, 0.2)
+      // The relief valve only opens close to the limit.
+      hydraulics.hiss.gain.gain.setTargetAtTime(strain ** 3 * 0.02, now, 0.3)
+    }
     if (motor) {
       motor.gain.gain.setTargetAtTime(machine.motor * 0.08 + machine.strain * 0.065, now, 0.08)
       // The pump labours under load.
@@ -118,7 +165,7 @@ export class SoundEngine {
     const context = this.context!
     const key = `${event.kind}:${event.material}`
     const now = context.currentTime
-    for (const shot of shotsFor(event)) {
+    for (const [layer, shot] of shotsFor(event).entries()) {
       const clips = this.samples.get(shot.group)
       if (!clips?.length) continue
       const { buffer, offset } = clips[Math.floor(Math.random() * clips.length)]
@@ -126,7 +173,7 @@ export class SoundEngine {
       const rate = low + Math.random() * (high - low)
       const delay = shot.delay ?? 0
       const duration = Math.min(shot.duration ?? Infinity, (buffer.duration - offset) / rate)
-      if (!this.limiter.admit(`${key}:${shot.group}`, now, delay + duration, shot.cooldown)) continue
+      if (!this.limiter.admit(`${key}:${layer}:${shot.group}`, now, delay + duration, shot.cooldown)) continue
 
       const source = context.createBufferSource()
       source.buffer = buffer
@@ -134,8 +181,10 @@ export class SoundEngine {
       const gain = context.createGain()
       // Perceived loudness grows roughly with the square of the physical intensity.
       gain.gain.value = shot.gain * (0.12 + 0.88 * event.intensity * event.intensity)
-      source.connect(gain).connect(this.output!)
-      source.onended = () => gain.disconnect()
+      const space = spatial(context, event.position)
+      const muffled = shot.lowpass ? source.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: shot.lowpass })) : source
+      muffled.connect(gain).connect(space).connect(this.output!)
+      source.onended = () => space.disconnect()
       const start = now + delay
       source.start(start, offset)
       if (shot.duration) {
