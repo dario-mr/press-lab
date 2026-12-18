@@ -156,11 +156,24 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720)
 })
 
+test('lifts a catalogue preview when only its edge overlaps another object', async ({ page }) => {
+  const { drop, selection, project } = await sandbox(page)
+  await drop('Brick', [0, 0, 0.4])
+  // The pointer is beyond the brick's right edge, but the can extends over it.
+  await drop('Can', [0.47, 0, 0.4])
+  await page.keyboard.press('Escape')
+  await page.mouse.click(...project([0.47, 0.9, 0.4]))
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
+})
+
 test('rejects invalid drops and cleans up interrupted, outside, and cleared placement', async ({ page }) => {
   const { canvas, selection, clear, drag, drop } = await sandbox(page)
   await drag('Can', [1.19, 0.86, 0.2])
   await expect(canvas).toHaveAttribute('data-placement', 'invalid')
+  const marker = page.locator('.blocked-marker')
+  await expect(marker).toBeVisible()
   await page.mouse.up()
+  await expect(marker).toBeHidden()
   await expect(clear).toBeDisabled()
 
   await drag('Can', [0, 0, 0.5])
@@ -272,7 +285,10 @@ test('moves a body directly, restores its last valid pose, duplicates and delete
   await expect(canvas).toHaveAttribute('data-placement', 'valid')
   await page.mouse.move(...project([1.13, 0.56, 0.58]))
   await expect(canvas).toHaveAttribute('data-placement', 'invalid')
+  const marker = page.locator('.blocked-marker')
+  await expect(marker).toBeVisible()
   await page.mouse.up()
+  await expect(marker).toBeHidden()
   await expect(canvas).not.toHaveAttribute('data-placement')
   await page.keyboard.press('Escape')
   await page.mouse.click(...project([0.38, 0.45, 0.79]))
@@ -561,4 +577,26 @@ test('turns a resting laptop using the horizontal rotation ring', async ({ page 
   await page.keyboard.press('Control+z')
   await expect(page.getByRole('button', { name: 'Redo' })).toBeEnabled()
   await expect(clear).toBeEnabled()
+})
+
+test('enables centred stacking and applies an exact turn', async ({ page }) => {
+  const { drop, selection, project } = await sandbox(page)
+  const snap = page.getByRole('button', { name: 'Snap', exact: true })
+  await expect(snap).toHaveAttribute('aria-pressed', 'false')
+  await snap.click()
+  await drop('Brick', [0.04, 0, 0.4])
+  await drop('Can', [0.31, 0.36, 0.4])
+  await page.keyboard.press('Escape')
+  // An off-centre can would miss this ray through the centre of the brick.
+  await page.mouse.click(...project([0, 0.94, 0.4]))
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
+  await selection.getByRole('button', { name: 'Rotate' }).click()
+  await expect(page.getByRole('button', { name: 'Snap 15°' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('spinbutton', { name: 'Rotate by degrees' }).fill('-22.5')
+  await page.getByRole('button', { name: 'Turn', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('button', { name: 'Redo' })).toBeEnabled()
+  await page.mouse.click(...project([0, 0.94, 0.4]))
+  await expect(selection.getByText('Aluminium can')).toBeVisible()
 })

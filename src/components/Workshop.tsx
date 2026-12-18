@@ -110,9 +110,10 @@ interface WorkshopProps {
   select: (ids: number[]) => void
   refresh: () => void
   mode: GizmoMode
+  snapping: boolean
 }
 
-function Gizmo({ interaction, mode }: { interaction: SandboxInteraction; mode: GizmoMode }) {
+function Gizmo({ interaction, mode, snapping }: { interaction: SandboxInteraction; mode: GizmoMode; snapping: boolean }) {
   const { gl } = useThree()
   const controls = useRef<ComponentRef<typeof TransformControls>>(null)
   useEffect(() => {
@@ -120,12 +121,12 @@ function Gizmo({ interaction, mode }: { interaction: SandboxInteraction; mode: G
     return () => control?.dispose()
   }, [])
   return <TransformControls ref={controls} domElement={gl.domElement} object={interaction.pivot}
-    mode={mode} size={0.78}
+    mode={mode} size={0.78} rotationSnap={snapping ? Math.PI / 12 : null}
     onMouseDown={() => interaction.gizmoStart(mode)}
     onObjectChange={() => interaction.gizmoChange()} onMouseUp={() => interaction.gizmoEnd()} />
 }
 
-function Scene({ simulation, interaction, selectedIds, select, refresh, mode }: WorkshopProps) {
+function Scene({ simulation, interaction, selectedIds, select, refresh, mode, snapping }: WorkshopProps) {
   const { gl, camera, size, invalidate } = useThree()
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || !size.width || !size.height) return
@@ -140,6 +141,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode }: 
   const controller = useMemo(() => new SandboxInteraction(
     simulation, camera as PerspectiveCamera, gl.domElement, previews, workpieces, press, orbit, select, refresh, invalidate,
   ), [simulation, camera, gl, select, refresh, invalidate])
+  useLayoutEffect(() => { controller.snapping = snapping }, [controller, snapping])
   useImperativeHandle(interaction, () => controller, [controller])
   useEffect(() => controller.connect(), [controller])
   const [, updateMeshTopology] = useReducer((current: number) => current + 1, 0)
@@ -192,8 +194,9 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode }: 
         })}
       </group>
       <group ref={previews} />
+      <primitive object={controller.guides} />
       <primitive object={controller.pivot} />
-      {gizmoVisible && <Gizmo interaction={controller} mode={gizmoMode} />}
+      {gizmoVisible && <Gizmo interaction={controller} mode={gizmoMode} snapping={snapping} />}
     </>
   )
 }

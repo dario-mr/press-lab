@@ -4,7 +4,10 @@ import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { FractureVariants } from '../objects/fracturePatterns'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, occupiedBounds, type Placement } from './placement'
-import { boundsFor, placedBounds, translatedPose, createPlacementDraft, createResizeDraft, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
+import {
+  boundsFor, createPlacementDraft, createResizeDraft, keepDraftBottom, lowerOntoSupport,
+  placedBounds, supportedBottom, translatedPose, validatePlacement, type PlacementDraft,
+} from './placementDraft'
 import { closedGap, pressSettings, type PressCommand } from './PressController'
 import { captureScene, restoreScene, SceneHistory, type SceneState } from './sceneState'
 import { stepCompression } from './compression'
@@ -355,6 +358,21 @@ export class PressSimulation {
     if (before) this.history.record(before)
     this.draft = undefined
     return instance
+  }
+
+  rotateBy(id: number, axis: 'x' | 'y' | 'z', degrees: number) {
+    if (!Number.isFinite(degrees) || degrees % 360 === 0) return false
+    const draft = this.beginPlacement(id)
+    if (!draft) return false
+    const direction = new Vector3()
+    direction[axis] = 1
+    const rotation = new Quaternion().setFromAxisAngle(direction, (degrees % 360) * Math.PI / 180)
+    const orientation = rotation.multiply(new Quaternion().copy(draft.initialPose.orientation))
+    const bottom = supportedBottom(draft.source!, this.workpieces.values())
+    const pose = keepDraftBottom(draft, { ...draft.initialPose, orientation }, bottom)
+    if (this.applyPlacement(draft, pose)) return true
+    this.cancelPlacement(draft)
+    return false
   }
 
   cancelPlacement(draft: PlacementDraft) {

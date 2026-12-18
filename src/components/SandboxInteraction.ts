@@ -1,6 +1,11 @@
-import { Group, MathUtils, Plane, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Intersection } from 'three'
+import {
+  BufferGeometry, Float32BufferAttribute, Group, LineDashedMaterial, LineSegments, MathUtils,
+  Plane, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Intersection,
+} from 'three'
 import type { RefObject } from 'react'
 import { workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
+import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { alignPlacement } from '../simulation/alignment'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, supportedBottom, type PlacementDraft } from '../simulation/placementDraft'
 import { floorY, plateHalfWidth } from '../simulation/rig.mjs'
@@ -31,6 +36,14 @@ const threshold = 4
 
 export class SandboxInteraction {
   readonly pivot = new Group()
+  snapping = false
+  readonly guides = new LineSegments(
+    new BufferGeometry()
+      .setAttribute('position', new Float32BufferAttribute(new Float32Array(12), 3))
+      .setAttribute('lineDistance', new Float32BufferAttribute(new Float32Array(4), 1)),
+    new LineDashedMaterial({ color: '#ffca52', dashSize: 0.06, gapSize: 0.025, depthTest: false, depthWrite: false, transparent: true, toneMapped: false }),
+  )
+  private readonly blockedMarker = document.createElement('span')
   private readonly ray = new Raycaster()
   private readonly pointer = new Vector2()
   private readonly plane = new Plane(up)
@@ -55,6 +68,11 @@ export class SandboxInteraction {
   ) {}
 
   connect() {
+    this.blockedMarker.className = 'blocked-marker'
+    this.canvas.after(this.blockedMarker)
+    this.guides.visible = false
+    this.guides.frustumCulled = false
+    this.guides.renderOrder = 100
     this.canvas.addEventListener('dblclick', this.focus)
     this.canvas.addEventListener('wheel', this.stopCamera)
     this.canvas.addEventListener('pointerdown', this.down, true)
@@ -67,6 +85,9 @@ export class SandboxInteraction {
     return () => {
       this.pressed = undefined
       this.finish(false, false)
+      this.guides.geometry.dispose()
+      this.guides.material.dispose()
+      this.blockedMarker.remove()
       this.canvas.removeEventListener('dblclick', this.focus)
       this.canvas.removeEventListener('wheel', this.stopCamera)
       this.canvas.removeEventListener('pointerdown', this.down, true)
@@ -241,7 +262,11 @@ export class SandboxInteraction {
     const start = drag.draft.initialPose.position
     const movingHorizontally = drag.mode === 'translate' && Math.abs(pose.position.y - start.y) < 1e-6
       && (pose.position.x !== start.x || pose.position.z !== start.z)
-    this.show(movingHorizontally ? liftOverSupports(drag.draft, pose, this.obstacles(drag.draft)) : pose)
+    if (movingHorizontally) this.place(drag, pose)
+    else {
+      this.guides.visible = false
+      this.show(pose)
+    }
   }
 
   gizmoEnd() {
@@ -279,6 +304,34 @@ export class SandboxInteraction {
     this.refresh()
   }
 
+  private place(drag: Drag, pose: WorkpiecePose, support?: WorkpieceInstance, allowed = true) {
+    this.guides.visible = false
+    const items = this.obstacles(drag.draft)
+    const lift = (candidate: WorkpiecePose) => liftOverSupports(drag.draft, candidate, items)
+    if (!this.snapping || !allowed) {
+      this.show(lift(pose), allowed)
+      return
+    }
+
+    const snapped = alignPlacement(drag.draft, pose, items, support, drag.kind === 'gizmo')
+    const target = lift(snapped.pose)
+    // A guide must never force an otherwise legal placement into an obstacle.
+    if (!snapped.guides.length || !this.simulation.validateDraft(drag.draft, target)) {
+      this.show(lift(pose))
+      return
+    }
+    const { geometry } = this.guides
+    const { position, lineDistance } = geometry.attributes
+    for (const [i, point] of snapped.guides.entries()) {
+      position.setXYZ(i, point.x, point.y + target.position.y - pose.position.y, point.z)
+      if (i % 2) lineDistance.setX(i, point.distanceTo(snapped.guides[i - 1]))
+    }
+    position.needsUpdate = lineDistance.needsUpdate = true
+    geometry.setDrawRange(0, snapped.guides.length)
+    this.guides.visible = true
+    this.show(target)
+  }
+
   private show(pose: WorkpiecePose, allowed = true, factor = 1) {
     const drag = this.drag
     if (!drag) return
@@ -295,6 +348,11 @@ export class SandboxInteraction {
       material.emissive.set(valid ? '#ffc74d' : '#ff2929')
       material.emissiveIntensity = valid ? 0.13 : 0.88
     }
+    if (!valid) {
+      const centre = mesh.position.clone().project(this.camera)
+      this.blockedMarker.style.left = `${(1 + centre.x) * 50}%`
+      this.blockedMarker.style.top = `${(1 - centre.y) * 50}%`
+    }
     this.canvas.dataset.placement = valid ? 'valid' : 'invalid'
     this.updatePivot()
   }
@@ -303,6 +361,7 @@ export class SandboxInteraction {
     const drag = this.drag
     if (!drag) return
     this.drag = undefined
+    this.guides.visible = false
     const source = drag.draft.source
     const group = source && this.objectGroup(source.id)
     if (group) group.visible = true
@@ -397,15 +456,16 @@ export class SandboxInteraction {
         const y = pose.position.y + placedBounds(drag.draft, drag.draft.initialPose).min.y - bottom
         pose = { ...pose, position: { ...pose.position, y } }
       }
-      this.show(liftOverSupports(drag.draft, pose, this.obstacles(drag.draft)))
+      this.place(drag, pose, support)
     } else {
       drag.lastValid = undefined
-      this.show(pose, !obstructed)
+      this.place(drag, pose, support, !obstructed)
     }
   }
 
   private hideNewPreview(drag: Extract<Drag, { kind: 'new' }>) {
     this.invalidate()
+    this.guides.visible = false
     drag.mesh.visible = false
     drag.lastValid = undefined
     delete this.canvas.dataset.placement

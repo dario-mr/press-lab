@@ -145,6 +145,26 @@ body { margin: 0; }
 .viewport canvas:active { cursor: grabbing; }
 .viewport canvas[data-placement="valid"] { cursor: crosshair; }
 .viewport canvas[data-placement="invalid"] { cursor: not-allowed; }
+.blocked-marker {
+  display: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #192125ed;
+  color: #f3efe3;
+  box-shadow: inset 0 0 0 2px currentColor, 0 0 0 1px #192125;
+}
+.viewport canvas[data-placement="invalid"] + .blocked-marker { display: block; }
+.blocked-marker::after {
+  content: "";
+  position: absolute;
+  inset: 45% 6%;
+  background: currentColor;
+  transform: rotate(45deg);
+}
 .viewport-message { position: absolute; inset: 0; display: grid; place-items: center; color: #d6dfdd; }
 .viewport-hint {
   position: absolute;
@@ -396,3 +416,43 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .scene-dialog form button { background: var(--amber); color: #211b0d; }
 .saved-scene { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .saved-scene span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
+
+.placement-tools, .placement-tools form, .placement-tools label, .placement-tools button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.placement-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px;
+  border: 1px solid #536167;
+  border-radius: 9px;
+  background: #151d21eb;
+  font-size: 13px;
+}
+.placement-tools button, .placement-tools input, .placement-tools select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #445258;
+  border-radius: 5px;
+  background: #253036;
+  padding: 5px 7px;
+  height: 32px;
+}
+.placement-tools button { cursor: pointer; font-weight: 600; }
+.placement-tools button[aria-pressed=true] { color: var(--amber); border-color: var(--amber); background: #49371c; }
+.placement-tools button:hover:enabled { border-color: var(--amber); }
+.placement-tools button:disabled { opacity: 0.6; cursor: default; }
+.placement-tools input { width: 62px; }
+.placement-tools label { gap: 2px; }
+.placement-tools [role=alert] {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  background: #151d21eb;
+  border-radius: 5px;
+  color: #ffc184;
+  padding: 6px 10px;
+}

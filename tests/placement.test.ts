@@ -1,6 +1,7 @@
 import { init, World } from '@dimforge/rapier3d-compat'
 import { Box3, Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { alignPlacement } from '../src/simulation/alignment'
 import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { boundsFor, keepDraftBottom, liftOverSupports, placedBounds, supportedBottom, type PlacementDraft } from '../src/simulation/placementDraft'
@@ -324,4 +325,46 @@ it('rotates a settled laptop on the bed without catching an invisible corner', (
   expect(simulation.applyPlacement(move, pose)).toBe(laptop)
   run(120)
   expect(Math.abs(orientation.dot(new Quaternion().copy(laptop.pose!.orientation)))).toBeGreaterThan(0.999)
+})
+
+it('snaps nearby bed centres and edges without changing distant or constrained coordinates', () => {
+  const draft = start('brick', { x: 0.02, z: 0.13 })
+  const aligned = alignPlacement(draft, position(draft, 0.02, 0.25, 0.65), [])
+  expect(aligned.pose.position.x).toBeCloseTo(0)
+  expect(placedBounds(draft, aligned.pose).max.z).toBeCloseTo(1)
+  expect(aligned.guides).toHaveLength(4)
+  const distant = alignPlacement(draft, position(draft, 0.18, 0.25, 0.3), [])
+  expect(distant.guides).toHaveLength(0)
+  const constrained = alignPlacement(draft, position(draft, 0.02, 0.25, 0.04), [], undefined, true)
+  expect(constrained.pose.position.x).toBeCloseTo(0.02)
+  expect(constrained.pose.position.z).toBeCloseTo(0)
+})
+
+it('matches adjacent edges and centres an off-centre drop on its support', () => {
+  const support = simulation.spawn('brick', { x: 0.21, z: -0.36 })!
+  const draft = start('brick')
+  const adjacent = alignPlacement(draft, position(draft, 0.24, 0.25, 0.3), [support])
+  expect(placedBounds(draft, adjacent.pose).min.z).toBeCloseTo(boundsFor(support).max.z)
+  expect(adjacent.pose.position.x).toBeCloseTo(0.21)
+  const stack = alignPlacement(draft, position(draft, -0.1, 0.76, -0.22), [support], support)
+  expect(stack.pose.position).toMatchObject({ y: 0.76 })
+  expect(stack.pose.position.x).toBeCloseTo(0.21)
+  expect(stack.pose.position.z).toBeCloseTo(-0.36)
+  expect(simulation.applyPlacement(draft, stack.pose)).toBeDefined()
+})
+
+it('turns by a signed decimal angle, records undo and rejects a blocked turn', () => {
+  const brick = simulation.spawn('brick', { x: 0, z: 0 })!
+  expect(simulation.rotateBy(brick.id, 'y', -22.5)).toBe(true)
+  expect(brick.pose!.orientation.y).toBeCloseTo(Math.sin(-Math.PI / 16))
+  simulation.travelHistory('undo')
+  const restored = simulation.workpiece!
+  expect(restored.pose!.orientation.y).toBeCloseTo(0)
+  const upper = simulation.spawn('brick', { stackOn: restored.id })!
+  expect(simulation.rotateBy(restored.id, 'z', 90)).toBe(false)
+  expect(simulation.placement).toBeUndefined()
+  expect(restored.pose!.orientation.z).toBeCloseTo(0)
+  const bottom = boundsFor(upper).min.y
+  expect(simulation.rotateBy(upper.id, 'x', 90)).toBe(true)
+  expect(boundsFor(upper).min.y).toBeCloseTo(bottom)
 })

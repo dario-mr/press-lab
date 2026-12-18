@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { soundEngine } from './audio/SoundEngine'
 import { ObjectCatalogue, useCatalogueThumbnails } from './components/ObjectCatalogue'
 import { SceneControls } from './components/SceneControls'
+import { RotationInput } from './components/RotationInput'
 import { PressControls } from './components/PressControls'
 import { SelectionPanel } from './components/SelectionPanel'
 import type { GizmoMode, SandboxInteraction } from './components/SandboxInteraction'
@@ -15,6 +16,7 @@ export default function App() {
   const [error, setError] = useState(false)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const selectedId = selectedIds.at(-1)
+  const [snapping, setSnapping] = useState(false)
   const [mode, setMode] = useState<GizmoMode>('translate')
   const interaction = useRef<SandboxInteraction>(null)
   const { images, availableAssets } = useCatalogueThumbnails()
@@ -151,10 +153,27 @@ export default function App() {
           <div className="viewport" aria-label="Interactive 3D hydraulic press">
             {simulation
               ? <Workshop simulation={simulation} interaction={interaction} selectedIds={selectedIds} select={select}
-                  refresh={refresh} mode={mode} />
+                  refresh={refresh} mode={mode} snapping={snapping} />
               : <div className="viewport-message" role={error ? 'alert' : 'status'}>
                 {error ? 'The physics engine could not start.' : 'Starting physics engine…'}
               </div>}
+          </div>
+          <div className="placement-tools">
+            <button type="button" aria-pressed={snapping} disabled={readings?.placing}
+              title="Snap to centres and edges, centre stacks and rotate in 15° steps"
+              onClick={() => setSnapping(value => !value)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M4 3v10a8 8 0 0 0 16 0V3h-5v10a3 3 0 0 1-6 0V3ZM4 8h5m6 0h5" />
+              </svg>
+              Snap{snapping && mode === 'rotate' ? ' 15°' : ''}
+            </button>
+            {mode === 'rotate' && selected && selectedIds.length === 1 && activeSelection && (
+              <RotationInput key={selected.id} disabled={!readings?.canSpawn} rotate={(axis, angle) => {
+                const applied = simulation?.rotateBy(selected.id, axis, angle)
+                if (applied) refresh()
+                return Boolean(applied)
+              }} />
+            )}
           </div>
           {interaction.current?.placingNew && readings?.placing && (
             <p className="viewport-hint">Place in the scene · Esc to cancel</p>
