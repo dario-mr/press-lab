@@ -52,21 +52,12 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   const pressControl = page.getByRole('region', { name: 'Press control' })
   const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
   const catalogueBox = (await catalogue.boundingBox())!
-  const selectionBox = (await selection.boundingBox())!
+  await expect(selection).toHaveCount(0)
   const pressBox = (await pressControl.boundingBox())!
-  for (const panel of [catalogueBox, selectionBox, pressBox]) {
-    expect(panel.x).toBe(catalogueBox.x)
-    expect(panel.x + panel.width).toBeLessThan(box.x)
-  }
-  expect(selectionBox.y).toBeGreaterThan(catalogueBox.y)
-  expect(pressBox.y).toBeGreaterThan(selectionBox.y)
-  expect(box.x + box.width).toBeGreaterThan(1400)
-  const panelPadding = await pressControl.evaluate(panel => getComputedStyle(panel).padding)
-  for (const panel of [catalogue, selection, pressControl]) {
-    await expect(panel).toHaveCSS('padding', panelPadding)
-    await expect(panel).toHaveCSS('border-radius', '12px')
-  }
-  await expect(pressControl.getByText('Hold to move the press')).toHaveCount(0)
+  expect(catalogueBox.x + catalogueBox.width).toBeLessThan(box.x)
+  expect(pressBox.x + pressBox.width / 2).toBeCloseTo(box.x + box.width / 2, 1)
+  expect(box.y + box.height - pressBox.y - pressBox.height).toBeCloseTo(12)
+  expect(pressBox.width).toBeLessThan(box.width / 2)
   const originalPressY = (await pressControl.boundingBox())!.y
 
   await drop('Brick', [0, 0, 0.44])
@@ -74,8 +65,8 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   const actions = selection.getByRole('group', { name: 'Object actions' })
   await expect(actions.getByRole('button')).toHaveCount(5)
   const toolbarBox = (await actions.boundingBox())!
-  const summaryBox = (await selection.locator('.selection-summary').boundingBox())!
-  expect(toolbarBox.y - (summaryBox.y + summaryBox.height)).toBeCloseTo(22)
+  expect(toolbarBox.x).toBeGreaterThan(box.x)
+  expect(toolbarBox.y).toBeGreaterThan(box.y)
   const [first, ...others] = await actions.getByRole('button').evaluateAll((buttons) =>
     buttons.map(button => button.getBoundingClientRect().toJSON()))
   const spacing = others[0].x - first.right
@@ -98,21 +89,26 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   await drop('Can', [0, 0.36, 0.44])
   await expect(selection.getByText('Aluminium can')).toBeVisible()
   await selection.getByRole('button', { name: 'Deselect object' }).click()
-  await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
+  await expect(selection).toHaveCount(0)
   await expect(selection.getByRole('button', { name: 'Deselect object' })).toHaveCount(0)
   await page.mouse.click(...project([0, 0.90, 0.44]))
   await expect(selection.getByText('Aluminium can')).toBeVisible()
   await expect(selection.getByRole('button', { name: 'Resize' })).toBeEnabled()
   await page.mouse.click(...project([0, 0.22, 0.61]))
   await expect(selection.getByText('Clay brick')).toBeVisible()
-  await page.mouse.click(360, 115)
-  await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
+  await page.mouse.click(box.x + 30, box.y + box.height / 2)
+  await expect(selection).toHaveCount(0)
 
   await expect(page.getByRole('button', { name: 'Run experiment' })).toHaveCount(0)
-  const slow = page.getByRole('button', { name: 'Slow motion' })
-  await slow.click()
-  await expect(slow).toHaveAttribute('aria-pressed', 'true')
-  await slow.click()
+  const playback = pressControl.getByRole('slider', { name: 'Playback speed' })
+  await expect(playback).toHaveAttribute('aria-valuetext', 'Normal 1×')
+  await playback.press('ArrowRight')
+  await expect(playback).toHaveAttribute('aria-valuetext', 'Slow ½×')
+  await playback.press('ArrowRight')
+  await expect(playback).toHaveAttribute('aria-valuetext', 'Extra slow ¼×')
+  await playback.press('Home')
+  await expect(playback).toHaveAttribute('aria-valuetext', 'Normal 1×')
+  await playback.blur()
   await page.keyboard.down('ArrowDown')
   await expect(reset).toBeEnabled()
   await page.keyboard.up('ArrowDown')
@@ -122,7 +118,7 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   await expect(clear).toBeEnabled()
   await clear.click()
   await expect(clear).toBeDisabled()
-  await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
+  await expect(selection).toHaveCount(0)
   const lower = page.getByRole('button', { name: 'Lower', exact: true })
   await lower.hover()
   await lower.focus()
@@ -147,11 +143,12 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   await page.keyboard.up('ArrowUp')
   await expect(raise).toHaveAttribute('data-active', 'false')
   // A focused slider keeps its own arrow keys.
-  const travelSpeed = page.getByRole('slider', { name: 'Travel speed' })
+  const travelSpeed = page.getByRole('slider', { name: 'Speed', exact: true })
   await travelSpeed.focus()
   await page.keyboard.press('ArrowDown')
   await expect(lower).toHaveAttribute('data-active', 'false')
   await expect(travelSpeed).toHaveValue('0.5')
+  await expect(page.locator('.press-setup')).toContainText('0.50 m/s')
 
   await page.setViewportSize({ width: 1180, height: 720 })
   await expect.poll(async () => (await canvas.boundingBox())!.width).toBeLessThan(box.width)
@@ -197,7 +194,7 @@ test('rejects invalid drops and cleans up interrupted, outside, and cleared plac
   await expect(page.getByText('Place in the scene · Esc to cancel')).toBeVisible()
   await clear.click()
   await expect(page.getByText('Place in the scene · Esc to cancel')).toHaveCount(0)
-  await expect(selection.getByText('Click an object in the scene.')).toBeVisible()
+  await expect(selection).toHaveCount(0)
   await drop('Can', [0, 0, 0.5])
   await expect(clear).toBeEnabled()
 })
@@ -295,7 +292,7 @@ test('moves a body directly, restores its last valid pose, duplicates and delete
   await page.keyboard.press('Escape')
   await page.mouse.click(...project([0.38, 0.45, 0.79]))
   await expect(selection.getByText('Aluminium can')).toBeVisible()
-  const speed = page.getByRole('slider', { name: 'Travel speed' })
+  const speed = page.getByRole('slider', { name: 'Speed', exact: true })
   await speed.focus()
   await page.keyboard.press('r')
   await expect(selection.getByRole('button', { name: 'Rotate' })).toHaveAttribute('aria-pressed', 'false')
@@ -429,7 +426,7 @@ test('resizes a can while it rests on a brick', async ({ page }) => {
 test.describe('mobile layout', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
-  test('shows a rounded scene with small gutters above controls that scroll with the page', async ({ page }) => {
+  test('keeps floating controls inside the sticky scene while scrolling the catalogue', async ({ page }) => {
     await page.goto('/')
     const stage = page.getByRole('region', { name: 'Compression test' })
     const canvas = page.locator('.viewport canvas')
@@ -456,22 +453,11 @@ test.describe('mobile layout', () => {
         expect(tile.width).toBeCloseTo(tiles[0].width, 1)
       }
       const catalogueBox = (await catalogue.boundingBox())!
-      const selectionBox = (await selection.boundingBox())!
+      await expect(selection).toHaveCount(0)
       const pressBox = (await press.boundingBox())!
-      expect(scene.x).toBe(10)
-      expect(scene.x + scene.width).toBe(viewport.width - 10)
-      const panelPadding = await press.evaluate(panel => getComputedStyle(panel).padding)
-      for (const panel of [catalogue, selection, press]) {
-        expect((await panel.boundingBox())!.x).toBe(scene.x)
-        await expect(panel).toHaveCSS('padding', panelPadding)
-        await expect(panel).toHaveCSS('border-radius', '12px')
-      }
-      await expect(selection.getByRole('heading')).toHaveCSS('font-size', '13px')
-      for (const panel of [catalogue, press]) {
-        await expect(panel.getByRole('heading')).toHaveCSS('margin-bottom', '14px')
-      }
-      expect(selectionBox.y).toBeGreaterThan(catalogueBox.y + catalogueBox.height)
-      expect(pressBox.y).toBeGreaterThan(scene.y + scene.height)
+      expect(pressBox.x).toBeGreaterThan(scene.x)
+      expect(pressBox.x + pressBox.width / 2).toBeCloseTo(scene.x + scene.width / 2)
+      expect(pressBox.y + pressBox.height).toBeLessThan(scene.y + scene.height)
       expect(catalogueBox.y).toBeGreaterThan(pressBox.y + pressBox.height)
       const lower = press.getByRole('button', { name: 'Lower' })
       await lower.scrollIntoViewIfNeeded()
@@ -489,7 +475,7 @@ test.describe('mobile layout', () => {
       await expect(lower).toHaveAttribute('data-active', 'false')
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
 
-      const force = press.getByRole('slider', { name: 'Maximum force' })
+      const force = page.getByRole('slider', { name: 'Force' })
       await force.evaluate(element => element.scrollIntoView({ block: 'end' }))
       await expect(force).toBeInViewport()
       await catalogue.evaluate(element => element.scrollIntoView({ block: 'end' }))
@@ -560,10 +546,10 @@ test('keeps desktop panels inside the sidebar at laptop and desktop heights', as
     expect((await first.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const last = grid.getByRole('button', { name: 'Shiba' })
     await grid.evaluate(el => { el.scrollTop = 0 })
-    if (height <= 880) await expect(last).not.toBeInViewport()
-    await last.scrollIntoViewIfNeeded()
+    if (height === 600) await expect(last).not.toBeInViewport()
+    await grid.evaluate(el => { el.scrollTop = el.scrollHeight })
     await expect(last).toBeInViewport({ ratio: 1 })
-    await expect(sidebar.getByRole('slider', { name: 'Maximum force' })).toBeInViewport({ ratio: 1 })
+    await expect(sidebar.getByRole('slider', { name: 'Force' })).toBeInViewport({ ratio: 1 })
   }
 })
 

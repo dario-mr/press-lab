@@ -4,7 +4,7 @@ import { soundEngine } from './audio/SoundEngine'
 import { ObjectCatalogue, useCatalogueThumbnails } from './ui/ObjectCatalogue'
 import { SceneControls } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
-import { PressControls } from './ui/PressControls'
+import { PressControls, PressSetup } from './ui/PressControls'
 import { SelectionPanel } from './ui/SelectionPanel'
 import type { GizmoMode, SandboxInteraction } from './scene/SandboxInteraction'
 import { Workshop } from './scene/Workshop'
@@ -148,7 +148,7 @@ export default function App() {
     <main className="lab">
       <header className="intro">
         <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
-        <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded} />
+        <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded} clearScene={clearScene} />
       </header>
 
       <div className="workbench">
@@ -156,11 +156,7 @@ export default function App() {
           <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availableAssets={availableAssets} start={(id, event) => {
             interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
           }} />
-          <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
-            canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
-            duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
-
-          <PressControls simulation={simulation} readings={readings} refresh={refresh} clearScene={clearScene} />
+          <PressSetup simulation={simulation} readings={readings} refresh={refresh} />
         </div>
 
         <section className="stage" aria-label="Compression test" onContextMenu={(event) => event.preventDefault()}>
@@ -172,6 +168,9 @@ export default function App() {
                 {error ? 'The physics engine could not start.' : 'Starting physics engine…'}
               </div>}
           </div>
+          <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
+            canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
+            duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
           <div className="placement-tools">
             <button type="button" aria-pressed={snapping} disabled={readings?.placing}
               title="Snap to centres and edges, centre stacks and rotate in 15° steps"
@@ -203,6 +202,7 @@ export default function App() {
           {interaction.current?.placingNew && readings?.placing && (
             <p className="viewport-hint">Place in the scene · Esc to cancel</p>
           )}
+          <PressControls simulation={simulation} readings={readings} refresh={refresh} />
         </section>
       </div>
     </main>

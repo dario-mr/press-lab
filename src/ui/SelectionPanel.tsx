@@ -65,43 +65,34 @@ export function SelectionPanel({ selected, count, active, thumbnail, canEdit, ca
   remove: () => void
   deselect: () => void
 }) {
+  if (!selected) return null
   const transformationDisabled = !canEdit || !active
   const activeMode = mode === 'scale' && !canResize ? 'translate' : mode
 
   return (
     <section className="control-section selection" aria-labelledby="selected-object-title">
-      {selected ? (
-        <>
-          <div className="selection-summary">
-            <WorkpieceThumbnail src={thumbnail} />
-            <div>
-              <h2 className="selection-label" id="selected-object-title">Selected object</h2>
-              <strong className="selection-name">{count > 1 ? `${count} objects` : selected.definition.name}</strong>
-            </div>
-            <ActionButton action="deselect" onClick={deselect} />
-          </div>
-          <div className="selection-toolbar" role="group" aria-label="Object actions">
-            <div className="selection-modes" role="group" aria-label="Transformation modes">
-              <ActionButton action="move" disabled={transformationDisabled} pressed={active && activeMode === 'translate'}
-                onClick={() => setMode('translate')} />
-              <ActionButton action="rotate" disabled={transformationDisabled || count > 1} pressed={active && activeMode === 'rotate'}
-                onClick={() => setMode('rotate')} />
-              <ActionButton action="resize" disabled={transformationDisabled || !canResize} pressed={active && activeMode === 'scale'}
-                onClick={() => setMode('scale')} detail={count > 1 ? 'Select one object to resize' : active && !canResize ? 'Unavailable for damaged objects' : undefined} />
-            </div>
-            <div className="selection-commands" role="group" aria-label="Object commands">
-              <ActionButton action="duplicate" disabled={transformationDisabled} onClick={duplicate} />
-              <ActionButton action="delete" disabled={!canEdit} onClick={remove} />
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
+      <div className="selection-summary">
+        <WorkpieceThumbnail src={thumbnail} />
+        <div>
           <h2 className="selection-label" id="selected-object-title">Selected object</h2>
-          <p>Click an object in the scene.</p>
-          <p>Shift-click to select more.</p>
-        </>
-      )}
+          <strong className="selection-name">{count > 1 ? `${count} objects` : selected.definition.name}</strong>
+        </div>
+        <ActionButton action="deselect" onClick={deselect} />
+      </div>
+      <div className="selection-toolbar" role="group" aria-label="Object actions">
+        <div className="selection-modes" role="group" aria-label="Transformation modes">
+          <ActionButton action="move" disabled={transformationDisabled} pressed={active && activeMode === 'translate'}
+            onClick={() => setMode('translate')} />
+          <ActionButton action="rotate" disabled={transformationDisabled || count > 1} pressed={active && activeMode === 'rotate'}
+            onClick={() => setMode('rotate')} />
+          <ActionButton action="resize" disabled={transformationDisabled || !canResize} pressed={active && activeMode === 'scale'}
+            onClick={() => setMode('scale')} detail={count > 1 ? 'Select one object to resize' : active && !canResize ? 'Unavailable for damaged objects' : undefined} />
+        </div>
+        <div className="selection-commands" role="group" aria-label="Object commands">
+          <ActionButton action="duplicate" disabled={transformationDisabled} onClick={duplicate} />
+          <ActionButton action="delete" disabled={!canEdit} onClick={remove} />
+        </div>
+      </div>
     </section>
   )
 }

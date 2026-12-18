@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type ButtonHTMLAttributes } from 'react'
 import { pressSettings, type PressCommand } from '../simulation/PressController'
 import { pressHeadIds, pressHeads, type PressHead } from '../simulation/pressHeads'
-import type { PressSimulation } from '../simulation/PressSimulation'
+import { simulationSpeeds, type PressSimulation } from '../simulation/PressSimulation'
 
 type Snapshot = ReturnType<PressSimulation['snapshot']>
 type Direction = Exclude<PressCommand, 'stop'>
@@ -15,20 +15,23 @@ const headIcons: Record<PressHead, string> = {
   cylinder: 'M8 0h4v14H8z',
 }
 
+const playbackLabels = {
+  1: ['Normal', '1×'],
+  0.5: ['Slow', '½×'],
+  0.25: ['Extra slow', '¼×'],
+} as const
+
 interface Props {
   simulation?: PressSimulation
   readings?: Snapshot
   refresh: () => void
-  clearScene: () => void
 }
 
-export function PressControls({ simulation, readings, refresh, clearScene }: Props) {
+export function PressControls({ simulation, readings, refresh }: Props) {
   const hold = useRef<Hold>(null)
-  const { speed, force } = pressSettings
   const canControl = Boolean(simulation && readings && !readings.placing)
-  const slow = readings?.simulationSpeed === 0.25
-  const speedValue = readings?.speed ?? speed.initial
-  const forceValue = readings?.maxForce ?? force.initial
+  const rate = readings?.simulationSpeed ?? 1
+  const [label, multiplier] = playbackLabels[rate]
   const endHold = useCallback((button?: HTMLButtonElement, input?: Hold['input']) => {
     const active = hold.current
     if (!active || (button && active.button !== button) || (input !== undefined && active.input !== input)) return
@@ -119,8 +122,7 @@ export function PressControls({ simulation, readings, refresh, clearScene }: Pro
   }
 
   return (
-    <section className="control-section press-control" aria-labelledby="press-control-title">
-      <h2 id="press-control-title">Press control</h2>
+    <section className="control-section press-control" aria-label="Press control">
       <div className="press-actions">
         <div className="action-row press-buttons">
           <button ref={lowerButton} className="secondary-button lower-button hold-button" type="button"
@@ -134,28 +136,40 @@ export function PressControls({ simulation, readings, refresh, clearScene }: Pro
             <span aria-hidden="true">↑</span> Raise
           </button>
         </div>
-        <button className="secondary-button slow-motion" type="button" disabled={!canControl}
-          aria-label="Slow motion" aria-pressed={slow} title="Quarter-speed playback" onClick={() => {
-            simulation?.setSimulationSpeed(slow ? 1 : 0.25)
-            refresh()
-          }}>
-          {slow ? '¼× Slow' : 'Slow motion'}
-        </button>
+        <label className="playback-speed">
+          <span>{label} <output>{multiplier}</output></span>
+          <input type="range" aria-label="Playback speed" aria-valuetext={`${label} ${multiplier}`}
+            min={0} max={simulationSpeeds.length - 1} step={1} value={simulationSpeeds.indexOf(rate)}
+            disabled={!canControl} onChange={event => {
+              simulation?.setSimulationSpeed(simulationSpeeds[event.currentTarget.valueAsNumber])
+              refresh()
+            }} />
+        </label>
         <button className="secondary-button" type="button" disabled={!canControl || readings?.atTop}
-          title="Instantly return to the top and keep all objects" onClick={() => {
+          aria-label="Reset press" title="Reset press — return to the top and keep all objects" onClick={() => {
             hold.current = null
             simulation?.resetPress()
             refresh()
           }}>
-          Reset press
-        </button>
-        <button className="secondary-button" type="button"
-          disabled={!readings || (!readings.workpieceCount && !readings.placing && readings.atTop)}
-          title="Remove all objects and instantly return the press to the top"
-          onClick={() => { hold.current = null; clearScene() }}>
-          Clear scene
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />
+          </svg>
         </button>
       </div>
+    </section>
+  )
+}
+
+export function PressSetup({ simulation, readings, refresh }: Props) {
+  const { speed, force } = pressSettings
+  const canControl = Boolean(simulation && readings && !readings.placing)
+  const speedValue = readings?.speed ?? speed.initial
+  const forceValue = readings?.maxForce ?? force.initial
+
+  return (
+    <section className="press-setup" aria-labelledby="press-title">
+      <h2 id="press-title">Press</h2>
       <div className="press-heads" role="group" aria-label="Press head">
         {pressHeadIds.map(id => (
           <button key={id} className="secondary-button" type="button" aria-pressed={readings?.head === id}
@@ -169,13 +183,13 @@ export function PressControls({ simulation, readings, refresh, clearScene }: Pro
       </div>
       <div className="sliders" aria-label="Actuator settings">
         <label>
-          <span>Travel speed <output>{speedValue.toFixed(2)} m/s</output></span>
-          <input type="range" aria-label="Travel speed" min={speed.min} max={speed.max} step={speed.step} value={speedValue}
+          <span>Speed <output>{speedValue.toFixed(2)} m/s</output></span>
+          <input type="range" aria-label="Speed" min={speed.min} max={speed.max} step={speed.step} value={speedValue}
             disabled={!canControl} onChange={(event) => { simulation?.setSpeed(event.currentTarget.valueAsNumber); refresh() }} />
         </label>
         <label>
-          <span>Maximum force <output>{forceValue.toLocaleString('en-US')} N</output></span>
-          <input type="range" aria-label="Maximum force" min={force.min} max={force.max} step={force.step} value={forceValue}
+          <span>Force <output>{forceValue.toLocaleString('en-US')} N</output></span>
+          <input type="range" aria-label="Force" min={force.min} max={force.max} step={force.step} value={forceValue}
             disabled={!canControl} onChange={(event) => { simulation?.setMaxForce(event.currentTarget.valueAsNumber); refresh() }} />
         </label>
       </div>
