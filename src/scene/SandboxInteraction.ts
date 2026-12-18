@@ -1,6 +1,6 @@
 import {
   BufferGeometry, Float32BufferAttribute, Group, LineDashedMaterial, LineSegments, MathUtils,
-  Plane, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Intersection,
+  Plane, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Intersection, type Object3D,
 } from 'three'
 import type { RefObject } from 'react'
 import { workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
@@ -415,7 +415,12 @@ export class SandboxInteraction {
   }
 
   private hitPress(): Intersection | undefined {
-    return this.press.current && this.ray.intersectObject(this.press.current)[0] || undefined
+    if (!this.press.current) return
+    // The raycaster hits hidden meshes too, such as the flat plate while another head is fitted.
+    return this.ray.intersectObject(this.press.current).find(({ object }) => {
+      for (let part: Object3D | null = object; part; part = part.parent) if (!part.visible) return false
+      return true
+    })
   }
 
   private obstacles(draft: PlacementDraft) {

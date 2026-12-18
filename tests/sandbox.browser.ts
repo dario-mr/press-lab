@@ -172,6 +172,20 @@ test('lifts a catalogue preview when only its edge overlaps another object', asy
   await expect(selection.getByText('Aluminium can')).toBeVisible()
 })
 
+test('selects an object behind the hidden flat plate of another press head', async ({ page }) => {
+  const { box, drop, selection, project } = await sandbox(page)
+  await drop('Brick', [0.75, 0.22, -0.6])
+  await page.mouse.click(box.x + 30, box.y + box.height / 2)
+  await expect(selection).toHaveCount(0)
+  await page.getByRole('button', { name: /^Wedge/ }).click()
+  // Lower until the hidden plate sits between the camera and the brick.
+  await page.keyboard.down('ArrowDown')
+  await page.waitForTimeout(2300)
+  await page.keyboard.up('ArrowDown')
+  await page.mouse.click(...project([0.75, 0.3, -0.45]))
+  await expect(selection.getByText('Clay brick')).toBeVisible()
+})
+
 test('rejects invalid drops and cleans up interrupted, outside, and cleared placement', async ({ page }) => {
   const { canvas, selection, clear, drag, drop } = await sandbox(page)
   await drag('Can', [1.19, 0.86, 0.2])
