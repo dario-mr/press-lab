@@ -1,6 +1,6 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
-import { FractureParticles } from '../src/components/fractureParticles'
+import { FractureParticles } from '../src/rendering/fractureParticles'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 

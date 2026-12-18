@@ -9,8 +9,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "bake": "node scripts/bake-assets.mjs",
+    "bake": "node scripts/bake/bake-assets.mjs",
     "benchmark": "node scripts/benchmark.mjs",
+    "test:performance": "node scripts/benchmark.mjs --check",
     "spike": "node scripts/physics-spike.mjs",
     "test": "tsc --noEmit && vitest run",
     "test:browser": "playwright test"

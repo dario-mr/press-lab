@@ -9,12 +9,12 @@ await server.listen()
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 try {
   const page = await browser.newPage()
-  await page.goto(new URL('/scripts/bake.html', server.resolvedUrls.local[0]).href)
+  await page.goto(new URL('/scripts/bake/bake.html', server.resolvedUrls.local[0]).href)
   await page.exposeFunction('saveAsset', async (name, data) => {
     await writeFile('src/assets/' + name, Buffer.from(data.split(',')[1], 'base64'))
   })
   await page.evaluate(async () => {
-    const { bakeThumbnails } = await import('/scripts/bakeThumbnails.js')
+    const { bakeThumbnails } = await import('/scripts/bake/bakeThumbnails.js')
     await bakeThumbnails()
   })
 } finally {

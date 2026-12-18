@@ -1,4 +1,4 @@
-import { cartonPanels } from '../src/components/carton'
+import { cartonPanels } from '../src/rendering/carton'
 import { init } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { measureShell } from '../scripts/shell-diagnostics.mjs'

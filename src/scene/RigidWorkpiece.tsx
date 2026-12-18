@@ -4,9 +4,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'rea
 import { BackSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
-import { fragmentBatches } from './fractureDisplay'
-import { applyWorkpieceFinish } from './workpieceFinish'
-import { materialLayers, rigidDisplayGeometry, workpieceMaterial } from './workpieceVisual'
+import { fragmentBatches } from '../rendering/fractureDisplay'
+import { applyWorkpieceFinish } from '../rendering/workpieceFinish'
+import { materialLayers, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function BodyMesh({ body, active, hold, geometry, children }: {
   body: RigidBody

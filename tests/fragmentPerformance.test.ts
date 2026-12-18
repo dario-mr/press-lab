@@ -1,7 +1,7 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { BatchedMesh, MeshStandardMaterial } from 'three'
 import { expect, it } from 'vitest'
-import { fragmentBatches } from '../src/components/fractureDisplay'
+import { fragmentBatches } from '../src/rendering/fractureDisplay'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 

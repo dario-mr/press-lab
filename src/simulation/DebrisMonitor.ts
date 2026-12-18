@@ -1,0 +1,49 @@
+import type { RigidBody } from '@dimforge/rapier3d-compat'
+import { Quaternion, Vector3 } from 'three'
+import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { fixedStep } from './rig.mjs'
+
+const quietSamples = 5
+
+export class DebrisMonitor {
+  private debrisTicks = 0
+  private resting = new WeakMap<RigidBody, { position: Vector3; rotation: Quaternion; samples: number }>()
+
+  hasMotion(pieces: Iterable<WorkpieceInstance>) {
+    for (const workpiece of pieces) {
+      if (workpiece.fragments) {
+        for (const { body } of workpiece.fragments) {
+          if (!body.isSleeping() && (this.resting.get(body)?.samples ?? 0) < quietSamples) return true
+        }
+      } else if (workpiece.awake) return true
+    }
+    return false
+  }
+
+  // Contact jitter can keep a pile awake indefinitely. Sample net motion at 10 Hz.
+  // Stop demand frames only when every shard has settled for half a second.
+  // Leave the bodies untouched so the next stroke or edit resumes the pile.
+  observe(pieces: Iterable<WorkpieceInstance>, pressing: boolean) {
+    if (pressing) {
+      if (this.debrisTicks) this.resting = new WeakMap()
+      this.debrisTicks = 0
+      return
+    }
+    if (++this.debrisTicks % Math.round(0.1 / fixedStep)) return
+    for (const piece of pieces) {
+      for (const { body } of piece.fragments ?? []) {
+        if (body.isSleeping()) {
+          this.resting.delete(body)
+          continue
+        }
+        const position = body.translation()
+        const rotation = new Quaternion().copy(body.rotation())
+        const anchor = this.resting.get(body)
+        if (!anchor || anchor.position.distanceToSquared(position) > 0.012 ** 2 ||
+            Math.abs(anchor.rotation.dot(rotation)) < Math.cos(0.15)) {
+          this.resting.set(body, { position: new Vector3().copy(position), rotation, samples: 0 })
+        } else anchor.samples++
+      }
+    }
+  }
+}

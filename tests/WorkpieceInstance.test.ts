@@ -9,6 +9,16 @@ import { createWorkpieceRig } from '../src/simulation/trial'
 beforeAll(async () => { await init() })
 
 describe('workpiece definitions', () => {
+  it('shares material behaviour across geometries and distinguishes diagnostic blocks', () => {
+    const { glass, bulb, block, spring, ball } = workpieceDefinitions
+    expect(glass.material).toBe(bulb.material)
+    expect(glass.behaviours).toBe(bulb.behaviours)
+    expect(glass.behaviours).toEqual(['rigid', 'brittle'])
+    expect(block.behaviours).toEqual(['rigid'])
+    expect(spring.behaviours).toEqual(['mechanical', 'elastic'])
+    expect(ball.behaviours).toEqual(['elastic'])
+  })
+
   it('keeps canonical identifiers, geometry settings and shared materials immutable', () => {
     for (const [id, definition] of Object.entries(workpieceDefinitions)) {
       expect(definition.id).toBe(id)
@@ -19,7 +29,7 @@ describe('workpiece definitions', () => {
       expect(Object.isFrozen(definition.defaultPose.position)).toBe(true)
       expect(Object.isFrozen(definition.defaultPose.orientation)).toBe(true)
     }
-    expect(workpieceDefinitions.ball.material).toBe(rubber)
+    expect(workpieceDefinitions.ball.material).toBe(rubber.material)
     expect(workpieceDefinitions.can.behaviours).toContain('plastic')
   })
 })

@@ -1,6 +1,6 @@
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { WorkpieceThumbnail } from './ObjectCatalogue'
-import type { GizmoMode } from './SandboxInteraction'
+import type { GizmoMode } from '../scene/SandboxInteraction'
 
 const actions = {
   deselect: {

@@ -9,7 +9,7 @@ import { alignPlacement } from '../simulation/alignment'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, supportedBottom, type PlacementDraft } from '../simulation/placementDraft'
 import { floorY, plateHalfWidth } from '../simulation/rig.mjs'
-import { disposePreview, materialLayers, previewMesh } from './workpieceVisual'
+import { disposePreview, materialLayers, previewMesh } from '../rendering/workpieceVisual'
 
 export type GizmoMode = 'translate' | 'rotate' | 'scale'
 

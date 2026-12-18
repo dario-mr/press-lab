@@ -1,6 +1,6 @@
 import { useEffect, useState, type PointerEvent } from 'react'
 import { workpieceCatalogue, type WorkpieceId } from '../objects/workpieceDefinitions'
-import { hasWorkpieceAsset, loadWorkpieceAsset } from './workpieceAssets'
+import { hasWorkpieceAsset, loadWorkpieceAsset } from '../rendering/workpieceAssets'
 
 const thumbnails = import.meta.glob<string>('../assets/thumbnails/*.png', { eager: true, query: '?url', import: 'default' })
 const images = new Map<string, string>(workpieceCatalogue.map(({ id }) => [id, thumbnails[`../assets/thumbnails/${id}.png`]]))

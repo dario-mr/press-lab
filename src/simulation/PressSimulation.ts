@@ -1,5 +1,8 @@
 import { Quaternion, Vector3 } from 'three'
-import { EventQueue, type RigidBody, type World } from '@dimforge/rapier3d-compat'
+import { EventQueue, type World } from '@dimforge/rapier3d-compat'
+import { SimulationClock } from './SimulationClock'
+import { DebrisMonitor } from './DebrisMonitor'
+import { PressCycle } from './PressCycle'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { FractureVariants } from '../objects/fracturePatterns'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
@@ -14,7 +17,7 @@ import { stepCompression } from './compression'
 import { SoundMonitor, type MachineSound } from './soundEvents'
 import { pressHeadIds, pressHeads, type PressHead } from './pressHeads'
 import { defaultSolverIterations, fixedStep, floorY, openPlateY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
-import { createTrial, disposeTrial, setCrossingRecovery, settleSteps, type Specimen } from './trial'
+import { createTrial, disposeTrial, setCrossingRecovery, type Specimen } from './trial'
 
 export const simulationSpeeds = [1, 0.5, 0.25] as const
 type SimulationSpeed = typeof simulationSpeeds[number]
@@ -24,12 +27,7 @@ export const iterationOptions = [4, 5, 6, 7, 8] as const
 type Substeps = typeof substepOptions[number]
 type SolverIterations = typeof iterationOptions[number]
 
-type Cycle = 'lowering' | 'loaded' | 'raising' | 'recovering' | 'complete'
-const holdSteps = 180
-const quietSamples = 5
-const stallSteps = 16
 const experimentOpenGap = 1.98
-const solverFrameBudgetMs = 12
 
 export class PressSimulation {
   private trial: ReturnType<typeof createTrial>
@@ -40,22 +38,15 @@ export class PressSimulation {
   private revision = 0
   private readonly history = new SceneHistory()
   private readonly patterns = new FractureVariants()
-  private cycle?: Cycle
-  private idleSteps = 0
-  private debrisTicks = 0
-  private resting = new WeakMap<RigidBody, { position: Vector3; rotation: Quaternion; samples: number }>()
-  private stillSteps = 0
-  private stillGap = 0
-  private cycleTravel = 0
-  private accumulator = 0
+  private readonly stroke = new PressCycle()
+  private readonly clock = new SimulationClock()
+  private readonly debris = new DebrisMonitor()
   private simulationSpeed: SimulationSpeed = 1
   private substeps: Substeps = 1
   private solverIterations: SolverIterations = defaultSolverIterations
   private referenceHeight?: number
   private disposed = false
   private sounds = new SoundMonitor()
-  private performance = { frames: 0, steps: 0, solverMs: 0, elapsed: 0 }
-  private metrics = { fps: 0, stepRate: 0, solverMs: 0, solverStepMs: undefined as number | undefined }
   plateY = openPlateY
   contactLoad = 0
 
@@ -85,9 +76,10 @@ export class PressSimulation {
     this.plateY = next.plate.translation().y
     this.experiment = true
     this.sounds = new SoundMonitor()
-    this.idleSteps = settleSteps
-    this.cycle = undefined
-    this.stillSteps = this.accumulator = this.contactLoad = 0
+    this.stroke.reset()
+    this.stroke.settle()
+    this.clock.discardPendingTime()
+    this.contactLoad = 0
     this.referenceHeight = undefined
     this.revision++
     disposeTrial(previous)
@@ -122,39 +114,13 @@ export class PressSimulation {
     return this.trial.controller
   }
 
-  get cycleActive() {
-    return this.cycle !== undefined && this.cycle !== 'complete'
-  }
-
-  private get stalled() {
-    return this.press.command === 'lower' && !this.press.atBottom && this.stillSteps >= stallSteps
-  }
-
-  get phase() {
-    switch (this.cycle) {
-      case 'lowering': return 'Compressing'
-      case 'loaded': return 'Under load'
-      case 'raising': return 'Releasing'
-      case 'recovering': return 'Recovering'
-      case 'complete': return 'Complete'
-    }
-    if (this.press.command === 'lower') return this.stalled ? 'Force limited' : 'Lowering'
-    if (this.press.command === 'raise') return 'Raising'
-    if (this.press.atBottom) return 'Lower limit'
-    return this.press.atTop ? 'Ready' : 'Holding'
-  }
+  get cycleActive() { return this.stroke.active }
+  get phase() { return this.stroke.phase(this.press) }
 
   get running() {
     if (this.disposed || this.draft) return false
-    if (this.cycleActive || this.idleSteps > 0 || this.press.command !== 'stop') return true
-    for (const workpiece of this.workpieces.values()) {
-      if (workpiece.fragments) {
-        for (const { body } of workpiece.fragments) {
-          if (!body.isSleeping() && (this.resting.get(body)?.samples ?? 0) < quietSamples) return true
-        }
-      } else if (workpiece.awake) return true
-    }
-    return false
+    return this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
+      this.debris.hasMotion(this.workpieces.values())
   }
 
   private get height() { return this.experiment ? undefined : this.workpiece?.height }
@@ -190,8 +156,8 @@ export class PressSimulation {
 
   private finishEdit(instance: WorkpieceInstance) {
     this.configureExperiment(true)
-    this.cycle = undefined
-    this.idleSteps = settleSteps
+    this.stroke.reset()
+    this.stroke.settle()
     this.revision++
     this.sounds.placed(instance)
   }
@@ -206,7 +172,7 @@ export class PressSimulation {
 
   private startDraft(draft: PlacementDraft) {
     this.draft = draft
-    this.accumulator = 0
+    this.clock.discardPendingTime()
     return draft
   }
 
@@ -413,7 +379,7 @@ export class PressSimulation {
     }
     for (const workpiece of this.workpieces.values()) workpiece.wakeUp()
     this.configureExperiment(openForPlacement)
-    this.idleSteps = settleSteps
+    this.stroke.settle()
     this.revision++
     return true
   }
@@ -525,22 +491,17 @@ export class PressSimulation {
     this.experiment = false
     if (experiment) this.configureExperiment(true)
     this.revision++
-    this.cycle = undefined
-    this.idleSteps = 0
-    this.stillSteps = 0
-    this.cycleTravel = 0
-    this.accumulator = 0
+    this.stroke.reset()
+    this.clock.discardPendingTime()
     this.referenceHeight = undefined
     this.contactLoad = 0
-    this.resetTiming()
+    this.clock.resetMetrics()
   }
 
   move(command: PressCommand) {
     if (this.draft) return
     if (command !== 'stop' && this.press.command === 'stop') this.checkpoint()
-    this.cycle = undefined
-    this.stillSteps = 0
-    this.idleSteps = holdSteps
+    this.stroke.manual()
     if (command === 'lower') this.referenceHeight ??= this.height
     if (this.experiment && command === 'lower') {
       // Small flat pieces need travel below the standard bottom stop.
@@ -564,32 +525,32 @@ export class PressSimulation {
 
   setMaxForce(force: number) {
     this.press.setMaxForce(force)
-    this.idleSteps = holdSteps
+    this.stroke.hold()
   }
 
   setSimulationSpeed(speed: SimulationSpeed) {
     if (speed === this.simulationSpeed) return
     this.simulationSpeed = speed
-    this.resetTiming()
+    this.clock.resetMetrics()
   }
 
   setSubsteps(substeps: Substeps) {
     this.substeps = substeps
     this.trial.world.timestep = fixedStep / substeps
-    this.resetTiming()
+    this.clock.resetMetrics()
   }
 
   setSolverIterations(iterations: SolverIterations) {
     this.solverIterations = iterations
     this.trial.world.numSolverIterations = iterations
-    this.resetTiming()
+    this.clock.resetMetrics()
   }
 
   resetPress() {
     if (this.disposed || this.draft) return
     this.checkpoint()
     this.placePlate(this.press.maxGap)
-    this.accumulator = 0
+    this.clock.discardPendingTime()
     this.contactLoad = 0
     this.referenceHeight = undefined
     for (const piece of this.workpieces.values()) piece.wakeUp()
@@ -617,10 +578,7 @@ export class PressSimulation {
       this.reset()
     }
     this.referenceHeight = this.height
-    this.cycleTravel = 0
-    this.stillSteps = 0
-    this.cycle = 'lowering'
-    this.press.move('lower')
+    this.stroke.start(this.press)
   }
 
   // Recovery untangles a shell while the platen folds or holds it. Elsewhere it can keep fighting
@@ -638,111 +596,22 @@ export class PressSimulation {
     this.crossingRecovery = { world, enabled }
   }
 
-  // Contact jitter can keep a pile awake indefinitely. Sample net motion at 10 Hz.
-  // Stop demand frames only when every shard has settled for half a second.
-  // Leave the bodies untouched so the next stroke or edit resumes the pile.
-  private settleDebris() {
-    if (this.press.command !== 'stop' || this.cycleActive) {
-      if (this.debrisTicks) this.resting = new WeakMap()
-      this.debrisTicks = 0
-      return
-    }
-    if (++this.debrisTicks % Math.round(0.1 / fixedStep)) return
-    for (const piece of this.workpieces.values()) {
-      for (const { body } of piece.fragments ?? []) {
-        if (body.isSleeping()) {
-          this.resting.delete(body)
-          continue
-        }
-        const position = body.translation()
-        const rotation = new Quaternion().copy(body.rotation())
-        const anchor = this.resting.get(body)
-        if (!anchor || anchor.position.distanceToSquared(position) > 0.012 ** 2 ||
-            Math.abs(anchor.rotation.dot(rotation)) < Math.cos(0.15)) {
-          this.resting.set(body, { position: new Vector3().copy(position), rotation, samples: 0 })
-        } else anchor.samples++
-      }
-    }
-  }
-
   private step() {
     this.updateCrossingRecovery()
     const { singleLoad, fractured } = stepCompression(this.trial, this.events, this.substeps)
-    this.settleDebris()
+    this.debris.observe(this.workpieces.values(), this.press.command !== 'stop' || this.cycleActive)
     this.contactLoad = singleLoad
     this.revision += fractured
     for (const workpiece of this.workpieces.values()) workpiece.updateBuckling()
     this.sounds.observeMotion(this.workpieces.values(), fixedStep)
 
-    const press = this.press
-    // A soft stack can vibrate around a fixed height. Measure net travel over
-    // the stall window instead of requiring perfectly quiet consecutive ticks.
-    const gap = press.gap
-    if (!this.stillSteps || Math.abs(gap - this.stillGap) > 0.012 * stallSteps * fixedStep) {
-      this.stillGap = gap
-      this.stillSteps = 1
-    } else {
-      this.stillSteps++
-    }
-    if (this.idleSteps > 0) this.idleSteps--
-    // Measure the requested stroke so a slowly yielding specimen cannot delay the test indefinitely.
-    if (this.cycle === 'lowering') this.cycleTravel += press.speed * fixedStep
-
-    if (this.cycle === 'lowering' && (
-      press.atBottom || this.stalled || this.cycleTravel >= press.maxGap - press.minGap + 0.05
-    )) {
-      this.cycle = 'loaded'
-      this.idleSteps = holdSteps
-    } else if (this.cycle === 'loaded' && this.idleSteps === 0) {
-      this.cycle = 'raising'
-      press.move('raise')
-    } else if (this.cycle === 'raising' && press.atTop) {
-      this.cycle = 'recovering'
-      this.idleSteps = holdSteps
-      press.move('stop')
-    } else if (this.cycle === 'recovering' && this.idleSteps === 0) {
-      this.cycle = 'complete'
-    } else if (!this.cycleActive && (
-      (press.command === 'lower' && press.atBottom) || (press.command === 'raise' && press.atTop)
-    )) {
-      press.move('stop')
-      this.idleSteps = settleSteps
-    }
+    this.stroke.step(this.press)
   }
 
   advance(delta: number) {
-    if (this.disposed || !Number.isFinite(delta) || delta <= 0) return 0
-
-    const sample = this.performance
-    sample.frames++
-    sample.elapsed += delta
-    if (!this.running) {
-      this.accumulator = 0
-      return 0
-    }
-
-    this.accumulator += Math.min(delta, 0.05) * this.simulationSpeed
-    if (this.accumulator < fixedStep) return 0
-    const started = performance.now()
-    let elapsed = 0
-    let simulated = 0
-
-    while (this.accumulator >= fixedStep && this.running) {
-      this.step()
-      this.accumulator -= fixedStep
-      simulated += fixedStep
-      sample.steps++
-      const total = performance.now() - started
-      const lastTickMs = total - elapsed
-      elapsed = total
-      if (elapsed + lastTickMs > solverFrameBudgetMs) {
-        // Drop overdue ticks so a slow frame can't trigger an even longer catch-up frame.
-        this.accumulator %= fixedStep
-        break
-      }
-    }
-
-    sample.solverMs += elapsed
+    if (this.disposed) return 0
+    const simulated = this.clock.advance(delta, this.simulationSpeed, () => this.running, () => this.step())
+    if (!simulated) return 0
     this.refreshGeometry()
     this.sounds.observeSurfaces(this.workpieces.values(), simulated)
     return simulated
@@ -770,35 +639,14 @@ export class PressSimulation {
     for (const workpiece of this.workpieces.values()) workpiece.synchronise()
   }
 
-  private resetTiming() {
-    const sample = this.performance
-    sample.frames = sample.steps = sample.solverMs = sample.elapsed = 0
-    this.metrics.stepRate = this.metrics.solverMs = 0
-    this.metrics.solverStepMs = undefined
-  }
-
   snapshot() {
-    const sample = this.performance
-    if (sample.elapsed >= 0.45) {
-      this.metrics = {
-        fps: Math.round(sample.frames / sample.elapsed),
-        stepRate: Math.round(sample.steps / sample.elapsed),
-        solverMs: sample.solverMs / sample.frames,
-        solverStepMs: sample.steps > 0 ? sample.solverMs / sample.steps : undefined,
-      }
-      sample.frames = sample.steps = sample.solverMs = sample.elapsed = 0
-    }
-
     const height = this.height
     const reference = this.referenceHeight ?? height
     const compression = height !== undefined && reference !== undefined && reference > 0
       ? 100 * Math.max(0, 1 - height / reference)
       : undefined
     return {
-      ...this.metrics,
-      stepRate: this.running ? this.metrics.stepRate : 0,
-      solverMs: this.running ? this.metrics.solverMs : 0,
-      solverStepMs: this.running ? this.metrics.solverStepMs : undefined,
+      ...this.clock.snapshot(this.running),
       phase: this.phase,
       simulationSpeed: this.simulationSpeed,
       substeps: this.substeps,

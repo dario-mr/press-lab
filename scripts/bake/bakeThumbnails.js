@@ -1,9 +1,9 @@
 import { Box3, DirectionalLight, HemisphereLight, PerspectiveCamera, PMREMGenerator, Scene, Sphere, Vector3, WebGLRenderer } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { workpieceCatalogue } from '../src/objects/workpieceDefinitions'
-import { createPlacementDraft } from '../src/simulation/placementDraft'
-import { disposePreview, materialLayers, previewMesh } from '../src/components/workpieceVisual'
-import { hasWorkpieceAsset, loadWorkpieceAsset } from '../src/components/workpieceAssets'
+import { workpieceCatalogue } from '../../src/objects/workpieceDefinitions'
+import { createPlacementDraft } from '../../src/simulation/placementDraft'
+import { disposePreview, materialLayers, previewMesh } from '../../src/rendering/workpieceVisual'
+import { hasWorkpieceAsset, loadWorkpieceAsset } from '../../src/rendering/workpieceAssets'
 
 export async function bakeThumbnails() {
   await Promise.all(workpieceCatalogue.filter(({ id }) => hasWorkpieceAsset(id)).map(({ id }) => loadWorkpieceAsset(id)))

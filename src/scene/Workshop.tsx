@@ -8,12 +8,12 @@ import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
-import { ParticleDisplay } from './fractureParticles'
+import { ParticleDisplay } from '../rendering/fractureParticles'
 import { HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
 import { homePosition, homeTarget, SandboxInteraction, type GizmoMode } from './SandboxInteraction'
-import { detailedSurface } from './deformableDetail'
-import { materialLayers, workpieceGeometry, workpieceMaterial } from './workpieceVisual'
+import { detailedSurface } from '../rendering/deformableDetail'
+import { materialLayers, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function expandSilhouette(shader: { vertexShader: string }) {
   shader.vertexShader = shader.vertexShader.replace(

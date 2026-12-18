@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { PressSimulation } from '../simulation/PressSimulation'
-import { hasWorkpieceAsset, loadWorkpieceAsset } from './workpieceAssets'
+import { hasWorkpieceAsset, loadWorkpieceAsset } from '../rendering/workpieceAssets'
 import { sceneFormat, type SceneState } from '../simulation/sceneState'
 
 function storage<T>(request: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {

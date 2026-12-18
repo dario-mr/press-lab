@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CanvasTexture, TextureLoader, type Texture, RepeatWrapping, SRGBColorSpace, type MeshStandardMaterial } from 'three'
-import concreteUrl from '../assets/concrete.jpg'
+import concreteUrl from '../assets/textures/concrete.jpg'
 import { floorY } from '../simulation/rig.mjs'
 
 // Two service bays per wall. Bake the distant details and lighting into one
