@@ -505,6 +505,39 @@ test.describe('mobile layout', () => {
       await page.evaluate(() => scrollTo(0, 0))
     }
   })
+
+  test('scrolls on a swipe and only picks up an object after a touch hold', async ({ page }) => {
+    await page.goto('/')
+    const tile = page.getByRole('complementary', { name: 'Catalogue' }).getByRole('button', { name: 'Melon', exact: true })
+    await expect(tile).toBeEnabled()
+    const touch = await page.context().newCDPSession(page)
+    const gesture = async (holdMs: number) => {
+      await page.evaluate(() => scrollTo(0, 0))
+      await tile.evaluate(element => element.scrollIntoView({ block: 'end' }))
+      await page.waitForTimeout(200)
+      const box = (await tile.boundingBox())!
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      const before = await page.evaluate(() => scrollY)
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await page.waitForTimeout(holdMs)
+      for (let step = 1; step <= 8; step++) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - step * 20 }] })
+        await page.waitForTimeout(16)
+      }
+      const placing = await page.getByRole('region', { name: 'Press control' }).getByRole('button', { name: 'Lower' }).isDisabled()
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await page.waitForTimeout(500)
+      return { placing, scrolled: (await page.evaluate(() => scrollY)) - before }
+    }
+    const swipe = await gesture(0)
+    expect(swipe.placing).toBe(false)
+    expect(swipe.scrolled).toBeGreaterThan(0)
+    const hold = await gesture(450)
+    expect(hold.placing).toBe(true)
+    expect(hold.scrolled).toBe(0)
+    await touch.detach()
+  })
 })
 
 test('double-click focuses an object and 0 restores the original view', async ({ page }) => {

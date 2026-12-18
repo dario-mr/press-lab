@@ -410,6 +410,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   }
 
   .workbench-sidebar { container-type: normal; grid-row: 2; }
+  .catalogue-item { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }
   .press-control { bottom: 4px; padding: 4px; }
   .catalogue h2 { margin-bottom: 0; }
   .press-actions > button, .press-buttons button { min-height: 40px; }

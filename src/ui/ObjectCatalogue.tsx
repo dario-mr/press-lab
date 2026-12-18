@@ -1,4 +1,4 @@
-import { useEffect, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { workpieceCatalogue, type WorkpieceId } from '../objects/workpieceDefinitions'
 import { hasWorkpieceAsset, loadWorkpieceAsset } from '../rendering/workpieceAssets'
 
@@ -30,12 +30,37 @@ export function WorkpieceThumbnail({ src }: { src?: string }) {
   </span>
 }
 
+// A touch must rest on a tile this long, without moving, before it picks the object up. Moving first scrolls.
+const holdMs = 220
+const holdSlop = 10
+
 export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
   images?: ReadonlyMap<string, string>
   enabled: boolean
   availableAssets: ReadonlyMap<string, boolean>
   start: (id: WorkpieceId, event?: PointerEvent<HTMLButtonElement>) => void
 }) {
+  const hold = useRef<{ timer: number; x: number; y: number; id: number }>(undefined)
+  const dragging = useRef(false)
+  const clearHold = () => {
+    if (hold.current) window.clearTimeout(hold.current.timer)
+    hold.current = undefined
+  }
+  useEffect(() => {
+    const end = () => { dragging.current = false }
+    // Once an object is picked up, stop the browser from turning the same touch into a scroll.
+    const block = (event: TouchEvent) => { if (dragging.current && event.cancelable) event.preventDefault() }
+    document.addEventListener('touchmove', block, { passive: false })
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    return () => {
+      document.removeEventListener('touchmove', block)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      clearHold()
+    }
+  }, [])
+
   return (
     <aside className="catalogue" aria-labelledby="catalogue-title" onContextMenu={(event) => event.preventDefault()}>
       <h2 id="catalogue-title">Catalogue</h2>
@@ -46,8 +71,28 @@ export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
             disabled={!enabled || (hasWorkpieceAsset(id) && !availableAssets.get(id))}
             onDragStart={(event) => event.preventDefault()}
             onPointerDown={(event) => {
-              if (event.button === 0 && event.isPrimary) start(id, event)
+              if (event.button !== 0 || !event.isPrimary) return
+              if (event.pointerType !== 'touch') return start(id, event)
+              clearHold()
+              const button = event.currentTarget
+              const { clientX: x, clientY: y, pointerId } = event
+              hold.current = {
+                x, y, id: pointerId,
+                timer: window.setTimeout(() => {
+                  hold.current = undefined
+                  dragging.current = true
+                  navigator.vibrate?.(8)
+                  start(id, { pointerId, currentTarget: button } as PointerEvent<HTMLButtonElement>)
+                }, holdMs),
+              }
             }}
+            onPointerMove={(event) => {
+              const pending = hold.current
+              if (pending && event.pointerId === pending.id
+                && Math.hypot(event.clientX - pending.x, event.clientY - pending.y) > holdSlop) clearHold()
+            }}
+            onPointerUp={clearHold}
+            onPointerCancel={clearHold}
             onClick={(event) => { if (event.detail === 0) start(id) }}>
             <WorkpieceThumbnail src={availableAssets.get(id) === false ? undefined : images?.get(id)} />
             <span>{availableAssets.get(id) === false ? `${catalogueName ?? name} unavailable` : catalogueName ?? name}</span>
