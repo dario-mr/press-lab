@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type ButtonHTMLAttributes } from 'react'
+import { useCallback, useEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react'
 import { pressSettings, type PressCommand } from '../simulation/PressController'
 import { pressHeadIds, pressHeads, type PressHead } from '../simulation/pressHeads'
 import { simulationSpeeds, type PressSimulation } from '../simulation/PressSimulation'
@@ -20,6 +20,16 @@ const playbackLabels = {
   0.5: ['Slow', '½×'],
   0.25: ['Extra slow', '¼×'],
 } as const
+
+// Arrow keys belong to the press, so sliders ignore them and drop focus after a drag.
+// Keyboard users adjust a slider with Page Up, Page Down, Home and End.
+const sliderProps = {
+  onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key.startsWith('Arrow')) event.preventDefault()
+  },
+  onPointerUp: (event: PointerEvent<HTMLInputElement>) => event.currentTarget.blur(),
+  onPointerCancel: (event: PointerEvent<HTMLInputElement>) => event.currentTarget.blur(),
+}
 
 interface Props {
   simulation?: PressSimulation
@@ -77,8 +87,8 @@ export function PressControls({ simulation, readings, refresh }: Props) {
       const binding = keys[event.key]
       const target = event.target
       if (document.querySelector('dialog[open]') || !binding || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-      // Sliders and text fields use the arrow keys themselves.
-      if (target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable="true"]')) return
+      // Text fields use the arrow keys themselves.
+      if (target instanceof HTMLElement && target.closest('input:not([type="range"]), select, textarea, [contenteditable="true"]')) return
       const [direction, button] = binding
       if (!button.current || button.current.disabled) return
       event.preventDefault()
@@ -149,7 +159,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
         </button>
         <label className="playback-speed">
           <span>Playback <output>{multiplier}</output></span>
-          <input type="range" aria-label="Playback speed" aria-valuetext={`${label} ${multiplier}`}
+          <input type="range" {...sliderProps} aria-label="Playback speed" aria-valuetext={`${label} ${multiplier}`}
             min={0} max={simulationSpeeds.length - 1} step={1} value={simulationSpeeds.indexOf(rate)}
             disabled={!canControl} onChange={event => {
               simulation?.setSimulationSpeed(simulationSpeeds[event.currentTarget.valueAsNumber])
@@ -184,12 +194,12 @@ export function PressSetup({ simulation, readings, refresh }: Props) {
       <div className="sliders" aria-label="Actuator settings">
         <label>
           <span>Ram speed <output>{speedValue.toFixed(2)} m/s</output></span>
-          <input type="range" aria-label="Ram speed" min={speed.min} max={speed.max} step={speed.step} value={speedValue}
+          <input type="range" {...sliderProps} aria-label="Ram speed" min={speed.min} max={speed.max} step={speed.step} value={speedValue}
             disabled={!canControl} onChange={(event) => { simulation?.setSpeed(event.currentTarget.valueAsNumber); refresh() }} />
         </label>
         <label>
           <span>Force <output>{forceValue.toLocaleString('en-US')} N</output></span>
-          <input type="range" aria-label="Force" min={force.min} max={force.max} step={force.step} value={forceValue}
+          <input type="range" {...sliderProps} aria-label="Force" min={force.min} max={force.max} step={force.step} value={forceValue}
             disabled={!canControl} onChange={(event) => { simulation?.setMaxForce(event.currentTarget.valueAsNumber); refresh() }} />
         </label>
       </div>
