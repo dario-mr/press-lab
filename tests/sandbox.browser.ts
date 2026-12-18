@@ -29,7 +29,9 @@ async function sandbox(page: Page) {
   }
 
   async function drag(name: string, point: Point) {
-    const item = (await catalogue.getByRole('button', { name, exact: true }).boundingBox())!
+    const tile = catalogue.getByRole('button', { name, exact: true })
+    await tile.scrollIntoViewIfNeeded()
+    const item = (await tile.boundingBox())!
     await page.mouse.move(item.x + item.width / 2, item.y + item.height / 2)
     await page.mouse.down()
     await aim(point)
@@ -553,6 +555,14 @@ test('keeps desktop panels inside the sidebar at laptop and desktop heights', as
     await page.setViewportSize({ width, height })
     const sidebar = page.locator('.workbench-sidebar')
     await expect.poll(() => sidebar.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+    const grid = sidebar.locator('.catalogue-grid')
+    const first = grid.locator('img').first()
+    expect((await first.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    const last = grid.getByRole('button', { name: 'Shiba' })
+    await grid.evaluate(el => { el.scrollTop = 0 })
+    if (height <= 880) await expect(last).not.toBeInViewport()
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport({ ratio: 1 })
     await expect(sidebar.getByRole('slider', { name: 'Maximum force' })).toBeInViewport({ ratio: 1 })
   }
 })

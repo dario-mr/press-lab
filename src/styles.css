@@ -101,7 +101,7 @@ body { margin: 0; }
 .catalogue, .stage { user-select: none; -webkit-user-select: none; }
 .catalogue-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(5px, 0.6vw, 10px);
   margin-top: 10px;
 }
@@ -307,17 +307,42 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .sliders output { color: var(--amber); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sliders input { width: 100%; margin: 0; accent-color: var(--amber); }
 
-/* The catalogue grows with width, but the available vertical space
-   belongs to the workbench, after header and page padding. */
+/* Only the tiles scroll. Keep the header and machine controls in place. */
 @container panels (height > 0px) {
-  .catalogue { display: flex; flex-direction: column; min-height: 0; flex-shrink: 1; }
-  .catalogue-grid { min-height: 0; grid-auto-rows: minmax(0, 1fr); }
-  .catalogue-item {
-    grid-template-rows: minmax(0, 1fr) auto;
-    font-size: clamp(10px, 4.5cqw, 13px);
-    padding-inline: 1px;
+  .catalogue {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / 1fr auto;
+    align-items: baseline;
+    min-height: 0;
+    flex-shrink: 1;
   }
-  .catalogue-item .workpiece-thumbnail { min-height: 0; height: 100%; max-height: 54px; aspect-ratio: auto; }
+  .catalogue h2 { margin: 0; }
+  .catalogue p { font-size: 12px; }
+  .catalogue-grid {
+    grid-column: 1 / -1;
+    align-self: stretch;
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #687a81 transparent;
+    padding: 0 4px 2px 0;
+    margin-right: -4px;
+  }
+  /* Keep the scroll cue visible even with macOS overlay scrollbars. */
+  @supports selector(::-webkit-scrollbar) {
+    .catalogue-grid { scrollbar-width: auto; scrollbar-color: auto; }
+    .catalogue-grid::-webkit-scrollbar { width: 5px; }
+    .catalogue-grid::-webkit-scrollbar-thumb { background: #687a81; border-radius: 5px; }
+  }
+  .catalogue-item {
+    font-size: clamp(12px, 4.5cqw, 13px);
+    padding: 4px 1px 6px;
+    touch-action: pan-y;
+    overflow-wrap: anywhere;
+  }
+  .catalogue-item:focus-visible { outline-offset: -2px; }
+  .catalogue-item .workpiece-thumbnail { width: min(100%, clamp(44px, 18cqw, 52px)); }
 }
 @container panels (height < 920px) {
   .catalogue, .control-section {
@@ -325,8 +350,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     --panel-heading-gap: clamp(6px, calc(3cqh - 13px), 12px);
   }
   .catalogue-grid { gap: clamp(4px, 0.9cqh, 8px); margin-top: 6px; }
-  .catalogue-item { padding-block: 2px 4px; font-size: clamp(10px, min(1.65cqh, 4.5cqw), 13px); }
-  .catalogue-item .workpiece-thumbnail { width: min(100%, clamp(26px, calc(10cqh - 45px), 46px)); }
   .sliders { gap: 8px; margin-top: 10px; }
   .sliders label { gap: 4px; }
 }
@@ -343,9 +366,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 }
 @container panels (height < 633px) {
   .catalogue p { display: none; }
-  .catalogue-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-  .catalogue-item { grid-template: auto / 18px 1fr; align-items: center; padding: 1px; font-size: 10px; }
-  .catalogue-item .workpiece-thumbnail { width: 18px; max-height: 23px; }
   .sliders { margin-top: 6px; }
   .selection-toolbar { margin-top: 6px; }
   .selection { min-height: 94px; }
@@ -365,7 +385,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   }
 
   .workbench { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
-  .catalogue-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stage {
     grid-row: 1;
     position: sticky;
