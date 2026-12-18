@@ -202,7 +202,8 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     ['Can', 'Aluminium can'], ['Ball', 'Rubber sphere'], ['Brick', 'Clay brick'],
     ['Sponge', 'Sponge'], ['Spring', 'Spring'], ['Bottle', 'Bottle'], ['Tile', 'Ceramic tile'],
     ['Glass', 'Glass bottle'], ['Crate', 'Wooden crate'], ['Box', 'Cardboard box'],
-    ['Melon', 'Watermelon'], ['Phone', 'Smartphone'], ['Shiba', 'Rubber Shiba'],
+    ['Melon', 'Watermelon'], ['Egg', 'Egg'], ['Bulb', 'Light bulb'], ['Mug', 'Ceramic mug'],
+    ['Apple', 'Apple'], ['Laptop', 'Laptop'], ['Block', 'Concrete block'], ['Shiba', 'Rubber Shiba'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
     await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024)
@@ -428,7 +429,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(13)
+      expect(tiles).toHaveLength(18)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {
@@ -538,4 +539,26 @@ test('keeps desktop panels inside the sidebar at laptop and desktop heights', as
     await expect.poll(() => sidebar.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
     await expect(sidebar.getByRole('slider', { name: 'Maximum force' })).toBeInViewport({ ratio: 1 })
   }
+})
+
+test('turns a resting laptop using the horizontal rotation ring', async ({ page }) => {
+  const { canvas, camera, selection, clear, drop, project } = await sandbox(page)
+  await expect(page.getByRole('button', { name: 'Laptop', exact: true })).toBeEnabled()
+  await drop('Laptop', [0, 0, 0.25])
+  await page.keyboard.press('r')
+  await expect(selection.getByRole('button', { name: 'Rotate' })).toHaveAttribute('aria-pressed', 'true')
+  await page.waitForTimeout(800)
+  const center = new Vector3(0, 0.34, 0.25)
+  const radius = camera.position.distanceTo(center) * 1.9 * Math.tan(Math.PI / 10) * 0.78 / 7
+  const [x, y] = project([0.6 * radius, center.y, center.z + 0.8 * radius])
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 42, y - 3, { steps: 6 })
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.mouse.up()
+  await expect(canvas).not.toHaveAttribute('data-placement')
+  // Undo must revert the turn, leaving the original placement on the bed.
+  await page.keyboard.press('Control+z')
+  await expect(page.getByRole('button', { name: 'Redo' })).toBeEnabled()
+  await expect(clear).toBeEnabled()
 })

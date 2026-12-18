@@ -107,7 +107,7 @@ export class SoundEngine {
     } else if (context.state !== 'running') return
     const now = context.currentTime
     if (motor) {
-      motor.gain.gain.setTargetAtTime(machine.motor * 0.16 + machine.strain * 0.13, now, 0.08)
+      motor.gain.gain.setTargetAtTime(machine.motor * 0.08 + machine.strain * 0.065, now, 0.08)
       // The pump labours under load.
       motor.source.playbackRate.setTargetAtTime(1 - machine.strain * 0.25, now, 0.15)
     }

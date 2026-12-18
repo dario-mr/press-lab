@@ -62,7 +62,7 @@ export function createResizeDraft(source: WorkpieceInstance, pose: WorkpiecePose
     surface.positions[i + 2] -= resizeCenter.z
   }
   const draft = { definition, source, ...surface, resizeCenter, initialPose: pose }
-  return { ...draft, initialPose: keepDraftBottom(draft, pose, resizeBottom(source, items)) }
+  return { ...draft, initialPose: keepDraftBottom(draft, pose, supportedBottom(source, items)) }
 }
 
 export function keepDraftBottom(draft: PlacementDraft, pose: WorkpiecePose, bottom: number, factor = 1): WorkpiecePose {
@@ -125,7 +125,7 @@ export function boundsFor(item: WorkpieceInstance) {
   return occupiedBounds(item).expandByScalar(contactSkin(item.definition))
 }
 
-function resizeBottom(source: WorkpieceInstance, items: Iterable<WorkpieceInstance>) {
+export function supportedBottom(source: WorkpieceInstance, items: Iterable<WorkpieceInstance>) {
   const box = boundsFor(source)
   const bottom = box.min.y
   const middle = (bottom + box.max.y) / 2
@@ -141,7 +141,7 @@ function resizeBottom(source: WorkpieceInstance, items: Iterable<WorkpieceInstan
     }
   }
 
-  // A settled piece can dip into the bounds of its support. Start the new shape just above it.
+  // A settled piece can dip into the bounds of its support. Start rotations and resizes just above it.
   return bottom < height - tolerance ? height + clearance : bottom
 }
 

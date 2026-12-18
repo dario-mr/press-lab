@@ -5,8 +5,9 @@ import {
 import { Quaternion, Vector3 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { volumeSurface } from './catalogueGeometry'
-import { crateBoards } from './catalogueSolids'
-import { brickSections } from './brickCores'
+import { handlePieces } from './curvedFracture'
+import { crateBoards, laptopPanels, profiles } from './catalogueSolids'
+import { brickSections, concreteCores } from './brickCores'
 import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
 
 export type WorkpiecePhysics =
@@ -150,6 +151,29 @@ function surfaceMeshIndex(body: SoftBody) {
 export function rigidShape(definition: Extract<WorkpieceDefinition, { representation: 'rigid' }>) {
   const { width, height, depth } = definition.dimensions
   if (definition.geometry === 'sphere') return new Ball(width / 2)
+  if (definition.geometry === 'laptop') {
+    const panels = laptopPanels(definition.dimensions)
+    return new Compound(panels.map(p => new Cuboid(p.width / 2, p.height / 2, p.depth / 2)),
+      panels.map(p => p.center), panels.map(p => p.rotation))
+  }
+  if (definition.geometry === 'mug') {
+    const handle = handlePieces(definition.dimensions)
+    const centers = [{ x: (depth - width) / 2, y: 0, z: 0 }, ...handle.map(piece => piece.center)]
+    return new Compound([
+      new Cylinder(height / 2, depth / 2),
+      ...handle.map(piece => new ConvexPolyhedron(Float32Array.from(piece.vertices))),
+    ], centers, centers.map(() => ({ x: 0, y: 0, z: 0, w: 1 })))
+  }
+  if (definition.geometry === 'egg' || definition.geometry === 'bulb' || definition.geometry === 'apple') {
+    const vertices: number[] = []
+    for (const [y, r] of profiles[definition.geometry]) {
+      for (let i = 0; i < 24; i++) {
+        const angle = i * Math.PI / 12
+        vertices.push(Math.cos(angle) * r * width / 2, y * height, Math.sin(angle) * r * depth / 2)
+      }
+    }
+    return new ConvexPolyhedron(Float32Array.from(vertices))
+  }
   if (definition.geometry === 'glass') {
     // Two coaxial sections keep the narrow neck clear when stacking.
     const shoulder: number[] = []
@@ -166,7 +190,8 @@ export function rigidShape(definition: Extract<WorkpieceDefinition, { representa
     ], [-0.205, 0, 0.385].map(y => ({ x: 0, y: y * height, z: 0 })), [identity, identity, identity])
   }
   if (definition.geometry === 'cored-brick' || definition.geometry === 'crate') {
-    const sections = definition.geometry === 'crate' ? crateBoards(definition.dimensions) : brickSections(definition.dimensions)
+    const sections = definition.geometry === 'crate' ? crateBoards(definition.dimensions)
+      : brickSections(definition.dimensions, definition.id === 'concrete' ? concreteCores : undefined)
     return new Compound(
       sections.map(({ width, height, depth }) => new Cuboid(width / 2, height / 2, depth / 2)),
       sections.map(({ center }) => center),

@@ -34,7 +34,21 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'glass', count: 56, color: '#7fcab5' },
   ],
   melon: [{ kind: 'juice', count: 84, color: '#ed1835' }],
-  phone: [
+  egg: [
+    { kind: 'juice', count: 48, color: '#ffac14' },
+    { kind: 'chip', count: 12, color: '#ffebce' },
+  ],
+  apple: [{ kind: 'juice', count: 31, color: '#ffc86d' }],
+  bulb: [
+    { kind: 'dust', count: 12, color: '#deeff5' },
+    { kind: 'glass', count: 38, color: '#b8deed' },
+  ],
+  mug: [{ kind: 'chip', count: 28, color: '#fff2db' }],
+  concrete: [
+    { kind: 'dust', count: 48, color: '#bcb7a9' },
+    { kind: 'chip', count: 42, color: '#96928c' },
+  ],
+  laptop: [
     { kind: 'glass', count: 26, color: '#accad7' },
     { kind: 'spark', count: 22, color: '#ff8b23' },
   ],
@@ -107,12 +121,15 @@ export class FractureParticles {
       const previous = this.seen.get(piece) ?? piece.restoredFragments
       if (!palette || !current || previous === current) continue
       this.seen.set(piece, current)
-      const sources = previous ? current.filter(shard => !previous.includes(shard)) : current
+      const laptop = piece.definition.id === 'laptop'
+      const firstBreak = !previous || (laptop && previous.length === 2)
+      const sources = current.filter(shard => !previous?.includes(shard)
+        && (!laptop || (current.length > 2 && shard.geometry.panel === 'screen')))
       if (!sources.length) continue
       for (const spray of palette) {
-        if (previous && spray.kind === 'spark') continue
+        if (!firstBreak && spray.kind === 'spark') continue
         const range = ranges[spray.kind]
-        const count = previous ? Math.min(7, sources.length) : spray.count
+        const count = firstBreak ? spray.count : Math.min(7, sources.length)
         for (let i = 0; i < count && particles.length < capacity; i++) {
           const body = sources[i % sources.length].body
           const dust = spray.kind === 'dust'

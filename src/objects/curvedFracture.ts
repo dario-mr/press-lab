@@ -1,5 +1,5 @@
 import { IcosahedronGeometry, Vector3 } from 'three'
-import { glassProfile } from './catalogueSolids'
+import { glassProfile, mugHandle, profiles } from './catalogueSolids'
 import type { FragmentGeometry } from './cuboidFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
@@ -80,7 +80,6 @@ function fragment(faces: Face[]): FragmentGeometry {
 // Start with a solid rind. Scattered seeds produce both skin pieces and
 // interior pulp. Subsequent loads split each chunk along independent planes.
 export function melonPattern(size: Size, variant = 0) {
-  const random = randomSequence(5843 + variant * 971)
   const radius = size.width / 2
   const mesh = new IcosahedronGeometry(radius, 3)
   const { position } = mesh.attributes
@@ -89,6 +88,30 @@ export function melonPattern(size: Size, variant = 0) {
     skin.push({ points: [0, 1, 2].map(j => new Vector3().fromBufferAttribute(position, i + j)), skin: true })
   }
   mesh.dispose()
+  return fruitPieces(skin, radius, 5843 + variant * 971, 2)
+}
+
+// Planar cuts through the whole fruit let the display mesh keep the
+// imported skin and its UVs while the cut surfaces expose pale flesh.
+export function applePattern(size: Size, variant = 0) {
+  const rings = profiles.apple.map(([y, radius]) => Array.from({ length: 24 }, (_, i) => {
+    const a = i * Math.PI / 12
+    return new Vector3(Math.cos(a) * size.width * radius / 2, y * size.height, Math.sin(a) * size.depth * radius / 2)
+  }))
+  const skin: Face[] = [{ points: rings[0], skin: true }, { points: rings.at(-1)!.slice().reverse(), skin: true }]
+  for (let i = 1; i < rings.length; i++) {
+    const a = rings[i - 1]
+    const b = rings[i]
+    for (let j = 0; j < a.length; j++) {
+      const k = (j + 1) % a.length
+      skin.push({ points: [a[j], b[j], b[k], a[k]], skin: true })
+    }
+  }
+  return fruitPieces(skin, size.width / 2, 379 + variant * 971, 0)
+}
+
+function fruitPieces(skin: Face[], radius: number, seed: number, splits: number) {
+  const random = randomSequence(seed)
   const direction = () => new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize()
   const seeds = Array.from({ length: 13 }, () => direction().multiplyScalar(radius * (0.25 + 0.62 * random())))
   function build(faces: Face[], depth: number): FragmentGeometry {
@@ -106,15 +129,19 @@ export function melonPattern(size: Size, variant = 0) {
       const normal = other.clone().sub(seed).normalize()
       faces = cutSolid(faces, normal, normal.dot(seed.clone().lerp(other, 0.5)))
     }
-    return build(faces, 2)
+    return build(faces, splits)
   })
 }
 
-// Cut the bottle wall in unwrapped coordinates. Repeated seeds across the
+// Cut the surface in unwrapped coordinates. Repeated seeds across the
 // seam make the shards meet continuously around the cylinder.
 export function glassPattern(size: Size, variant = 0) {
+  return cutProfile(size, variant, glassProfile, 2)
+}
+
+function cutProfile(size: Size, variant: number, profile: typeof glassProfile, splits: number) {
   const random = randomSequence(8751 + variant * 673)
-  const width = Math.PI * size.width
+  const width = Math.PI * size.depth
   const half = size.height / 2
   const seeds = Array.from({ length: 28 }, () => new Vector3(random() * width, (random() - 0.5) * size.height, 0))
   const up = new Vector3(0, 1, 0)
@@ -133,9 +160,9 @@ export function glassPattern(size: Size, variant = 0) {
       const normal = new Vector3(q.y - p.y, p.x - q.x, 0).normalize()
       return { normal, distance: normal.dot(p) }
     })
-    for (let i = 1; i < glassProfile.length; i++) {
-      const [y0, r0, inner0] = glassProfile[i - 1]
-      const [y1, r1, inner1] = glassProfile[i]
+    for (let i = 1; i < profile.length; i++) {
+      const [y0, r0, inner0] = profile[i - 1]
+      const [y1, r1, inner1] = profile[i]
       const strip = clip(clip(polygon, down, -y0 * size.height), up, y1 * size.height)
       if (strip.length < 3) continue
       for (let col = left; col < right; col++) {
@@ -145,18 +172,20 @@ export function glassPattern(size: Size, variant = 0) {
         const b = (col + 1) * Math.PI / 20
         function wrap(p: Vector3, start: number, end: number) {
           const t = p.x / spacing - col
-          const r = (start + (end - start) * (p.y / size.height - y0) / (y1 - y0)) * size.width / 2
-          return new Vector3(((1 - t) * Math.cos(a) + t * Math.cos(b)) * r, p.y,
+          const r = (start + (end - start) * (p.y / size.height - y0) / (y1 - y0)) * size.depth / 2
+          return new Vector3(((1 - t) * Math.cos(a) + t * Math.cos(b)) * r + (size.depth - size.width) / 2, p.y,
             ((1 - t) * Math.sin(a) + t * Math.sin(b)) * r)
         }
         const outer = panel.map(p => wrap(p, r0, r1))
         const inner = panel.map(p => wrap(p, inner0, inner1))
-        faces.push({ points: outer.slice().reverse(), skin: true }, { points: inner, skin: true })
+        faces.push({ points: outer.slice().reverse(), skin: true })
+        if (inner0 || inner1) faces.push({ points: inner, skin: true })
         for (let j = 0; j < panel.length; j++) {
           const k = (j + 1) % panel.length
           if (!walls.some(({ normal, distance }) => Math.abs(normal.dot(panel[j]) - distance) < 1e-8 &&
             Math.abs(normal.dot(panel[k]) - distance) < 1e-8)) continue
-          faces.push({ points: [outer[j], outer[k], inner[k], inner[j]], skin: false })
+          const end = Math.abs(Math.abs(panel[j].y) - half) < 1e-8 && Math.abs(panel[j].y - panel[k].y) < 1e-8
+          faces.push({ points: [outer[j], outer[k], inner[k], inner[j]], skin: end })
         }
       }
     }
@@ -180,6 +209,41 @@ export function glassPattern(size: Size, variant = 0) {
         polygon = clip(polygon, normal, normal.dot(seed) + normal.lengthSq() / 2)
       }
     }
-    return build(polygon, 2)
+    return build(polygon, splits)
   })
+}
+
+// Split the ceramic loop across its arc, leaving the central opening clear.
+export function handlePieces(size: Size) {
+  const { x, y, radius, tube } = mugHandle(size)
+  function ring(step: number) {
+    const angle = Math.PI * (step / 24 - 0.5)
+    return Array.from({ length: 12 }, (_, i) => {
+      const t = i * Math.PI / 6
+      const r = radius + tube * Math.cos(t)
+      return new Vector3(x + r * Math.cos(angle), y + r * Math.sin(angle), tube * Math.sin(t))
+    })
+  }
+  return Array.from({ length: 4 }, (_, part) => {
+    let a = ring(part * 6)
+    const faces: Face[] = [{ points: a, skin: false }]
+    for (let j = 1; j <= 6; j++) {
+      const b = ring(part * 6 + j)
+      for (let k = 0; k < a.length; k++) {
+        const next = (k + 1) % a.length
+        faces.push({ points: [a[k], b[k], b[next], a[next]], skin: true })
+      }
+      a = b
+    }
+    faces.push({ points: a.reverse(), skin: false })
+    return fragment(faces)
+  })
+}
+
+export function profilePattern(id: keyof typeof profiles) {
+  return (size: Size, variant = 0) => {
+    const pieces = cutProfile(size, variant, profiles[id], 0)
+    if (id === 'mug') pieces.push(...handlePieces(size))
+    return pieces
+  }
 }

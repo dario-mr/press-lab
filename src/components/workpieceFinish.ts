@@ -1,3 +1,4 @@
+import { applyMugGlaze } from './mugGlaze'
 import { shippingLabel } from './carton'
 import type { MeshStandardMaterial } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -16,6 +17,23 @@ const finishes: Record<string, string> = {
     float field = smoothstep(0.34, 0.51, dot(p, vec3(0.32, -0.91, 0.25)) + 0.055 * mottling);
     return vec4(0.16 + 0.66 * stripes + 0.28 * mottling + 0.15 * freckles,
       0.00032 * freckles - 0.002 * scar, 0.09 * freckles, max(scar, 0.59 * field));
+  `,
+  appleCore: /* glsl */ `
+    // Five seed chambers encircle the stem. Sample the unbroken frame so
+    // adjacent wedges expose matching halves of the same tapered pip.
+    float pulp = grain(p * 130.0);
+    float core = 1.0 - smoothstep(0.10, 0.18, length(p.xz) + 0.02 * pulp);
+    float pip = 0.0;
+    for (int i = 0; i < 5; i++) {
+      float a = float(i) * 1.256637;
+      vec2 axis = vec2(cos(a), sin(a));
+      vec2 q = vec2(dot(p.xz, axis) - 0.085, dot(p.xz, vec2(-axis.y, axis.x)));
+      float y = (abs(p.y + 0.012 * sin(3.0 * a)) - 0.067) / 0.058;
+      float radius = clamp(1.0 - 0.38 * y, 0.45, 1.45);
+      float d = length(vec3(q / (vec2(0.028, 0.039) * radius), y));
+      pip = max(pip, 1.0 - smoothstep(0.82, 1.0, d));
+    }
+    return vec4(0.86 + 0.18 * pulp - 0.16 * core, 0.0007 * pulp + 0.0015 * pip, -0.39 - 0.27 * pip, pip);
   `,
   flesh: /* glsl */ `
     float pulp = grain(p * 120.0);
@@ -65,11 +83,15 @@ const finishes: Record<string, string> = {
     float label = step(0.49, p.z) * step(abs(p.x + 0.195), 0.185) * step(abs(p.y), 0.17);
     return vec4(0.85 + 0.21 * paper - 0.46 * seam + 0.16 * tape, 0.0005 * paper + tape * 0.001, -0.56 * tape, label);
   `,
-  phone: /* glsl */ `
-    float screen = step(0.492, p.y) * step(abs(p.x), 0.401) * step(abs(p.z), 0.442);
-    float rim = band(abs(p.y) - 0.24, 0.035);
-    float lens = 1.0 - smoothstep(0.032, 0.035, length(vec2(p.x, (p.z + 0.404) * 1.9)));
-    return vec4(0.85 + rim * 2.7, 0.0005 * rim, -0.09 * screen, screen * (1.0 - lens));
+  egg: /* glsl */ `
+    float pores = grain(p * 190.0);
+    float spots = smoothstep(0.73, 0.9, grain(p * 56.0) + 0.12 * pores);
+    return vec4(0.89 + 0.14 * pores - 0.46 * spots, 0.00034 * pores, 0.08 * pores, 0.0);
+  `,
+  bulb: /* glsl */ `
+    float base = 1.0 - step(-0.263, p.y);
+    float thread = 0.5 + 0.5 * cos(145.0 * p.y - angle);
+    return vec4(0.94, base * thread * 0.003, -0.15 * base, base);
   `,
   ball: /* glsl */ `
     float pebbles = grain(p * 155.0);
@@ -97,12 +119,15 @@ const finishes: Record<string, string> = {
 }
 
 export function applyWorkpieceFinish(material: MeshStandardMaterial, definition: WorkpieceDefinition, fracture = false) {
-  const name = fracture ? (definition.id === 'melon' ? 'flesh' : 'fracture') : definition.id
+  const interior = definition.id === 'melon' ? 'flesh' : definition.id === 'apple' ? 'appleCore' : 'fracture'
+  const name = fracture ? interior : definition.id
+  if (name === 'mug') return applyMugGlaze(material, definition.dimensions)
   const accents: Record<string, string> = {
+    appleCore: 'vec3(0.078, 0.025, 0.009)',
     flesh: 'vec3(0.88, 0.94, 0.53)',
     melon: 'vec3(0.52, 0.39, 0.085)',
     carton: 'texture2D(parcelLabel, (vRest.xy / finishDimensions.xy - vec2(-0.195, 0.5)) / vec2(0.37, 0.34) + 0.5).rgb',
-    phone: 'mix(vec3(0.018, 0.09, 0.35), vec3(0.11, 0.77, 0.87), smoothstep(-0.33, 0.33, sin(13.0 * vRest.z + 5.0 * vRest.x) + 1.9 * vRest.x))',
+    bulb: 'vec3(0.18, 0.16, 0.13) * (1.0 + 0.66 * cos(145.0 * vRest.y / finishDimensions.y - atan(vRest.z, vRest.x)))',
   }
   const accent = accents[name] ?? 'vec3(0.52, 0.43, 0.25)'
   const finish = finishes[name]

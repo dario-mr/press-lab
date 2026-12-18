@@ -140,5 +140,20 @@ export const rind = Object.freeze({
 
 export const electronics = Object.freeze({
   friction: 0.48,
-  fracture: { forceThreshold: 780, sustainedSeconds: 0.1, fragmentFriction: 0.15, releaseRate: 3.8, secondaryForce: 80 },
+  fracture: { forceThreshold: 350, sustainedSeconds: 0.055, fragmentFriction: 0.45, releaseRate: 0.55, secondaryForce: 80 },
+} satisfies RigidMaterial)
+
+export const eggshell = Object.freeze({
+  friction: 0.54, restitution: 0.03,
+  fracture: { forceThreshold: 135, sustainedSeconds: 0.045, fragmentFriction: 0.28, releaseRate: 1.6 },
+} satisfies RigidMaterial)
+
+export const concrete = Object.freeze({
+  friction: 0.83, restitution: 0.02,
+  fracture: { forceThreshold: 1600, sustainedSeconds: 0.22, fragmentFriction: 0.53, releaseRate: 1.2, secondaryForce: 155 },
+} satisfies RigidMaterial)
+
+export const stoneware = Object.freeze({
+  friction: 0.58, restitution: 0.03,
+  fracture: { forceThreshold: 615, sustainedSeconds: 0.11, fragmentFriction: 0.35, releaseRate: 1.5 },
 } satisfies RigidMaterial)

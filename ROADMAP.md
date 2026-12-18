@@ -8,7 +8,7 @@
 - [x] **6. Performance** — Profiled multi-object crushes, batched fragments by material and suspended rendering, physics and audio when idle.
 - [x] **7. Visual environment** — Added industrial service bays, concrete slab joints, faded safety markings, chipped enamel and scuffed steel.
 - [x] **8. Material realism** — Added watermelon juice, glass dust, wood splinters, torn cardboard and permanent metal creases.
-- [ ] **9. New objects** — Add eggs, light bulbs, ceramic mugs, apples, laptops, batteries and concrete blocks.
+- [x] **9. New objects** — Added eggs, light bulbs, ceramic mugs, apples, laptops and concrete blocks. Removed the phone.
 - [ ] **10. Better placement** — Add optional snapping, alignment guides, precise rotation and easier stacking.
 - [ ] **11. Debris management** — Clear broken pieces while keeping intact objects and replace a crushed object with a fresh copy.
 - [ ] **12. Sound overhaul** — Add spatial audio, layered material sounds, hydraulic strain and independent volume controls.

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 
 export interface FragmentGeometry {
+  readonly panel?: 'deck' | 'screen'
   readonly center: Readonly<{ x: number; y: number; z: number }>
   readonly children?: readonly FragmentGeometry[]
   readonly volume: number

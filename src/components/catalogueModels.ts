@@ -1,7 +1,7 @@
-import { BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, Vector2, Vector3 } from 'three'
+import { BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { crateBoards, glassProfile } from '../objects/catalogueSolids'
+import { crateBoards, glassProfile, mugHandle, profiles } from '../objects/catalogueSolids'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 
@@ -9,6 +9,25 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
   const { width, height, depth } = dimensions
   switch (id) {
     case 'melon': return new SphereGeometry(width / 2, 64, 40)
+    case 'egg':
+    case 'bulb':
+    case 'mug': {
+      const rings = profiles[id]
+      const path = rings.map(([y, r]) => new Vector2(r * depth / 2, y * height))
+      path.unshift(new Vector2(0, -height / 2))
+      if (id === 'mug') {
+        for (const [y, , r] of rings.slice(2, -1).reverse()) path.push(new Vector2(r * depth / 2, y * height))
+        path.push(new Vector2(0, -0.4 * height))
+      }
+      const body = new LatheGeometry(path, 64).translate((depth - width) / 2, 0, 0)
+      if (id !== 'mug') return body
+      const { x, y, radius, tube } = mugHandle(dimensions)
+      const handle = new TorusGeometry(radius, tube, 12, 24, Math.PI).rotateZ(-Math.PI / 2).translate(x, y, 0)
+      const mesh = mergeGeometries([body, handle])
+      body.dispose()
+      handle.dispose()
+      return mesh
+    }
     case 'glass': {
       const profile = [
         new Vector2(0, -height / 2),
@@ -27,7 +46,6 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
       for (const board of boards) board.dispose()
       return mesh
     }
-    case 'phone': return new RoundedBoxGeometry(width, height, depth, 5, height * 0.36)
   }
 }
 

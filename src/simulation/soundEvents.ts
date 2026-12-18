@@ -87,9 +87,14 @@ export class SoundMonitor {
       }
       if (workpiece.fragments) {
         const previous = this.fragmentCounts.get(workpiece) ?? workpiece.restoredFragments?.length
-        if (!previous) this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4) })
-        else if (workpiece.fragments.length > previous) this.emit({ kind: 'crack', material: id, intensity: 0.55, fragment: true })
-        this.fragmentCounts.set(workpiece, workpiece.fragments.length)
+        const count = workpiece.fragments.length
+        if (count > (previous ?? 0)) {
+          if (id === 'laptop' && count === 2) this.emit({ kind: 'buckle', material: id, intensity: 0.66 })
+          else if (!previous || (id === 'laptop' && previous === 2)) {
+            this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4) })
+          } else this.emit({ kind: 'crack', material: id, intensity: 0.55, fragment: true })
+          this.fragmentCounts.set(workpiece, count)
+        }
       }
 
       const physics = workpiece.physics

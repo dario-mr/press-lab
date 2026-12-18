@@ -7,30 +7,34 @@ interface Shot { group: string; gain: number; rate?: [number, number]; delay?: n
 export function shotsFor(event: SoundEvent): Shot[] {
   switch (event.kind) {
     case 'impact':
-      if (event.material === 'glass' && event.fragment) {
+      if (event.material === 'egg' && event.fragment) return []
+      if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
         if (event.intensity < 0.16) return []
         return [{ group: 'glass-chip', gain: 0.34, rate: [0.92, 1.12], cooldown: 0.12 }]
       }
       // Many pieces land together. Keep the small wet splats behind the main split.
-      if (event.material === 'melon' && event.fragment) {
+      if (['melon', 'apple'].includes(event.material) && event.fragment) {
         if (event.intensity < 0.2) return []
         return [{ group: 'melon-pulp', gain: 0.32, rate: [0.92, 1.16], cooldown: 0.13 }]
       }
       return [impactShots[event.material]]
     case 'crack':
-      if (event.material === 'glass' && event.fragment) {
+      if (event.material === 'laptop' && !event.fragment) return []
+      if (event.material === 'egg') return [{ group: 'egg-crack', gain: 0.3, duration: 0.09 }]
+      if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
         return [{ group: 'glass-crunch', gain: 0.84, rate: [0.88, 1.04], cooldown: 0.16 }]
       }
-      if (event.material === 'melon') return [{ group: 'melon-pulp', gain: 0.54, rate: [0.74, 0.94], cooldown: 0.14 }]
+      if (['melon', 'apple'].includes(event.material)) return [{ group: 'melon-pulp', gain: 0.54, rate: [0.74, 0.94], cooldown: 0.14 }]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.6, duration: 0.11 }]
-      return [{ group: ['tile', 'glass', 'phone'].includes(event.material) ? 'tile-break' : 'brick-break',
+      return [{ group: ['tile', 'glass', 'bulb', 'mug', 'laptop'].includes(event.material) ? 'tile-break' : 'brick-break',
       gain: 0.6, rate: [1.25, 1.45], duration: 0.075 }]
     case 'fracture':
-      if (event.material === 'glass') return [{ group: 'tile-shatter', gain: 1, rate: [1.25, 1.4] }]
-      if (event.material === 'phone') return [{ group: 'tile-break', gain: 0.85 }, { group: 'can-crush', gain: 0.4, delay: 0.06 }]
+      if (event.material === 'egg') return [{ group: 'egg-crack', gain: 0.94 }]
+      if (event.material === 'glass' || event.material === 'bulb') return [{ group: 'tile-shatter', gain: 1, rate: [1.25, 1.4] }]
+      if (event.material === 'laptop') return [{ group: 'tile-break', gain: 0.85 }, { group: 'can-crush', gain: 0.4, delay: 0.06 }]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.97, rate: [0.84, 1] }]
-      if (event.material === 'melon') return [{ group: 'melon-split', gain: 0.95, rate: [0.82, 0.96] }]
-      return event.material === 'tile'
+      if (event.material === 'melon' || event.material === 'apple') return [{ group: 'melon-split', gain: 0.95, rate: [0.82, 0.96] }]
+      return event.material === 'tile' || event.material === 'mug'
       ? [{ group: 'tile-break', gain: 1 }, { group: 'tile-shatter', gain: 0.7, delay: 0.04 }]
       // A brick cracks, then crumbles; a little real brick knock gives it weight without a slam.
       : [
@@ -39,6 +43,7 @@ export function shotsFor(event: SoundEvent): Shot[] {
           { group: 'brick-hit', gain: 0.3, rate: [0.95, 1.05] },
         ]
     case 'buckle':
+      if (event.material === 'laptop') return [{ group: 'can-crush', gain: 0.53, rate: [0.75, 0.85], duration: 0.18 }]
       if (event.material === 'carton') return [{ group: 'bottle-crunch', gain: 0.42, rate: [0.55, 0.75] }]
       return event.material === 'can'
       ? [{ group: 'can-crush', gain: 0.9, rate: [0.85, 1.1] }]
@@ -60,7 +65,12 @@ const impactShots: Record<WorkpieceId, Shot> = {
   crate: { group: 'wood-knock', gain: 0.63, rate: [0.81, 1.08] },
   carton: { group: 'bottle-crunch', gain: 0.28, rate: [0.6, 0.8] },
   melon: { group: 'melon-drop', gain: 0.62, rate: [0.88, 1] },
-  phone: { group: 'stone-hit', gain: 0.5, rate: [1.25, 1.4] },
+  egg: { group: 'stone-hit', gain: 0.21, rate: [1.8, 2] },
+  apple: { group: 'melon-drop', gain: 0.48, rate: [1.2, 1.4] },
+  bulb: { group: 'stone-hit', gain: 0.35, rate: [1.8, 2] },
+  mug: { group: 'stone-hit', gain: 0.55, rate: [1.35, 1.55] },
+  concrete: { group: 'brick-hit', gain: 0.92, rate: [0.76, 0.9] },
+  laptop: { group: 'stone-hit', gain: 0.5, rate: [1.25, 1.4] },
   brick: { group: 'stone-hit', gain: 0.9, rate: [0.85, 1.1] },
   tile: { group: 'stone-hit', gain: 0.6, rate: [1.4, 1.8] },
   block: { group: 'brick-hit', gain: 0.8, rate: [1.1, 1.3] },

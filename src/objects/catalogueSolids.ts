@@ -1,4 +1,4 @@
-import { BoxGeometry, Vector3 } from 'three'
+import { BoxGeometry, Quaternion, Vector3 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
@@ -51,3 +51,67 @@ export const glassProfile: Ring[] = [
   [0.14, 0.95, 0.86], [0.23, 0.55, 0.46], [0.27, 0.42, 0.33],
   [0.43, 0.42, 0.33], [0.44, 0.49, 0.33], [0.49, 0.49, 0.33], [0.5, 0.45, 0.33],
 ]
+
+// Both the lathed display surface and the unwrapped fracture pattern use these
+// rings. A zero inner radius fills the cross section, as in the apple.
+export const profiles: Record<'egg' | 'bulb' | 'mug' | 'apple', Ring[]> = {
+  egg: [
+    [-0.5, 0.13, 0], [-0.48, 0.36, 0.25], [-0.43, 0.61, 0.56], [-0.35, 0.82, 0.77],
+    [-0.24, 0.95, 0.9], [-0.12, 1, 0.95], [0, 0.99, 0.94], [0.14, 0.91, 0.86],
+    [0.27, 0.77, 0.72], [0.38, 0.57, 0.52], [0.46, 0.34, 0.28], [0.5, 0, 0],
+  ],
+  bulb: [
+    [-0.5, 0.22, 0], [-0.46, 0.4, 0], [-0.28, 0.4, 0.33], [-0.25, 0.46, 0.41],
+    [-0.16, 0.49, 0.45], [-0.09, 0.61, 0.57], [0.03, 0.88, 0.84], [0.12, 0.98, 0.94],
+    [0.2, 1, 0.96], [0.3, 0.94, 0.9], [0.4, 0.74, 0.7], [0.47, 0.44, 0.39], [0.5, 0, 0],
+  ],
+  mug: [
+    [-0.5, 0.84, 0], [-0.46, 0.94, 0], [-0.4, 0.96, 0.84],
+    [0.46, 1, 0.89], [0.49, 0.99, 0.9], [0.5, 0.95, 0.95],
+  ],
+  apple: [
+    [-0.5, 0.37, 0], [-0.44, 0.64, 0], [-0.33, 0.81, 0], [-0.19, 0.94, 0],
+    [-0.04, 1, 0], [0.09, 0.97, 0], [0.2, 0.9, 0], [0.33, 0.7, 0],
+    [0.4, 0.46, 0], [0.435, 0.29, 0], [0.5, 0.035, 0],
+  ],
+}
+
+export function mugHandle(size: Size) {
+  return { x: size.depth - size.width / 2 - 0.015 * size.depth, y: size.height * 0.04,
+    radius: size.depth * 0.27, tube: size.depth * 0.065 }
+}
+
+// The open MacBook has a 70-degree display. These dimensions and centres
+// are measured in the GLB frame, relative to its combined bounding box.
+export function laptopPanels({ width }: Size) {
+  const scale = width / 35.485
+  return [
+    { width, height: 1.425 * scale, depth: 24.751 * scale,
+      center: new Vector3(0, -11.177, 4.457).multiplyScalar(scale), rotation: new Quaternion() },
+    { width, height: 1.165 * scale, depth: 24.787 * scale,
+      center: new Vector3(0, 0.295, -12.13).multiplyScalar(scale),
+      rotation: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 69.85 * Math.PI / 180) },
+  ]
+}
+
+export function laptopPattern(size: Size, variant = 0) {
+  return laptopPanels(size).map(({ center, rotation, ...panel }, index) => {
+    function place(cell: FragmentGeometry): FragmentGeometry {
+      const vertices = [...cell.vertices]
+      const point = new Vector3()
+      for (let i = 0; i < vertices.length; i += 3) {
+        point.fromArray(vertices, i).applyQuaternion(rotation).toArray(vertices, i)
+      }
+      return {
+        ...cell, vertices, panel: index === 0 ? 'deck' : 'screen',
+        center: new Vector3().copy(cell.center).applyQuaternion(rotation).add(center),
+        children: cell.children?.map(place),
+      }
+    }
+    // The hinge yields before either panel breaks. The metal deck tears
+    // into broad sections while the display can splinter further.
+    const [whole] = createCuboidFracture(panel, 1, 1)
+    const children = createCuboidFracture(panel, 7231 + variant * 7919 + index, index ? 12 : 3, [], index === 1)
+    return place({ ...whole, children })
+  })
+}

@@ -1,6 +1,9 @@
 import { TextureLoader, type Texture, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import appleUrl from '../assets/apple.glb?url'
+import laptopUrl from '../assets/macbook.glb?url'
+import concreteUrl from '../assets/concrete-block.glb?url'
 import pineUrl from '../assets/pine.jpg'
 import brickUrl from '../assets/brick.glb?url'
 import canUrl from '../assets/cola-can.glb?url'
@@ -23,6 +26,9 @@ interface Source {
 }
 
 const sources: Readonly<Record<string, Source>> = {
+  apple: { url: appleUrl },
+  laptop: { url: laptopUrl },
+  concrete: { url: concreteUrl },
   brick: { url: brickUrl, transform: new Matrix4().makeRotationY(Math.PI / 2) },
   can: { url: canUrl },
   bottle: {
@@ -72,6 +78,7 @@ async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMat
   const materials: MeshStandardMaterial[] = []
   let cap: BottleCapRange | undefined
   let vertexCount = 0
+  let screenStart: number | undefined
   scene.traverse((object) => {
     if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return
     let part = object.geometry.clone().applyMatrix4(object.matrixWorld)
@@ -85,6 +92,24 @@ async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMat
       part.dispose()
       part = kept
     }
+    if (url === laptopUrl) {
+      // Each GLB assembly becomes a consecutive range of material groups.
+      if (object.parent?.parent?.name === 'VCQqxpxkUlzqcJI_62') screenStart ??= parts.length
+      // Only the aluminium normal map uses a second UV set. Keep the
+      // attribute layout identical across the keyboard and lid meshes.
+      for (const name of Object.keys(part.attributes)) {
+        if (!['position', 'normal', 'uv', 'uv1'].includes(name)) part.deleteAttribute(name)
+      }
+      if (!part.hasAttribute('uv1')) part.setAttribute('uv1', part.attributes.uv)
+      // The app controls emissive colour for selection. Keep the display
+      // image visible through the diffuse map even when unselected.
+      if (object.material.emissiveMap) {
+        object.material.map = object.material.emissiveMap
+        object.material.emissiveMap = null
+        object.material.color.set(0xffffff)
+        object.material.metalness = 0
+      }
+    }
     const count = part.attributes.position.count
     if (object.material.name === capMaterial) cap = { start: vertexCount, count }
     vertexCount += count
@@ -95,6 +120,10 @@ async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMat
   const geometry = parts.length === 1 ? parts[0] : mergeGeometries(parts, true)
   if (parts.length > 1) for (const part of parts) part.dispose()
   if (!geometry) throw new Error('The model has no compatible mesh.')
+  if (url === laptopUrl) {
+    if (!screenStart) throw new Error('Missing MacBook display assembly')
+    geometry.userData.screenStart = screenStart
+  }
   if (cap) geometry.userData.bottleCap = cap
   geometry.computeBoundingBox()
   const size = geometry.boundingBox!.getSize(new Vector3())

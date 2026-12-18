@@ -36,11 +36,12 @@ export async function bakeThumbnails() {
         const center = bounds.getCenter(new Vector3())
         const radius = bounds.getBoundingSphere(new Sphere()).radius
         // See more of the painted glaze and avoid a direct reflection of the rim light.
-        scene.environment = ['bottle', 'glass', 'phone'].includes(definition.id) ? studio.texture : null
-        const tile = definition.id === 'tile' || definition.id === 'phone'
+        scene.environment = ['bottle', 'glass', 'laptop'].includes(definition.id) ? studio.texture : null
+        const tile = definition.id === 'tile'
         rim.intensity = tile ? 0.35 : 2
         key.intensity = tile ? 1.6 : 3.2
-        const direction = tile ? new Vector3(0.35, 1, 0.72).normalize() : view
+        const direction = definition.id === 'mug' ? new Vector3(0, 0.31, 1).normalize()
+          : tile ? new Vector3(0.35, 1, 0.72).normalize() : view
         camera.position.copy(center).addScaledVector(direction, radius * 3.75)
         camera.lookAt(center)
         camera.zoom = 1

@@ -43,9 +43,9 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
   return { initial, loaded, recovered: workpiece.height ?? 0 }
 }
 
-it('offers thirteen crushable catalogue objects', () => {
+it('offers eighteen crushable catalogue objects', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'phone', 'shiba',
+    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba',
   ])
 })
 
@@ -292,7 +292,7 @@ it('splits loaded tile shards a second time and releases debris beyond the origi
   })).toBe(true)
 })
 
-it.each(['glass', 'crate', 'melon', 'phone'] as const)('breaks a manually pressed %s into independent pieces', id => {
+it.each(['glass', 'crate', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete'] as const)('breaks a manually pressed %s into independent pieces', id => {
   const piece = place(id)
   expect(piece.lifecycle).toBe('active')
   simulation.move('lower')
@@ -393,3 +393,50 @@ it('squashes the rubber Shiba and recovers its shape after a manual stroke', () 
   }
   expect(maxChange).toBeLessThan(0.02)
 }, 30_000)
+
+it.each(['egg', 'bulb', 'apple', 'mug', 'laptop', 'concrete'] as const)(
+  'builds valid collision hulls for every %s fracture variant', id => {
+    simulation.resetExperiment()
+    for (let variant = 0; variant < 4; variant++) {
+      const piece = simulation.spawn(id, { x: 0, z: 0 })!
+      piece.observeCompression(1e5, 1)
+      if (id === 'laptop') {
+        expect(piece.fragments).toHaveLength(2)
+        simulation.move('lower')
+        for (let i = 0; i < 600 && piece.fragments!.length === 2; i++) simulation.advance(fixedStep)
+        simulation.resetPress()
+        for (let i = 0; i < 450; i++) simulation.advance(fixedStep)
+      }
+      expect(piece.fragments!.length).toBeGreaterThan(10)
+      for (const shard of piece.fragments!) {
+        expect(shard.geometry.volume).toBeGreaterThan(0)
+        expect(shard.body.mass()).toBeGreaterThan(0)
+        expect(shard.collider.isValid()).toBe(true)
+      }
+      simulation.remove(piece.id)
+    }
+  },
+)
+
+it('pivots the laptop display under load before breaking it apart from the deck', () => {
+  const laptop = place('laptop')
+  simulation.move('lower')
+  for (let i = 0; i < 500 && !laptop.fragments; i++) simulation.advance(fixedStep)
+  expect(laptop.fragments).toHaveLength(2)
+  const [deck, lid] = laptop.fragments!
+  expect(deck.geometry.panel).toBe('deck')
+  expect(lid.geometry.panel).toBe('screen')
+  let travel = 0
+  for (let i = 0; i < 300 && laptop.fragments!.length === 2; i++) {
+    const base = new Quaternion().copy(deck.body.rotation())
+    travel = Math.max(travel, base.angleTo(new Quaternion().copy(lid.body.rotation())))
+    simulation.advance(fixedStep)
+  }
+  expect(travel).toBeGreaterThan(0.45)
+  expect(lid.body.isValid()).toBe(false)
+  expect(laptop.fragments).toContain(deck)
+  expect(laptop.fragments!.filter(shard => shard !== deck).every(shard => shard.geometry.panel === 'screen')).toBe(true)
+  expect(laptop.splitShard(deck, 100)).toBe(false)
+  expect(laptop.splitShard(deck, 1e5)).toBe(true)
+  expect(laptop.fragments!.filter(shard => shard.geometry.panel === 'deck')).toHaveLength(3)
+})

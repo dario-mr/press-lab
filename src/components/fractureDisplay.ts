@@ -19,7 +19,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   let template = templates.get(base)
   if (!template) {
     const cells = base.fracturePattern.flatMap(flatten)
-    if (base.geometry === 'sphere' || base.geometry === 'glass') {
+    if (['sphere', 'glass', 'egg', 'bulb', 'mug'].includes(base.geometry)) {
       template = cells.map(cell => curvedPiece(cell, capMaterial, base.geometry === 'sphere'))
     } else if (base.geometry === 'crate') {
       // Clip only the parent board. Cutting the entire crate adds coplanar
@@ -42,7 +42,15 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
       const geometry = rigidDisplayGeometry(base)
       const model = geometry.index ? geometry.toNonIndexed() : geometry
       try {
-        template = cells.map(cell => fragmentDisplayGeometry(model, cell, base.dimensions, capMaterial))
+        // At the hinge the two panels overlap. Cut only the assembly that
+        // belongs to this fragment, preserving the GLB's material indices.
+        const split = geometry.userData.screenStart
+        const deck = model.groups.slice(0, split)
+        const screen = model.groups.slice(split)
+        template = cells.map(cell => {
+          if (cell.panel) model.groups = cell.panel === 'deck' ? deck : screen
+          return fragmentDisplayGeometry(model, cell, base.dimensions, capMaterial, !!cell.panel || base.geometry === 'apple')
+        })
       } finally {
         if (model !== geometry) model.dispose()
         geometry.dispose()

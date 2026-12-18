@@ -1,12 +1,12 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { canDiameter, canHeight, canSurface } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
-import { cartonSize, cartonSurface, cratePattern } from './catalogueSolids'
-import { createCoredBrickFracture } from './brickCores'
+import { cartonSize, cartonSurface, cratePattern, laptopPattern } from './catalogueSolids'
+import { concreteCores, createCoredBrickFracture } from './brickCores'
 import { createCuboidFracture, scaleFragment, type FragmentGeometry } from './cuboidFracture'
-import { glassPattern, melonPattern } from './curvedFracture'
+import { applePattern, glassPattern, melonPattern, profilePattern } from './curvedFracture'
 import {
-  aluminium, bottlePlastic, cardboard, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, springSteel,
+  aluminium, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -62,7 +62,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere'
+    readonly geometry: 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly variant?: number
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -91,10 +91,19 @@ const glassSize = Object.freeze({ width: 0.53, height: 1.29, depth: 0.53 })
 const crateSize = Object.freeze({ width: 1.08, height: 0.78, depth: 0.88 })
 const melonSize = Object.freeze({ width: 0.94, height: 0.94, depth: 0.94 })
 const shibaSize = Object.freeze({ width: 0.465, height: 1.25, depth: 1.176 })
-const phoneSize = Object.freeze({ width: 0.54, height: 0.135, depth: 1.03 })
-const phonePattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
-  createCuboidFracture(size, 7813 + variant * 7919, 15, [], true)
+const eggPattern = profilePattern('egg')
+const bulbPattern = profilePattern('bulb')
+const mugPattern = profilePattern('mug')
 
+const concretePattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
+  createCoredBrickFracture(size, 8932 + variant * 7919, concreteCores)
+
+const eggSize = Object.freeze({ width: 0.52, height: 0.71, depth: 0.52 })
+const bulbSize = Object.freeze({ width: 0.54, height: 0.9, depth: 0.54 })
+const mugSize = Object.freeze({ width: 0.99, height: 0.84, depth: 0.75 })
+const appleSize = Object.freeze({ width: 0.76, height: 0.78, depth: 0.76 })
+const laptopSize = Object.freeze({ width: 1.38, height: 0.925, depth: 1.309 })
+const concreteSize = Object.freeze({ width: 1.12, height: 0.56, depth: 0.56 })
 const definitions = Object.freeze({
   can: Object.freeze({
     id: 'can',
@@ -260,16 +269,71 @@ const definitions = Object.freeze({
     makePattern: melonPattern, fracturePattern: melonPattern(melonSize),
     press: { minGap: 0.025, cycle: { label: 'Run melon test' } },
   }),
-  phone: Object.freeze({
-    id: 'phone', name: 'Smartphone', catalogueName: 'Phone',
-    description: 'A glass screen and metal frame that shatter under pressure.',
-    category: 'electronics', dimensions: phoneSize, mass: 1.35,
-    appearance: { color: '#1d2534', fractureColor: '#3a4745', metalness: 0.48, roughness: 0.22, doubleSided: true },
-    defaultPose: upright(phoneSize.height / 2),
+  egg: Object.freeze({
+    id: 'egg', name: 'Egg', catalogueName: 'Egg',
+    description: 'A speckled shell that cracks open and spills yolk.',
+    category: 'food', dimensions: eggSize, mass: 0.45,
+    appearance: { color: '#dca877', fractureColor: '#fff3dc', metalness: 0, roughness: 0.66 },
+    defaultPose: upright(eggSize.height / 2),
     behaviours: Object.freeze(['rigid', 'brittle'] as const),
-    representation: 'rigid', geometry: 'cuboid', material: electronics,
-    makePattern: phonePattern, fracturePattern: phonePattern(phoneSize),
-    press: { minGap: 0.025, cycle: { label: 'Run phone test' } },
+    representation: 'rigid', geometry: 'egg', material: eggshell,
+    makePattern: eggPattern, fracturePattern: eggPattern(eggSize),
+    press: { minGap: 0.025, cycle: { label: 'Run egg test' } },
+  }),
+  bulb: Object.freeze({
+    id: 'bulb', name: 'Light bulb', catalogueName: 'Bulb',
+    description: 'A frosted glass globe with a threaded metal base.',
+    category: 'glass', dimensions: bulbSize, mass: 0.56,
+    appearance: { color: '#e1eff0', fractureColor: '#b9dee0', metalness: 0.09, roughness: 0.29 },
+    defaultPose: upright(bulbSize.height / 2),
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    representation: 'rigid', geometry: 'bulb', material: glass,
+    makePattern: bulbPattern, fracturePattern: bulbPattern(bulbSize),
+    press: { minGap: 0.025, cycle: { label: 'Run bulb test' } },
+  }),
+  mug: Object.freeze({
+    id: 'mug', name: 'Ceramic mug', catalogueName: 'Mug',
+    description: 'A glazed stoneware cup with a breakable loop handle.',
+    category: 'masonry', dimensions: mugSize, mass: 1.8,
+    appearance: { color: '#202b32', fractureColor: '#ede5d7', metalness: 0.02, roughness: 0.28 },
+    defaultPose: upright(mugSize.height / 2),
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    representation: 'rigid', geometry: 'mug', material: stoneware,
+    makePattern: mugPattern, fracturePattern: mugPattern(mugSize),
+    press: { minGap: 0.025, cycle: { label: 'Run mug test' } },
+  }),
+  apple: Object.freeze({
+    id: 'apple', name: 'Apple', catalogueName: 'Apple',
+    description: 'A red apple that splits into juicy wedges.',
+    category: 'food', dimensions: appleSize, mass: 1.05,
+    appearance: { color: '#c71d16', fractureColor: '#ffe8b1', metalness: 0, roughness: 0.33 },
+    defaultPose: upright(appleSize.height / 2),
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    representation: 'rigid', geometry: 'apple', material: rind,
+    makePattern: applePattern, fracturePattern: applePattern(appleSize),
+    press: { minGap: 0.025, cycle: { label: 'Run apple test' } },
+  }),
+  laptop: Object.freeze({
+    id: 'laptop', name: 'Laptop', catalogueName: 'Laptop',
+    description: 'An open laptop with a glass display and aluminium keyboard deck.',
+    category: 'electronics', dimensions: laptopSize, mass: 2.7,
+    appearance: { color: '#8f9daa', fractureColor: '#242635', metalness: 0.55, roughness: 0.29 },
+    defaultPose: upright(laptopSize.height / 2),
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    representation: 'rigid', geometry: 'laptop', material: electronics,
+    makePattern: laptopPattern, fracturePattern: laptopPattern(laptopSize),
+    press: { minGap: 0.025, cycle: { label: 'Run laptop test' } },
+  }),
+  concrete: Object.freeze({
+    id: 'concrete', name: 'Concrete block', catalogueName: 'Block',
+    description: 'A hollow cast block that fractures into rough aggregate.',
+    category: 'masonry', dimensions: concreteSize, mass: 9,
+    appearance: { color: '#92918d', fractureColor: '#797775', metalness: 0, roughness: 0.97 },
+    defaultPose: upright(concreteSize.height / 2),
+    behaviours: Object.freeze(['rigid', 'brittle'] as const),
+    representation: 'rigid', geometry: 'cored-brick', material: concrete,
+    makePattern: concretePattern, fracturePattern: concretePattern(concreteSize),
+    press: { minGap: 0.025, cycle: { label: 'Run concrete test' } },
   }),
   shiba: Object.freeze({
     id: 'shiba', name: 'Rubber Shiba', catalogueName: 'Shiba',

@@ -3,7 +3,7 @@ import { Box3, Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
-import { boundsFor, keepDraftBottom, liftOverSupports, placedBounds, type PlacementDraft } from '../src/simulation/placementDraft'
+import { boundsFor, keepDraftBottom, liftOverSupports, placedBounds, supportedBottom, type PlacementDraft } from '../src/simulation/placementDraft'
 import { fixedStep } from '../src/simulation/rig.mjs'
 
 let simulation: PressSimulation
@@ -230,7 +230,7 @@ it('rejects a resize into another object and preserves the resized size when dup
   expect(simulation.workpieces.get(neighbor.id)).toBe(neighbor)
 })
 
-it.each(['brick', 'ball', 'can', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'phone', 'shiba'] as const)('places catalogue %s models at their default scale', (id) => {
+it.each(['brick', 'ball', 'can', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba'] as const)('places catalogue %s models at their default scale', (id) => {
   const scale = id === 'can' ? 0.65 : 0.75
   const reference = simulation.spawn(id)!
   const referenceHeight = occupiedBounds(reference).getSize(new Vector3()).y
@@ -310,4 +310,18 @@ it('places and moves objects below a lowered press without moving its plate', ()
   expect(simulation.applyPlacement(draft, moved)).toBe(ball)
   run(60)
   expect(simulation.snapshot().gap).toBeCloseTo(gap, 2)
+})
+
+it('rotates a settled laptop on the bed without catching an invisible corner', () => {
+  const draft = simulation.beginCataloguePlacement('laptop')!
+  const laptop = simulation.applyPlacement(draft, simulation.alignDraft(draft, draft.initialPose))!
+  run(240)
+  const move = start(laptop.id)
+  const bottom = supportedBottom(laptop, simulation.workpieces.values())
+  const orientation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2)
+    .multiply(new Quaternion().copy(move.initialPose.orientation))
+  const pose = keepDraftBottom(move, { ...move.initialPose, orientation }, bottom, 1)
+  expect(simulation.applyPlacement(move, pose)).toBe(laptop)
+  run(120)
+  expect(Math.abs(orientation.dot(new Quaternion().copy(laptop.pose!.orientation)))).toBeGreaterThan(0.999)
 })

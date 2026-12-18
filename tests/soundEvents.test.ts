@@ -218,3 +218,19 @@ it('separates the initial glass break from smaller crunches and settling chips',
   expect(shotsFor({ ...chip, intensity: 0.5 })[0].group).toBe('glass-chip')
   expect(shotsFor({ ...chip, intensity: 0.1 })).toEqual([])
 })
+
+it('plays one eggshell crack and keeps shell debris quiet', async () => {
+  const { shotsFor } = await import('../src/audio/soundPalette')
+  const egg = { material: 'egg', intensity: 1 } as const
+  expect(shotsFor({ ...egg, kind: 'fracture' }).map(shot => shot.group)).toEqual(['egg-crack'])
+  expect(shotsFor({ ...egg, kind: 'impact', fragment: true })).toEqual([])
+})
+
+it('sounds the laptop hinge once before the screen breaks', () => {
+  simulation.spawn('laptop', { x: 0, z: 0 })
+  run(120)
+  simulation.move('lower')
+  run(540)
+  expect(heard.filter(e => e.kind === 'buckle' || e.kind === 'fracture').map(e => e.kind))
+    .toEqual(['buckle', 'fracture'])
+})

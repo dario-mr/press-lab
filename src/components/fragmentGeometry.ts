@@ -12,7 +12,7 @@ const tolerance = 1e-6
  */
 export function fragmentDisplayGeometry(
   model: BufferGeometry, fragment: FragmentGeometry, dimensions: WorkpieceDefinition['dimensions'], capMaterial: number,
-  board = false,
+  interiorOnly = false,
 ) {
   const { center, vertices, indices } = fragment
   const half = [dimensions.width / 2, dimensions.height / 2, dimensions.depth / 2]
@@ -22,7 +22,7 @@ export function fragmentDisplayGeometry(
   const planes: Plane[] = []
   const caps: Vector3[] = []
   const normals: Vector3[] = []
-  for (let i = board ? fragment.exteriorIndexCount : 0; i < indices.length; i += 3) {
+  for (let i = interiorOnly ? fragment.exteriorIndexCount : 0; i < indices.length; i += 3) {
     const triangle = new Triangle(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]])
     const plane = triangle.getPlane(new Plane())
     const { normal, constant } = plane
@@ -56,6 +56,7 @@ export function fragmentDisplayGeometry(
   geometry.setAttribute('restPosition', geometry.attributes.position.clone())
   // Match collision clearance so adjacent shards remain distinguishable
   // even when a flat plate pins them in their original arrangement.
-  return geometry.translate(-center.x, -center.y, -center.z)
-    .scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
+  geometry.translate(-center.x, -center.y, -center.z)
+  if (fragment.panel && !planes.length) return geometry
+  return geometry.scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
 }

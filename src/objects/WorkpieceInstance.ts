@@ -292,8 +292,22 @@ export class WorkpieceInstance {
     const { definition, rigidFragments } = this
     const { children } = shard.geometry
     if (!rigidFragments || !children || definition.representation !== 'rigid') return false
-    const threshold = definition.material.fracture?.secondaryForce
-    if (!threshold || force < threshold * (definition.size?.factor ?? 1) ** 2) return false
+    const scale = definition.size?.factor ?? 1
+    let threshold = definition.material.fracture?.secondaryForce
+    if (definition.geometry === 'laptop') {
+      const [deck, lid] = definition.fracturePattern!
+      if (shard.geometry === deck) {
+        if (rigidFragments.some(part => part.geometry === lid)) return false
+        threshold = 1050
+      } else if (shard.geometry === lid) {
+        const base = rigidFragments.find(part => part.geometry === deck)!
+        const angle = new Quaternion().copy(base.body.rotation()).angleTo(new Quaternion().copy(shard.body.rotation()))
+        // The hinge takes up travel before the end stop loads the glass.
+        if (angle < 0.51) return false
+        threshold = 210
+      }
+    }
+    if (!threshold || force < threshold * scale ** 2) return false
     const parts = createFragments(this.world, shard.body, children, definition.material, shard.geometry)
     this.world.removeRigidBody(shard.body)
     this.rigidFragments = rigidFragments.flatMap(item => item === shard ? parts : [item])

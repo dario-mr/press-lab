@@ -2,7 +2,7 @@ import { Group, MathUtils, Plane, Raycaster, Vector2, Vector3, type PerspectiveC
 import type { RefObject } from 'react'
 import { workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
-import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, type PlacementDraft } from '../simulation/placementDraft'
+import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, supportedBottom, type PlacementDraft } from '../simulation/placementDraft'
 import { floorY, plateHalfWidth } from '../simulation/rig.mjs'
 import { disposePreview, materialLayers, previewMesh } from './workpieceVisual'
 
@@ -207,11 +207,14 @@ export class SandboxInteraction {
       : this.beginMove(this.selectedId)
     if (!draft) return
     this.pressed = undefined
+    const initialBottom = mode === 'rotate'
+      ? supportedBottom(draft.source!, this.obstacles(draft))
+      : placedBounds(draft, draft.initialPose).min.y
     this.open({
       kind: 'gizmo', draft, mesh: previewMesh(draft), capture: this.capture(press.pointerId, this.canvas), mode,
-      initialBottom: placedBounds(draft, draft.initialPose).min.y,
+      initialBottom,
     })
-    this.show(draft.initialPose)
+    this.show(mode === 'rotate' ? keepDraftBottom(draft, draft.initialPose, initialBottom, 1) : draft.initialPose)
   }
 
   gizmoChange() {
