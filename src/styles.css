@@ -411,7 +411,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 
   .workbench-sidebar { container-type: normal; grid-row: 2; }
   .press-control { bottom: 4px; padding: 4px; }
-  .press-setup { order: -1; border-top: none; border-bottom: 1px solid var(--line); }
   .catalogue h2 { margin-bottom: 0; }
   .press-actions > button, .press-buttons button { min-height: 40px; }
   .intro { padding-block: 8px; }
