@@ -56,7 +56,7 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   const pressBox = (await pressControl.boundingBox())!
   expect(catalogueBox.x + catalogueBox.width).toBeLessThan(box.x)
   expect(pressBox.x + pressBox.width / 2).toBeCloseTo(box.x + box.width / 2, 1)
-  expect(box.y + box.height - pressBox.y - pressBox.height).toBeCloseTo(12)
+  expect(box.y + box.height - pressBox.y - pressBox.height).toBeCloseTo(7)
   expect(pressBox.width).toBeLessThan(box.width / 2)
   const originalPressY = (await pressControl.boundingBox())!.y
 
@@ -102,11 +102,11 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   await expect(page.getByRole('button', { name: 'Run experiment' })).toHaveCount(0)
   const playback = pressControl.getByRole('slider', { name: 'Playback speed' })
   await expect(playback).toHaveAttribute('aria-valuetext', 'Normal 1×')
-  await playback.press('ArrowRight')
+  await playback.press('ArrowLeft')
   await expect(playback).toHaveAttribute('aria-valuetext', 'Slow ½×')
-  await playback.press('ArrowRight')
+  await playback.press('ArrowLeft')
   await expect(playback).toHaveAttribute('aria-valuetext', 'Extra slow ¼×')
-  await playback.press('Home')
+  await playback.press('End')
   await expect(playback).toHaveAttribute('aria-valuetext', 'Normal 1×')
   await playback.blur()
   await page.keyboard.down('ArrowDown')
@@ -143,12 +143,12 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   await page.keyboard.up('ArrowUp')
   await expect(raise).toHaveAttribute('data-active', 'false')
   // A focused slider keeps its own arrow keys.
-  const travelSpeed = page.getByRole('slider', { name: 'Speed', exact: true })
+  const travelSpeed = page.getByRole('slider', { name: 'Ram speed', exact: true })
   await travelSpeed.focus()
   await page.keyboard.press('ArrowDown')
   await expect(lower).toHaveAttribute('data-active', 'false')
-  await expect(travelSpeed).toHaveValue('0.5')
-  await expect(page.locator('.press-setup')).toContainText('0.50 m/s')
+  await expect(travelSpeed).toHaveValue('0.55')
+  await expect(page.locator('.press-setup')).toContainText('0.55 m/s')
 
   await page.setViewportSize({ width: 1180, height: 720 })
   await expect.poll(async () => (await canvas.boundingBox())!.width).toBeLessThan(box.width)
@@ -292,7 +292,7 @@ test('moves a body directly, restores its last valid pose, duplicates and delete
   await page.keyboard.press('Escape')
   await page.mouse.click(...project([0.38, 0.45, 0.79]))
   await expect(selection.getByText('Aluminium can')).toBeVisible()
-  const speed = page.getByRole('slider', { name: 'Speed', exact: true })
+  const speed = page.getByRole('slider', { name: 'Ram speed', exact: true })
   await speed.focus()
   await page.keyboard.press('r')
   await expect(selection.getByRole('button', { name: 'Rotate' })).toHaveAttribute('aria-pressed', 'false')

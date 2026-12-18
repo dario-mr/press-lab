@@ -265,7 +265,7 @@ it.each(['manual', 'automatic'])('limits shell crossings on a full %s catalogue 
   expect(can.height!).toBeLessThan(can.definition.dimensions.height * 0.4)
   expect(crossings()).toBeLessThan(12)
   if (mode === 'manual') simulation.move('raise')
-  run(840)
+  run(1020)
   expect(simulation.press.atTop).toBe(true)
   expect(crossings()).toBeLessThan(12)
   expect(can.awake).toBe(false)

@@ -136,15 +136,6 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             <span aria-hidden="true">↑</span> Raise
           </button>
         </div>
-        <label className="playback-speed">
-          <span>{label} <output>{multiplier}</output></span>
-          <input type="range" aria-label="Playback speed" aria-valuetext={`${label} ${multiplier}`}
-            min={0} max={simulationSpeeds.length - 1} step={1} value={simulationSpeeds.indexOf(rate)}
-            disabled={!canControl} onChange={event => {
-              simulation?.setSimulationSpeed(simulationSpeeds[event.currentTarget.valueAsNumber])
-              refresh()
-            }} />
-        </label>
         <button className="secondary-button" type="button" disabled={!canControl || readings?.atTop}
           aria-label="Reset press" title="Reset press — return to the top and keep all objects" onClick={() => {
             hold.current = null
@@ -156,6 +147,15 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />
           </svg>
         </button>
+        <label className="playback-speed">
+          <span>Playback <output>{multiplier}</output></span>
+          <input type="range" aria-label="Playback speed" aria-valuetext={`${label} ${multiplier}`}
+            min={0} max={simulationSpeeds.length - 1} step={1} value={simulationSpeeds.indexOf(rate)}
+            disabled={!canControl} onChange={event => {
+              simulation?.setSimulationSpeed(simulationSpeeds[event.currentTarget.valueAsNumber])
+              refresh()
+            }} />
+        </label>
       </div>
     </section>
   )
@@ -183,8 +183,8 @@ export function PressSetup({ simulation, readings, refresh }: Props) {
       </div>
       <div className="sliders" aria-label="Actuator settings">
         <label>
-          <span>Speed <output>{speedValue.toFixed(2)} m/s</output></span>
-          <input type="range" aria-label="Speed" min={speed.min} max={speed.max} step={speed.step} value={speedValue}
+          <span>Ram speed <output>{speedValue.toFixed(2)} m/s</output></span>
+          <input type="range" aria-label="Ram speed" min={speed.min} max={speed.max} step={speed.step} value={speedValue}
             disabled={!canControl} onChange={(event) => { simulation?.setSpeed(event.currentTarget.valueAsNumber); refresh() }} />
         </label>
         <label>

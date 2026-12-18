@@ -19,7 +19,7 @@ import { pressHeadIds, pressHeads, type PressHead } from './pressHeads'
 import { defaultSolverIterations, fixedStep, floorY, openPlateY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 import { createTrial, disposeTrial, setCrossingRecovery, type Specimen } from './trial'
 
-export const simulationSpeeds = [1, 0.5, 0.25] as const
+export const simulationSpeeds = [0.25, 0.5, 1] as const
 type SimulationSpeed = typeof simulationSpeeds[number]
 
 export const substepOptions = [1, 2, 3, 4] as const

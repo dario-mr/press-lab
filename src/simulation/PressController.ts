@@ -5,7 +5,7 @@ import { closedPlateY, defaultForce, openPlateY, plateHalfHeight, type createRig
 export type PressCommand = 'lower' | 'raise' | 'stop'
 
 export const pressSettings = {
-  speed: { min: 0.1, max: 0.85, step: 0.05, initial: 0.55 },
+  speed: { min: 0.1, max: 0.85, step: 0.05, initial: 0.6 },
   force: { min: 100, max: 3000, step: 100, initial: defaultForce },
 }
 
