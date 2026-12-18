@@ -202,7 +202,7 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     ['Can', 'Aluminium can'], ['Ball', 'Rubber sphere'], ['Brick', 'Clay brick'],
     ['Sponge', 'Sponge'], ['Spring', 'Spring'], ['Bottle', 'Bottle'], ['Tile', 'Ceramic tile'],
     ['Glass', 'Glass bottle'], ['Crate', 'Wooden crate'], ['Box', 'Cardboard box'],
-    ['Melon', 'Watermelon'], ['Phone', 'Smartphone'],
+    ['Melon', 'Watermelon'], ['Phone', 'Smartphone'], ['Shiba', 'Rubber Shiba'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
     await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024)
@@ -428,7 +428,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(12)
+      expect(tiles).toHaveLength(13)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {

@@ -1,4 +1,4 @@
-import { Box3, type BufferGeometry, Matrix4, Quaternion, Triangle, Vector3 } from 'three'
+import { Box3, type BufferGeometry, Matrix4, Quaternion, Triangle, Vector3, Vector4 } from 'three'
 import { bottleSegments } from '../objects/catalogueGeometry'
 
 export interface BottleCapRange {
@@ -233,6 +233,66 @@ export function bindSurfaceDetail(
       shadingNormals.needsUpdate = true
       geometry.boundingBox = null
       geometry.boundingSphere = null
+    },
+  }
+}
+
+// Unlike a thin shell, a solid toy has details deep inside the contact skin.
+// Fit a local affine transform to the nearby cage vertices (weighted least
+// squares). Precompute its weights so a moving fold cannot switch the face
+// driving a vertex, and seams and overlapping parts deform together.
+export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, height: number) {
+  const position = geometry.attributes.position
+  const point = new Vector3()
+  const normalMatrix = new Matrix4()
+  const offsets = Array.from({ length: rest.length / 3 }, () => new Vector4())
+  const influences = new Float64Array(offsets.length)
+  const weights: number[] = []
+  const indices: number[] = []
+  const ends = new Uint32Array(position.count)
+  const radius = height * 0.19
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i)
+    normalMatrix.elements.fill(0)
+    for (let j = 0; j < offsets.length; j++) {
+      const d = offsets[j].set((rest[j * 3] - point.x) / radius, (rest[j * 3 + 1] - point.y) / radius,
+        (rest[j * 3 + 2] - point.z) / radius, 1)
+      const weight = Math.exp(1 - d.lengthSq())
+      influences[j] = weight
+      if (weight < 1e-6) continue
+      for (let col = 0; col < 4; col++) {
+        const factor = weight * d.getComponent(col)
+        for (let row = 0; row < 4; row++) normalMatrix.elements[col * 4 + row] += factor * d.getComponent(row)
+      }
+    }
+    // The local origin represents the model vertex, so only column four matters.
+    const inverse = normalMatrix.invert().elements
+    for (let j = 0; j < offsets.length; j++) {
+      if (influences[j] < 1e-6) continue
+      const d = offsets[j]
+      indices.push(j * 3)
+      weights.push(influences[j] * (d.x * inverse[12] + d.y * inverse[13] + d.z * inverse[14] + inverse[15]))
+    }
+    ends[i] = weights.length
+  }
+
+  return {
+    geometry,
+    update(points: Float32Array) {
+      let k = 0
+      for (let i = 0; i < position.count; i++) {
+        let x = 0, y = 0, z = 0
+        for (; k < ends[i]; k++) {
+          const index = indices[k]
+          x += points[index] * weights[k]
+          y += points[index + 1] * weights[k]
+          z += points[index + 2] * weights[k]
+        }
+        position.setXYZ(i, x, y, z)
+      }
+      position.needsUpdate = true
+      geometry.computeVertexNormals()
+      geometry.boundingBox = geometry.boundingSphere = null
     },
   }
 }

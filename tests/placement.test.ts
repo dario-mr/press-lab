@@ -230,7 +230,7 @@ it('rejects a resize into another object and preserves the resized size when dup
   expect(simulation.workpieces.get(neighbor.id)).toBe(neighbor)
 })
 
-it.each(['brick', 'ball', 'can', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'phone'] as const)('places catalogue %s models at their default scale', (id) => {
+it.each(['brick', 'ball', 'can', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'phone', 'shiba'] as const)('places catalogue %s models at their default scale', (id) => {
   const scale = id === 'can' ? 0.65 : 0.75
   const reference = simulation.spawn(id)!
   const referenceHeight = occupiedBounds(reference).getSize(new Vector3()).y

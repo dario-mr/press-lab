@@ -285,29 +285,31 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 
 /* The catalogue grows with width, but the available vertical space
    belongs to the workbench, after header and page padding. */
-@container panels (height < 824px) {
+@container panels (height < 920px) {
   .catalogue, .control-section {
     --panel-padding: clamp(8px, calc(3cqh - 12px), 12px);
     --panel-heading-gap: clamp(6px, calc(3cqh - 13px), 12px);
   }
   .catalogue-grid { gap: clamp(4px, 0.9cqh, 8px); margin-top: 6px; }
   .catalogue-item { padding-block: 2px 4px; font-size: clamp(10px, 1.65cqh, 13px); }
-  .catalogue-item .workpiece-thumbnail { width: min(100%, clamp(32px, calc(14cqh - 58px), 54px)); }
+  .catalogue-item .workpiece-thumbnail { width: min(100%, clamp(26px, calc(10cqh - 45px), 46px)); }
   .sliders { gap: 8px; margin-top: 10px; }
   .sliders label { gap: 4px; }
 }
-@container panels (height < 690px) {
+@container panels (height < 766px) {
   .catalogue, .control-section { --panel-heading-size: 15px; }
-  .selection-toolbar { margin-top: 10px; }
-  .selection { min-height: 98px; }
   .press-actions { gap: 5px; }
   .press-actions > button, .press-buttons button { min-height: 33px; padding-block: 2px; }
   .sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; font-size: 12px; }
   .sliders label > span { flex-direction: column; gap: 0; }
 }
-@container panels (height < 590px) {
+@container panels (height < 730px) {
+  .selection-toolbar { margin-top: 10px; }
+  .selection { min-height: 98px; }
+}
+@container panels (height < 633px) {
   .catalogue p { display: none; }
-  .catalogue-item .workpiece-thumbnail { width: 26px; }
+  .catalogue-item .workpiece-thumbnail { width: clamp(19px, calc(12cqh - 45px), 30px); }
   .catalogue-item { padding-block: 1px 2px; }
   .sliders { margin-top: 6px; }
   .selection-toolbar { margin-top: 6px; }

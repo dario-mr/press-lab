@@ -42,9 +42,9 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
   return { initial, loaded, recovered: workpiece.height ?? 0 }
 }
 
-it('offers twelve crushable catalogue objects', () => {
+it('offers thirteen crushable catalogue objects', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'phone',
+    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'phone', 'shiba',
   ])
 })
 
@@ -356,3 +356,31 @@ it.each(['glass', 'melon'] as const)('breaks %s pieces again under continued pre
     expect(fragments.every(item => Number.isFinite(item.body.translation().y))).toBe(true)
   }
 }, 20_000)
+
+it('squashes the rubber Shiba and recovers its shape after a manual stroke', () => {
+  simulation.setSpeed(pressSettings.speed.initial)
+  const toy = place('shiba')
+  const surface = toy.surface!
+  const original = surface.positions.slice()
+  const height = toy.height!
+  simulation.move('lower')
+  for (let tick = 0; tick < 530; tick++) simulation.advance(fixedStep)
+  expect(toy.height!).toBeLessThan(height * 0.25)
+  expect(simulation.drainSoundEvents()).toContainEqual(expect.objectContaining({ kind: 'squish', material: 'shiba' }))
+  simulation.move('raise')
+  for (let tick = 0; tick < 900 && simulation.running; tick++) simulation.advance(fixedStep)
+  expect(toy.awake).toBe(false)
+  expect(surface.positions.every(Number.isFinite)).toBe(true)
+  // Compare distances rather than world height since the toy can roll on release.
+  const a = new Vector3()
+  const b = new Vector3()
+  let maxChange = 0
+  for (let i = 0; i < original.length; i += 3) {
+    for (let j = 0; j < i; j += 3) {
+      const before = a.fromArray(original, i).distanceTo(b.fromArray(original, j))
+      const after = a.fromArray(surface.positions, i).distanceTo(b.fromArray(surface.positions, j))
+      maxChange = Math.max(maxChange, Math.abs(after - before))
+    }
+  }
+  expect(maxChange).toBeLessThan(0.02)
+}, 30_000)

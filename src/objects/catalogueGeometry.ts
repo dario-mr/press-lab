@@ -2,8 +2,47 @@ import { BoxGeometry, BufferGeometry, Float32BufferAttribute, IcosahedronGeometr
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
 export function volumeSurface({ geometry, dimensions }: Extract<WorkpieceDefinition, { representation: 'volumetric' }>) {
+  if (geometry.shape === 'shiba') return shibaSurface(dimensions)
   if (geometry.shape === 'sphere') return new IcosahedronGeometry(geometry.radius, geometry.detail)
   return geometry.shape === 'spring-cage' ? springCageSurface(dimensions) : spongeSurface(dimensions)
+}
+
+// Closed cross sections in the GLB's coordinates, from curled tail to nose.
+// Broad, flat paw contacts support the toy while the belly stays off the bed.
+function shibaSurface({ width, height, depth }: WorkpieceDefinition['dimensions']) {
+  // Z, half width, bottom, top
+  const sections = [
+    [-3.84, 0.34, 3.28, 4.03], [-3.38, 0.78, 2.7, 4.38],
+    [-3.12, 0.91, 0.03, 4.48], [-2.64, 1.02, 0, 4.39],
+    [-2.42, 0.94, 0.08, 4.28], [-2.21, 0.88, 1.67, 4.15],
+    [-1.66, 0.88, 1.7, 3.38], [-1.08, 0.93, 1.58, 3.65],
+    [-0.82, 0.97, 1.38, 4.76], [-0.6, 1.01, 0, 5.03],
+    [-0.22, 1.056, 0, 5.46], [0.06, 1.056, 0, 5.69],
+    [0.29, 0.99, 1.7, 5.32], [0.71, 0.86, 2.26, 4.96],
+    [1.01, 0.51, 3.23, 4.51], [1.507, 0.19, 3.97, 4.36],
+  ]
+  const ring = [[0.8, 0], [1, 0.32], [1, 0.7], [0.68, 1],
+    [-0.68, 1], [-1, 0.7], [-1, 0.32], [-0.8, 0]]
+  const positions: number[] = []
+  const indices: number[] = []
+  const n = ring.length
+  sections.forEach(([z, radius, bottom, top], section) => {
+    ring.forEach(([x, y], i) => {
+      positions.push(x * radius * width / 2.112,
+        ((bottom + y * (top - bottom)) / 5.69 - 0.5) * height,
+        ((z + 3.84) / 5.347 - 0.5) * depth)
+      if (!section) return
+      const a = (section - 1) * n + i
+      const b = (section - 1) * n + (i + 1) % n
+      indices.push(a, b, a + n, b, b + n, a + n)
+    })
+  })
+  const end = (sections.length - 1) * n
+  for (let i = 1; i < n - 1; i++) indices.push(0, i + 1, i, end, end + i, end + i + 1)
+  const mesh = new BufferGeometry()
+  mesh.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  mesh.setIndex(indices)
+  return mesh
 }
 
 function spongeSurface({ width, height, depth }: WorkpieceDefinition['dimensions']) {

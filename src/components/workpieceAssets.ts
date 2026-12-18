@@ -5,6 +5,7 @@ import pineUrl from '../assets/pine.jpg'
 import brickUrl from '../assets/brick.glb?url'
 import canUrl from '../assets/cola-can.glb?url'
 import bottleUrl from '../assets/plastic-bottle.glb?url'
+import shibaUrl from '../assets/shiba.glb?url'
 import spongeUrl from '../assets/sponge.glb?url'
 import tileUrl from '../assets/ceramic-tile.glb?url'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -33,6 +34,7 @@ const sources: Readonly<Record<string, Source>> = {
     capMaterial: 'Material.024',
   },
   sponge: { url: spongeUrl },
+  shiba: { url: shibaUrl },
   tile: {
     url: tileUrl,
     // The model is a stove tile standing on its edge: the painted face points along +Z.
@@ -102,7 +104,7 @@ async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMat
 
 function createLoader() {
   const loader = new GLTFLoader()
-  // The tile uses Sketchfab's legacy diffuse/gloss material, which three.js no longer reads.
+  // The tile and Shiba use Sketchfab's legacy diffuse/gloss material, which three.js no longer reads.
   // Keep its diffuse image and represent the glaze with the metallic-roughness model.
   loader.register((parser) => ({
     name: 'KHR_materials_pbrSpecularGlossiness',

@@ -1,1 +1,0 @@
-The glass-crunch and glass-chip clips use filtered, trimmed and levelled excerpts of BlondPanda's CC0 recordings of broken glass on a hard surface, [Glass_Shards_Crunching_05](https://freesound.org/people/BlondPanda/sounds/778598/) and [Glass_Shards_Crunching_08](https://freesound.org/people/BlondPanda/sounds/778601/).

@@ -49,6 +49,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
       | { readonly shape: 'sphere'; readonly radius: number; readonly detail: number }
       | { readonly shape: 'rounded-box' }
       | { readonly shape: 'spring-cage' }
+      | { readonly shape: 'shiba' }
     )
     readonly material: VolumetricMaterial
   }
@@ -89,6 +90,7 @@ const tilePattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
 const glassSize = Object.freeze({ width: 0.53, height: 1.29, depth: 0.53 })
 const crateSize = Object.freeze({ width: 1.08, height: 0.78, depth: 0.88 })
 const melonSize = Object.freeze({ width: 0.94, height: 0.94, depth: 0.94 })
+const shibaSize = Object.freeze({ width: 0.465, height: 1.25, depth: 1.176 })
 const phoneSize = Object.freeze({ width: 0.54, height: 0.135, depth: 1.03 })
 const phonePattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
   createCuboidFracture(size, 7813 + variant * 7919, 15, [], true)
@@ -268,6 +270,18 @@ const definitions = Object.freeze({
     representation: 'rigid', geometry: 'cuboid', material: electronics,
     makePattern: phonePattern, fracturePattern: phonePattern(phoneSize),
     press: { minGap: 0.025, cycle: { label: 'Run phone test' } },
+  }),
+  shiba: Object.freeze({
+    id: 'shiba', name: 'Rubber Shiba', catalogueName: 'Shiba',
+    description: 'A springy rubber Shiba toy that squashes and pops back into shape.',
+    category: 'elastomers', dimensions: shibaSize, mass: 1.55,
+    behaviours: Object.freeze(['elastic'] as const),
+    defaultPose: upright(shibaSize.height / 2 + rubber.particleRadius + 0.008),
+    appearance: { color: '#c98249', metalness: 0, roughness: 0.5 },
+    press: { cycle: { label: 'Run Shiba test' } },
+    representation: 'volumetric',
+    geometry: Object.freeze({ shape: 'shiba', latticeSpacing: 0.16 }),
+    material: Object.freeze({ ...rubber, edgeFrequency: 14, youngModulus: 14_000, poissonRatio: 0.4, linearDamping: 6 }),
   }),
   block: Object.freeze({
     id: 'block',

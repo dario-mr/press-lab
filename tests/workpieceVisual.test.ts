@@ -2,7 +2,7 @@ import { BoxGeometry, Matrix4, Triangle, Vector3, BufferGeometry, Float32BufferA
 import { expect, it } from 'vitest'
 import { detailedSurface } from '../src/components/deformableDetail'
 import { fragmentDisplayGeometry } from '../src/components/fragmentGeometry'
-import { bindSurfaceDetail } from '../src/components/workpieceModels'
+import { bindRubberToy, bindSurfaceDetail } from '../src/components/workpieceModels'
 import { fragmentHullScale } from '../src/objects/cuboidFracture'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { createPlacementDraft } from '../src/simulation/placementDraft'
@@ -133,5 +133,18 @@ it('sharpens metal highlights only near a newly bent hinge', () => {
   detail.update(folded)
   expect(normal.getZ(0)).toBeGreaterThan(0.98)
   expect(normal.getZ(1)).toBeCloseTo(0.8)
+  geometry.dispose()
+})
+
+it('keeps Shiba details aligned inside and outside the moving rubber skin', () => {
+  const definition = workpieceDefinitions.shiba
+  const { positions } = createPlacementDraft(definition, definition.defaultPose)
+  const geometry = new BufferGeometry()
+  const points = new Float32BufferAttribute([0, 0, 0, 0.15, 0.59, 0.28, 0.02, 0.25, 0.58], 3)
+  geometry.setAttribute('position', points)
+  const expected = transformed(points.array)
+  const detail = bindRubberToy(geometry, positions, definition.dimensions.height)
+  detail.update(transformed(positions))
+  expected.forEach((value, i) => expect(points.array[i]).toBeCloseTo(value, 5))
   geometry.dispose()
 })
