@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { hasWorkpieceAsset, loadWorkpieceAsset } from './workpieceAssets'
-import type { SceneState } from '../simulation/sceneState'
+import { sceneFormat, type SceneState } from '../simulation/sceneState'
 
 function storage<T>(request: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -97,6 +97,10 @@ export function SceneControls({ simulation, readings, history, loaded }: Props) 
           </> : <>
             <button disabled={busy} aria-label={`Load ${key}`} onClick={() => void run(async () => {
               const scene = await storage<SceneState>(store => store.get(key))
+              if (scene.format !== sceneFormat) {
+                setError('This scene was saved in an incompatible format.')
+                return
+              }
               await Promise.all(scene.pieces.filter(piece => hasWorkpieceAsset(piece.id)).map(piece => loadWorkpieceAsset(piece.id)))
               if (!dialog.current?.open) return
               if (!simulation?.loadScene(scene)) throw new Error('Scene unavailable')

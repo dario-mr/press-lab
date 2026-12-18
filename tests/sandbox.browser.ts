@@ -600,3 +600,18 @@ test('enables centred stacking and applies an exact turn', async ({ page }) => {
   await page.mouse.click(...project([0, 0.94, 0.4]))
   await expect(selection.getByText('Aluminium can')).toBeVisible()
 })
+
+test('restores a damaged object and selects the fresh copy', async ({ page }) => {
+  const { drop, selection, reset } = await sandbox(page)
+  const restore = page.getByRole('button', { name: 'Restore object' })
+  await drop('Brick', [0, 0, 0.4])
+  await expect(restore).toBeHidden()
+  await page.keyboard.down('ArrowDown')
+  await expect(restore).toBeVisible({ timeout: 15000 })
+  await page.keyboard.up('ArrowDown')
+  await reset.click()
+  await restore.click()
+  await expect(selection.getByText('Clay brick')).toBeVisible()
+  await expect(selection.getByRole('button', { name: 'Move', exact: true })).toBeEnabled()
+  await expect(restore).toBeHidden()
+})

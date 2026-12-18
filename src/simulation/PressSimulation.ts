@@ -379,6 +379,24 @@ export class PressSimulation {
     if (this.draft === draft) this.draft = undefined
   }
 
+  restoreDamaged(id: number) {
+    const source = this.workpieces.get(id)
+    if (!this.canSpawn || !source?.damaged) return
+    const pose = source.lastPlacement
+    // Validate the fresh geometry, ignoring only the object being replaced.
+    const draft = createPlacementDraft(source.definition, pose)
+    const others = [...this.workpieces.values()].filter(piece => piece !== source)
+    if (!validatePlacement(draft, pose, this.press.gap, others)) return
+
+    const before = this.saveScene()
+    const fresh = this.addWorkpiece(source.definition, pose)
+    source.dispose()
+    this.trial.workpieces.delete(id)
+    for (const piece of others) piece.wakeUp()
+    this.history.record(before)
+    return fresh
+  }
+
   remove(id: number) {
     return this.removeMany([id])
   }

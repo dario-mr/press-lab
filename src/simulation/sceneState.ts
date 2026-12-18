@@ -5,10 +5,12 @@ import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefin
 import { PressController } from './PressController'
 import type { Trial } from './trial'
 
+export const sceneFormat = 2
+
 export function captureScene(trial: Trial) {
   const { world, plate, plateCollider, joint, controller, workpieces } = trial
   return {
-    format: 1, engine: version(), bytes: world.takeSnapshot(),
+    format: sceneFormat, engine: version(), bytes: world.takeSnapshot(),
     plate: plate.handle, collider: plateCollider.handle, joint: joint.handle,
     minGap: controller.minGap, maxGap: controller.maxGap,
     speed: controller.speed, force: controller.maxForce,
@@ -20,7 +22,7 @@ export type SceneState = ReturnType<typeof captureScene>
 
 // Build the replacement completely before disposing the visible scene.
 export function restoreScene(state: SceneState, patterns: FractureVariants): Trial {
-  if (state.format !== 1 || state.engine !== version()) throw new Error('Incompatible scene version')
+  if (state.format !== sceneFormat || state.engine !== version()) throw new Error('Incompatible scene version')
   const world = World.restoreSnapshot(state.bytes)
   try {
     const rig = {

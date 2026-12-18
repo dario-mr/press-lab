@@ -16,12 +16,14 @@ export default function App() {
   const [error, setError] = useState(false)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const selectedId = selectedIds.at(-1)
+  const [blockedAtGap, setBlockedAtGap] = useState<number>()
   const [snapping, setSnapping] = useState(false)
   const [mode, setMode] = useState<GizmoMode>('translate')
   const interaction = useRef<SandboxInteraction>(null)
   const { images, availableAssets } = useCatalogueThumbnails()
   const selected = selectedId === undefined ? undefined : simulation?.workpieces.get(selectedId)
   const canResize = selectedIds.length === 1 && Boolean(selected?.canResize)
+  const damagedSelection = selectedIds.length === 1 && selected?.damaged
   const activeSelection = selectedIds.every(id => simulation?.workpieces.get(id)?.lifecycle === 'active')
 
   useEffect(() => {
@@ -61,6 +63,7 @@ export default function App() {
   }, [simulation])
 
   const select = useCallback((ids: number[]) => {
+    setBlockedAtGap(undefined)
     setSelectedIds(ids)
     setMode('translate')
   }, [])
@@ -86,6 +89,17 @@ export default function App() {
     simulation.travelHistory(direction)
     loaded()
   }, [simulation, readings?.canUndo, readings?.canRedo, loaded])
+
+  function restoreSelected() {
+    if (!simulation?.canSpawn || !selected) return
+    const fresh = simulation.restoreDamaged(selected.id)
+    if (!fresh) {
+      setBlockedAtGap(readings?.gap)
+      return
+    }
+    interaction.current?.select(fresh.id)
+    refresh()
+  }
 
   function clearScene() {
     interaction.current?.cancel()
@@ -175,6 +189,17 @@ export default function App() {
               }} />
             )}
           </div>
+          {!readings?.placing && damagedSelection && (
+            <div className="placement-tools restore-tools">
+              <button type="button" disabled={!readings?.canSpawn} onClick={restoreSelected}
+                title="Restore a fresh copy at the last placed position, rotation and size">
+                Restore object
+              </button>
+              {blockedAtGap !== undefined && blockedAtGap === readings?.gap && (
+                <span role="alert">No room for a fresh copy. Raise the press or move nearby objects.</span>
+              )}
+            </div>
+          )}
           {interaction.current?.placingNew && readings?.placing && (
             <p className="viewport-hint">Place in the scene · Esc to cancel</p>
           )}

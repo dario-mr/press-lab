@@ -66,6 +66,11 @@ function shellNearRestShape(definition: ShellDefinition, positions: Float32Array
 
 let nextInstanceId = 0
 
+function copyPose({ position, orientation }: WorkpiecePose): WorkpiecePose {
+  const { x, y, z, w } = orientation
+  return { position: { x: position.x, y: position.y, z: position.z }, orientation: { x, y, z, w } }
+}
+
 export class WorkpieceInstance {
   readonly id = ++nextInstanceId
   private renderSurface?: DeformableSurface
@@ -81,14 +86,12 @@ export class WorkpieceInstance {
     private spawnPose: WorkpiecePose,
     private binding: WorkpiecePhysics | undefined,
     private state: Lifecycle,
+    // Manual edits move the replacement point without changing the solver's rest frame.
+    private placement = spawnPose,
   ) {}
 
   static spawn(world: World, definition: WorkpieceDefinition, pose = definition.defaultPose) {
-    const { x, y, z, w } = pose.orientation
-    const placement = {
-      position: { x: pose.position.x, y: pose.position.y, z: pose.position.z },
-      orientation: { x, y, z, w },
-    }
+    const placement = copyPose(pose)
     const physics = createWorkpiecePhysics(world, definition, placement)
     const instance = new WorkpieceInstance(world, definition, placement, physics, 'spawned')
     try {
@@ -111,8 +114,6 @@ export class WorkpieceInstance {
   // lives outside the solver, using stable indices into the fracture tree.
   saveState() {
     const { definition } = this
-    const { position, orientation } = this.spawnPose
-    const { x, y, z, w } = orientation
     const cells = this.rigidFragments && definition.representation === 'rigid'
       ? definition.fracturePattern?.flatMap(flatten) : undefined
     return {
@@ -120,7 +121,7 @@ export class WorkpieceInstance {
       variant: definition.representation === 'rigid' ? definition.variant ?? 0 : 0,
       folds: this.surface?.folds?.weights.slice(),
       handles: this.handles, rest: this.surface?.restPositions,
-      spawnPose: { position: { x: position.x, y: position.y, z: position.z }, orientation: { x, y, z, w } },
+      spawnPose: copyPose(this.spawnPose), placement: copyPose(this.placement),
       buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
       fragments: this.rigidFragments?.map(({ body, collider, geometry }) => ({
         body: body.handle, collider: collider.handle, index: cells!.indexOf(geometry),
@@ -132,6 +133,7 @@ export class WorkpieceInstance {
     const instance = state.handles ? WorkpieceInstance.restore(world, definition, state.handles)
       : new WorkpieceInstance(world, definition, state.spawnPose, undefined, 'fractured')
     instance.spawnPose = state.spawnPose
+    instance.placement = state.placement
     instance.shellBuckled = state.buckled
     instance.crackExtent = state.cracking
     instance.secondsAboveThreshold = state.loadedFor
@@ -157,6 +159,10 @@ export class WorkpieceInstance {
   // Restoring existing debris must not replay its fracture effects.
   restoredFragments?: readonly RigidFragment[]
 
+  get lastPlacement() { return this.placement }
+  get damaged() {
+    return this.state === 'fractured' || this.crackExtent > 0 || this.shellBuckled || this.distortedShell
+  }
   get definition() { return this.currentDefinition }
   get lifecycle() { return this.state }
   get physics() { return this.binding }
@@ -206,10 +212,13 @@ export class WorkpieceInstance {
   }
 
   get canResize() {
-    if (this.state !== 'active') return false
+    return this.state === 'active' && !this.distortedShell
+  }
+
+  private get distortedShell() {
     const { definition, surface } = this
-    if (definition.representation !== 'thin-shell' || !definition.material.plasticity) return true
-    return Boolean(surface && shellNearRestShape(definition, surface.positions))
+    return definition.representation === 'thin-shell' && Boolean(definition.material.plasticity)
+      && (!surface || !shellNearRestShape(definition, surface.positions))
   }
 
   resize(definition: WorkpieceDefinition, pose: WorkpiecePose) {
@@ -240,7 +249,7 @@ export class WorkpieceInstance {
     this.binding = replacement.binding
     this.renderSurface = surface
     this.currentDefinition = definition
-    this.spawnPose = pose
+    this.placement = this.spawnPose = copyPose(pose)
     this.placedOrientation = undefined
     this.shellBuckled = false
     replacement.binding = undefined
@@ -387,6 +396,7 @@ export class WorkpieceInstance {
       }
       physics.body.wakeUp()
     }
+    this.placement = copyPose(target)
     this.clearVelocity()
     this.secondsAboveThreshold = 0
   }

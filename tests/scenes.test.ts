@@ -94,3 +94,44 @@ it('restores a partially folded laptop and lets the screen fail under further pr
   run(520)
   expect(sim.workpiece!.fragments!.length).toBeGreaterThan(10)
 })
+
+it('restores a shattered brick at its last edited pose and scale after reload', () => {
+  const draft = sim.beginCataloguePlacement('brick')!
+  const brick = sim.applyPlacement(draft, sim.alignDraft(draft, draft.initialPose))!
+  const edit = sim.beginPlacement(brick.id)!
+  const pose = { position: { x: 0.2, y: 0.19, z: 0.3 }, orientation: { x: 0, y: 1, z: 0, w: 0 } }
+  expect(sim.applyPlacement(edit, pose)).toBe(brick)
+  expect(sim.restoreDamaged(brick.id)).toBeUndefined()
+  brick.observeCompression(1e6, 1)
+  sim.loadScene(structuredClone(sim.saveScene()))
+  const broken = sim.workpiece!
+  const fresh = sim.restoreDamaged(broken.id)!
+  expect(sim.workpieces.size).toBe(1)
+  expect(fresh.pose).toMatchObject({ orientation: pose.orientation })
+  expect(fresh.pose!.position.z).toBeCloseTo(pose.position.z)
+  expect(fresh.definition.size?.factor).toBe(0.75)
+  expect(fresh.damaged).toBe(false)
+  sim.travelHistory('undo')
+  expect(sim.workpiece?.lifecycle).toBe('fractured')
+  sim.travelHistory('redo')
+  expect(sim.workpiece?.lifecycle).toBe('active')
+})
+
+it('keeps a crushed can until there is room for a fresh one', () => {
+  const can = sim.spawn('can', { x: 0, z: 0 })!
+  const height = can.height!
+  run(120)
+  sim.move('lower')
+  run(560)
+  sim.move('stop')
+  run(120)
+  expect(sim.canSpawn).toBe(true)
+  expect(can.damaged).toBe(true)
+  expect(sim.restoreDamaged(can.id)).toBeUndefined()
+  expect(sim.workpiece).toBe(can)
+  sim.resetPress()
+  const fresh = sim.restoreDamaged(can.id)!
+  expect(fresh.height).toBeCloseTo(height)
+  expect(fresh.damage?.totalPlasticStrain).toBe(0)
+  expect(sim.workpieces.size).toBe(1)
+})
