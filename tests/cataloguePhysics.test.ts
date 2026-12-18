@@ -269,7 +269,7 @@ it.each(['manual', 'automatic'])('limits shell crossings on a full %s catalogue 
   expect(simulation.press.atTop).toBe(true)
   expect(crossings()).toBeLessThan(12)
   expect(can.awake).toBe(false)
-}, 20_000)
+})
 
 it('splits loaded tile shards a second time and releases debris beyond the original footprint', () => {
   simulation.setSpeed(0.55)
@@ -364,7 +364,7 @@ it.each(['glass', 'melon'] as const)('breaks %s pieces again under continued pre
     expect(fragments.reduce((sum, item) => sum + item.body.mass(), 0)).toBeCloseTo(piece.definition.mass, 4)
     expect(fragments.every(item => Number.isFinite(item.body.translation().y))).toBe(true)
   }
-}, 20_000)
+})
 
 it('squashes the rubber Shiba and recovers its shape after a manual stroke', () => {
   simulation.setSpeed(pressSettings.speed.initial)

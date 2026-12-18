@@ -290,7 +290,7 @@ it('preserves the ball test, including compression and recovery', () => {
   expect(recovered.height!).toBeGreaterThan(initial * 0.95)
   expect(recovered.compression!).toBeLessThan(5)
   expect(simulation.surface!.positions.every(Number.isFinite)).toBe(true)
-}, 20_000)
+})
 
 it('buckles the can under manual pressure and leaves folds after unloading', () => {
   simulation.reset('can')
@@ -330,7 +330,7 @@ it('buckles the can under manual pressure and leaves folds after unloading', () 
   const reset = run(120)
   expect(reset.height).toBeCloseTo(initial.height!, 2)
   expect(reset.compression).toBe(0)
-}, 20_000)
+})
 
 it('completes the automatic can cycle and retains the deformation with the press open', () => {
   simulation.reset('can')
@@ -346,7 +346,7 @@ it('completes the automatic can cycle and retains the deformation with the press
   const unloaded = simulation.snapshot()
   expect(unloaded).toMatchObject({ atTop: true, command: 'stop' })
   expect(unloaded.height!).toBeLessThan(initialHeight * 0.5)
-}, 20_000)
+})
 
 describe('brittle brick', () => {
   const fragmentCount = workpieceDefinitions.brick.fracturePattern.length
