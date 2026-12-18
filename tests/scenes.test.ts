@@ -32,7 +32,7 @@ it('undoes a group copy and deletion as single edits and drops stale redo entrie
   expect(sim.snapshot().canRedo).toBe(false)
 })
 
-it.each(['tile', 'can', 'glass'] as const)('restores a crushed %s and can undo the entire stroke', id => {
+it.each(['tile', 'can', 'glass', 'carton'] as const)('restores a crushed %s and can undo the entire stroke', id => {
   const draft = sim.beginCataloguePlacement(id)!
   const piece = sim.applyPlacement(draft, sim.alignDraft(draft, draft.initialPose))!
   run(120)
@@ -44,16 +44,21 @@ it.each(['tile', 'can', 'glass'] as const)('restores a crushed %s and can undo t
   const state = structuredClone(sim.saveScene())
   const fragments = piece.fragments?.length
   const rest = piece.surface?.restPositions.slice()
+  const folds = piece.surface?.folds?.weights.slice()
+  if (id === 'can' || id === 'carton') expect(Math.max(...folds!)).toBeGreaterThan(1.05)
   const compressed = piece.height
   sim.travelHistory('undo')
   expect(sim.workpiece?.height).toBeCloseTo(height, 3)
   expect(sim.workpiece?.fragments).toBeUndefined()
+  if (folds) expect(Math.max(...sim.workpiece!.surface!.folds!.weights)).toBe(0)
   sim.travelHistory('redo')
+  expect(sim.workpiece?.surface?.folds?.weights).toEqual(folds)
   expect(sim.workpiece?.fragments?.length).toBe(fragments)
   sim.clear()
   expect(sim.loadScene(state)).toBe(true)
   expect(sim.workpiece?.height).toBe(compressed)
   expect(sim.workpiece?.surface?.restPositions).toEqual(rest)
+  expect(sim.workpiece?.surface?.folds?.weights).toEqual(folds)
   expect(sim.workpiece?.fragments?.length).toBe(fragments)
   sim.resetPress()
   run(100)

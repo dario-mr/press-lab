@@ -15,10 +15,10 @@ afterEach(() => simulation.dispose())
 it.each([
   ['brick', ['chip', 'dust']],
   ['tile', ['chip', 'dust']],
-  ['crate', ['chip', 'dust']],
+  ['crate', ['chip', 'dust', 'splinter']],
   ['phone', ['glass', 'spark']],
-  ['glass', ['glass']],
-  ['melon', []],
+  ['glass', ['glass', 'dust']],
+  ['melon', ['juice']],
 ] as const)('emits one material-specific burst when a %s breaks and clears it on deletion', (id, kinds) => {
   const effects = new FractureParticles()
   const piece = simulation.spawn(id, { x: 0, z: 0 })!
@@ -46,5 +46,24 @@ it('emits local splinters on a secondary break without repeating the phone spark
   expect(advance()).toBe(2)
   expect(effects.particles.every(p => p.kind === 'glass')).toBe(true)
   for (let i = 0; i < 140; i++) advance()
+  expect(advance()).toBe(0)
+})
+
+it('stops juice on the bed without bouncing and eventually releases the batch', () => {
+  const effects = new FractureParticles()
+  const piece = simulation.spawn('melon', { x: 0, z: 0 })!
+  piece.observeCompression(1e5, 1)
+  const advance = () => effects.advance(simulation.workpieces, simulation.plateY, fixedStep)
+  expect(advance()).toBeGreaterThan(0)
+  const drop = effects.particles[0]
+  drop.position.set(0, 0.01, 0)
+  drop.velocity.set(1, -3, 0)
+  advance()
+  const landed = drop.position.clone()
+  expect(landed.y).toBe(0)
+  expect(drop.landedAt).toBeDefined()
+  advance()
+  expect(drop.position).toEqual(landed)
+  for (let i = 0; i < 350; i++) advance()
   expect(advance()).toBe(0)
 })

@@ -23,6 +23,7 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
   const appearance = definition.appearance
   const imported = hasImportedModel(definition.id)
   const material = imported ? importedMaterials(definition.id) : new MeshStandardMaterial({
+    vertexColors: definition.id === 'carton',
     color: appearance?.color ?? '#879499',
     metalness: appearance?.metalness, roughness: appearance?.roughness,
     side: appearance?.doubleSided ? DoubleSide : FrontSide,
@@ -61,7 +62,7 @@ export function previewMesh({ definition, positions, indices, source, resizeCent
   }
   const geometry = definition.representation === 'rigid'
     ? rigidDisplayGeometry(definition)
-    : detailedSurface(definition, positions, indices, rest)?.geometry
+    : detailedSurface(definition, positions, indices, rest, source?.surface?.folds?.weights)?.geometry
       ?? workpieceGeometry(positions, indices, rest)
   return new Mesh(geometry, workpieceMaterial(definition, ghost, true))
 }

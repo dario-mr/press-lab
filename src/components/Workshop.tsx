@@ -63,7 +63,7 @@ function DeformableMesh({ surface, definition, selected }: {
   const revision = useRef(-1)
   const boundsRevision = useRef(-1)
   const skin = useMemo(() => detailedSurface(
-    definition, surface.positions, surface.indices, surface.restPositions,
+    definition, surface.positions, surface.indices, surface.restPositions, surface.folds?.weights,
   ), [definition, surface])
   const geometry = useMemo(() => {
     const mesh = skin?.geometry ?? workpieceGeometry(surface.positions, surface.indices, surface.restPositions)

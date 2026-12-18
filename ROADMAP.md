@@ -7,7 +7,7 @@
 - [x] **5. Scene management** — Undo and redo edits and press strokes, Shift-click to select multiple objects, move and duplicate groups, and save and load scenes in this browser.
 - [x] **6. Performance** — Profiled multi-object crushes, batched fragments by material and suspended rendering, physics and audio when idle.
 - [x] **7. Visual environment** — Added industrial service bays, concrete slab joints, faded safety markings, chipped enamel and scuffed steel.
-- [ ] **8. Material realism** — Add watermelon juice, glass dust, wood splinters, torn cardboard and permanent metal creases.
+- [x] **8. Material realism** — Added watermelon juice, glass dust, wood splinters, torn cardboard and permanent metal creases.
 - [ ] **9. New objects** — Add eggs, light bulbs, ceramic mugs, apples, laptops, batteries and concrete blocks.
 - [ ] **10. Better placement** — Add optional snapping, alignment guides, precise rotation and easier stacking.
 - [ ] **11. Debris management** — Clear broken pieces while keeping intact objects and replace a crushed object with a fresh copy.

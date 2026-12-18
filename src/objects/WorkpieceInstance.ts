@@ -1,3 +1,4 @@
+import { foldDamage } from './foldDamage'
 import type { World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { flatten } from './cuboidFracture'
@@ -10,6 +11,7 @@ export interface DeformableSurface {
   positions: Float32Array
   readonly restPositions: Float32Array
   indices: Uint32Array
+  folds?: ReturnType<typeof foldDamage>
   revision: number
   minY: number
   maxY: number
@@ -116,6 +118,7 @@ export class WorkpieceInstance {
     return {
       id: definition.id, scale: definition.size?.factor ?? 1,
       variant: definition.representation === 'rigid' ? definition.variant ?? 0 : 0,
+      folds: this.surface?.folds?.weights.slice(),
       handles: this.handles, rest: this.surface?.restPositions,
       spawnPose: { position: { x: position.x, y: position.y, z: position.z }, orientation: { x, y, z, w } },
       buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
@@ -142,6 +145,12 @@ export class WorkpieceInstance {
     }
     instance.synchronise()
     if (instance.surface && state.rest) instance.surface.restPositions.set(state.rest)
+    const surface = instance.surface
+    if (surface?.folds) {
+      surface.folds = foldDamage(surface.restPositions, surface.indices)
+      if (state.folds) surface.folds.weights.set(state.folds)
+      surface.folds.update(surface.positions)
+    }
     return instance
   }
 
@@ -389,6 +398,9 @@ export class WorkpieceInstance {
         point.fromArray(positions, i).sub(position).applyQuaternion(inverse).toArray(restPositions, i)
       }
       surface = { id: this.id, positions, restPositions, indices: physics.body.meshIndices(physics.mesh), revision: 0, minY: 0, maxY: 0 }
+      if (this.definition.id === 'can' || this.definition.id === 'carton') {
+        surface.folds = foldDamage(restPositions, surface.indices)
+      }
     }
     this.publishSurface(surface, positions)
   }
@@ -407,6 +419,7 @@ export class WorkpieceInstance {
     surface.minY = minY
     surface.maxY = maxY
     if (changed) {
+      surface.folds?.update(positions)
       surface.positions.set(positions)
       surface.revision++
     }

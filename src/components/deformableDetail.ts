@@ -106,6 +106,7 @@ function coilOnCage(source: Float32Array, rest: Float32Array) {
 
 export function detailedSurface(
   definition: WorkpieceDefinition, positions: Float32Array, indices: Uint32Array | undefined, rest: Float32Array,
+  damage?: Float32Array,
 ): DetailedSurface | undefined {
   if (definition.representation === 'volumetric' && definition.geometry.shape === 'sphere') {
     // Smooth display mesh over the lightweight contact skin. New placement
@@ -118,7 +119,7 @@ export function detailedSurface(
     return detail
   }
   if (definition.id === 'carton' && indices) {
-    const detail = cartonPanels(rest, indices)
+    const detail = cartonPanels(rest, indices, damage)
     detail.update(positions)
     return detail
   }
@@ -130,7 +131,7 @@ export function detailedSurface(
     const detail = definition.id === 'shiba'
       ? bindRubberToy(geometry, rest, definition.dimensions.height)
       : bindSurfaceDetail(geometry, rest, indices, {
-          cap: geometry.userData.bottleCap, metal: definition.id === 'can',
+          cap: geometry.userData.bottleCap, metal: definition.id === 'can', damage,
         })
     detail.update(positions)
     return detail

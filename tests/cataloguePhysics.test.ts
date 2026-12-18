@@ -1,3 +1,4 @@
+import { cartonPanels } from '../src/components/carton'
 import { init } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { measureShell } from '../scripts/shell-diagnostics.mjs'
@@ -313,6 +314,10 @@ it.each(['glass', 'crate', 'melon', 'phone'] as const)('breaks a manually presse
 it('folds a cardboard box permanently under manual compression', () => {
   const box = place('carton')
   const height = box.height!
+  const { restPositions, positions, indices, folds } = box.surface!
+  const panels = cartonPanels(restPositions, indices, folds!.weights)
+  panels.update(positions)
+  expect(panels.geometry.drawRange.count).toBe(indices.length)
   simulation.move('lower')
   for (let i = 0; i < 520; i++) simulation.advance(fixedStep)
   expect(box.height!).toBeLessThan(height * 0.4)
@@ -321,6 +326,10 @@ it('folds a cardboard box permanently under manual compression', () => {
   expect(box.damage!.totalPlasticStrain).toBeGreaterThan(0)
   expect(box.height!).toBeLessThan(height * 0.65)
   expect(box.surface!.positions.every(Number.isFinite)).toBe(true)
+  panels.update(positions)
+  expect(panels.geometry.drawRange.count).toBeGreaterThan(indices.length)
+  expect(panels.geometry.attributes.normal.array.every(Number.isFinite)).toBe(true)
+  panels.geometry.dispose()
 })
 
 it('keeps cardboard panels upright after a drop and while the press is idle', () => {

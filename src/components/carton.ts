@@ -1,8 +1,8 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, Float32BufferAttribute, SRGBColorSpace, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, CanvasTexture, SRGBColorSpace, Vector3 } from 'three'
 
 // Weld the simulation at the corners, but share shading normals only
-// within a cardboard panel. A crease never opens a hole in the paper.
-export function cartonPanels(rest: Float32Array, triangles: Uint32Array) {
+// within a cardboard panel. Tears only separate the display mesh.
+export function cartonPanels(rest: Float32Array, triangles: Uint32Array, damage?: Float32Array) {
   const mesh = new BufferGeometry()
   const lookup = new Map<number, number>()
   const source: number[] = []
@@ -24,16 +24,66 @@ export function cartonPanels(rest: Float32Array, triangles: Uint32Array) {
       indices.push(lookup.get(key)!)
     }
   }
-  mesh.setIndex(indices)
-  mesh.setAttribute('restPosition', new Float32BufferAttribute(source.flatMap(i => Array.from(rest.subarray(3 * i, 3 * i + 3))), 3))
-  const position = new BufferAttribute(new Float32Array(source.length * 3), 3)
+  // Reserve a small fan along the most damaged edge of each triangle.
+  // Its endpoints stay attached while the frayed lip curls away from the fold.
+  const teeth = 7
+  const capacity = source.length + teeth * triangles.length / 3
+  const position = new BufferAttribute(new Float32Array(capacity * 3), 3)
+  const original = new BufferAttribute(new Float32Array(capacity * 3), 3)
+  const color = new BufferAttribute(new Float32Array(capacity * 3).fill(1), 3)
+  const index = new BufferAttribute(new Uint16Array(indices.length * (teeth + 1)), 1)
+  mesh.setIndex(index)
   mesh.setAttribute('position', position)
+  mesh.setAttribute('restPosition', original)
+  mesh.setAttribute('color', color)
+  for (const [i, vertex] of source.entries()) {
+    original.setXYZ(i, rest[vertex * 3], rest[vertex * 3 + 1], rest[vertex * 3 + 2])
+  }
+  const edgePointRest = new Vector3()
+  const edgePoint = new Vector3()
   function update(points: Float32Array) {
     for (let i = 0; i < source.length; i++) {
       const offset = source[i] * 3
       position.setXYZ(i, points[offset], points[offset + 1], points[offset + 2])
     }
-    position.needsUpdate = true
+    let count = 0
+    let next = source.length
+    for (let i = 0; i < indices.length; i += 3) {
+      let corner = 0
+      if (damage) {
+        for (let j = 1; j < 3; j++) {
+          if (damage[i + j] > damage[i + corner]) corner = j
+        }
+      }
+      const opening = Math.max(0, (damage?.[i + corner] ?? 0) - 1.05)
+      const tip = indices[i + corner]
+      const left = indices[i + (corner + 1) % 3]
+      const right = indices[i + (corner + 2) % 3]
+      let last = left
+      if (opening > 0) {
+        a.fromBufferAttribute(position, tip)
+        b.fromBufferAttribute(position, left)
+        c.fromBufferAttribute(position, right)
+        for (let k = 1; k <= teeth; k++) {
+          const t = k / (teeth + 1)
+          const fray = 0.19 + 0.15 * Math.sin(i * 43 + k * 23)
+          edgePoint.lerpVectors(b, c, t).lerp(a, opening * fray * Math.sin(Math.PI * t))
+          position.setXYZ(next, edgePoint.x, edgePoint.y, edgePoint.z)
+          edgePoint.fromBufferAttribute(original, left).lerp(edgePointRest.fromBufferAttribute(original, right), t)
+          original.setXYZ(next, edgePoint.x, edgePoint.y, edgePoint.z)
+          color.setXYZ(next, 1.6 + fray, 2.1 + fray, 2.6 + fray)
+          index.setXYZ(count, tip, last, next)
+          count += 3
+          last = next++
+        }
+      }
+      index.setXYZ(count, tip, last, right)
+      count += 3
+    }
+    mesh.setDrawRange(0, count)
+    // Three computes normals over the full index buffer, including unused slots.
+    index.array.fill(0, count)
+    index.needsUpdate = position.needsUpdate = original.needsUpdate = color.needsUpdate = true
     mesh.computeVertexNormals()
     mesh.boundingSphere = mesh.boundingBox = null
   }

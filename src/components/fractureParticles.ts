@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh,
-  MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial,
+  MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry,
   TetrahedronGeometry, Vector3, type Camera,
 } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
@@ -8,7 +8,7 @@ import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import { floorY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 
-type Kind = 'dust' | 'chip' | 'glass' | 'spark'
+type Kind = 'dust' | 'chip' | 'glass' | 'spark' | 'juice' | 'splinter'
 interface Spray {
   kind: Kind
   count: number
@@ -26,9 +26,14 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
   ],
   crate: [
     { kind: 'dust', count: 12, color: '#cda373' },
-    { kind: 'chip', count: 26, color: '#b57840' },
+    { kind: 'chip', count: 10, color: '#b57840' },
+    { kind: 'splinter', count: 24, color: '#edbc7b' },
   ],
-  glass: [{ kind: 'glass', count: 56, color: '#7fcab5' }],
+  glass: [
+    { kind: 'dust', count: 24, color: '#c7eee8' },
+    { kind: 'glass', count: 56, color: '#7fcab5' },
+  ],
+  melon: [{ kind: 'juice', count: 84, color: '#ed1835' }],
   phone: [
     { kind: 'glass', count: 26, color: '#accad7' },
     { kind: 'spark', count: 22, color: '#ff8b23' },
@@ -36,7 +41,8 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
 }
 
 interface Particle {
-  owner: number
+  owner: WorkpieceInstance
+  landedAt?: number
   kind: Kind
   color: Color
   position: Vector3
@@ -50,6 +56,14 @@ interface Particle {
 const capacity = 320
 const between = (min: number, max: number) => min + Math.random() * (max - min)
 
+const debris = { speed: [1.2, 4.2], size: [0.023, 0.055], lifetime: [0.46, 0.9] } as const
+const ranges = {
+  chip: debris, glass: debris, splinter: debris,
+  dust: { speed: [2.1, 4.8], size: [0.4, 0.75], lifetime: [0.48, 1.05] },
+  spark: { speed: [4, 7], size: [0.08, 0.19], lifetime: [0.18, 0.31] },
+  juice: { speed: [0.65, 3.6], size: [0.009, 0.032], lifetime: [1.8, 2.8] },
+} as const
+
 export class FractureParticles {
   readonly particles: Particle[] = []
   private readonly seen = new WeakMap<WorkpieceInstance, readonly RigidFragment[]>()
@@ -59,13 +73,15 @@ export class FractureParticles {
     let alive = 0
     for (const p of particles) {
       p.age += dt
-      if (p.age >= p.lifetime || !pieces.has(p.owner)) continue
+      if (p.age >= p.lifetime || pieces.get(p.owner.id) !== p.owner) continue
       particles[alive++] = p
+      if (p.landedAt !== undefined) continue
       const dust = p.kind === 'dust'
       if (dust) p.velocity.multiplyScalar(Math.exp(-3.2 * dt))
       p.velocity.y += (dust ? 0.38 : -9.81) * dt
+      const previousY = p.position.y
       const pos = p.position.addScaledVector(p.velocity, dt)
-      const onBed = Math.abs(pos.x) < plateHalfWidth && Math.abs(pos.z) < 1 && pos.y > -0.05
+      const onBed = Math.abs(pos.x) < plateHalfWidth && Math.abs(pos.z) < 1 && previousY >= 0
       const floor = onBed ? 0 : floorY
       if (onBed && pos.y > plateY - plateHalfHeight) {
         pos.y = plateY - plateHalfHeight
@@ -73,6 +89,11 @@ export class FractureParticles {
       }
       if (pos.y < floor) {
         pos.y = floor
+        if (p.kind === 'juice') {
+          p.landedAt = p.age
+          p.velocity.setScalar(0)
+          continue
+        }
         p.velocity.y = Math.abs(p.velocity.y) * 0.32
         p.velocity.multiplyScalar(0.75)
       }
@@ -90,21 +111,21 @@ export class FractureParticles {
       if (!sources.length) continue
       for (const spray of palette) {
         if (previous && spray.kind === 'spark') continue
+        const range = ranges[spray.kind]
         const count = previous ? Math.min(7, sources.length) : spray.count
         for (let i = 0; i < count && particles.length < capacity; i++) {
           const body = sources[i % sources.length].body
           const dust = spray.kind === 'dust'
-          const spark = spray.kind === 'spark'
           const angle = between(0, Math.PI * 2)
-          const speed = dust ? between(2.1, 4.8) : spark ? between(4, 7) : between(1.2, 4.2)
+          const speed = between(range.speed[0], range.speed[1])
           const velocity = new Vector3(Math.sin(angle) * speed, between(0.2, dust ? 0.7 : 2), Math.cos(angle) * speed)
           velocity.addScaledVector(body.linvel(), 0.22)
-          const size = dust ? between(0.4, 0.75) : spark ? between(0.08, 0.19) : between(0.023, 0.055)
+          const size = between(range.size[0], range.size[1])
           particles.push({
-            owner: piece.id, kind: spray.kind, age: 0,
+            owner: piece, kind: spray.kind, age: 0,
             position: new Vector3().copy(body.translation()), velocity,
             color: new Color(spray.color).multiplyScalar(between(0.7, 1.35)),
-            lifetime: dust ? between(0.48, 1.05) : spark ? between(0.18, 0.31) : between(0.46, 0.9),
+            lifetime: between(range.lifetime[0], range.lifetime[1]),
             size: size * (piece.definition.size?.factor ?? 1), spin: between(-18, 18),
           })
         }
@@ -151,10 +172,16 @@ export class ParticleDisplay {
   private readonly dust = dustBatch()
   private readonly chips = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
   private readonly glass = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.12, metalness: 0.45 }), capacity)
+  private readonly juice = new InstancedMesh(new SphereGeometry(1, 10, 7), new MeshStandardMaterial({
+    roughness: 0.14,
+  }), capacity)
+  private readonly splinters = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({
+    roughness: 0.94,
+  }), capacity)
   private readonly sparks = new InstancedMesh(new TetrahedronGeometry(1), new MeshBasicMaterial({
     blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
   }), capacity)
-  private readonly batches = { chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks }
+  private readonly batches = { juice: this.juice, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks }
 
   constructor() {
     for (const mesh of Object.values(this.batches)) {
@@ -179,6 +206,14 @@ export class ParticleDisplay {
         object.quaternion.copy(camera.quaternion)
         object.scale.setScalar(p.size * (0.45 + 1.65 * t))
         mesh.geometry.attributes.opacity.setX(i, 0.49 * (1 - t) ** 2)
+      } else if (p.kind === 'juice' && p.landedAt !== undefined) {
+        const spread = size * (1 + 2.2 * Math.min(1, (p.age - p.landedAt) / 0.09))
+        object.rotation.set(0, p.spin, 0)
+        object.position.y += 0.001
+        object.scale.set(spread, size * 0.17, spread * 0.73)
+      } else if (p.kind === 'juice') {
+        object.lookAt(this.target.addVectors(p.velocity, p.position))
+        object.scale.set(size, size, size * (1 + 0.24 * p.velocity.length()))
       } else if (p.kind === 'spark') {
         object.lookAt(this.target.addVectors(p.velocity, p.position))
         object.scale.set(size * 0.085, size * 0.085, size)
@@ -186,6 +221,7 @@ export class ParticleDisplay {
         const angle = p.spin * (1 + p.age)
         object.rotation.set(angle, angle * 1.7, angle * 0.3)
         if (p.kind === 'glass') object.scale.set(size * 0.16, size * 0.42, size * 1.65)
+        else if (p.kind === 'splinter') object.scale.set(size * 0.13, size * 0.23, size * 2.8)
         else object.scale.set(size, size * 0.65, size * 0.8)
       }
       object.updateMatrix()

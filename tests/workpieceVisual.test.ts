@@ -119,7 +119,7 @@ it('cuts the display model into fragments that partition its surface and cap the
   }
 })
 
-it('sharpens metal highlights only near a newly bent hinge', () => {
+it('retains a local metal crease after unloading a bent hinge', () => {
   const rest = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1, 0])
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute([0.2, 0.01, 0, 0.2, 0.5, 0], 3))
@@ -133,6 +133,10 @@ it('sharpens metal highlights only near a newly bent hinge', () => {
   detail.update(folded)
   expect(normal.getZ(0)).toBeGreaterThan(0.98)
   expect(normal.getZ(1)).toBeCloseTo(0.8)
+  detail.update(rest)
+  expect(normal.getZ(0)).toBeGreaterThan(0.98)
+  expect(geometry.attributes.position.getZ(0)).toBeLessThan(0)
+  expect(geometry.attributes.position.getZ(1)).toBe(0)
   geometry.dispose()
 })
 

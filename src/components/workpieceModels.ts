@@ -1,3 +1,4 @@
+import { foldDamage } from '../objects/foldDamage'
 import { Box3, type BufferGeometry, Matrix4, Quaternion, Triangle, Vector3, Vector4 } from 'three'
 import { bottleSegments } from '../objects/catalogueGeometry'
 
@@ -95,36 +96,9 @@ function updateCageFrame(face: CageFace, points: ArrayLike<number>) {
   bitangent.crossVectors(normal, tangent)
 }
 
-// Sharpen the highlights along newly folded edges. Subtract the original
-// bend so the curved wall and rolled rim retain their authored normals.
-function foldWeights(cage: CageFace[]) {
-  type Edge = { face: CageFace; index: number }
-  const edges = new Map<string, Edge>()
-  const hinges: (Edge & { other: Edge; rest: number })[] = []
-  const weights = new Float32Array(cage.length * 3)
-  for (const face of cage) {
-    for (let i = 0; i < 3; i++) {
-      const a = face.offsets[(i + 1) % 3]
-      const b = face.offsets[(i + 2) % 3]
-      const key = a < b ? a + ':' + b : b + ':' + a
-      const index = face.index * 3 + i
-      const other = edges.get(key)
-      if (!other) edges.set(key, { face, index })
-      else hinges.push({ face, index, other, rest: face.normal.dot(other.face.normal) })
-    }
-  }
-  return () => {
-    for (const { face, index, other, rest } of hinges) {
-      const bend = rest - face.normal.dot(other.face.normal)
-      weights[index] = weights[other.index] = Math.min(0.85, Math.max(0, bend - 0.05))
-    }
-    return weights
-  }
-}
-
 export function bindSurfaceDetail(
   geometry: BufferGeometry, vertices: ArrayLike<number>, faces: ArrayLike<number>,
-  { cap, metal }: { cap?: BottleCapRange; metal?: boolean } = {},
+  { cap, metal, damage }: { cap?: BottleCapRange; metal?: boolean; damage?: Float32Array } = {},
 ) {
   const updateCap = cap && bindBottleCap(geometry, vertices, cap)
   const position = geometry.attributes.position
@@ -177,7 +151,7 @@ export function bindSurfaceDetail(
     }
   }
 
-  const folds = metal ? foldWeights(cage) : undefined
+  const folds = metal && !damage ? foldDamage(vertices, faces) : undefined
 
   // Pack the barycentric weights, local offset and local normal for each vertex.
   const faceIndices = new Int32Array(position.count).fill(-1)
@@ -202,7 +176,8 @@ export function bindSurfaceDetail(
     geometry,
     update(points: Float32Array) {
       for (const face of cage) updateCageFrame(face, points)
-      const bends = folds?.()
+      folds?.update(points)
+      const bends = damage ?? folds?.weights
       for (let i = 0; i < faceIndices.length; i++) {
         const faceIndex = faceIndices[i]
         if (faceIndex < 0) continue
@@ -212,7 +187,6 @@ export function bindSurfaceDetail(
           .addScaledVector(triangle.b, anchors[offset + 1]).addScaledVector(triangle.c, anchors[offset + 2])
           .addScaledVector(tangent, anchors[offset + 3]).addScaledVector(bitangent, anchors[offset + 4])
           .addScaledVector(normal, anchors[offset + 5])
-        position.setXYZ(i, point.x, point.y, point.z)
         shadingNormal.copy(tangent).multiplyScalar(anchors[offset + 6]).addScaledVector(bitangent, anchors[offset + 7])
           .addScaledVector(normal, anchors[offset + 8])
         if (bends) {
@@ -222,10 +196,14 @@ export function bindSurfaceDetail(
             crease = Math.max(crease, bends[faceIndex * 3 + j] * (1 - 4 * anchors[offset + j]))
           }
           if (crease > 0) {
+            crease = Math.min(0.85, crease)
+            const width = triangle.a.distanceTo(triangle.b)
+            point.addScaledVector(normal, -0.055 * width * crease)
             const side = Math.sign(shadingNormal.dot(normal))
             shadingNormal.multiplyScalar(1 - crease).addScaledVector(normal, side * crease).normalize()
           }
         }
+        position.setXYZ(i, point.x, point.y, point.z)
         shadingNormals.setXYZ(i, shadingNormal.x, shadingNormal.y, shadingNormal.z)
       }
       updateCap?.(points)
