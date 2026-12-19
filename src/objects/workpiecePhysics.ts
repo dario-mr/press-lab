@@ -1,13 +1,10 @@
 import {
-  Ball, ColliderDesc, Compound, ConvexPolyhedron, Cylinder, Cuboid, RigidBodyDesc, SoftBodyCellModel, SoftBodyDesc, SoftBodyMaterial,
+  ColliderDesc, RigidBodyDesc, SoftBodyCellModel, SoftBodyDesc, SoftBodyMaterial,
   type Collider, type RigidBody, type SoftBody, type World,
 } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { volumeSurface } from './catalogueGeometry'
-import { handlePieces } from './curvedFracture'
-import { crateBoards, laptopPanels, profiles } from './catalogueSolids'
-import { brickSections, concreteCores } from './brickCores'
 import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
 
 export type WorkpiecePhysics =
@@ -148,76 +145,13 @@ function surfaceMeshIndex(body: SoftBody) {
   return 0
 }
 
-export function rigidShape(definition: Extract<WorkpieceDefinition, { representation: 'rigid' }>) {
-  const { width, height, depth } = definition.dimensions
-  if (definition.geometry === 'sphere') return new Ball(width / 2)
-  if (definition.geometry === 'laptop') {
-    const panels = laptopPanels(definition.dimensions)
-    return new Compound(panels.map(p => new Cuboid(p.width / 2, p.height / 2, p.depth / 2)),
-      panels.map(p => p.center), panels.map(p => p.rotation))
-  }
-  if (definition.geometry === 'mug') {
-    // A floor and a ring of wall segments leave the cup open for a narrow tool.
-    const [, , [floor, , inner]] = profiles.mug
-    const offset = (depth - width) / 2
-    const walls = Array.from({ length: 16 }, (_, i) => new ConvexPolyhedron(Float32Array.from(
-      [i, i + 1].flatMap(edge => [inner, 1].flatMap(r => [floor, 0.5].flatMap(y => [
-        offset + Math.cos(edge * Math.PI / 8) * r * depth / 2, y * height, Math.sin(edge * Math.PI / 8) * r * depth / 2,
-      ]))))))
-    const handle = handlePieces(definition.dimensions)
-    const solids = [...walls, ...handle.map(piece => new ConvexPolyhedron(Float32Array.from(piece.vertices)))]
-    const centers = [
-      { x: offset, y: (floor - 0.5) / 2 * height, z: 0 },
-      ...walls.map(() => ({ x: 0, y: 0, z: 0 })),
-      ...handle.map(piece => piece.center),
-    ]
-    return new Compound([new Cylinder((floor + 0.5) / 2 * height, depth / 2), ...solids],
-      centers, centers.map(() => ({ x: 0, y: 0, z: 0, w: 1 })))
-  }
-  if (definition.geometry === 'egg' || definition.geometry === 'bulb' || definition.geometry === 'apple') {
-    const vertices: number[] = []
-    for (const [y, r] of profiles[definition.geometry]) {
-      for (let i = 0; i < 24; i++) {
-        const angle = i * Math.PI / 12
-        vertices.push(Math.cos(angle) * r * width / 2, y * height, Math.sin(angle) * r * depth / 2)
-      }
-    }
-    return new ConvexPolyhedron(Float32Array.from(vertices))
-  }
-  if (definition.geometry === 'glass') {
-    // Two coaxial sections keep the narrow neck clear when stacking.
-    const shoulder: number[] = []
-    for (let i = 0; i < 24; i++) {
-      const t = i * Math.PI / 12
-      for (const [y, radius] of [[0.09, 0.5], [0.27, 0.21]]) {
-        shoulder.push(Math.cos(t) * radius * width, y * height, Math.sin(t) * radius * width)
-      }
-    }
-    const identity = { x: 0, y: 0, z: 0, w: 1 }
-    return new Compound([
-      new Cylinder(height * 0.295, width / 2), new ConvexPolyhedron(new Float32Array(shoulder)),
-      new Cylinder(height * 0.115, width * 0.22),
-    ], [-0.205, 0, 0.385].map(y => ({ x: 0, y: y * height, z: 0 })), [identity, identity, identity])
-  }
-  if (definition.geometry === 'cored-brick' || definition.geometry === 'crate') {
-    const sections = definition.geometry === 'crate' ? crateBoards(definition.dimensions)
-      : brickSections(definition.dimensions, definition.id === 'concrete' ? concreteCores : undefined)
-    return new Compound(
-      sections.map(({ width, height, depth }) => new Cuboid(width / 2, height / 2, depth / 2)),
-      sections.map(({ center }) => center),
-      sections.map(() => ({ x: 0, y: 0, z: 0, w: 1 })),
-    )
-  }
-  return new Cuboid(width / 2, height / 2, depth / 2)
-}
-
 export function createWorkpiecePhysics(world: World, definition: WorkpieceDefinition, pose: WorkpiecePose): WorkpiecePhysics {
   if (definition.representation === 'rigid') {
     const { x, y, z } = pose.position
     const body = world.createRigidBody(RigidBodyDesc.dynamic()
       .setTranslation(x, y, z).setRotation(pose.orientation))
     try {
-      const collider = world.createCollider(new ColliderDesc(rigidShape(definition))
+      const collider = world.createCollider(new ColliderDesc(definition.collider(definition.dimensions))
         .setMass(definition.mass)
         .setFriction(definition.material.friction).setRestitution(definition.material.restitution ?? 0), body)
       return { kind: 'rigid', body, collider }

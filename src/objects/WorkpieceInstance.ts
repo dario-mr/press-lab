@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three'
 import { flatten } from './cuboidFracture'
 import { createFragments, type RigidFragment } from './fracturePhysics'
 import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
-import { createWorkpiecePhysics, rigidShape, type WorkpiecePhysics } from './workpiecePhysics'
+import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
 
 export interface DeformableSurface {
   readonly id: number
@@ -226,7 +226,7 @@ export class WorkpieceInstance {
     if (!physics || !this.canResize) return false
     if (physics.kind === 'rigid') {
       if (definition.representation !== 'rigid') return false
-      physics.collider.setShape(rigidShape(definition))
+      physics.collider.setShape(definition.collider(definition.dimensions))
       physics.collider.setMass(definition.mass)
       physics.body.recomputeMassPropertiesFromColliders()
       this.currentDefinition = definition
