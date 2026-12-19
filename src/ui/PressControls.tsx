@@ -20,7 +20,7 @@ const headIcons: Record<PressHead, string> = {
 const fixtureIcons: Record<BedFixture, string> = {
   none: 'M1 12h18v4H1z',
   vblock: 'M2 6h5l3 4 3-4h5v10H2z',
-  ring: 'M2 9h5v7H2zM13 9h5v7h-5z',
+  ring: 'M2 9a8 8 0 1 0 16 0a8 8 0 1 0-16 0zM6.3 9a3.7 3.7 0 1 1 7.4 0a3.7 3.7 0 1 1-7.4 0z',
   spikes: 'M1 13h18v3H1zM2 13l1.5-6L5 13zM8.5 13l1.5-6 1.5 6zM15 13l1.5-6 1.5 6z',
 }
 
