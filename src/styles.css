@@ -104,6 +104,11 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
 
 .workbench-sidebar { padding: 0; }
 .catalogue { padding: var(--panel-padding); }
+.hint-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .hint-pointer { display: none; }
+  .hint-touch { display: inline; }
+}
 .catalogue-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -171,21 +176,6 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
   transform: rotate(45deg);
 }
 .viewport-message { position: absolute; inset: 0; display: grid; place-items: center; color: #d6dfdd; }
-.viewport-hint {
-  position: absolute;
-  bottom: 88px;
-  left: 50%;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  margin: 0;
-  padding: 6px 11px;
-  border: 1px solid #5b686e;
-  border-radius: 6px;
-  background: #151d21e8;
-  font-size: 12px;
-  pointer-events: none;
-  transform: translateX(-50%);
-}
 
 .selection {
   position: absolute;

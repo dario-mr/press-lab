@@ -31,7 +31,7 @@ export function WorkpieceThumbnail({ src }: { src?: string }) {
 }
 
 // A touch must rest on a tile this long, without moving, before it picks the object up. Moving first scrolls.
-const holdMs = 220
+const holdMs = 200
 const holdSlop = 10
 
 export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
@@ -64,7 +64,10 @@ export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
   return (
     <aside className="catalogue" aria-labelledby="catalogue-title" onContextMenu={(event) => event.preventDefault()}>
       <h2 id="catalogue-title">Catalogue</h2>
-      <p>Drag into the scene</p>
+      <p>
+        <span className="hint-pointer">Drag into the scene</span>
+        <span className="hint-touch">Hold and drag into the scene</span>
+      </p>
       <div className="catalogue-grid">
         {workpieceCatalogue.map(({ id, name, catalogueName }) => (
           <button key={id} type="button" className="catalogue-item"

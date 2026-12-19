@@ -212,9 +212,7 @@ test('rejects invalid drops and cleans up interrupted, outside, and cleared plac
   // Starting from the keyboard leaves placement pending until the next viewport click.
   const can = page.getByRole('button', { name: 'Can', exact: true })
   await can.press('Enter')
-  await expect(page.getByText('Place in the scene · Esc to cancel')).toBeVisible()
   await clear.click()
-  await expect(page.getByText('Place in the scene · Esc to cancel')).toHaveCount(0)
   await expect(selection).toHaveCount(0)
   await drop('Can', [0, 0, 0.5])
   await expect(clear).toBeEnabled()

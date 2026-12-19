@@ -199,9 +199,6 @@ export default function App() {
               )}
             </div>
           )}
-          {interaction.current?.placingNew && readings?.placing && (
-            <p className="viewport-hint">Place in the scene · Esc to cancel</p>
-          )}
           <PressControls simulation={simulation} readings={readings} refresh={refresh} />
         </section>
       </div>
