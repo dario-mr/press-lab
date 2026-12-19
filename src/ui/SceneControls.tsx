@@ -1,7 +1,14 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { hasWorkpieceAsset, loadWorkpieceAsset } from '../rendering/workpieceAssets'
 import { sceneFormat, type SceneState } from '../simulation/sceneState'
+import { decodeScene, encodeScene } from '../simulation/sharedScene'
+
+const shareKey = '#scene='
+
+function loadAssets(ids: readonly string[]) {
+  return Promise.all(ids.filter(hasWorkpieceAsset).map(loadWorkpieceAsset))
+}
 
 function storage<T>(request: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -34,7 +41,45 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState<string>()
+  const [notice, setNotice] = useState('')
+  const [copied, setCopied] = useState('')
   const enabled = readings?.canSpawn
+
+  // A shared link opens straight into its scene; the hash is dropped so later edits are not mistaken for it.
+  // Pasting a link into an open tab changes only the hash, without a reload.
+  useEffect(() => {
+    if (!simulation) return
+    async function openShared() {
+      if (!location.hash.startsWith(shareKey)) return
+      const code = location.hash.slice(shareKey.length)
+      window.history.replaceState(null, '', location.pathname + location.search)
+      setNotice('')
+      const scene = await decodeScene(code)
+      try {
+        if (!scene) throw new Error('Invalid link')
+        await loadAssets(scene.pieces.map(piece => piece.id))
+        if (!simulation!.loadSharedScene(scene)) throw new Error('Scene unavailable')
+        loaded()
+      } catch {
+        setNotice('This shared scene could not be opened.')
+      }
+    }
+    void openShared()
+    window.addEventListener('hashchange', openShared)
+    return () => window.removeEventListener('hashchange', openShared)
+  }, [simulation, loaded])
+
+  async function share() {
+    if (!simulation) return
+    const url = `${location.origin}${location.pathname}${location.search}${shareKey}${await encodeScene(simulation.shareScene())}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied('Link copied')
+    } catch {
+      setCopied('Copy failed')
+    }
+    window.setTimeout(() => setCopied(''), 2500)
+  }
 
   async function run(action: () => Promise<void>) {
     setError('')
@@ -70,6 +115,14 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
         </svg>
+      </button>
+      {notice && <span role="status" className="scene-notice">{notice}</span>}
+      <button disabled={!readings?.workpieceCount} aria-label={copied || 'Share this scene as a link'} title="Share this scene as a link"
+        onClick={() => void share()}>
+        {copied || <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+          <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
+        </svg>}
       </button>
       <button disabled={!enabled || busy} title="Save or load scenes" onClick={open}>Scenes</button>
       <dialog ref={dialog} aria-labelledby="scene-title" className="scene-dialog">
@@ -108,7 +161,7 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
                 setError('This scene was saved in an incompatible format.')
                 return
               }
-              await Promise.all(scene.pieces.filter(piece => hasWorkpieceAsset(piece.id)).map(piece => loadWorkpieceAsset(piece.id)))
+              await loadAssets(scene.pieces.map(piece => piece.id))
               if (!dialog.current?.open) return
               if (!simulation?.loadScene(scene)) throw new Error('Scene unavailable')
               loaded()

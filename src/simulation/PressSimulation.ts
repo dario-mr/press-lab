@@ -5,20 +5,21 @@ import { DebrisMonitor } from './DebrisMonitor'
 import { PressCycle } from './PressCycle'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { FractureVariants } from '../objects/fracturePatterns'
-import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
+import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceDefinitions, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, occupiedBounds, type Placement } from './placement'
 import { bedFixtureIds, fixtureBounds, fixtureFloor, type BedFixture } from './bedFixtures'
 import {
   boundsFor, createPlacementDraft, createResizeDraft, keepDraftBottom, lowerOntoSupport,
   placedBounds, supportedBottom, translatedPose, validatePlacement, type PlacementDraft,
 } from './placementDraft'
-import { closedGap, pressSettings, type PressCommand } from './PressController'
+import { closedGap, pressSettings, type PressCommand, type PressController } from './PressController'
 import { captureScene, restoreScene, SceneHistory, type SceneState } from './sceneState'
 import { stepCompression } from './compression'
 import { SoundMonitor, type MachineSound } from './soundEvents'
 import { pressHeadIds, pressHeads, type PressHead } from './pressHeads'
 import { defaultSolverIterations, fixedStep, floorY, openPlateY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 import { createTrial, disposeTrial, setCrossingRecovery, type Specimen } from './trial'
+import type { SharedScene } from './sharedScene'
 
 export const simulationSpeeds = [0.25, 0.5, 1] as const
 type SimulationSpeed = typeof simulationSpeeds[number]
@@ -97,6 +98,34 @@ export class PressSimulation {
     if (!this.canSpawn) return false
     const before = this.saveScene()
     this.restore(scene)
+    this.remember(before)
+    return true
+  }
+
+  shareScene(): SharedScene {
+    const { head, fixture, speed, maxForce } = this.press
+    return {
+      head, fixture, speed, force: maxForce,
+      pieces: Array.from(this.workpieces.values(), ({ definition, lastPlacement }) => ({
+        id: definition.id, scale: definition.size?.factor ?? 1,
+        variant: definition.representation === 'rigid' ? definition.variant ?? 0 : 0, pose: lastPlacement,
+      })),
+    }
+  }
+
+  /** Rebuild a shared setup on a fresh bench, as one undoable edit. */
+  loadSharedScene(scene: SharedScene) {
+    if (!this.canSpawn) return false
+    const before = this.saveScene()
+    try {
+      this.replaceTrial('empty', true, { ...scene, maxForce: scene.force })
+      for (const { id, scale, variant, pose } of scene.pieces) {
+        this.addWorkpiece(scaledWorkpiece(workpieceDefinitions[id], scale), pose, variant)
+      }
+    } catch (error) {
+      this.restore(before)
+      throw error
+    }
     this.remember(before)
     return true
   }
@@ -203,8 +232,8 @@ export class PressSimulation {
     return this.addWorkpiece(definition, pose)
   }
 
-  private addWorkpiece(definition: WorkpieceDefinition, pose: WorkpiecePose) {
-    const instance = WorkpieceInstance.spawn(this.trial.world, this.patterns.forPlacement(definition), pose)
+  private addWorkpiece(definition: WorkpieceDefinition, pose: WorkpiecePose, variant?: number) {
+    const instance = WorkpieceInstance.spawn(this.trial.world, this.patterns.forPlacement(definition, variant), pose)
     try {
       instance.activate()
       instance.synchronise()
@@ -543,17 +572,17 @@ export class PressSimulation {
     else this.replaceTrial(specimen ?? this.specimen, false)
   }
 
-  private replaceTrial(specimen: Specimen, experiment: boolean) {
+  private replaceTrial(specimen: Specimen, experiment: boolean, settings: Pick<PressController, 'speed' | 'maxForce' | 'head' | 'fixture'> = this.press) {
     if (this.disposed) return
 
     const next = createTrial(specimen)
     let plateY: number
     try {
-      next.controller.setSpeed(this.press.speed)
-      next.controller.setMaxForce(this.press.maxForce)
-      next.controller.fitHead(this.press.head)
+      next.controller.setSpeed(settings.speed)
+      next.controller.setMaxForce(settings.maxForce)
+      next.controller.fitHead(settings.head)
       // A specimen test settles on the plain bed.
-      if (experiment) next.controller.fitFixture(this.press.fixture)
+      if (experiment) next.controller.fitFixture(settings.fixture)
       next.world.timestep = fixedStep / this.substeps
       next.world.numSolverIterations = this.solverIterations
       plateY = next.plate.translation().y

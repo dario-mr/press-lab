@@ -428,6 +428,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .scene-tools svg { display: block; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .scene-tools button:disabled { opacity: 0.42; cursor: default; }
 .scene-tools button:hover:enabled { border-color: var(--amber); }
+.scene-notice { font-size: 12px; color: var(--amber); }
 .scene-dialog {
   width: min(440px, 94vw);
   max-height: 80dvh;
