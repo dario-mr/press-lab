@@ -449,8 +449,12 @@ export class PressSimulation {
 
   clear() {
     if (this.disposed || this.draft || this.replay) return
+    const { gap } = this.press
     this.checkpoint()
     this.resetExperiment()
+    // The fresh bench starts with the ram where it was, so it can be seen returning.
+    this.placePlate(gap)
+    this.returnPress()
   }
 
   resetExperiment() {
@@ -644,11 +648,16 @@ export class PressSimulation {
   resetPress() {
     if (this.disposed || this.draft || this.replay) return
     this.checkpoint()
-    this.placePlate(this.press.maxGap)
+    this.returnPress()
     this.clock.discardPendingTime()
     this.contactLoad = 0
     this.referenceHeight = undefined
     for (const piece of this.workpieces.values()) piece.wakeUp()
+  }
+
+  private returnPress() {
+    this.move('stop')
+    if (!this.press.atTop) this.press.home()
   }
 
   private placePlate(gap: number) {

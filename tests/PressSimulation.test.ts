@@ -5,6 +5,7 @@ import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { closedGap, openGap } from '../src/simulation/PressController'
 import { PressSimulation, simulationSpeeds } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
+import { returnRam } from './returnRam'
 
 let simulation: PressSimulation
 
@@ -434,7 +435,7 @@ describe('brittle brick', () => {
   })
 })
 
-it('returns instantly during manual travel without replacing objects or changing settings', () => {
+it('returns quickly during manual travel without replacing objects or changing settings', () => {
   simulation.resetExperiment()
   const brick = simulation.spawn('brick', { x: 0, z: 0 })!
   const top = simulation.press.gap
@@ -444,6 +445,10 @@ it('returns instantly during manual travel without replacing objects or changing
   run(120)
   expect(simulation.press.gap).toBeLessThan(top)
   simulation.resetPress()
+  // The ram travels back faster than any manual speed instead of jumping there.
+  expect(simulation.press.gap).toBeLessThan(top)
+  expect(simulation.press.command).toBe('raise')
+  returnRam(simulation)
   expect(simulation.snapshot()).toMatchObject({
     atTop: true, command: 'stop', speed: 0.1, simulationSpeed: 0.25, workpieceCount: 1,
   })
@@ -452,11 +457,13 @@ it('returns instantly during manual travel without replacing objects or changing
   expect(run(120).gap).toBeCloseTo(top, 4)
 })
 
-it('clears and opens the press immediately during manual travel', () => {
+it('clears at once and then opens the press during manual travel', () => {
   simulation.resetExperiment()
   simulation.spawn('brick', { x: 0, z: 0 })
   simulation.move('lower')
   expect(run(90).atTop).toBe(false)
   simulation.clear()
+  expect(simulation.snapshot()).toMatchObject({ workpieceCount: 0, command: 'raise', atTop: false })
+  returnRam(simulation)
   expect(simulation.snapshot()).toMatchObject({ workpieceCount: 0, command: 'stop', atTop: true })
 })

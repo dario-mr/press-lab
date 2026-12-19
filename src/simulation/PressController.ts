@@ -10,6 +10,9 @@ export const pressSettings = {
   force: { min: 100, max: 3000, step: 100, initial: defaultForce },
 }
 
+/** How fast a reset returns the ram, well above any manual speed. */
+const returnSpeed = 3
+
 export const openGap = openPlateY - plateHalfHeight
 export const closedGap = closedPlateY - plateHalfHeight
 
@@ -104,6 +107,11 @@ export class PressController {
     } else {
       this.drive()
     }
+  }
+
+  home() {
+    this.command = 'raise'
+    this.rig.joint.configureMotorVelocity(returnSpeed, 100_000)
   }
 
   setTravelLimits(minGap: number, maxGap: number) {

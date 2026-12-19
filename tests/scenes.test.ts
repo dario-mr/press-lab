@@ -2,6 +2,7 @@ import { init } from '@dimforge/rapier3d-compat'
 import { beforeAll, beforeEach, afterEach, expect, it } from 'vitest'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
+import { returnRam } from './returnRam'
 
 let sim: PressSimulation
 beforeAll(async () => { await init() })
@@ -55,6 +56,7 @@ it.each(['tile', 'can', 'glass', 'carton'] as const)('restores a crushed %s and 
   expect(sim.workpiece?.surface?.folds?.weights).toEqual(folds)
   expect(sim.workpiece?.fragments?.length).toBe(fragments)
   sim.clear()
+  returnRam(sim)
   expect(sim.loadScene(state)).toBe(true)
   expect(sim.workpiece?.height).toBe(compressed)
   expect(sim.workpiece?.surface?.restPositions).toEqual(rest)
@@ -88,6 +90,7 @@ it('restores a partially folded laptop and lets the screen fail under further pr
   sim.move('stop')
   const saved = structuredClone(sim.saveScene())
   sim.clear()
+  returnRam(sim)
   expect(sim.loadScene(saved)).toBe(true)
   expect(sim.workpiece?.fragments).toHaveLength(2)
   sim.move('lower')
@@ -130,6 +133,7 @@ it('keeps a crushed can until there is room for a fresh one', () => {
   expect(sim.restoreDamaged(can.id)).toBeUndefined()
   expect(sim.workpiece).toBe(can)
   sim.resetPress()
+  returnRam(sim)
   const fresh = sim.restoreDamaged(can.id)!
   expect(fresh.height).toBeCloseTo(height)
   expect(fresh.damage?.totalPlasticStrain).toBe(0)

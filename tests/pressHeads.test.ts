@@ -5,6 +5,7 @@ import { pressHeadIds, pressHeads, ramRadius, type PressHead } from '../src/simu
 import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
+import { returnRam } from './returnRam'
 
 let sim: PressSimulation
 beforeAll(async () => { await init() })
@@ -89,6 +90,7 @@ it('swaps heads mid-stroke, keeping the tip unless something lies beneath it', (
   }
 
   sim.resetPress()
+  returnRam(sim)
   const brick = sim.spawn('brick', { x: 0, z: 0 })!
   run(60)
   sim.setMaxForce(300)

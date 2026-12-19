@@ -5,6 +5,7 @@ import { workpieceDefinitions, type WorkpieceId } from '../src/objects/workpiece
 import type { Placement } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
+import { returnRam } from './returnRam'
 
 let simulation: PressSimulation
 
@@ -61,6 +62,7 @@ it('keeps five workpieces active, removes one in place, and clears or resets the
   expect(simulation.snapshot().gap).toBeLessThan(removedAt.gap)
 
   simulation.clear()
+  returnRam(simulation)
   const cleared = simulation.snapshot()
   expect(cleared).toMatchObject({ command: 'stop', workpieceCount: 0, fragmentCount: 0 })
   expect(cleared.atTop).toBe(true)

@@ -4,6 +4,7 @@ import { VoiceLimiter } from '../src/audio/SoundEngine'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import type { SoundEvent } from '../src/simulation/soundEvents'
+import { returnRam } from './returnRam'
 
 let simulation: PressSimulation
 const heard: SoundEvent[] = []
@@ -52,6 +53,7 @@ it('reports placement, one can buckle, fracture and debris impacts from the simu
   expect(kinds('fracture')[0].position.y).toBeGreaterThan(-0.6)
 
   simulation.resetPress()
+  returnRam(simulation)
   expect(simulation.machineSound).toEqual({ motor: 0, strain: 0 })
 })
 
