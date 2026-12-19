@@ -6,7 +6,7 @@ import { surfaceNoise } from '../rendering/surfaceNoise'
 import { bedFixtures, spikePositions } from '../simulation/bedFixtures'
 import { pressHeads, ramRadius } from '../simulation/pressHeads'
 import type { PressSimulation } from '../simulation/PressSimulation'
-import { openPlateY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
+import { columnX, openPlateY, plateHalfHeight, plateHalfWidth, pressFrame } from '../simulation/rig.mjs'
 
 type Dimensions = [number, number, number]
 
@@ -59,14 +59,10 @@ const black = { color: '#252d30', metalness: 0.26, roughness: 0.57 }
 
 // The cylinder's flange and gland sit high enough to clear the flat plate's carriage when fully open.
 const glandY = 2.27
-const crossbeamWidth = 2.78
-const crossbeamDepth = 0.68
+const { plinth, base, column, collar, crossbeam } = pressFrame
+const [crossbeamWidth, , crossbeamDepth] = crossbeam.size
 const crossbeamFront = crossbeamDepth / 2
-const plateDepth = 2
-const baseWidth = 2.84
-const baseHeight = 0.325
-const baseTopY = -0.18
-const baseCollarHeight = 0.16
+const plateDepth = base.size[2]
 
 const { point, wedge, cylinder } = pressHeads
 const wedgeGeometry = new ExtrudeGeometry(
@@ -124,16 +120,16 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
 
   return (
     <group>
-      <Block size={[baseWidth + 0.22, 0.17, 2.14]} at={[0, -0.56, -0.04]} finish={black} />
-      <Block size={[baseWidth, baseHeight, plateDepth]} at={[0, baseTopY - baseHeight / 2, 0]} />
+      <Block {...plinth} finish={black} />
+      <Block {...base} />
       <Block size={[plateHalfWidth * 2, 0.2, plateDepth]} at={[0, -0.1, 0]} finish={steel} radius={0.018} />
 
       {[-1, 1].map((side) => (
-        <group key={side} position={[side * 1.19, 0, 0]}>
-          <Block size={[0.3, 2.67, 0.49]} at={[0, 1.15, 0]} finish={paint} />
+        <group key={side} position={[side * columnX, 0, 0]}>
+          <Block {...column} finish={paint} />
           <Block size={[0.165, 2.26, 0.04]} at={[0, 1.1, 0.25]} radius={0.008} />
           <Block size={[0.027, 2.24, 0.014]} at={[-0.046, 1.09, 0.276]} finish={steel} radius={0.004} />
-          <Block size={[0.39, baseCollarHeight, 0.62]} at={[0, baseTopY + baseCollarHeight / 2, 0]} />
+          <Block {...collar} />
           <Block size={[0.39, 0.15, 0.57]} at={[0, 2.36, 0]} />
           {Array.from({ length: 11 }, (_, i) => (
             <Block key={i} size={[i % 5 === 0 ? 0.067 : 0.037, 0.012, 0.009]}
@@ -142,7 +138,7 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
         </group>
       ))}
 
-      <Block size={[crossbeamWidth, 0.33, crossbeamDepth]} at={[0, 2.54, 0]} finish={paint} />
+      <Block {...crossbeam} finish={paint} />
       <Block size={[crossbeamWidth, 0.06, crossbeamDepth]} at={[0, 2.352, 0]} />
       {[-1, 1].map((side) => (
         <group key={side}>

@@ -8,6 +8,26 @@ export const closedPlateY = 0.18
 export const plateHalfWidth = 1
 export const floorY = -0.65
 export const defaultForce = 2500
+export const columnX = 1.19
+
+// Full sizes and centres of the solid frame parts; columns and collars are mirrored at ±columnX.
+export const pressFrame = {
+  plinth: part([3.06, 0.17, 2.14], [0, -0.56, -0.04]),
+  base: part([2.84, 0.325, 2], [0, -0.3425, 0]),
+  column: part([0.3, 2.67, 0.49], [0, 1.15, 0]),
+  collar: part([0.39, 0.16, 0.62], [0, -0.1, 0]),
+  crossbeam: part([2.78, 0.33, 0.68], [0, 2.54, 0]),
+}
+
+/** @param {[number, number, number]} size @param {[number, number, number]} at */
+function part(size, at) {
+  return { size, at }
+}
+
+/** @param {ReturnType<typeof part>} part @param {number} [x] */
+function frameCollider({ size: [w, h, d], at: [px, py, pz] }, x = 0) {
+  return RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(px + x, py, pz)
+}
 
 export function createRig(minGap = closedPlateY - plateHalfHeight) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
@@ -25,6 +45,14 @@ export function createRig(minGap = closedPlateY - plateHalfHeight) {
   // Max outranks the Min rule on slippery fragments, so debris that reaches the floor stops.
   world.createCollider(RAPIER.ColliderDesc.cuboid(32.5, 0.1, 32.5).setTranslation(0, floorY - 0.1, 0)
     .setFriction(0.7).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Max), ground)
+  world.createCollider(frameCollider(pressFrame.plinth)
+    .setFriction(0.7).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Max), ground)
+  world.createCollider(frameCollider(pressFrame.base), ground)
+  world.createCollider(frameCollider(pressFrame.crossbeam), ground)
+  for (const side of [-1, 1]) {
+    world.createCollider(frameCollider(pressFrame.column, side * columnX), ground)
+    world.createCollider(frameCollider(pressFrame.collar, side * columnX), ground)
+  }
 
   const plate = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
     .setTranslation(0, openPlateY, 0).setGravityScale(0).setAdditionalMass(8).setCanSleep(false))
