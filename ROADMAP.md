@@ -12,6 +12,6 @@
 - [x] **10. Better placement** — Added optional centre and edge snapping, alignment guides, exact rotation and centred stacking.
 - [x] **11. Restore object** — Restore a damaged object at its last placed position, rotation and size.
 - [x] **12. Sound overhaul** — Added spatial audio that follows the camera, layered body and debris sounds for heavy and brittle materials, and hydraulic strain under load.
-- [ ] **13. Replay and recording** — Replay the last crush from different angles, scrub through it and export a video.
+- [x] **13. Replay** — Replay the last crush at quarter speed while orbiting the camera freely; the scene returns to its crushed state afterwards. Scrubbing and video export were left out.
 - [x] **14. Press customization** — Added interchangeable flat, pointed, wedge and cylindrical heads; each has its own contact shape, and sharper heads concentrate the load so brittle objects break at lower force.
 - [x] **15. Code architecture** — Separate simulation responsibilities, simplify adding materials and automate performance regression tests.

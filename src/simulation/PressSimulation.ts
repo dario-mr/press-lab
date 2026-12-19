@@ -21,6 +21,10 @@ import { createTrial, disposeTrial, setCrossingRecovery, type Specimen } from '.
 
 export const simulationSpeeds = [0.25, 0.5, 1] as const
 type SimulationSpeed = typeof simulationSpeeds[number]
+const replaySpeed: SimulationSpeed = 0.25
+
+// Press inputs since a crush began, timed in simulation steps, so the crush can be run again from its start.
+type Recording = { scene: SceneState; start: number; inputs: { step: number; apply: () => void }[] }
 
 export const substepOptions = [1, 2, 3, 4] as const
 export const iterationOptions = [4, 5, 6, 7, 8] as const
@@ -47,6 +51,9 @@ export class PressSimulation {
   private referenceHeight?: number
   private disposed = false
   private sounds = new SoundMonitor()
+  private steps = 0
+  private recording?: Recording
+  private replay?: { recording: Recording; start: number; next: number; end: SceneState; speed: SimulationSpeed }
   plateY = openPlateY
   contactLoad = 0
 
@@ -89,17 +96,67 @@ export class PressSimulation {
     if (!this.canSpawn) return false
     const before = this.saveScene()
     this.restore(scene)
-    this.history.record(before)
+    this.remember(before)
     return true
   }
 
   travelHistory(direction: 'undo' | 'redo') {
     if (!this.canSpawn) return
     this.history.step(direction, this.trial, scene => this.restore(scene))
+    this.recording = undefined
+  }
+
+  private remember(before: SceneState) {
+    this.history.record(before)
+    this.recording = undefined
   }
 
   private checkpoint() {
-    if (this.experiment) this.history.record(this.saveScene())
+    if (!this.experiment) return
+    const scene = this.saveScene()
+    this.remember(scene)
+    return scene
+  }
+
+  get canReplay() { return this.canSpawn && Boolean(this.recording) }
+  get replaying() { return Boolean(this.replay) }
+
+  /** Run the last crush again in slow motion, then put back the scene as it was before the replay. */
+  startReplay() {
+    const recording = this.recording
+    if (!recording || !this.canReplay) return
+    const end = this.saveScene()
+    this.restore(recording.scene)
+    this.replay = { recording, start: this.steps, next: 0, end, speed: this.simulationSpeed }
+    this.setSimulationSpeed(replaySpeed)
+    this.updateReplay()
+  }
+
+  stopReplay() {
+    const replay = this.replay
+    if (!replay) return
+    this.replay = undefined
+    this.restore(replay.end)
+    this.setSimulationSpeed(replay.speed)
+  }
+
+  private updateReplay() {
+    const replay = this.replay
+    if (!replay) return
+    const { inputs } = replay.recording
+    // Idle time before an input took no steps, so an input is also due once everything has come to rest.
+    while (replay.next < inputs.length && (inputs[replay.next].step <= this.steps - replay.start || !this.running)) {
+      inputs[replay.next++].apply()
+    }
+    if (replay.next === inputs.length && !this.running) this.stopReplay()
+  }
+
+  // Inputs are ignored during a replay and recorded during a crush.
+  private input(apply: () => void) {
+    if (this.replay) return
+    const recording = this.recording
+    recording?.inputs.push({ step: this.steps - recording.start, apply })
+    apply()
   }
 
   get specimen() { return this.trial.specimen }
@@ -127,7 +184,7 @@ export class PressSimulation {
 
   get canSpawn() {
     // Objects can be arranged wherever the press has stopped; placements must fit below its plate.
-    return !this.disposed && !this.draft && !this.cycleActive && this.press.command === 'stop' && this.press.stopped
+    return !this.disposed && !this.draft && !this.replay && !this.cycleActive && this.press.command === 'stop' && this.press.stopped
   }
 
   spawn(id: WorkpieceId, placement?: Placement): WorkpieceInstance | undefined {
@@ -247,7 +304,7 @@ export class PressSimulation {
           const before = this.saveScene()
           try {
             const copies = drafts.map((draft, i) => this.addWorkpiece(draft.definition, poses[i]).id)
-            this.history.record(before)
+            this.remember(before)
             return copies
           } catch (error) {
             this.restore(before)
@@ -322,7 +379,7 @@ export class PressSimulation {
     } else {
       instance = this.addWorkpiece(draft.definition, pose)
     }
-    if (before) this.history.record(before)
+    if (before) this.remember(before)
     this.draft = undefined
     return instance
   }
@@ -360,7 +417,7 @@ export class PressSimulation {
     source.dispose()
     this.trial.workpieces.delete(id)
     for (const piece of others) piece.wakeUp()
-    this.history.record(before)
+    this.remember(before)
     return fresh
   }
 
@@ -369,7 +426,7 @@ export class PressSimulation {
   }
 
   removeMany(ids: readonly number[]) {
-    if (this.disposed || this.draft) return false
+    if (this.disposed || this.draft || this.replay) return false
     if (!ids.length || ids.some(id => !this.workpieces.has(id))) return false
     this.checkpoint()
     const openForPlacement = this.canSpawn
@@ -385,7 +442,7 @@ export class PressSimulation {
   }
 
   clear() {
-    if (this.disposed || this.draft) return
+    if (this.disposed || this.draft || this.replay) return
     this.checkpoint()
     this.resetExperiment()
   }
@@ -428,7 +485,7 @@ export class PressSimulation {
   }
 
   canFitHead(head: PressHead) {
-    return !this.disposed && !this.draft && !this.cycleActive && this.headTip(head) !== undefined
+    return !this.disposed && !this.draft && !this.replay && !this.cycleActive && this.headTip(head) !== undefined
   }
 
   setHead(head: PressHead) {
@@ -486,6 +543,8 @@ export class PressSimulation {
     const previous = this.trial
     this.trial = next
     this.draft = undefined
+    if (this.replay) this.simulationSpeed = this.replay.speed
+    this.replay = this.recording = undefined
     this.plateY = plateY
     disposeTrial(previous)
     this.experiment = false
@@ -499,8 +558,19 @@ export class PressSimulation {
   }
 
   move(command: PressCommand) {
-    if (this.draft) return
-    if (command !== 'stop' && this.press.command === 'stop') this.checkpoint()
+    if (this.draft || this.replay) return
+    if (command !== 'stop' && this.press.command === 'stop') {
+      // A crush starts when the press leaves the top; lowering again part way down continues it.
+      const recording = this.recording
+      const scene = this.checkpoint()
+      this.recording = scene && command === 'lower' && (!recording || this.press.atTop)
+        ? { scene, start: this.steps, inputs: [] }
+        : recording
+    }
+    this.input(() => this.drive(command))
+  }
+
+  private drive(command: PressCommand) {
     this.stroke.manual()
     if (command === 'lower') this.referenceHeight ??= this.height
     if (this.experiment && command === 'lower') {
@@ -520,12 +590,14 @@ export class PressSimulation {
   }
 
   setSpeed(speed: number) {
-    this.press.setSpeed(speed)
+    this.input(() => this.press.setSpeed(speed))
   }
 
   setMaxForce(force: number) {
-    this.press.setMaxForce(force)
-    this.stroke.hold()
+    this.input(() => {
+      this.press.setMaxForce(force)
+      this.stroke.hold()
+    })
   }
 
   setSimulationSpeed(speed: SimulationSpeed) {
@@ -547,7 +619,7 @@ export class PressSimulation {
   }
 
   resetPress() {
-    if (this.disposed || this.draft) return
+    if (this.disposed || this.draft || this.replay) return
     this.checkpoint()
     this.placePlate(this.press.maxGap)
     this.clock.discardPendingTime()
@@ -597,6 +669,8 @@ export class PressSimulation {
   }
 
   private step() {
+    this.updateReplay()
+    this.steps++
     this.updateCrossingRecovery()
     const { singleLoad, fractured } = stepCompression(this.trial, this.events, this.substeps)
     this.debris.observe(this.workpieces.values(), this.press.command !== 'stop' || this.cycleActive)
@@ -610,6 +684,7 @@ export class PressSimulation {
 
   advance(delta: number) {
     if (this.disposed) return 0
+    this.updateReplay()
     const simulated = this.clock.advance(delta, this.simulationSpeed, () => this.running, () => this.step())
     if (!simulated) return 0
     this.refreshGeometry()
@@ -660,6 +735,7 @@ export class PressSimulation {
       experiment: this.experiment,
       canSpawn: this.canSpawn,
       canUndo: this.history.canUndo, canRedo: this.history.canRedo,
+      canReplay: this.canReplay, replaying: this.replaying,
       placing: Boolean(this.draft),
       specimen: this.specimen,
       cycleActive: this.cycleActive,

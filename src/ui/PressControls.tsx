@@ -40,6 +40,7 @@ interface Props {
 export function PressControls({ simulation, readings, refresh }: Props) {
   const hold = useRef<Hold>(null)
   const canControl = Boolean(simulation && readings && !readings.placing)
+  const canDrive = canControl && !readings?.replaying
   const rate = readings?.simulationSpeed ?? 1
   const [label, multiplier] = playbackLabels[rate]
   const endHold = useCallback((button?: HTMLButtonElement, input?: Hold['input']) => {
@@ -136,17 +137,17 @@ export function PressControls({ simulation, readings, refresh }: Props) {
       <div className="press-actions">
         <div className="action-row press-buttons">
           <button ref={lowerButton} className="secondary-button lower-button hold-button" type="button"
-            aria-keyshortcuts="ArrowDown" title="Hold to lower (↓ key)" disabled={!canControl || readings?.atBottom}
+            aria-keyshortcuts="ArrowDown" title="Hold to lower (↓ key)" disabled={!canDrive || readings?.atBottom}
             data-active={readings?.command === 'lower'} {...holdButton('lower')}>
             <span aria-hidden="true">↓</span> Lower
           </button>
           <button ref={raiseButton} className="secondary-button hold-button" type="button"
-            aria-keyshortcuts="ArrowUp" title="Hold to raise (↑ key)" disabled={!canControl || readings?.atTop}
+            aria-keyshortcuts="ArrowUp" title="Hold to raise (↑ key)" disabled={!canDrive || readings?.atTop}
             data-active={readings?.command === 'raise'} {...holdButton('raise')}>
             <span aria-hidden="true">↑</span> Raise
           </button>
         </div>
-        <button className="secondary-button" type="button" disabled={!canControl || readings?.atTop}
+        <button className="secondary-button" type="button" disabled={!canDrive || readings?.atTop}
           aria-label="Reset press" title="Reset press — return to the top and keep all objects" onClick={() => {
             hold.current = null
             simulation?.resetPress()
@@ -155,6 +156,17 @@ export function PressControls({ simulation, readings, refresh }: Props) {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />
+          </svg>
+        </button>
+        <button className="secondary-button" type="button" disabled={!readings?.replaying && !readings?.canReplay}
+          aria-label={readings?.replaying ? 'Stop replay' : 'Replay last crush'}
+          title={readings?.replaying ? 'Stop replay' : 'Replay the last crush in slow motion'} onClick={() => {
+            if (readings?.replaying) simulation?.stopReplay()
+            else simulation?.startReplay()
+            refresh()
+          }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d={readings?.replaying ? 'M6 6h12v12H6z' : 'M7 4.5v15L19.5 12z'} />
           </svg>
         </button>
         <label className="playback-speed">
@@ -173,7 +185,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
 
 export function PressSetup({ simulation, readings, refresh }: Props) {
   const { speed, force } = pressSettings
-  const canControl = Boolean(simulation && readings && !readings.placing)
+  const canControl = Boolean(simulation && readings && !readings.placing && !readings.replaying)
   const speedValue = readings?.speed ?? speed.initial
   const forceValue = readings?.maxForce ?? force.initial
 
