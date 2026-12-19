@@ -13,6 +13,12 @@ export function createRig(minGap = closedPlateY - plateHalfHeight) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
   world.timestep = fixedStep
   world.numSolverIterations = defaultSolverIterations
+  // Push soft skins out of narrow heads by their overlap volume, faster than the ram can drive in.
+  const recovery = world.integrationParameters.softBodiesRecovery
+  recovery.overlapSkinVolume = true
+  recovery.recoveryPace = 5
+  recovery.overlapConstraintPace = 4
+  world.integrationParameters.softBodiesRecovery = recovery
 
   const ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
   world.createCollider(RAPIER.ColliderDesc.cuboid(plateHalfWidth, 0.1, 1).setTranslation(0, -0.1, 0), ground)

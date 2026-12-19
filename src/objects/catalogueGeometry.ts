@@ -39,14 +39,38 @@ function shibaSurface({ width, height, depth }: WorkpieceDefinition['dimensions'
   })
   const end = (sections.length - 1) * n
   for (let i = 1; i < n - 1; i++) indices.push(0, i + 1, i, end, end + i, end + i + 1)
+  const faces = subdivide(positions, indices)
   const mesh = new BufferGeometry()
   mesh.setAttribute('position', new Float32BufferAttribute(positions, 3))
-  mesh.setIndex(indices)
+  mesh.setIndex(faces)
   return mesh
 }
 
+// Soft bodies only collide at skin vertices: a narrow head slips through a face wider than itself.
+function subdivide(positions: number[], indices: number[]) {
+  const midpoints = new Map<number, number>()
+  const vertexCount = positions.length / 3
+  const midpoint = (a: number, b: number) => {
+    const key = Math.min(a, b) * vertexCount + Math.max(a, b)
+    let index = midpoints.get(key)
+    if (index === undefined) {
+      index = positions.length / 3
+      for (let axis = 0; axis < 3; axis++) positions.push((positions[a * 3 + axis] + positions[b * 3 + axis]) / 2)
+      midpoints.set(key, index)
+    }
+    return index
+  }
+  const faces: number[] = []
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]]
+    const [ab, bc, ca] = [midpoint(a, b), midpoint(b, c), midpoint(c, a)]
+    faces.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
+  }
+  return faces
+}
+
 function spongeSurface({ width, height, depth }: WorkpieceDefinition['dimensions']) {
-  const mesh = new BoxGeometry(width, height, depth, 4, 4, 4)
+  const mesh = new BoxGeometry(width, height, depth, 8, 8, 8)
   const radius = Math.min(width, height, depth) * 0.13
   const corner = new Vector3(width / 2 - radius, height / 2 - radius, depth / 2 - radius)
   const minimum = corner.clone().negate()
