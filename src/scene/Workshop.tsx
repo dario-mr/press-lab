@@ -179,7 +179,8 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
       <LightingAndFloor />
       <primitive object={particles.group} />
       <OrbitControls ref={orbit} makeDefault target={homeTarget} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
-        maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09} />
+        maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09}
+        onChange={() => controller.limitCamera()} />
       <group ref={press}><HydraulicPress simulation={simulation} /></group>
       {/* Outside the press group: pieces are dropped onto a fixture, not blocked by it. */}
       <BedFixture simulation={simulation} />

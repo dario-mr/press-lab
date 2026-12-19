@@ -34,6 +34,9 @@ type Press = { pointerId: number; x: number; y: number; source?: number; grab?: 
 
 export const homePosition: [number, number, number] = [0, 3.45, 8.5]
 export const homeTarget: [number, number, number] = [0, 1.02, 0]
+// Panning limits, so the orbit centre stays around the press.
+const targetMin = new Vector3(-8, 0, -8)
+const targetMax = new Vector3(8, 5, 8)
 const up = new Vector3(0, 1, 0)
 const threshold = 4
 
@@ -132,6 +135,15 @@ export class SandboxInteraction {
     if (!orbit) return
     this.cameraMove = { from: this.camera.position.clone(), to, start: orbit.target.clone(), end, time: performance.now() }
     this.invalidate()
+  }
+
+  // The camera shifts with the target, so hitting a limit never turns or zooms the view.
+  limitCamera() {
+    const target = this.orbit.current?.target
+    if (!target) return
+    this.camera.position.sub(target)
+    target.clamp(targetMin, targetMax)
+    this.camera.position.add(target)
   }
 
   updateCamera() {

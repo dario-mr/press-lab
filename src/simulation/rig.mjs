@@ -22,7 +22,9 @@ export function createRig(minGap = closedPlateY - plateHalfHeight) {
 
   const ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
   world.createCollider(RAPIER.ColliderDesc.cuboid(plateHalfWidth, 0.1, 1).setTranslation(0, -0.1, 0), ground)
-  world.createCollider(RAPIER.ColliderDesc.cuboid(32.5, 0.1, 32.5).setTranslation(0, floorY - 0.1, 0), ground)
+  // Max outranks the Min rule on slippery fragments, so debris that reaches the floor stops.
+  world.createCollider(RAPIER.ColliderDesc.cuboid(32.5, 0.1, 32.5).setTranslation(0, floorY - 0.1, 0)
+    .setFriction(0.7).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Max), ground)
 
   const plate = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
     .setTranslation(0, openPlateY, 0).setGravityScale(0).setAdditionalMass(8).setCanSleep(false))
