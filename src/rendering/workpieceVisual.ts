@@ -23,7 +23,6 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
   const appearance = definition.appearance
   const imported = hasImportedModel(definition.id)
   const material = imported ? importedMaterials(definition.id) : new MeshStandardMaterial({
-    vertexColors: definition.id === 'carton',
     color: appearance?.color ?? '#879499',
     metalness: appearance?.metalness, roughness: appearance?.roughness,
     side: appearance?.doubleSided ? DoubleSide : FrontSide,

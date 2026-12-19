@@ -1,9 +1,23 @@
 import { applyMugGlaze } from './mugGlaze'
-import { shippingLabel } from './carton'
+import { cartonPrint } from './carton'
 import type { MeshStandardMaterial } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { pineTexture } from './workpieceAssets'
 import { surfaceNoise } from './surfaceNoise'
+
+// Ink coverage from the right half of the print sheet, placed by its centre
+// and size on a wall. The region is given in canvas pixels.
+const cartonPreamble = /* glsl */ `
+  uniform sampler2D cartonPrint;
+  vec3 cartonAccent;
+  float stamp(vec2 at, vec2 centre, vec2 size, vec4 region) {
+    vec2 uv = (at - centre) / size + 0.5;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+    vec2 from = vec2(768.0 + region.x, 512.0 - region.y) / vec2(1536.0, 512.0);
+    vec2 to = vec2(768.0 + region.z, 512.0 - region.w) / vec2(1536.0, 512.0);
+    return texture2D(cartonPrint, mix(from, to, uv)).r;
+  }
+`
 
 // Finish returns pigment multiplier, surface relief in scene units, roughness offset, and accent coverage.
 const finishes: Record<string, string> = {
@@ -77,11 +91,42 @@ const finishes: Record<string, string> = {
   `,
   carton: /* glsl */ `
     p.y -= 0.5;
-    float paper = grain(p * 154.0);
-    float tape = (1.0 - smoothstep(0.082, 0.084, abs(p.x))) * step(0.27, abs(p.y));
-    float seam = band(p.x, 0.005) * step(0.49, abs(p.y));
-    float label = step(0.49, p.z) * step(abs(p.x + 0.195), 0.185) * step(abs(p.y), 0.17);
-    return vec4(0.85 + 0.21 * paper - 0.46 * seam + 0.16 * tape, 0.0005 * paper + tape * 0.001, -0.56 * tape, label);
+    vec3 extent = 0.5 * finishDimensions / finishScale;
+    vec3 m = p * finishDimensions / finishScale;
+    vec3 inset = extent - abs(m);
+    float fibres = grain(m * vec3(310.0, 120.0, 310.0));
+    float mottle = grain(m * 7.0) + 0.6 * grain(m * 19.0);
+    cartonAccent = vec3(0.0);
+    // Inside the box: the unprinted inner liner in shadow.
+    if (!gl_FrontFacing) return vec4(0.7 + 0.12 * fibres, 0.0, 0.04, 0.0);
+    bool top = inset.y <= min(inset.x, inset.z);
+    bool end = !top && inset.x <= inset.z;
+    // Flutes run up the walls and across the flaps, faintly visible through the liner.
+    float flute = cos((end ? m.z : m.x) * 661.0);
+    float edge = 1.0 - smoothstep(0.004, 0.03, end ? min(inset.y, inset.z) : top ? min(inset.x, inset.z) : min(inset.x, inset.y));
+    // Packing tape closes the flap seam and runs down both ends.
+    float tape = (1.0 - smoothstep(0.062, 0.0635, abs(m.z))) * (top ? 1.0 : end ? step(extent.y - 0.16, m.y) : 0.0);
+    float seam = top ? band(m.z, 0.0018) : 0.0;
+    // Printed marks, read from outside each wall.
+    vec2 face = top ? vec2(m.x, -m.z) : end ? vec2(-sign(m.x) * m.z, m.y) : vec2(sign(m.z) * m.x, m.y);
+    float ink = 0.0;
+    if (end) {
+      ink = stamp(face, vec2(-0.2, 0.04), vec2(0.17, 0.196), vec4(0.0, 334.0, 260.0, 30.0));
+      if (m.x < 0.0) ink += stamp(face, vec2(0.2, -0.15), vec2(0.17, 0.17), vec4(510.0, 320.0, 770.0, 60.0));
+    } else if (!top) {
+      ink = stamp(face, vec2(0.33, -0.21), vec2(0.116, 0.126), vec4(275.0, 320.0, 505.0, 70.0));
+      if (m.z < 0.0) ink += stamp(face, vec2(0.0, 0.04), vec2(0.36, 0.054), vec4(195.0, 458.0, 575.0, 400.0));
+    }
+    ink *= 0.88 - 0.35 * fibres - 0.2 * mottle;
+    cartonAccent = vec3(0.11, 0.075, 0.05);
+    vec2 label = (face - vec2(-0.183, 0.0)) / vec2(0.348, 0.232) + 0.5;
+    float labelled = !top && !end && m.z > 0.0 && all(greaterThan(label, vec2(0.0))) && all(lessThan(label, vec2(1.0))) ? 1.0 : 0.0;
+    if (labelled > 0.0) cartonAccent = texture2D(cartonPrint, vec2(0.5 * label.x, label.y)).rgb;
+    // Clear tape takes on the board's colour, so tint and gloss it instead of covering it.
+    if (tape > 0.0) cartonAccent = vec3(0.8, 0.62, 0.4);
+    float shade = 0.8 + 0.16 * fibres + 0.1 * mottle - 0.03 * flute + 0.1 * edge - 0.45 * seam;
+    return vec4(shade, 0.00012 * flute + 0.0003 * fibres - 0.0008 * seam + 0.0003 * tape,
+      0.06 * edge - 0.55 * tape - 0.2 * labelled, max(clamp(ink, 0.0, 1.0) * (1.0 - tape), max(labelled, 0.45 * tape)));
   `,
   egg: /* glsl */ `
     float pores = grain(p * 190.0);
@@ -126,7 +171,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
     appleCore: 'vec3(0.078, 0.025, 0.009)',
     flesh: 'vec3(0.88, 0.94, 0.53)',
     melon: 'vec3(0.52, 0.39, 0.085)',
-    carton: 'texture2D(parcelLabel, (vRest.xy / finishDimensions.xy - vec2(-0.195, 0.5)) / vec2(0.37, 0.34) + 0.5).rgb',
+    carton: 'cartonAccent',
     bulb: 'vec3(0.18, 0.16, 0.13) * (1.0 + 0.66 * cos(145.0 * vRest.y / finishDimensions.y - atan(vRest.z, vRest.x)))',
   }
   const accent = accents[name] ?? 'vec3(0.52, 0.43, 0.25)'
@@ -138,7 +183,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
   material.customProgramCacheKey = () => name
   material.onBeforeCompile = (shader) => {
     if (name === 'crate') shader.uniforms.woodBoards = { value: pineTexture }
-    if (name === 'carton') shader.uniforms.parcelLabel = { value: shippingLabel() }
+    if (name === 'carton') shader.uniforms.cartonPrint = { value: cartonPrint() }
     shader.uniforms.finishDimensions = { value: [width, height, depth] }
     shader.uniforms.finishScale = { value: scale }
     shader.vertexShader = /* glsl */ `
@@ -151,7 +196,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
     shader.fragmentShader = /* glsl */ `
       varying vec3 vRest;
       ${name === 'crate' ? 'uniform sampler2D woodBoards;' : ''}
-      ${name === 'carton' ? 'uniform sampler2D parcelLabel;' : ''}
+      ${name === 'carton' ? cartonPreamble : ''}
       uniform vec3 finishDimensions;
       uniform float finishScale;
       ${surfaceNoise}

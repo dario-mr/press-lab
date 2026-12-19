@@ -95,7 +95,7 @@ function shellBody(
   definition: Extract<WorkpieceDefinition, { representation: 'thin-shell' }>,
   pose: WorkpiecePose,
 ) {
-  const { vertices, faces } = definition.geometry()
+  const { vertices, faces, braces = [] } = definition.geometry()
   const { structural, bending } = shellEdges(faces, vertices.length / 3)
   const config = definition.material
   const neckEdges: number[] = []
@@ -120,7 +120,7 @@ function shellBody(
 
   const descriptor = new SoftBodyDesc(vertices)
     .setSurface(faces)
-    .setEdges(structural)
+    .setEdges([...structural, ...braces])
     .setBendEdges(bending)
     .setOriented(false)
     .setMass(definition.mass)

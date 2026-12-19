@@ -59,7 +59,8 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'thin-shell'
-    readonly geometry: () => { vertices: number[]; faces: number[] }
+    // Braces are extra structural edges to particles off the surface.
+    readonly geometry: () => { vertices: number[]; faces: number[]; braces?: number[] }
     readonly material: ShellMaterial
     readonly selfContacts: boolean
     readonly crossingRecovery?: boolean
@@ -246,7 +247,7 @@ const definitions = Object.freeze({
     id: 'carton', name: 'Cardboard box', catalogueName: 'Box',
     description: 'A taped carton that creases and stays crushed.',
     category: 'paper', dimensions: cartonSize, mass: 0.85,
-    appearance: { color: '#b57c43', fractureColor: '#b57c43', metalness: 0, roughness: 0.87, doubleSided: true },
+    appearance: { color: '#b08457', metalness: 0, roughness: 0.9, doubleSided: true },
     defaultPose: upright(cardboard.material.particleRadius + 0.008),
     ...cardboard,
     geometry: cartonSurface,

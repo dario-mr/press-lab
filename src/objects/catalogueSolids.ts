@@ -1,5 +1,4 @@
-import { BoxGeometry, Quaternion, Vector3 } from 'three'
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { Quaternion, Vector3 } from 'three'
 import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
@@ -7,17 +6,72 @@ type Size = WorkpieceDefinition['dimensions']
 
 export const cartonSize = Object.freeze({ width: 0.94, height: 0.68, depth: 0.76 })
 
+// Corrugated board is a sandwich: two liners held apart by the fluting. A
+// single sheet of springs has no bending stiffness while it is flat, so the
+// box has an inner liner braced to the outer one. Bending stretches the
+// braces, and their plastic flow keeps the creases. Only the outer liner
+// collides; its vertices come first. Diagonals alternate so walls buckle
+// alike along either axis.
 export function cartonSurface() {
   const { width, height, depth } = cartonSize
-  const mesh = new BoxGeometry(width, height, depth, 7, 6, 6).translate(0, height / 2, 0)
-  mesh.deleteAttribute('normal')
-  mesh.deleteAttribute('uv')
-  const shell = mergeVertices(mesh)
-  const vertices = Array.from(shell.attributes.position.array)
-  const faces = Array.from(shell.index!.array)
-  mesh.dispose()
-  shell.dispose()
-  return { vertices, faces }
+  const half = [width / 2, height / 2, depth / 2]
+  const cells = [6, 4, 5]
+  const thickness = 0.035
+  const vertices: number[] = []
+  const faces: number[] = []
+  const braces = new Map<number, [number, number]>()
+  const lookup = new Map<string, number>()
+  function vertex(point: number[]) {
+    const key = point.map(value => value.toFixed(5)).join()
+    let index = lookup.get(key)
+    if (index === undefined) {
+      index = vertices.push(point[0], point[1] + half[1], point[2]) / 3 - 1
+      lookup.set(key, index)
+    }
+    return index
+  }
+  function brace(a: number, b: number) {
+    braces.set(Math.min(a, b) * 1e6 + Math.max(a, b), [a, b])
+  }
+  // Outer liner first, then inner liner, then the braces between them.
+  for (const pass of ['outer', 'inner', 'braces'] as const) {
+    for (let normal = 0; normal < 3; normal++) {
+      const u = (normal + 1) % 3
+      const v = (normal + 2) % 3
+      for (const sign of [-1, 1]) {
+        const grid = (i: number, j: number, inset: number) => {
+          const point = [0, 0, 0]
+          point[u] = (2 * i / cells[u] - 1) * (half[u] - inset)
+          point[v] = (2 * j / cells[v] - 1) * (half[v] - inset)
+          point[normal] = sign * (half[normal] - inset)
+          return vertex(point)
+        }
+        for (let i = 0; i <= cells[u]; i++) {
+          for (let j = 0; j <= cells[v]; j++) {
+            if (pass === 'braces') {
+              const outer = grid(i, j, 0)
+              brace(outer, grid(i, j, thickness))
+              for (const [di, dj] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+                if (i + di >= 0 && i + di <= cells[u] && j + dj >= 0 && j + dj <= cells[v]) brace(outer, grid(i + di, j + dj, thickness))
+              }
+              continue
+            }
+            if (i === cells[u] || j === cells[v]) continue
+            const inset = pass === 'outer' ? 0 : thickness
+            const a = grid(i, j, inset), b = grid(i + 1, j, inset), c = grid(i + 1, j + 1, inset), d = grid(i, j + 1, inset)
+            if (pass === 'inner') {
+              for (const [from, to] of [[a, b], [b, c], [c, d], [d, a], [a, c], [b, d]]) brace(from, to)
+              continue
+            }
+            const quad = (i + j) % 2 ? [a, b, c, a, c, d] : [a, b, d, b, c, d]
+            if (sign < 0) for (let k = 0; k < 6; k += 3) [quad[k + 1], quad[k + 2]] = [quad[k + 2], quad[k + 1]]
+            faces.push(...quad)
+          }
+        }
+      }
+    }
+  }
+  return { vertices, faces, braces: [...braces.values()].flat() }
 }
 
 // Individual boards form a hollow box. End boards fit between the long sides.

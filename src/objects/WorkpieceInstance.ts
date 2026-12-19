@@ -11,6 +11,8 @@ export interface DeformableSurface {
   positions: Float32Array
   readonly restPositions: Float32Array
   indices: Uint32Array
+  /** Coordinates of the collision skin; particles after it lie inside the body. */
+  readonly skin: number
   folds?: ReturnType<typeof foldDamage>
   revision: number
   minY: number
@@ -425,7 +427,9 @@ export class WorkpieceInstance {
       for (let i = 0; i < positions.length; i += 3) {
         point.fromArray(positions, i).sub(position).applyQuaternion(inverse).toArray(restPositions, i)
       }
-      surface = { id: this.id, positions, restPositions, indices: physics.body.meshIndices(physics.mesh), revision: 0, minY: 0, maxY: 0 }
+      const indices = physics.body.meshIndices(physics.mesh)
+      const skin = 3 * (indices.reduce((last, index) => Math.max(last, index), 0) + 1)
+      surface = { id: this.id, positions, restPositions, indices, skin, revision: 0, minY: 0, maxY: 0 }
       if (this.definition.id === 'can' || this.definition.id === 'carton') {
         surface.folds = foldDamage(restPositions, surface.indices)
       }
@@ -438,8 +442,10 @@ export class WorkpieceInstance {
     let maxY = -Infinity
     let changed = false
     for (let i = 0; i < positions.length; i += 3) {
-      minY = Math.min(minY, positions[i + 1])
-      maxY = Math.max(maxY, positions[i + 1])
+      if (i < surface.skin) {
+        minY = Math.min(minY, positions[i + 1])
+        maxY = Math.max(maxY, positions[i + 1])
+      }
       changed ||= positions[i] !== surface.positions[i]
         || positions[i + 1] !== surface.positions[i + 1]
         || positions[i + 2] !== surface.positions[i + 2]

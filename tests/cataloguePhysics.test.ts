@@ -1,6 +1,6 @@
-import { cartonPanels } from '../src/rendering/carton'
+import { cartonModel } from '../src/rendering/carton'
 import { init } from '@dimforge/rapier3d-compat'
-import { Quaternion, Vector3 } from 'three'
+import { Box3, type BufferAttribute, Quaternion, Vector3 } from 'three'
 import { measureShell } from '../scripts/shell-diagnostics.mjs'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
@@ -325,9 +325,9 @@ it('folds a cardboard box permanently under manual compression', () => {
   const box = place('carton')
   const height = box.height!
   const { restPositions, positions, indices, folds } = box.surface!
-  const panels = cartonPanels(restPositions, indices, folds!.weights)
-  panels.update(positions)
-  expect(panels.geometry.drawRange.count).toBe(indices.length)
+  const model = cartonModel(restPositions, indices, folds!.weights)
+  model.update(positions)
+  const restTop = new Box3().setFromBufferAttribute(model.geometry.attributes.position as BufferAttribute).max.y
   simulation.move('lower')
   for (let i = 0; i < 520; i++) simulation.advance(fixedStep)
   expect(box.height!).toBeLessThan(height * 0.4)
@@ -336,10 +336,12 @@ it('folds a cardboard box permanently under manual compression', () => {
   expect(box.damage!.totalPlasticStrain).toBeGreaterThan(0)
   expect(box.height!).toBeLessThan(height * 0.65)
   expect(box.surface!.positions.every(Number.isFinite)).toBe(true)
-  panels.update(positions)
-  expect(panels.geometry.drawRange.count).toBeGreaterThan(indices.length)
-  expect(panels.geometry.attributes.normal.array.every(Number.isFinite)).toBe(true)
-  panels.geometry.dispose()
+  model.update(positions)
+  const crushedTop = new Box3().setFromBufferAttribute(model.geometry.attributes.position as BufferAttribute).max.y
+  expect(crushedTop).toBeLessThan(restTop * 0.65)
+  expect(model.geometry.attributes.position.array.every(Number.isFinite)).toBe(true)
+  expect(model.geometry.attributes.normal.array.every(Number.isFinite)).toBe(true)
+  model.geometry.dispose()
 })
 
 it('keeps cardboard panels upright after a drop and while the press is idle', () => {
@@ -352,6 +354,12 @@ it('keeps cardboard panels upright after a drop and while the press is idle', ()
   expect(box.height).toBeCloseTo(height, 2)
   expect(box.damage!.maxPlasticStrain).toBe(0)
   expect(box.awake).toBe(false)
+  // Corrugated board spans the lid without sagging under its own weight.
+  const { positions, restPositions, skin } = box.surface!
+  const lid: number[] = []
+  for (let i = 1; i < skin; i += 3) if (restPositions[i] > height - 0.001) lid.push(positions[i])
+  expect(lid.length).toBeGreaterThan(20)
+  expect(Math.max(...lid) - Math.min(...lid)).toBeLessThan(0.005)
 })
 
 it.each(['glass', 'melon'] as const)('breaks %s pieces again under continued pressure across all variants', id => {
