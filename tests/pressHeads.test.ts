@@ -139,3 +139,16 @@ it('restores the head with undo and saved scenes', () => {
   expect(sim.snapshot().head).toBe('wedge')
   expect(underside(0)).toBeCloseTo(sim.snapshot().gap, 2)
 })
+
+// Zero drops the mug the way the app does, with the point off the cup's centre towards the wall.
+it.each([0, 1])('reaches into the mug and only breaks it against the floor, centring %s', centring => {
+  sim.setHead('point')
+  const { width, depth } = workpieceDefinitions.mug.dimensions
+  const mug = sim.spawn('mug', { x: centring * (width - depth) / 2, z: 0 })!
+  sim.move('lower')
+  for (let i = 0; i < 900 && sim.press.gap > 0.2; i++) sim.advance(fixedStep)
+  expect(sim.press.gap).toBeLessThanOrEqual(0.2)
+  expect(mug.lifecycle).toBe('active')
+  run(520)
+  expect(mug.lifecycle).toBe('fractured')
+})

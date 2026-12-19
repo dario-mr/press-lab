@@ -157,12 +157,22 @@ export function rigidShape(definition: Extract<WorkpieceDefinition, { representa
       panels.map(p => p.center), panels.map(p => p.rotation))
   }
   if (definition.geometry === 'mug') {
+    // A floor and a ring of wall segments leave the cup open for a narrow tool.
+    const [, , [floor, , inner]] = profiles.mug
+    const offset = (depth - width) / 2
+    const walls = Array.from({ length: 16 }, (_, i) => new ConvexPolyhedron(Float32Array.from(
+      [i, i + 1].flatMap(edge => [inner, 1].flatMap(r => [floor, 0.5].flatMap(y => [
+        offset + Math.cos(edge * Math.PI / 8) * r * depth / 2, y * height, Math.sin(edge * Math.PI / 8) * r * depth / 2,
+      ]))))))
     const handle = handlePieces(definition.dimensions)
-    const centers = [{ x: (depth - width) / 2, y: 0, z: 0 }, ...handle.map(piece => piece.center)]
-    return new Compound([
-      new Cylinder(height / 2, depth / 2),
-      ...handle.map(piece => new ConvexPolyhedron(Float32Array.from(piece.vertices))),
-    ], centers, centers.map(() => ({ x: 0, y: 0, z: 0, w: 1 })))
+    const solids = [...walls, ...handle.map(piece => new ConvexPolyhedron(Float32Array.from(piece.vertices)))]
+    const centers = [
+      { x: offset, y: (floor - 0.5) / 2 * height, z: 0 },
+      ...walls.map(() => ({ x: 0, y: 0, z: 0 })),
+      ...handle.map(piece => piece.center),
+    ]
+    return new Compound([new Cylinder((floor + 0.5) / 2 * height, depth / 2), ...solids],
+      centers, centers.map(() => ({ x: 0, y: 0, z: 0, w: 1 })))
   }
   if (definition.geometry === 'egg' || definition.geometry === 'bulb' || definition.geometry === 'apple') {
     const vertices: number[] = []

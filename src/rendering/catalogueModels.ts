@@ -17,7 +17,7 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
       path.unshift(new Vector2(0, -height / 2))
       if (id === 'mug') {
         for (const [y, , r] of rings.slice(2, -1).reverse()) path.push(new Vector2(r * depth / 2, y * height))
-        path.push(new Vector2(0, -0.4 * height))
+        path.push(new Vector2(0, rings[2][0] * height))
       }
       const body = new LatheGeometry(path, 64).translate((depth - width) / 2, 0, 0)
       if (id !== 'mug') return body
