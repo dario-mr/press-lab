@@ -4,7 +4,7 @@ import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeig
 import { cartonSize, cartonSurface, cratePattern, laptopPattern } from './catalogueSolids'
 import { concreteCores, createCoredBrickFracture } from './brickCores'
 import {
-  ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
+  ballCollider, boxCollider, brickCollider, bulbCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
 import { createCuboidFracture, scaleFragment, type FragmentGeometry } from './cuboidFracture'
@@ -285,7 +285,7 @@ const definitions = Object.freeze({
     defaultPose: upright(bulbSize.height / 2),
     ...glass,
     geometry: 'bulb',
-    collider: profileCollider('bulb'),
+    collider: bulbCollider,
     makePattern: bulbPattern, fracturePattern: bulbPattern(bulbSize),
     press: { minGap: 0.025, cycle: { label: 'Run bulb test' } },
   }),

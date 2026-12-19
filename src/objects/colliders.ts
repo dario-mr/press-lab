@@ -47,6 +47,23 @@ export function profileCollider(profile: keyof typeof profiles): Collider {
   }
 }
 
+// A hull standing on the bulb's flat 24-sided tip drifts on its contacts and rocks itself
+// over, so the screw cap is a cylinder (from its foot to the top of the thread).
+export const bulbCollider: Collider = ({ width, height, depth }) => {
+  const rings = profiles.bulb.filter(([y]) => y >= -0.46)
+  const [[foot], , [capTop, capRadius]] = profiles.bulb
+  const vertices: number[] = []
+  for (const [y, r] of rings) {
+    for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12
+      vertices.push(Math.cos(angle) * r * width / 2, y * height, Math.sin(angle) * r * depth / 2)
+    }
+  }
+  const cap = (capTop - foot) / 2 * height
+  return new Compound([new ConvexPolyhedron(Float32Array.from(vertices)), new Cylinder(cap, capRadius * width / 2)],
+    [{ x: 0, y: 0, z: 0 }, { x: 0, y: foot * height + cap, z: 0 }], [identity, identity])
+}
+
 export const mugCollider: Collider = size => {
   const { width, height, depth } = size
   // A floor and a ring of wall segments leave the cup open for a narrow tool.

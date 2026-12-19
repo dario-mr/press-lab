@@ -150,6 +150,16 @@ it('transfers platen motion through a tile supported by the spring', () => {
   expect(tile.lifecycle).toBe('active')
 })
 
+it.each([[0, 0], [0, 0.3], [-0.4, -0.2], [2.5, 1]])('keeps a light bulb placed at %f, %f standing on its cap', (x, z) => {
+  const draft = simulation.beginCataloguePlacement('bulb')!
+  const pose = simulation.alignDraft(draft, { ...draft.initialPose, position: { ...draft.initialPose.position, x, z } })
+  const bulb = simulation.applyPlacement(draft, pose)!
+  for (let i = 0; i < 1200; i++) {
+    simulation.advance(fixedStep)
+    expect(Math.abs(bulb.pose!.orientation.w)).toBeGreaterThan(Math.cos(0.5 * Math.PI / 180))
+  }
+})
+
 it('keeps the bottle in shape while it stands on the bed', () => {
   const bottle = place('bottle')
   const { positions, restPositions } = bottle.surface!
