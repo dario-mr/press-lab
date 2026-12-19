@@ -229,7 +229,7 @@ export class SandboxInteraction {
     if (!draft) return
     this.pressed = undefined
     const initialBottom = mode === 'rotate'
-      ? supportedBottom(draft.source!, this.obstacles(draft))
+      ? supportedBottom(draft.source!, this.obstacles(draft), this.simulation.bed)
       : placedBounds(draft, draft.initialPose).min.y
     this.open({
       kind: 'gizmo', draft, mesh: previewMesh(draft), capture: this.capture(press.pointerId, this.canvas), mode,
@@ -307,7 +307,7 @@ export class SandboxInteraction {
   private place(drag: Drag, pose: WorkpiecePose, support?: WorkpieceInstance, allowed = true) {
     this.guides.visible = false
     const items = this.obstacles(drag.draft)
-    const lift = (candidate: WorkpiecePose) => liftOverSupports(drag.draft, candidate, items)
+    const lift = (candidate: WorkpiecePose) => liftOverSupports(drag.draft, candidate, items, this.simulation.bed)
     if (!this.snapping || !allowed) {
       this.show(lift(pose), allowed)
       return
@@ -436,14 +436,18 @@ export class SandboxInteraction {
     }
     const hit = this.hitWorkpiece(drag.draft.source?.id)
     const rig = this.hitPress()
-    const bed = this.onPlane(0)
+    // Aim at a fixture's top where the ray crosses it, so pieces land on it where the pointer is.
+    const [fixture] = this.simulation.bed
+    const raised = fixture && this.onPlane(fixture.max.y)
+    const bedHeight = raised && Math.abs(raised.x) <= fixture.max.x && Math.abs(raised.z) <= fixture.max.z ? fixture.max.y : 0
+    const bed = this.onPlane(bedHeight)
     const bedDistance = bed && Math.abs(bed.x) <= plateHalfWidth && Math.abs(bed.z) <= 1
       ? this.ray.ray.origin.distanceTo(bed) : Infinity
     const floor = this.onPlane(floorY)
     const distance = Math.min(bedDistance, floor ? this.ray.ray.origin.distanceTo(floor) : Infinity)
     const supportHit = hit && hit.hit.distance < Math.min(distance, rig?.distance ?? Infinity) ? hit : undefined
     const support = supportHit && this.simulation.workpieces.get(supportHit.id)
-    const height = support ? boundsFor(support).max.y : bedDistance !== Infinity ? 0 : floorY
+    const height = support ? boundsFor(support).max.y : bedDistance !== Infinity ? bedHeight : floorY
     const grab = drag.kind === 'move' ? drag.grab : undefined
     const point = supportHit?.hit.point ?? this.onPlane(height + (grab?.heightAboveBase ?? 0))
     const obstructed = !support && rig && rig.distance < distance - 0.025
@@ -454,7 +458,7 @@ export class SandboxInteraction {
     let pose = lowerOntoSupport(drag.draft, {
       position: { x: point.x + (grab?.offsetX ?? 0), y: height, z: point.z + (grab?.offsetZ ?? 0) },
       orientation: drag.draft.initialPose.orientation,
-    }, [], height)
+    }, [], [], height)
     if (drag.kind === 'move') {
       if (drag.draft.companions) {
         const bottom = Math.min(...[drag.draft, ...drag.draft.companions].map(item => placedBounds(item, item.initialPose).min.y))

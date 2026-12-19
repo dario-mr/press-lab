@@ -7,6 +7,7 @@ import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { FractureVariants } from '../objects/fracturePatterns'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, occupiedBounds, type Placement } from './placement'
+import { bedFixtureIds, fixtureBounds, fixtureFloor, type BedFixture } from './bedFixtures'
 import {
   boundsFor, createPlacementDraft, createResizeDraft, keepDraftBottom, lowerOntoSupport,
   placedBounds, supportedBottom, translatedPose, validatePlacement, type PlacementDraft,
@@ -171,6 +172,11 @@ export class PressSimulation {
     return this.trial.controller
   }
 
+  /** The space the fitted fixture fills on the bed. */
+  get bed() {
+    return fixtureBounds(this.press.fixture)
+  }
+
   get cycleActive() { return this.stroke.active }
   get phase() { return this.stroke.phase(this.press) }
 
@@ -191,7 +197,7 @@ export class PressSimulation {
     if (!this.canSpawn) return
     const definition = findWorkpiece(id)
     if (!definition) return
-    const pose = findPlacement(definition, this.workpieces, this.press.gap, placement)
+    const pose = findPlacement(definition, this.workpieces, this.press.gap, this.bed, placement)
     if (!pose) return
     this.checkpoint()
     return this.addWorkpiece(definition, pose)
@@ -243,10 +249,10 @@ export class PressSimulation {
     const pose = source?.pose ?? (at ? {
       position: { x: at.x, y: definition.defaultPose.position.y, z: at.z },
       orientation: definition.defaultPose.orientation,
-    } : findPlacement(definition, this.workpieces, this.press.gap) ?? definition.defaultPose)
+    } : findPlacement(definition, this.workpieces, this.press.gap, this.bed) ?? definition.defaultPose)
     const draft = createPlacementDraft(definition, { position: pose.position, orientation: orientation ?? pose.orientation }, source)
     return this.startDraft(at || orientation
-      ? { ...draft, initialPose: lowerOntoSupport(draft, draft.initialPose, this.workpieces.values()) }
+      ? { ...draft, initialPose: lowerOntoSupport(draft, draft.initialPose, this.workpieces.values(), this.bed) }
       : draft)
   }
 
@@ -255,7 +261,7 @@ export class PressSimulation {
     const source = this.workpieces.get(id)
     const pose = source?.pose
     if (!source?.canResize || !pose) return
-    return this.startDraft(createResizeDraft(source, pose, this.workpieces.values()))
+    return this.startDraft(createResizeDraft(source, pose, this.workpieces.values(), this.bed))
   }
 
   beginGroupMove(anchor: number, ids: readonly number[]) {
@@ -328,7 +334,7 @@ export class PressSimulation {
         const angle = direction * Math.PI / 6
         const x = pose.position.x + Math.cos(angle) * spacing * ring
         const z = pose.position.z + Math.sin(angle) * spacing * ring
-        const candidate = lowerOntoSupport(draft, { position: { x, y: 0, z }, orientation: pose.orientation }, [])
+        const candidate = lowerOntoSupport(draft, { position: { x, y: 0, z }, orientation: pose.orientation }, [], this.bed)
         const instance = this.applyPlacement(draft, candidate)
         if (instance) return { instance }
       }
@@ -349,7 +355,7 @@ export class PressSimulation {
   }
 
   alignDraft(draft: PlacementDraft, pose: WorkpiecePose) {
-    return lowerOntoSupport(draft, pose, this.workpieces.values())
+    return lowerOntoSupport(draft, pose, this.workpieces.values(), this.bed)
   }
 
   applyPlacement(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
@@ -392,7 +398,7 @@ export class PressSimulation {
     direction[axis] = 1
     const rotation = new Quaternion().setFromAxisAngle(direction, (degrees % 360) * Math.PI / 180)
     const orientation = rotation.multiply(new Quaternion().copy(draft.initialPose.orientation))
-    const bottom = supportedBottom(draft.source!, this.workpieces.values())
+    const bottom = supportedBottom(draft.source!, this.workpieces.values(), this.bed)
     const pose = keepDraftBottom(draft, { ...draft.initialPose, orientation }, bottom)
     if (this.applyPlacement(draft, pose)) return true
     this.cancelPlacement(draft)
@@ -481,7 +487,22 @@ export class PressSimulation {
       const { min, max } = occupiedBounds(piece)
       if (max.x > -halfX && min.x < halfX && max.z > -halfZ && min.z < halfZ) tip = Math.max(tip, max.y + 0.005)
     }
+    tip = Math.max(tip, fixtureFloor(this.press.fixture, halfX, halfZ) + 0.005)
     return tip <= maxGap ? tip : undefined
+  }
+
+  canFitFixture(fixture: BedFixture) {
+    if (!this.canSpawn) return false
+    // Only a clear bed takes a fixture; anything in its way would be trapped inside it.
+    return fixtureBounds(fixture).every(box => [...this.workpieces.values()].every(piece => !occupiedBounds(piece).intersectsBox(box)))
+  }
+
+  setFixture(fixture: BedFixture) {
+    if (fixture === this.press.fixture || !this.canFitFixture(fixture)) return
+    this.checkpoint()
+    this.press.fitFixture(fixture)
+    if (this.press.gap < this.press.minGap) this.placePlate(this.press.minGap)
+    for (const piece of this.workpieces.values()) piece.wakeUp()
   }
 
   canFitHead(head: PressHead) {
@@ -493,7 +514,7 @@ export class PressSimulation {
     const tip = this.headTip(head)!
     this.checkpoint()
     this.press.fitHead(head)
-    if (this.experiment) this.press.setTravelLimits(this.press.minGap, this.openGap)
+    if (this.experiment) this.press.setTravelLimits(this.press.requestedMinGap, this.openGap)
     this.placePlate(tip)
     this.contactLoad = 0
     for (const piece of this.workpieces.values()) piece.wakeUp()
@@ -527,6 +548,8 @@ export class PressSimulation {
       next.controller.setSpeed(this.press.speed)
       next.controller.setMaxForce(this.press.maxForce)
       next.controller.fitHead(this.press.head)
+      // A specimen test settles on the plain bed.
+      if (experiment) next.controller.fitFixture(this.press.fixture)
       next.world.timestep = fixedStep / this.substeps
       next.world.numSolverIterations = this.solverIterations
       plateY = next.plate.translation().y
@@ -747,6 +770,8 @@ export class PressSimulation {
       maxForce: this.press.maxForce,
       head: this.press.head,
       fittableHeads: pressHeadIds.filter(head => this.canFitHead(head)),
+      fixture: this.press.fixture,
+      fittableFixtures: bedFixtureIds.filter(fixture => this.canFitFixture(fixture)),
       atTop: this.press.atTop,
       atBottom: this.press.atBottom,
     }

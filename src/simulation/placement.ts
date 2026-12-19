@@ -44,6 +44,7 @@ export function findPlacement(
   definition: WorkpieceDefinition,
   workpieces: ReadonlyMap<number, WorkpieceInstance>,
   gap: number,
+  bed: readonly Box3[],
   placement?: Placement,
 ): WorkpiecePose | undefined {
   const { width, height, depth } = definition.dimensions
@@ -70,6 +71,17 @@ export function findPlacement(
     return true
   }
 
+  // Pieces rest on top of a fixture wherever their footprint overlaps it.
+  function bedTop(x: number, z: number) {
+    let top = 0
+    for (const fixture of bed) {
+      if (x + halfWidth > fixture.min.x && x - halfWidth < fixture.max.x && z + halfDepth > fixture.min.z && z - halfDepth < fixture.max.z) {
+        top = Math.max(top, fixture.max.y + clearance)
+      }
+    }
+    return top
+  }
+
   function onPlate(x: number, z: number) {
     return Math.abs(x) <= maxX && Math.abs(z) <= maxZ
   }
@@ -90,13 +102,14 @@ export function findPlacement(
     return
   }
   if (placement) {
-    if (onPlate(placement.x, placement.z) && fits(placement.x, 0, placement.z)) {
-      return pose(placement.x, 0, placement.z)
+    const bottom = bedTop(placement.x, placement.z)
+    if (onPlate(placement.x, placement.z) && fits(placement.x, bottom, placement.z)) {
+      return pose(placement.x, bottom, placement.z)
     }
     return
   }
 
-  function nearest(xLimit: number, zMin: number, zMax: number, bottom: number, preferredX = 0, preferredZ = 0) {
+  function nearest(xLimit: number, zMin: number, zMax: number, base: (x: number, z: number) => number, preferredX = 0, preferredZ = 0) {
     let closest: { x: number; z: number; distance: number } | undefined
     for (let ix = -Math.floor(xLimit / step); ix <= Math.floor(xLimit / step); ix++) {
       for (let iz = Math.ceil(zMin / step); iz <= Math.floor(zMax / step); iz++) {
@@ -104,14 +117,14 @@ export function findPlacement(
         const z = iz * step
         const distance = (x - preferredX) ** 2 + (z - preferredZ) ** 2
         if (closest && distance >= closest.distance) continue
-        if (fits(x, bottom, z)) closest = { x, z, distance }
+        if (fits(x, base(x, z), z)) closest = { x, z, distance }
       }
     }
-    if (closest) return pose(closest.x, bottom, closest.z)
+    if (closest) return pose(closest.x, base(closest.x, closest.z), closest.z)
   }
 
   const firstSoftBody = soft && occupied.size === 0
-  const onBed = nearest(maxX, -maxZ, maxZ, 0, firstSoftBody ? -0.4 : 0, firstSoftBody ? -maxZ : 0)
+  const onBed = nearest(maxX, -maxZ, maxZ, bedTop, firstSoftBody ? -0.4 : 0, firstSoftBody ? -maxZ : 0)
   // Place excess workpieces on the floor beyond the front of the press base.
-  return onBed ?? nearest(2.4 - halfWidth, 1.13 + halfDepth, 2.6 - halfDepth, floorY)
+  return onBed ?? nearest(2.4 - halfWidth, 1.13 + halfDepth, 2.6 - halfDepth, () => floorY)
 }

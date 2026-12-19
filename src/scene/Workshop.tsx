@@ -9,7 +9,7 @@ import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
 import { ParticleDisplay } from '../rendering/fractureParticles'
-import { HydraulicPress } from './HydraulicPress'
+import { BedFixture, HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
 import { homePosition, homeTarget, SandboxInteraction, type GizmoMode } from './SandboxInteraction'
 import { detailedSurface } from '../rendering/deformableDetail'
@@ -181,6 +181,8 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
       <OrbitControls ref={orbit} makeDefault target={homeTarget} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09} />
       <group ref={press}><HydraulicPress simulation={simulation} /></group>
+      {/* Outside the press group: pieces are dropped onto a fixture, not blocked by it. */}
+      <BedFixture simulation={simulation} />
       <group ref={workpieces}>
         {Array.from(simulation.workpieces.values(), (workpiece) => {
           const { surface, definition: { appearance } } = workpiece

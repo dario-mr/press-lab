@@ -1,6 +1,7 @@
 import type { Collider, EventQueue } from '@dimforge/rapier3d-compat'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { bedFixtures } from './bedFixtures'
 import { pressHeads } from './pressHeads'
 import { fixedStep } from './rig.mjs'
 import type { Trial } from './trial'
@@ -12,6 +13,8 @@ interface Load {
   impulse: number
   /** What the fracture checks feel: the same load, with the head's share concentrated. */
   stress: number
+  /** The fixture's reaction from below, concentrated the same way. */
+  support: number
   shard?: RigidFragment
 }
 
@@ -39,9 +42,9 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
   for (const piece of workpieces.values()) {
     const collider = piece.loadCollider
     for (const shard of piece.fragments ?? []) {
-      if (shard.geometry.children) loads.set(shard.collider.handle, { piece, collider: shard.collider, shard, impulse: 0, stress: 0 })
+      if (shard.geometry.children) loads.set(shard.collider.handle, { piece, collider: shard.collider, shard, impulse: 0, stress: 0, support: 0 })
     }
-    if (collider) loads.set(collider.handle, { piece, collider, impulse: 0, stress: 0 })
+    if (collider) loads.set(collider.handle, { piece, collider, impulse: 0, stress: 0, support: 0 })
   }
 
   for (let step = 0; step < substeps; step++) {
@@ -52,6 +55,11 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
     events.drainContactForceEvents((event) => {
       const a = event.collider1()
       const b = event.collider2()
+      if (controller.isFixture(a) || controller.isFixture(b)) {
+        const entry = loads.get(controller.isFixture(a) ? b : a)
+        if (entry) entry.support += bedFixtures[controller.fixture].concentration * event.totalForceMagnitude() * world.timestep
+        return
+      }
       const entry = loads.get(tool(a) ? b : tool(b) ? a : -1)
       if (!entry) return
       const vertical = Math.abs(event.totalForce().y) * world.timestep
@@ -73,9 +81,10 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
 
   let fractured = 0
   let singleLoad = 0
-  for (const { piece, impulse, stress, shard } of loads.values()) {
+  for (const { piece, impulse, stress, support, shard } of loads.values()) {
     if (workpieces.size === 1) singleLoad += impulse / fixedStep
-    const force = stress / fixedStep
+    // The load from above and the reaction from below are the same squeeze; count the harsher one.
+    const force = Math.max(stress, support) / fixedStep
     if (shard) {
       if (piece.splitShard(shard, force)) fractured++
       continue

@@ -1,4 +1,5 @@
-import RAPIER, { type Collider } from '@dimforge/rapier3d-compat'
+import RAPIER, { type Collider, type RigidBody } from '@dimforge/rapier3d-compat'
+import { createFixtureBody, fixtureFloor, type BedFixture } from './bedFixtures'
 import { headColliderDesc, pressHeads, type PressHead } from './pressHeads'
 import { closedPlateY, defaultForce, openPlateY, plateHalfHeight, type createRig } from './rig.mjs'
 
@@ -18,11 +19,16 @@ export class PressController {
   maxForce = pressSettings.force.initial
   head: PressHead = 'flat'
   headCollider?: Collider
+  fixture: BedFixture = 'none'
+  fixtureBody?: RigidBody
+  private fixtureColliders = new Set<number>()
+  /** The lower limit asked for; the applied one also keeps the tool clear of the fixture. */
+  requestedMinGap: number
   private lowerGap: number
   private upperGap = openGap
 
   constructor(private readonly rig: ReturnType<typeof createRig>) {
-    this.lowerGap = rig.minGap
+    this.lowerGap = this.requestedMinGap = rig.minGap
     this.move('stop')
   }
 
@@ -55,6 +61,30 @@ export class PressController {
     this.headCollider = desc && world.createCollider(desc.setDensity(0)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(0), plate)
     this.head = head
+    this.setTravelLimits(this.requestedMinGap, this.upperGap)
+  }
+
+  /** Bolt a fixture to the bed, or adopt the body a restored world already carries for it. */
+  fitFixture(fixture: BedFixture, body?: RigidBody) {
+    const { world } = this.rig
+    if (!body) {
+      if (this.fixtureBody) world.removeRigidBody(this.fixtureBody)
+      body = createFixtureBody(world, fixture)
+    }
+    this.fixture = fixture
+    this.fixtureBody = body
+    this.fixtureColliders = new Set(Array.from({ length: body?.numColliders() ?? 0 }, (_, i) => body!.collider(i).handle))
+    this.setTravelLimits(this.requestedMinGap, this.upperGap)
+  }
+
+  isFixture(handle: number) {
+    return this.fixtureColliders.has(handle)
+  }
+
+  /** How low the fitted head can go before it meets the fixture. */
+  get fixtureFloor() {
+    const { footprint: [halfX, halfZ] } = pressHeads[this.head]
+    return fixtureFloor(this.fixture, halfX, halfZ)
   }
 
   get atTop() {
@@ -77,6 +107,9 @@ export class PressController {
   }
 
   setTravelLimits(minGap: number, maxGap: number) {
+    this.requestedMinGap = minGap
+    // A small margin keeps the tool from grinding on the fixture's fixed body at the bottom stop.
+    if (this.fixture !== 'none') minGap = Math.max(minGap, this.fixtureFloor + 0.005)
     this.lowerGap = minGap
     this.upperGap = maxGap
     this.rig.joint.setLimits(minGap - openGap, maxGap - openGap)

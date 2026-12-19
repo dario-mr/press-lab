@@ -2,6 +2,7 @@ import { Box3, BoxGeometry, Quaternion, Vector3 } from 'three'
 import { volumeSurface } from '../objects/catalogueGeometry'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
+import { fixtureBounds, type BedFixture } from './bedFixtures'
 import { occupiedBounds } from './placement'
 import { pressHeads, type PressHead } from './pressHeads'
 import { floorY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
@@ -53,7 +54,7 @@ export function createPlacementDraft(
   return { definition, source, initialPose, positions, indices: surface.indices }
 }
 
-export function createResizeDraft(source: WorkpieceInstance, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>): PlacementDraft {
+export function createResizeDraft(source: WorkpieceInstance, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>, bed: readonly Box3[]): PlacementDraft {
   const definition = source.definition
   const surface = authoredSurface(definition)
   const resizeCenter = new Box3().setFromArray(surface.positions).getCenter(new Vector3())
@@ -63,7 +64,7 @@ export function createResizeDraft(source: WorkpieceInstance, pose: WorkpiecePose
     surface.positions[i + 2] -= resizeCenter.z
   }
   const draft = { definition, source, ...surface, resizeCenter, initialPose: pose }
-  return { ...draft, initialPose: keepDraftBottom(draft, pose, supportedBottom(source, items)) }
+  return { ...draft, initialPose: keepDraftBottom(draft, pose, supportedBottom(source, items, bed)) }
 }
 
 export function keepDraftBottom(draft: PlacementDraft, pose: WorkpiecePose, bottom: number, factor = 1): WorkpiecePose {
@@ -126,7 +127,7 @@ export function boundsFor(item: WorkpieceInstance) {
   return occupiedBounds(item).expandByScalar(contactSkin(item.definition))
 }
 
-export function supportedBottom(source: WorkpieceInstance, items: Iterable<WorkpieceInstance>) {
+export function supportedBottom(source: WorkpieceInstance, items: Iterable<WorkpieceInstance>, bed: readonly Box3[]) {
   const box = boundsFor(source)
   const bottom = box.min.y
   const middle = (bottom + box.max.y) / 2
@@ -141,16 +142,24 @@ export function supportedBottom(source: WorkpieceInstance, items: Iterable<Workp
       height = Math.max(height, support.max.y)
     }
   }
+  // A piece can settle down into a fixture's groove or hole; it is lifted clear of the whole fixture.
+  for (const fixture of bed) {
+    if (overlapsFootprint(box, fixture)) height = Math.max(height, fixture.max.y)
+  }
 
   // A settled piece can dip into the bounds of its support. Start rotations and resizes just above it.
   return bottom < height - tolerance ? height + clearance : bottom
 }
 
-export function validatePlacement(draft: PlacementDraft, pose: WorkpiecePose, press: { gap: number; head: PressHead }, items: Iterable<WorkpieceInstance>, factor = 1) {
+export function validatePlacement(
+  draft: PlacementDraft, pose: WorkpiecePose, press: { gap: number; head: PressHead; fixture: BedFixture },
+  items: Iterable<WorkpieceInstance>, factor = 1,
+) {
   const box = placedBounds(draft, pose, factor)
   if (box.isEmpty() || box.min.y < floorY - tolerance
     || box.min.x < -32.5 || box.max.x > 32.5 || box.min.z < -32.5 || box.max.z > 32.5) return false
   if (fixedObstacles.some((obstacle) => intersects(box, obstacle))) return false
+  if (fixtureBounds(press.fixture).some((fixture) => intersects(box, fixture))) return false
   const { gap, head } = press
   const { depth, footprint: [halfX, halfZ] } = pressHeads[head]
   const ramEnd = gap + depth + 2 * plateHalfHeight
@@ -166,12 +175,17 @@ export function validatePlacement(draft: PlacementDraft, pose: WorkpiecePose, pr
   return true
 }
 
-export function lowerOntoSupport(draft: PlacementDraft, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>, surfaceHeight?: number): WorkpiecePose {
+export function lowerOntoSupport(
+  draft: PlacementDraft, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>, bed: readonly Box3[], surfaceHeight?: number,
+): WorkpiecePose {
   const box = placedBounds(draft, pose)
   if (box.isEmpty()) return pose
   let supportHeight = surfaceHeight
   if (supportHeight === undefined) {
     supportHeight = plateFootprint(box) ? 0 : floorY
+    for (const fixture of bed) {
+      if (overlapsFootprint(box, fixture)) supportHeight = Math.max(supportHeight, fixture.max.y)
+    }
     for (const other of items) {
       if (other === draft.source) continue
       const occupied = boundsFor(other)
@@ -181,11 +195,11 @@ export function lowerOntoSupport(draft: PlacementDraft, pose: WorkpiecePose, ite
   return { position: { ...pose.position, y: pose.position.y + supportHeight + clearance - box.min.y }, orientation: pose.orientation }
 }
 
-export function liftOverSupports(draft: PlacementDraft, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>): WorkpiecePose {
+export function liftOverSupports(draft: PlacementDraft, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>, bed: readonly Box3[]): WorkpiecePose {
   const box = placedBounds(draft, pose)
   if (box.isEmpty()) return pose
 
-  const supports = [bedSupport]
+  const supports = [bedSupport, ...bed]
   for (const other of items) {
     if (other === draft.source) continue
     const occupied = boundsFor(other)

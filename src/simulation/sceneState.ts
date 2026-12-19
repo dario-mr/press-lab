@@ -5,15 +5,16 @@ import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefin
 import { PressController } from './PressController'
 import type { Trial } from './trial'
 
-export const sceneFormat = 4
+export const sceneFormat = 5
 
 export function captureScene(trial: Trial) {
   const { world, plate, plateCollider, joint, controller, workpieces } = trial
   return {
     format: sceneFormat, engine: version(), bytes: world.takeSnapshot(),
     plate: plate.handle, collider: plateCollider.handle, joint: joint.handle,
-    minGap: controller.minGap, maxGap: controller.maxGap,
+    minGap: controller.requestedMinGap, maxGap: controller.maxGap,
     speed: controller.speed, force: controller.maxForce, head: controller.head,
+    fixture: controller.fixture, fixtureBody: controller.fixtureBody?.handle,
     pieces: Array.from(workpieces.values(), piece => piece.saveState()),
   }
 }
@@ -31,6 +32,7 @@ export function restoreScene(state: SceneState, patterns: FractureVariants): Tri
     }
     const controller = new PressController(rig)
     controller.fitHead(state.head)
+    controller.fitFixture(state.fixture, state.fixtureBody === undefined ? undefined : world.getRigidBody(state.fixtureBody))
     controller.setTravelLimits(state.minGap, state.maxGap)
     controller.setSpeed(state.speed)
     controller.setMaxForce(state.force)

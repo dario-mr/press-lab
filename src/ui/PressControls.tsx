@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react'
 import { pressSettings, type PressCommand } from '../simulation/PressController'
+import { bedFixtureIds, bedFixtures, type BedFixture } from '../simulation/bedFixtures'
 import { pressHeadIds, pressHeads, type PressHead } from '../simulation/pressHeads'
 import { simulationSpeeds, type PressSimulation } from '../simulation/PressSimulation'
 
@@ -13,6 +14,14 @@ const headIcons: Record<PressHead, string> = {
   point: 'M8 0h4v6H8zM6 6h8l-4 11z',
   wedge: 'M8 0h4v6H8zM3 6h14l-7 10z',
   cylinder: 'M8 0h4v14H8z',
+}
+
+// Side profiles of each fixture on the bed.
+const fixtureIcons: Record<BedFixture, string> = {
+  none: 'M1 12h18v4H1z',
+  vblock: 'M2 6h5l3 4 3-4h5v10H2z',
+  ring: 'M2 9h5v7H2zM13 9h5v7h-5z',
+  spikes: 'M1 13h18v3H1zM2 13l1.5-6L5 13zM8.5 13l1.5-6 1.5 6zM15 13l1.5-6 1.5 6z',
 }
 
 const playbackLabels = {
@@ -200,6 +209,17 @@ export function PressSetup({ simulation, readings, refresh }: Props) {
             onClick={() => { simulation?.setHead(id); refresh() }}>
             <svg viewBox="0 0 20 18" aria-hidden="true"><path d={headIcons[id]} /></svg>
             {pressHeads[id].name}
+          </button>
+        ))}
+      </div>
+      <div className="press-heads" role="group" aria-label="Bed fixture">
+        {bedFixtureIds.map(id => (
+          <button key={id} className="secondary-button" type="button" aria-pressed={readings?.fixture === id}
+            disabled={!canControl || !readings?.fittableFixtures.includes(id)}
+            title={readings?.fittableFixtures.includes(id) || readings?.fixture === id ? bedFixtures[id].description : 'Clear the middle of the bed to fit this fixture'}
+            onClick={() => { simulation?.setFixture(id); refresh() }}>
+            <svg viewBox="0 0 20 18" aria-hidden="true"><path d={fixtureIcons[id]} /></svg>
+            {bedFixtures[id].name}
           </button>
         ))}
       </div>

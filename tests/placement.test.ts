@@ -180,7 +180,7 @@ it('lifts moved workpieces over overlapping supports while keeping their horizon
   const upper = simulation.spawn('brick', { stackOn: support.id })!
   const moving = simulation.spawn('brick', { x: 0, z: 0.6 })!
   const draft = start(moving.id)
-  const lift = (pose: typeof draft.initialPose) => liftOverSupports(draft, pose, simulation.workpieces.values())
+  const lift = (pose: typeof draft.initialPose) => liftOverSupports(draft, pose, simulation.workpieces.values(), simulation.bed)
   expect(lift(draft.initialPose)).toBe(draft.initialPose)
 
   const overlap = position(draft, 0, 0.24, 0.05)
@@ -318,7 +318,7 @@ it('rotates a settled laptop on the bed without catching an invisible corner', (
   const laptop = simulation.applyPlacement(draft, simulation.alignDraft(draft, draft.initialPose))!
   run(240)
   const move = start(laptop.id)
-  const bottom = supportedBottom(laptop, simulation.workpieces.values())
+  const bottom = supportedBottom(laptop, simulation.workpieces.values(), simulation.bed)
   const orientation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2)
     .multiply(new Quaternion().copy(move.initialPose.orientation))
   const pose = keepDraftBottom(move, { ...move.initialPose, orientation }, bottom, 1)

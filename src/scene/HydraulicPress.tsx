@@ -1,8 +1,9 @@
 import { RoundedBox } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
-import { ExtrudeGeometry, Shape, type Group, type Mesh, type MeshStandardMaterial } from 'three'
+import { ExtrudeGeometry, Path, Shape, type Group, type Mesh, type MeshStandardMaterial } from 'three'
 import { surfaceNoise } from '../rendering/surfaceNoise'
+import { bedFixtures, spikePositions } from '../simulation/bedFixtures'
 import { pressHeads, ramRadius } from '../simulation/pressHeads'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { openPlateY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
@@ -185,6 +186,49 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
               finish={chrome} segments={40} />
           </group>
         </group>
+      </group>
+    </group>
+  )
+}
+
+const { vblock, ring, spikes } = bedFixtures
+const vblockGeometry = new ExtrudeGeometry(
+  new Shape().moveTo(-vblock.halfWidth, 0).lineTo(vblock.halfWidth, 0).lineTo(vblock.halfWidth, vblock.top)
+    .lineTo(vblock.grooveHalfWidth, vblock.top).lineTo(0, vblock.top - vblock.grooveHalfWidth)
+    .lineTo(-vblock.grooveHalfWidth, vblock.top).lineTo(-vblock.halfWidth, vblock.top).closePath(),
+  { depth: vblock.halfLength * 2, bevelEnabled: false },
+).translate(0, 0, -vblock.halfLength)
+const ringShape = new Shape().absarc(0, 0, ring.halfWidth, 0, Math.PI * 2)
+ringShape.holes.push(new Path().absarc(0, 0, ring.inner, 0, Math.PI * 2))
+// Extruded along Z, then stood up so the ring lies flat on the bed.
+const ringGeometry = new ExtrudeGeometry(ringShape, { depth: ring.top, bevelEnabled: false, curveSegments: 48 })
+  .rotateX(-Math.PI / 2)
+const spikeHeight = spikes.top - spikes.base
+
+/** Each fixture matches its collider in bedFixtures, standing on the bed. */
+export function BedFixture({ simulation }: { simulation: PressSimulation }) {
+  const fixtures = useRef<Group>(null)
+
+  useFrame(() => {
+    for (const fixture of fixtures.current?.children ?? []) fixture.visible = fixture.name === simulation.press.fixture
+  })
+
+  return (
+    <group ref={fixtures}>
+      <mesh name="vblock" visible={false} geometry={vblockGeometry} castShadow receiveShadow>
+        <meshStandardMaterial {...steel} />
+      </mesh>
+      <mesh name="ring" visible={false} geometry={ringGeometry} castShadow receiveShadow>
+        <meshStandardMaterial {...steel} />
+      </mesh>
+      <group name="spikes" visible={false}>
+        <Block size={[spikes.halfWidth * 2, spikes.base, spikes.halfLength * 2]} at={[0, spikes.base / 2, 0]} radius={0.01} />
+        {spikePositions().map(([x, z]) => (
+          <mesh key={`${x} ${z}`} position={[x, spikes.base + spikeHeight / 2, z]} castShadow receiveShadow>
+            <cylinderGeometry args={[0, spikes.radius, spikeHeight, 20]} />
+            <meshStandardMaterial {...chrome} />
+          </mesh>
+        ))}
       </group>
     </group>
   )

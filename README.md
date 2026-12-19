@@ -2,19 +2,17 @@
 
 [Try Press Lab in your browser](https://dario-mr.github.io/press-lab/)
 
-Press Lab is a 3D hydraulic press simulator. Stack a brick on a soda can, adjust the press speed and force, then watch the can buckle in slow motion. Save scenes in your browser or restore a damaged object to try again.
+Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring the ram down and watch them crack, crumple or burst. Then rewind and do it again.
 
 ![Watermelons bursting under the hydraulic press in Press Lab](docs/press-lab.png)
 
 ## Features
 
-- **18 objects to crush:** aluminium can, rubber ball, clay brick, sponge, spring, plastic bottle, ceramic tile, glass bottle, wooden crate, cardboard box, watermelon, egg, light bulb, ceramic mug, apple, laptop, concrete block and a rubber Shiba.
-- **Materials that fail their own way:** brittle objects crack and send fragments flying, metal crumples and keeps its creases, wood splinters, cardboard tears, fruit bursts with juice, and rubber and sponge spring back.
-- **Press control:** lower and raise the ram by hand, set its speed and force limit, and fit a flat, pointed, wedge or cylindrical head. Sharper heads break brittle objects at lower force.
-- **Slow motion and replay:** run the simulation at ½× or ¼× speed, or replay the last crush at ¼× while you move the camera around it.
-- **Scene building:** drag objects onto the bed, stack them, snap them to centres and edges, and move, rotate, resize or duplicate one object or a group.
-- **History and saving:** undo and redo edits and press strokes, save and load scenes in your browser, and restore a damaged object where it was placed.
-- **Sound and effects:** spatial audio with hydraulic strain under load, plus dust, chips, splinters, glass dust and sparks.
+- **18 crushable objects**, from cans and bricks to eggs, watermelons and laptops, each failing in its own way: shattering, crumpling, splintering, tearing or bursting.
+- **Configurable press:** ram speed, force limit, four heads and three bed fixtures.
+- **Slow motion and replay** of the last crush from any angle.
+- **Scene building** with snapping, stacking, undo and redo, and scenes saved in your browser.
+- **Spatial audio** and particle effects.
 
 ## Shortcuts
 
@@ -36,7 +34,7 @@ On touch screens, hold a catalogue item to drag it onto the bed, drag with one f
 
 ## Run locally
 
-Use Node.js LTS and pnpm. Run these commands from the project directory, then open the URL printed by Vite.
+Use node and pnpm. Run these commands from the project directory, then open the URL printed by Vite.
 
 ```sh
 pnpm install
