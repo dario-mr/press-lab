@@ -84,6 +84,29 @@ it('rejects overlapping or out-of-bounds placements and makes room for extra obj
   expect(simulation.workpieces.size).toBe(5)
 })
 
+it('narrows speculative contacts only while loading a multi-shell scene', () => {
+  function predictionDistance() {
+    const world = World.restoreSnapshot(simulation.saveScene().bytes)
+    try {
+      return world.integrationParameters.normalizedPredictionDistance
+    } finally {
+      world.free()
+    }
+  }
+
+  const cans = [-0.4, 0.4].map(x => spawn('can', { x, z: 0 }))
+  run(120)
+  const normal = predictionDistance()
+  simulation.move('lower')
+  run(260)
+  expect(predictionDistance()).toBeLessThan(normal)
+  for (const can of cans) expect(can.height!).toBeLessThan(0.8)
+
+  simulation.move('raise')
+  run(120)
+  expect(predictionDistance()).toBe(normal)
+})
+
 it.each([
   { id: 'ball', offset: 0.49, speed: 1 },
   { id: 'can', offset: 0.325, speed: 1.5 },

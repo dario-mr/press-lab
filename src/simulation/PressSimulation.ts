@@ -38,7 +38,7 @@ export class PressSimulation {
   private trial: ReturnType<typeof createTrial>
   private readonly events: EventQueue
   private experiment = false
-  private crossingRecovery?: { world: World; enabled: boolean }
+  private shellContacts?: { world: World; mode: 'idle' | 'single' | 'crowded' }
   private draft?: PlacementDraft
   private revision = 0
   private readonly history = new SceneHistory()
@@ -678,23 +678,33 @@ export class PressSimulation {
 
   // Recovery untangles a shell while the platen folds or holds it. Elsewhere it can keep fighting
   // a crossing it cannot resolve, which shows as endless vibration, so it only runs under contact.
-  private updateCrossingRecovery() {
+  private updateShellContacts() {
     const { world } = this.trial
     const loadGap = this.press.gap - 0.03
-    let enabled = false
+    let shells = 0
+    let loaded = false
     for (const { definition, surface } of this.workpieces.values()) {
       if (definition.representation !== 'thin-shell' || !definition.crossingRecovery) continue
-      if (surface && surface.maxY >= loadGap) enabled = true
+      if (!surface) continue
+      shells++
+      if (surface.maxY >= loadGap) loaded = true
     }
-    if (this.crossingRecovery?.world === world && this.crossingRecovery.enabled === enabled) return
-    setCrossingRecovery(world, enabled)
-    this.crossingRecovery = { world, enabled }
+    const mode = !loaded ? 'idle' : shells > 1 ? 'crowded' : 'single'
+    const previous = this.shellContacts
+    if (previous?.world === world && previous.mode === mode) return
+    // Predict one tick of nominal platen travel when several shells can fold together.
+    // The usual 20 mm margin generates many speculative contacts between nearby folds.
+    world.integrationParameters.normalizedPredictionDistance = mode === 'crowded'
+      ? pressSettings.speed.initial * fixedStep
+      : 0.02
+    setCrossingRecovery(world, loaded)
+    this.shellContacts = { world, mode }
   }
 
   private step() {
     this.updateReplay()
     this.steps++
-    this.updateCrossingRecovery()
+    this.updateShellContacts()
     const { singleLoad, fractured } = stepCompression(this.trial, this.events, this.substeps)
     this.debris.observe(this.workpieces.values(), this.press.command !== 'stop' || this.cycleActive)
     this.contactLoad = singleLoad
