@@ -1,7 +1,10 @@
 import {
-  BufferGeometry, Float32BufferAttribute, Group, LineDashedMaterial, LineSegments, MathUtils,
-  Plane, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Intersection, type Object3D,
+  Group, MathUtils, Plane, Raycaster, Vector2, Vector3,
+  type InterleavedBufferAttribute, type PerspectiveCamera, type Intersection, type Object3D,
 } from 'three'
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import type { RefObject } from 'react'
 import { workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
@@ -37,12 +40,14 @@ const threshold = 4
 export class SandboxInteraction {
   readonly pivot = new Group()
   snapping = false
-  readonly guides = new LineSegments(
-    new BufferGeometry()
-      .setAttribute('position', new Float32BufferAttribute(new Float32Array(12), 3))
-      .setAttribute('lineDistance', new Float32BufferAttribute(new Float32Array(4), 1)),
-    new LineDashedMaterial({ color: '#ffca52', dashSize: 0.06, gapSize: 0.025, depthTest: false, depthWrite: false, transparent: true, toneMapped: false }),
-  )
+  // Screen-space wide lines: WebGL ignores the width of plain GL lines.
+  readonly guides = new LineSegments2(
+    new LineSegmentsGeometry().setPositions(new Float32Array(12)),
+    new LineMaterial({
+      color: '#ffd84a', linewidth: 3.5, dashed: true, dashSize: 0.08, gapSize: 0.035,
+      depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
+    }),
+  ).computeLineDistances()
   private readonly blockedMarker = document.createElement('span')
   private readonly ray = new Raycaster()
   private readonly pointer = new Vector2()
@@ -321,13 +326,14 @@ export class SandboxInteraction {
       return
     }
     const { geometry } = this.guides
-    const { position, lineDistance } = geometry.attributes
+    const positions = (geometry.attributes.instanceStart as InterleavedBufferAttribute).data
+    const distances = (geometry.attributes.instanceDistanceStart as InterleavedBufferAttribute).data
     for (const [i, point] of snapped.guides.entries()) {
-      position.setXYZ(i, point.x, point.y + target.position.y - pose.position.y, point.z)
-      if (i % 2) lineDistance.setX(i, point.distanceTo(snapped.guides[i - 1]))
+      positions.array.set([point.x, point.y + target.position.y - pose.position.y, point.z], i * 3)
+      if (i % 2) distances.array[i] = point.distanceTo(snapped.guides[i - 1])
     }
-    position.needsUpdate = lineDistance.needsUpdate = true
-    geometry.setDrawRange(0, snapped.guides.length)
+    positions.needsUpdate = distances.needsUpdate = true
+    geometry.instanceCount = snapped.guides.length / 2
     this.guides.visible = true
     this.show(target)
   }

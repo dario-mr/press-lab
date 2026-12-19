@@ -123,6 +123,7 @@ export class WorkpieceInstance {
       handles: this.handles, rest: this.surface?.restPositions,
       spawnPose: copyPose(this.spawnPose), placement: copyPose(this.placement),
       buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
+      yolk: this.yolk && { ...this.yolk },
       fragments: this.rigidFragments?.map(({ body, collider, geometry }) => ({
         body: body.handle, collider: collider.handle, index: cells!.indexOf(geometry),
       })),
@@ -137,6 +138,7 @@ export class WorkpieceInstance {
     instance.shellBuckled = state.buckled
     instance.crackExtent = state.cracking
     instance.secondsAboveThreshold = state.loadedFor
+    instance.yolk = state.yolk
     if (state.fragments) {
       const cells = definition.representation === 'rigid' && definition.fracturePattern?.flatMap(flatten)
       instance.rigidFragments = state.fragments.map(({ body, collider, index }) => {
@@ -158,6 +160,8 @@ export class WorkpieceInstance {
 
   // Restoring existing debris must not replay its fracture effects.
   restoredFragments?: readonly RigidFragment[]
+  // Where a broken egg's yolk settled, so it survives undo and saved scenes.
+  yolk?: { x: number; y: number; z: number }
 
   get lastPlacement() { return this.placement }
   get damaged() {

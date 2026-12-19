@@ -8,9 +8,9 @@ import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import { floorY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 
-type Kind = 'dust' | 'chip' | 'glass' | 'spark' | 'juice' | 'splinter'
+type Kind = 'dust' | 'chip' | 'glass' | 'spark' | 'juice' | 'splinter' | 'yolk'
 interface Spray {
-  kind: Kind
+  kind: Exclude<Kind, 'yolk'>
   count: number
   color: string
 }
@@ -81,6 +81,7 @@ const ranges = {
 export class FractureParticles {
   readonly particles: Particle[] = []
   private readonly seen = new WeakMap<WorkpieceInstance, readonly RigidFragment[]>()
+  private readonly yolks = new WeakSet<WorkpieceInstance>()
 
   advance(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, dt: number) {
     const particles = this.particles
@@ -103,9 +104,10 @@ export class FractureParticles {
       }
       if (pos.y < floor) {
         pos.y = floor
-        if (p.kind === 'juice') {
+        if (p.kind === 'juice' || p.kind === 'yolk') {
           p.landedAt = p.age
           p.velocity.setScalar(0)
+          if (p.kind === 'yolk') p.owner.yolk = { x: pos.x, y: pos.y, z: pos.z }
           continue
         }
         p.velocity.y = Math.abs(p.velocity.y) * 0.32
@@ -117,6 +119,10 @@ export class FractureParticles {
     // material, even if several shards split between rendered frames.
     for (const piece of pieces.values()) {
       const current = piece.fragments
+      if (piece.definition.id === 'egg' && current && !this.yolks.has(piece)) {
+        this.yolks.add(piece)
+        particles.push(yolk(piece, current))
+      }
       const palette = sprays[piece.definition.id]
       const previous = this.seen.get(piece) ?? piece.restoredFragments
       if (!palette || !current || previous === current) continue
@@ -148,7 +154,24 @@ export class FractureParticles {
         }
       }
     }
-    return particles.length
+    // A settled yolk stays for good, but needs no further frames.
+    return particles.filter(p => p.kind !== 'yolk' || p.landedAt === undefined).length
+  }
+}
+
+// One permanent yolk per broken egg. It drops from the shell's centre,
+// or reappears where it settled when the scene is restored.
+function yolk(owner: WorkpieceInstance, fragments: readonly RigidFragment[]): Particle {
+  const position = new Vector3()
+  if (owner.yolk) position.copy(owner.yolk)
+  else {
+    for (const { body } of fragments) position.add(body.translation())
+    position.divideScalar(fragments.length)
+  }
+  return {
+    owner, kind: 'yolk', age: 0, lifetime: Infinity, landedAt: owner.yolk ? -1 : undefined,
+    position, velocity: new Vector3(0, -0.5, 0), color: new Color('#ff8400'),
+    size: 0.15 * (owner.definition.size?.factor ?? 1), spin: 0,
   }
 }
 
@@ -192,13 +215,16 @@ export class ParticleDisplay {
   private readonly juice = new InstancedMesh(new SphereGeometry(1, 10, 7), new MeshStandardMaterial({
     roughness: 0.14,
   }), capacity)
+  private readonly yolks = new InstancedMesh(new SphereGeometry(1, 28, 14), new MeshStandardMaterial({
+    roughness: 0.12,
+  }), capacity)
   private readonly splinters = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({
     roughness: 0.94,
   }), capacity)
   private readonly sparks = new InstancedMesh(new TetrahedronGeometry(1), new MeshBasicMaterial({
     blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
   }), capacity)
-  private readonly batches = { juice: this.juice, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks }
+  private readonly batches = { yolk: this.yolks, juice: this.juice, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks }
 
   constructor() {
     for (const mesh of Object.values(this.batches)) {
@@ -223,6 +249,11 @@ export class ParticleDisplay {
         object.quaternion.copy(camera.quaternion)
         object.scale.setScalar(p.size * (0.45 + 1.65 * t))
         mesh.geometry.attributes.opacity.setX(i, 0.49 * (1 - t) ** 2)
+      } else if (p.kind === 'yolk') {
+        // Half the sphere sits below the surface, leaving a low glossy dome.
+        const settle = p.landedAt === undefined ? 0 : Math.min(1, (p.age - p.landedAt) / 0.15)
+        object.rotation.set(0, 0, 0)
+        object.scale.set(size * (1 + 0.3 * settle), size * (1 - 0.5 * settle), size * (1 + 0.3 * settle))
       } else if (p.kind === 'juice' && p.landedAt !== undefined) {
         const spread = size * (1 + 2.2 * Math.min(1, (p.age - p.landedAt) / 0.09))
         object.rotation.set(0, p.spin, 0)

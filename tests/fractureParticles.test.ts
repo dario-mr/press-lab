@@ -19,7 +19,7 @@ it.each([
   ['laptop', []],
   ['glass', ['glass', 'dust']],
   ['melon', ['juice']],
-  ['egg', ['juice', 'chip']],
+  ['egg', ['juice', 'chip', 'yolk']],
   ['apple', ['juice']],
   ['mug', ['chip']],
   ['bulb', ['glass', 'dust']],
@@ -75,4 +75,23 @@ it('stops juice on the bed without bouncing and eventually releases the batch', 
   expect(drop.position).toEqual(landed)
   for (let i = 0; i < 350; i++) advance()
   expect(advance()).toBe(0)
+})
+
+it('keeps an egg yolk where it settled, across later frames and a restored scene', () => {
+  const effects = new FractureParticles()
+  const piece = simulation.spawn('egg', { x: 0, z: 0 })!
+  piece.observeCompression(1e5, 1)
+  const advance = () => effects.advance(simulation.workpieces, simulation.plateY, fixedStep)
+  advance()
+  for (let i = 0; i < 400; i++) advance()
+  expect(advance()).toBe(0)
+  const yolk = effects.particles.find(p => p.kind === 'yolk')!
+  expect(yolk.landedAt).toBeDefined()
+  expect(piece.yolk).toEqual({ x: yolk.position.x, y: yolk.position.y, z: yolk.position.z })
+  expect(piece.saveState().yolk).toEqual(piece.yolk)
+
+  const restored = new FractureParticles()
+  piece.restoredFragments = piece.fragments
+  expect(restored.advance(simulation.workpieces, simulation.plateY, fixedStep)).toBe(0)
+  expect(restored.particles.map(p => [p.kind, p.position])).toEqual([['yolk', yolk.position]])
 })
