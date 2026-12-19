@@ -102,9 +102,7 @@ export default function App() {
   }
 
   function clearScene() {
-    interaction.current?.cancel()
-    interaction.current?.select()
-    simulation?.clear()
+    interaction.current?.clearScene()
     refresh()
   }
 

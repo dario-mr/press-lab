@@ -96,7 +96,7 @@ function DeformableMesh({ surface, definition, selected }: {
         Mesh.prototype.raycast.call(this, ...args)
       }}>
       <primitive attach="material" object={material} />
-      {selected && <mesh geometry={geometry} raycast={() => null} frustumCulled={false}>
+      {selected && <mesh geometry={geometry} raycast={() => null} frustumCulled={false} userData={{ outline: true }}>
         <meshBasicMaterial color="#ffca52" side={BackSide} toneMapped={false} onBeforeCompile={expandSilhouette} />
       </mesh>}
     </mesh>
@@ -167,6 +167,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
     stepping.current = running
     soundEngine.update(simulation.machineSound, simulation.drainSoundEvents(), camera.matrixWorld)
     if (simulation.sceneRevision !== before) updateMeshTopology()
+    if (controller.vortex.update(delta, simulation.press)) invalidate()
     controller.updateCamera()
     controller.updatePivot()
   }, -2)
@@ -199,6 +200,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
         })}
       </group>
       <group ref={previews} />
+      <primitive object={controller.vortex.group} />
       <primitive object={controller.guides} />
       <primitive object={controller.pivot} />
       {gizmoVisible && <Gizmo interaction={controller} mode={gizmoMode} snapping={snapping} />}

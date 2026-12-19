@@ -6,12 +6,14 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import type { RefObject } from 'react'
+import { soundEngine } from '../audio/SoundEngine'
 import { workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { alignPlacement } from '../simulation/alignment'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, supportedBottom, type PlacementDraft } from '../simulation/placementDraft'
 import { floorY, plateHalfWidth } from '../simulation/rig.mjs'
+import { VacuumVortex, vortexMouth } from '../rendering/vacuumVortex'
 import { disposePreview, materialLayers, previewMesh } from '../rendering/workpieceVisual'
 
 export type GizmoMode = 'translate' | 'rotate' | 'scale'
@@ -61,6 +63,7 @@ export class SandboxInteraction {
   private drag?: Drag
   private selection: number[] = []
   private get selectedId() { return this.selection.at(-1) }
+  readonly vortex = new VacuumVortex()
 
   constructor(
     private readonly simulation: PressSimulation,
@@ -93,6 +96,7 @@ export class SandboxInteraction {
     return () => {
       this.pressed = undefined
       this.finish(false, false)
+      this.vortex.cancel()
       this.guides.geometry.dispose()
       this.guides.material.dispose()
       this.blockedMarker.remove()
@@ -124,6 +128,18 @@ export class SandboxInteraction {
     const distance = MathUtils.clamp(radius * 1.35 / (Math.sin(halfAngle) * Math.min(1, this.camera.aspect)), 1.8, 20)
     const offset = this.camera.position.clone().sub(orbit.target).setLength(distance)
     this.moveCamera(center.clone().add(offset), center)
+  }
+
+  clearScene() {
+    this.cancel()
+    this.select()
+    if (this.simulation.replaying) return
+    const source = this.workpieces.current
+    // Copy the pieces before the simulation lets them go.
+    const seconds = source ? this.vortex.start(source) : 0
+    this.simulation.clear()
+    if (seconds) soundEngine.vacuum(seconds, vortexMouth)
+    this.invalidate()
   }
 
   resetCamera() {

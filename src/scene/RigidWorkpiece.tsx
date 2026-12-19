@@ -77,7 +77,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'}
       hold={() => workpiece.lifecycle === 'fractured' && !fragmentsShown.current} geometry={geometry}>
       <primitive attach="material" object={material} />
-      {selected && <mesh raycast={() => null} geometry={definition.id === 'crate' ? undefined : geometry} scale={1.028}>
+      {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={definition.id === 'crate' ? undefined : geometry} scale={1.028}>
         {definition.id === 'crate' && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
         <meshBasicMaterial color="#ffca52" side={BackSide} toneMapped={false} />
       </mesh>}
