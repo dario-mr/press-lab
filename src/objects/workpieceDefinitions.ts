@@ -8,7 +8,7 @@ import {
 } from './colliders'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  aluminium, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, softRubber, springSteel, stoneware,
+  aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -282,7 +282,7 @@ const definitions = Object.freeze({
     category: 'food', dimensions: appleSize, mass: 1.05,
     appearance: { color: '#c71d16', fractureColor: '#ffe8b1', metalness: 0, roughness: 0.33 },
     defaultPose: upright(appleSize.height / 2),
-    ...rind,
+    ...appleSkin,
     geometry: 'apple',
     collider: profileCollider('apple'),
     press: { minGap: 0.025, cycle: { label: 'Run apple test' } },

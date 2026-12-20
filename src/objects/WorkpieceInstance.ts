@@ -1,5 +1,5 @@
 import { foldDamage } from './foldDamage'
-import type { World } from '@dimforge/rapier3d-compat'
+import type { Collider, World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
@@ -145,9 +145,9 @@ export class WorkpieceInstance {
     instance.crackExtent = state.cracking
     instance.secondsAboveThreshold = state.loadedFor
     instance.yolk = state.yolk
+    instance.impact = state.impact
     if (state.fragments) {
       if (!state.impact) throw new Error('Missing fracture contact')
-      instance.impact = state.impact
       const cut = contactFracture(definition, state.impact)
       instance.cutDefinition = cut
       const cells = cut.representation === 'rigid' && cut.fracturePattern?.flatMap(flatten)
@@ -181,6 +181,7 @@ export class WorkpieceInstance {
   get lifecycle() { return this.state }
   get physics() { return this.binding }
   get surface() { return this.renderSurface }
+  get rindContact() { return !this.fragments ? this.impact : undefined }
   get cracking() { return this.crackExtent }
   get fragments() { return this.rigidFragments }
 
@@ -219,10 +220,27 @@ export class WorkpieceInstance {
     }
   }
 
+  private get compressedHeight() {
+    const definition = this.definition
+    const limit = definition.representation === 'rigid' ? definition.material.fracture?.compressionBeforeSplit : undefined
+    return definition.dimensions.height * (1 - (limit ?? 0) * this.crackExtent)
+  }
+
+  private compressFruit(collider: Collider) {
+    const definition = this.definition
+    if (definition.representation !== 'rigid') return
+    const height = this.compressedHeight
+    if (definition.geometry === 'sphere') collider.setRadius(height / 2)
+    // Keep the apple's shaped shoulders and circular foot as it shortens.
+    else collider.setShape(definition.collider({ ...definition.dimensions, height }))
+  }
+
   get height() {
     const surface = this.renderSurface
     if (surface) return surface.maxY - surface.minY
-    if (this.binding?.kind === 'rigid') return this.definition.dimensions.height
+    if (this.binding?.kind === 'rigid') {
+      return this.compressedHeight
+    }
   }
 
   get canResize() {
@@ -244,6 +262,7 @@ export class WorkpieceInstance {
       physics.collider.setMass(definition.mass)
       physics.body.recomputeMassPropertiesFromColliders()
       this.currentDefinition = definition
+      if (this.rindContact) this.compressFruit(physics.collider)
       this.reposition(pose)
       return true
     }
@@ -349,13 +368,21 @@ export class WorkpieceInstance {
     // permanently weakens the remaining section, even after unloading.
     const threshold = fracture.forceThreshold * (1 - 0.1 * this.crackExtent)
     this.secondsAboveThreshold = force >= threshold ? this.secondsAboveThreshold + dt : 0
+    const previous = this.crackExtent
     const progress = this.secondsAboveThreshold / fracture.sustainedSeconds
     this.crackExtent = Math.min(1, Math.max(this.crackExtent, (progress - 0.15) / 0.85))
-    if (this.secondsAboveThreshold < fracture.sustainedSeconds) return
+    if (progress < 1 && (!fracture.compressionBeforeSplit || this.crackExtent <= previous)) return
 
     const impact = contact?.() ?? {
       head: 'flat', point: [0, 0, 0], rotation: new Quaternion().copy(physics.body.rotation()).invert().toArray(),
     } satisfies ToolContact
+    if (progress < 1) {
+      // The rind yields before rupture. Reduce the support height so
+      // the ram can follow the indentation without losing the load.
+      this.impact = impact
+      this.compressFruit(physics.collider)
+      return
+    }
     const cut = contactFracture(definition, impact)
     if (cut.representation !== 'rigid' || !cut.fracturePattern) throw new Error('Missing fracture geometry')
     const fragments = createFragments(this.world, physics.body, cut.fracturePattern, definition.material)

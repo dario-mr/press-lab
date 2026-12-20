@@ -1,3 +1,5 @@
+import { dentFruit } from '../src/rendering/fruitDent'
+import { rigidDisplayGeometry } from '../src/rendering/workpieceVisual'
 import { cartonModel } from '../src/rendering/carton'
 import { init } from '@dimforge/rapier3d-compat'
 import { Box3, type BufferAttribute, Quaternion, Vector3 } from 'three'
@@ -360,6 +362,52 @@ it('keeps cardboard panels upright after a drop and while the press is idle', ()
   for (let i = 1; i < skin; i += 3) if (restPositions[i] > height - 0.001) lid.push(positions[i])
   expect(lid.length).toBeGreaterThan(20)
   expect(Math.max(...lid) - Math.min(...lid)).toBeLessThan(0.005)
+})
+
+it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('compresses the apple by about 6% under the %s before splitting', head => {
+  simulation.setHead(head)
+  const apple = place('apple')
+  const height = apple.height!
+  let compressed = height
+  simulation.move('lower')
+  for (let i = 0; i < 500 && !apple.fragments; i++) {
+    simulation.advance(fixedStep)
+    if (!apple.rindContact) continue
+    expect(apple.rindContact.head).toBe(head)
+    expect(apple.height!).toBeLessThanOrEqual(compressed)
+    compressed = apple.height!
+  }
+  expect(1 - compressed / height).toBeCloseTo(0.06, 2)
+  expect(apple.lifecycle).toBe('fractured')
+  expect(apple.fragments!.reduce((mass, part) => mass + part.body.mass(), 0)).toBeCloseTo(apple.definition.mass, 4)
+})
+
+it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('indents the melon under the %s before it splits', head => {
+  simulation.setHead(head)
+  const piece = place('melon')
+  const diameter = piece.definition.dimensions.height
+  const skin = rigidDisplayGeometry(piece.definition)
+  piece.observeCompression(100, 1)
+  expect(piece.height).toBe(diameter)
+  let yieldingTicks = 0
+  simulation.move('lower')
+  for (let i = 0; i < 500 && !piece.fragments; i++) {
+    simulation.advance(fixedStep)
+    const contact = piece.rindContact
+    if (!contact) continue
+    yieldingTicks++
+    expect(contact.head).toBe(head)
+    expect(piece.loadCollider!.radius() * 2).toBeCloseTo(piece.height!, 5)
+    dentFruit(skin, contact, diameter / 2, piece.height!, 1)
+  }
+  expect(yieldingTicks * fixedStep).toBeGreaterThan(0.2)
+  skin.computeBoundingBox()
+  const bounds = skin.boundingBox!
+  expect(bounds.min.y).toBeGreaterThan(-diameter * 0.46)
+  expect(bounds.max.y).toBeLessThan(diameter * 0.49)
+  expect(bounds.max.x).toBeGreaterThan(diameter / 2)
+  expect(piece.lifecycle).toBe('fractured')
+  skin.dispose()
 })
 
 it.each(['glass', 'melon'] as const)('breaks %s pieces again under continued pressure', id => {

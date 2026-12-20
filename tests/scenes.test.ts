@@ -139,3 +139,18 @@ it('keeps a crushed can until there is room for a fresh one', () => {
   expect(fresh.damage?.totalPlasticStrain).toBe(0)
   expect(sim.workpieces.size).toBe(1)
 })
+
+it.each(['melon', 'apple'] as const)('restores a dented %s before the first split', id => {
+  const fruit = sim.spawn(id, { x: 0, z: 0 })!
+  fruit.observeCompression(600, 0.22, () => ({
+    head: 'wedge', point: [0.04, 0.46, 0], rotation: [0, 0, 0, 1],
+  }))
+  const height = fruit.height!
+  expect(height).toBeLessThan(fruit.definition.dimensions.height)
+  const scene = structuredClone(sim.saveScene())
+  sim.clear()
+  expect(sim.loadScene(scene)).toBe(true)
+  expect(sim.workpiece?.rindContact).toEqual(fruit.rindContact)
+  expect(sim.workpiece?.height).toBe(height)
+  if (id === 'melon') expect(sim.workpiece?.loadCollider?.radius()).toBeCloseTo(height / 2, 5)
+})

@@ -36,7 +36,7 @@ function transmittedImpulse({ world, plateCollider, controller }: Trial, collide
   return impulse
 }
 
-// Read the contact patch only on the tick a tool actually breaks a body.
+// Read the contact patch when a rind yields or a tool breaks a body.
 // Rapier solver contacts are world-space, including contacts inside compound cores.
 function toolContact({ world, controller, plate }: Trial, collider: Collider, scale: number): ToolContact | undefined {
   const { head, headCollider } = controller

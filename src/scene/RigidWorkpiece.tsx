@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'rea
 import { BackSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import { dentFruit } from '../rendering/fruitDent'
 import { fragmentBatches } from '../rendering/fractureDisplay'
 import { applyWorkpieceFinish } from '../rendering/workpieceFinish'
 import { materialLayers, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
@@ -38,7 +39,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
 }) {
   const { definition, fractureDefinition } = workpiece
   const fragments = workpiece.fragments
-  const geometry = useMemo(() => rigidDisplayGeometry(definition), [definition])
+  const geometry = useMemo(() => rigidDisplayGeometry(definition), [definition, workpiece])
   const material = useMemo(() => workpieceMaterial(definition), [definition])
   const pattern = fractureDefinition.representation === 'rigid' ? fractureDefinition.fracturePattern : undefined
   const fragmentMaterial = useMemo(() => {
@@ -53,7 +54,14 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   // Build the batch once the physics step has resolved the contact geometry.
   const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial),
     [fragmentMaterial, fractureDefinition])
+  const lastDent = useRef<{ geometry: BufferGeometry, height: number } | undefined>(undefined)
   useFrame(() => {
+    const contact = workpiece.rindContact
+    const height = workpiece.height
+    if (contact && height && (lastDent.current?.geometry !== geometry || lastDent.current.height !== height)) {
+      dentFruit(geometry, contact, definition.dimensions.height / 2, height, definition.size?.factor ?? 1)
+      lastDent.current = { geometry, height }
+    }
     if (workpiece.fragments && fractureDefinition === workpiece.fractureDefinition) display?.update(workpiece.fragments)
   })
   const fragmentsShown = useRef(false)
