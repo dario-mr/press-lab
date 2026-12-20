@@ -12,10 +12,8 @@ it('batches successive glass fractures, settles a pile and resumes on the next s
   simulation.resetExperiment()
   const bottles = [-0.68, 0, 0.68].map(x => simulation.spawn('glass', { x, z: 0.35 })!)
   const bottle = bottles[0]
-  const display = fragmentBatches(bottle.definition, materials)!
+  let display: ReturnType<typeof fragmentBatches>
   try {
-    expect(display.group.children).toHaveLength(2)
-    const cuts = display.group.children[1] as BatchedMesh
     let previous = bottle.fragments
     let changes = 0
     for (let tick = 0; tick < 665; tick++) {
@@ -23,6 +21,9 @@ it('batches successive glass fractures, settles a pile and resumes on the next s
       simulation.advance(fixedStep)
       const fragments = bottle.fragments
       if (!fragments || previous === fragments) continue
+      display ??= fragmentBatches(bottle.fractureDefinition, materials)!
+      expect(display.group.children).toHaveLength(2)
+      const cuts = display.group.children[1] as BatchedMesh
       display.update(fragments)
       const ids = Array.from({ length: cuts.instanceCount }, (_, id) => id)
       expect(ids.filter(id => cuts.getVisibleAt(id))).toHaveLength(fragments.length)
@@ -37,7 +38,7 @@ it('batches successive glass fractures, settles a pile and resumes on the next s
     simulation.move('lower')
     expect(simulation.advance(fixedStep)).toBeGreaterThan(0)
   } finally {
-    display.dispose()
+    display?.dispose()
     materials.forEach(material => material.dispose())
     simulation.dispose()
   }

@@ -1,14 +1,12 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { canDiameter, canHeight, canSurface } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
-import { cartonSize, cartonSurface, cratePattern, laptopPattern } from './catalogueSolids'
-import { concreteCores, createCoredBrickFracture } from './brickCores'
+import { cartonSize, cartonSurface } from './catalogueSolids'
 import {
-  ballCollider, boxCollider, brickCollider, bulbCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
+  ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
-import { createCuboidFracture, scaleFragment, type FragmentGeometry } from './cuboidFracture'
-import { applePattern, glassPattern, melonPattern, profilePattern } from './curvedFracture'
+import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
   aluminium, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
@@ -70,9 +68,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly geometry: 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly collider: Collider
-    readonly variant?: number
     readonly fracturePattern?: readonly FragmentGeometry[]
-    readonly makePattern?: (size: DefinitionMetadata['dimensions'], variant: number) => readonly FragmentGeometry[]
   }
 )
 
@@ -88,22 +84,10 @@ const brickSize = Object.freeze({ width: 1.08, height: 0.48, depth: 0.63 })
 const spongeSize = Object.freeze({ width: 0.91, height: 0.2275, depth: 0.6083 })
 const tileSize = Object.freeze({ width: 0.96, height: 0.14, depth: 0.91 })
 
-const brickPattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
-  createCoredBrickFracture(size, 100822 + variant * 7919)
-const tilePattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
-  createCuboidFracture(size, 62483 + variant * 7919, 24, [], true)
-
 const glassSize = Object.freeze({ width: 0.53, height: 1.29, depth: 0.53 })
 const crateSize = Object.freeze({ width: 1.08, height: 0.78, depth: 0.88 })
 const melonSize = Object.freeze({ width: 0.94, height: 0.94, depth: 0.94 })
 const shibaSize = Object.freeze({ width: 0.465, height: 1.25, depth: 1.176 })
-const eggPattern = profilePattern('egg')
-const bulbPattern = profilePattern('bulb')
-const mugPattern = profilePattern('mug')
-
-const concretePattern = (size: DefinitionMetadata['dimensions'], variant = 0) =>
-  createCoredBrickFracture(size, 8932 + variant * 7919, concreteCores)
-
 const eggSize = Object.freeze({ width: 0.52, height: 0.71, depth: 0.52 })
 const bulbSize = Object.freeze({ width: 0.54, height: 0.9, depth: 0.54 })
 const mugSize = Object.freeze({ width: 0.99, height: 0.84, depth: 0.75 })
@@ -158,8 +142,6 @@ const definitions = Object.freeze({
     geometry: 'cored-brick',
     collider: brickCollider,
     ...firedClay,
-    makePattern: brickPattern,
-    fracturePattern: brickPattern(brickSize),
   }),
   sponge: Object.freeze({
     id: 'sponge',
@@ -216,8 +198,6 @@ const definitions = Object.freeze({
     geometry: 'cuboid',
     collider: boxCollider,
     ...glazedCeramic,
-    makePattern: tilePattern,
-    fracturePattern: tilePattern(tileSize),
   }),
   glass: Object.freeze({
     id: 'glass', name: 'Glass bottle', catalogueName: 'Glass',
@@ -228,7 +208,6 @@ const definitions = Object.freeze({
     ...glass,
     geometry: 'glass',
     collider: glassCollider,
-    makePattern: glassPattern, fracturePattern: glassPattern(glassSize),
     press: { minGap: 0.025, cycle: { label: 'Run glass test' } },
   }),
   crate: Object.freeze({
@@ -240,7 +219,6 @@ const definitions = Object.freeze({
     ...pine,
     geometry: 'crate',
     collider: crateCollider,
-    makePattern: cratePattern, fracturePattern: cratePattern(crateSize),
     press: { minGap: 0.025, cycle: { label: 'Run crate test' } },
   }),
   carton: Object.freeze({
@@ -263,7 +241,6 @@ const definitions = Object.freeze({
     ...rind,
     geometry: 'sphere',
     collider: ballCollider,
-    makePattern: melonPattern, fracturePattern: melonPattern(melonSize),
     press: { minGap: 0.025, cycle: { label: 'Run melon test' } },
   }),
   egg: Object.freeze({
@@ -275,7 +252,6 @@ const definitions = Object.freeze({
     ...eggshell,
     geometry: 'egg',
     collider: profileCollider('egg'),
-    makePattern: eggPattern, fracturePattern: eggPattern(eggSize),
     press: { minGap: 0.025, cycle: { label: 'Run egg test' } },
   }),
   bulb: Object.freeze({
@@ -286,8 +262,7 @@ const definitions = Object.freeze({
     defaultPose: upright(bulbSize.height / 2),
     ...glass,
     geometry: 'bulb',
-    collider: bulbCollider,
-    makePattern: bulbPattern, fracturePattern: bulbPattern(bulbSize),
+    collider: profileCollider('bulb'),
     press: { minGap: 0.025, cycle: { label: 'Run bulb test' } },
   }),
   mug: Object.freeze({
@@ -299,7 +274,6 @@ const definitions = Object.freeze({
     ...stoneware,
     geometry: 'mug',
     collider: mugCollider,
-    makePattern: mugPattern, fracturePattern: mugPattern(mugSize),
     press: { minGap: 0.025, cycle: { label: 'Run mug test' } },
   }),
   apple: Object.freeze({
@@ -311,7 +285,6 @@ const definitions = Object.freeze({
     ...rind,
     geometry: 'apple',
     collider: profileCollider('apple'),
-    makePattern: applePattern, fracturePattern: applePattern(appleSize),
     press: { minGap: 0.025, cycle: { label: 'Run apple test' } },
   }),
   laptop: Object.freeze({
@@ -323,7 +296,6 @@ const definitions = Object.freeze({
     ...electronics,
     geometry: 'laptop',
     collider: laptopCollider,
-    makePattern: laptopPattern, fracturePattern: laptopPattern(laptopSize),
     press: { minGap: 0.025, cycle: { label: 'Run laptop test' } },
   }),
   concrete: Object.freeze({
@@ -335,7 +307,6 @@ const definitions = Object.freeze({
     ...concrete,
     geometry: 'cored-brick',
     collider: concreteCollider,
-    makePattern: concretePattern, fracturePattern: concretePattern(concreteSize),
     press: { minGap: 0.025, cycle: { label: 'Run concrete test' } },
   }),
   shiba: Object.freeze({

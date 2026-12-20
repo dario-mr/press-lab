@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Box3, BufferAttribute, BufferGeometry, Plane, Triangle, Vector3 } from 'three'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -13,7 +14,22 @@ const tolerance = 1e-6
 export function fragmentDisplayGeometry(
   model: BufferGeometry, fragment: FragmentGeometry, dimensions: WorkpieceDefinition['dimensions'], capMaterial: number,
   interiorOnly = false,
-) {
+): BufferGeometry {
+  if (fragment.parts) {
+    const sections = fragment.parts.map(part => {
+      const offset = new Vector3().copy(part.center).sub(fragment.center).multiplyScalar(fragmentHullScale)
+      return fragmentDisplayGeometry(model, part, dimensions, capMaterial, interiorOnly)
+        .translate(offset.x, offset.y, offset.z)
+    })
+    const merged = mergeGeometries(sections)
+    let offset = 0
+    for (const section of sections) {
+      for (const group of section.groups) merged.addGroup(offset + group.start, group.count, group.materialIndex)
+      offset += section.attributes.position.count
+      section.dispose()
+    }
+    return merged
+  }
   const { center, vertices, indices } = fragment
   const half = [dimensions.width / 2, dimensions.height / 2, dimensions.depth / 2]
   const points: Vector3[] = []
@@ -36,7 +52,9 @@ export function fragmentDisplayGeometry(
     normals.push(normal, normal, normal)
   }
 
-  const bounds = new Box3().setFromPoints(points).expandByScalar(tolerance)
+  // Imported skins may extend beyond the coarse collision profile. When
+  // only interior planes define the cut, keep the full exterior and UVs.
+  const bounds = interiorOnly ? undefined : new Box3().setFromPoints(points).expandByScalar(tolerance)
   const clipped = clipGeometry(model, planes, bounds)
   const surfaceCount = clipped.attributes.position.count
   const count = surfaceCount + caps.length

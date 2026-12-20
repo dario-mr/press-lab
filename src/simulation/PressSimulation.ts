@@ -4,7 +4,6 @@ import { SimulationClock } from './SimulationClock'
 import { DebrisMonitor } from './DebrisMonitor'
 import { PressCycle } from './PressCycle'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { FractureVariants } from '../objects/fracturePatterns'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceDefinitions, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, occupiedBounds, type Placement } from './placement'
 import { bedFixtureIds, fixtureBounds, fixtureFloor, type BedFixture } from './bedFixtures'
@@ -43,7 +42,6 @@ export class PressSimulation {
   private draft?: PlacementDraft
   private revision = 0
   private readonly history = new SceneHistory()
-  private readonly patterns = new FractureVariants()
   private readonly stroke = new PressCycle()
   private readonly clock = new SimulationClock()
   private readonly debris = new DebrisMonitor()
@@ -79,7 +77,7 @@ export class PressSimulation {
   }
 
   private restore(scene: SceneState) {
-    const next = restoreScene(scene, this.patterns)
+    const next = restoreScene(scene)
     const previous = this.trial
     this.trial = next
     this.plateY = next.plate.translation().y
@@ -108,7 +106,7 @@ export class PressSimulation {
       head, fixture, speed, force: maxForce,
       pieces: Array.from(this.workpieces.values(), ({ definition, lastPlacement }) => ({
         id: definition.id, scale: definition.size?.factor ?? 1,
-        variant: definition.representation === 'rigid' ? definition.variant ?? 0 : 0, pose: lastPlacement,
+        pose: lastPlacement,
       })),
     }
   }
@@ -119,8 +117,8 @@ export class PressSimulation {
     const before = this.saveScene()
     try {
       this.replaceTrial('empty', true, { ...scene, maxForce: scene.force })
-      for (const { id, scale, variant, pose } of scene.pieces) {
-        this.addWorkpiece(scaledWorkpiece(workpieceDefinitions[id], scale), pose, variant)
+      for (const { id, scale, pose } of scene.pieces) {
+        this.addWorkpiece(scaledWorkpiece(workpieceDefinitions[id], scale), pose)
       }
     } catch (error) {
       this.restore(before)
@@ -232,8 +230,8 @@ export class PressSimulation {
     return this.addWorkpiece(definition, pose)
   }
 
-  private addWorkpiece(definition: WorkpieceDefinition, pose: WorkpiecePose, variant?: number) {
-    const instance = WorkpieceInstance.spawn(this.trial.world, this.patterns.forPlacement(definition, variant), pose)
+  private addWorkpiece(definition: WorkpieceDefinition, pose: WorkpiecePose) {
+    const instance = WorkpieceInstance.spawn(this.trial.world, definition, pose)
     try {
       instance.activate()
       instance.synchronise()
@@ -636,7 +634,9 @@ export class PressSimulation {
         const { definition } = piece
         if (definition.representation !== 'rigid' || !definition.material.fracture) continue
         const { min, max } = occupiedBounds(piece)
-        if (max.y > closedGap * 1.5 || min.y < -0.01 || min.x > plateHalfWidth || max.x < -plateHalfWidth ||
+        // A narrow tool can reach the thin deck below the open display.
+        const reachesDeck = definition.geometry === 'laptop' && this.press.head !== 'flat'
+        if ((!reachesDeck && (max.y > closedGap * 1.5 || min.y < -0.01)) || max.y < 0 || min.x > plateHalfWidth || max.x < -plateHalfWidth ||
             min.z > 1 || max.z < -1) continue
         gap = Math.min(gap, definition.press?.minGap ?? closedGap)
       }

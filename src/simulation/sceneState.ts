@@ -1,11 +1,10 @@
 import { version, World, type PrismaticImpulseJoint } from '@dimforge/rapier3d-compat'
-import type { FractureVariants } from '../objects/fracturePatterns'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefinitions'
 import { PressController } from './PressController'
 import type { Trial } from './trial'
 
-export const sceneFormat = 5
+export const sceneFormat = 9
 
 export function captureScene(trial: Trial) {
   const { world, plate, plateCollider, joint, controller, workpieces } = trial
@@ -22,7 +21,7 @@ export function captureScene(trial: Trial) {
 export type SceneState = ReturnType<typeof captureScene>
 
 // Build the replacement completely before disposing the visible scene.
-export function restoreScene(state: SceneState, patterns: FractureVariants): Trial {
+export function restoreScene(state: SceneState): Trial {
   if (state.format !== sceneFormat || state.engine !== version()) throw new Error('Incompatible scene version')
   const world = World.restoreSnapshot(state.bytes)
   try {
@@ -39,7 +38,7 @@ export function restoreScene(state: SceneState, patterns: FractureVariants): Tri
     controller.move('stop')
     const workpieces = new Map<number, WorkpieceInstance>()
     for (const saved of state.pieces) {
-      const base = patterns.forPlacement(workpieceDefinitions[saved.id], saved.variant)
+      const base = workpieceDefinitions[saved.id]
       const piece = WorkpieceInstance.fromState(world, scaledWorkpiece(base, saved.scale), saved)
       workpieces.set(piece.id, piece)
     }

@@ -174,7 +174,7 @@ it.each(['ball', 'can'] as const)('compresses the %s under a brick and keeps the
   simulation.move('lower')
   run(500)
   expect(soft.height).toBeLessThan(height * 0.86)
-  expect(brick.fragments).toHaveLength(workpieceDefinitions.brick.fracturePattern.length)
+  expect(brick.fragments!.length).toBeGreaterThan(40)
   expect(simulation.workpieces.get(soft.id)).toBe(soft)
   expect(soft.surface!.positions.every(Number.isFinite)).toBe(true)
 })
@@ -209,7 +209,7 @@ it('fractures a lower brick through a ball and solves contacts between its fragm
   }
   for (let i = 0; i < 500 && !brick.fragments; i++) run(1)
   const fragments = brick.fragments!
-  expect(fragments).toHaveLength(workpieceDefinitions.brick.fracturePattern.length)
+  expect(fragments).toHaveLength(40)
   // The press is still well above the cube, so the load reached it through the ball.
   expect(simulation.press.gap).toBeGreaterThan(workpieceDefinitions.brick.dimensions.height + 0.15)
 
@@ -219,16 +219,17 @@ it('fractures a lower brick through a ball and solves contacts between its fragm
   let contact = false
   for (let i = 0; i < 90 && !contact; i++) {
     run(1)
-    for (const fragment of fragments) {
+    for (const fragment of brick.fragments!) {
       world.contactPair(surface, fragment.collider, (manifold) => {
         contact ||= manifold.numSolverContacts() > 0
       })
     }
   }
   expect(contact).toBe(true)
+  const remaining = brick.fragments!
   const remove = vi.spyOn(world, 'removeRigidBody')
   expect(simulation.remove(brick.id)).toBe(true)
-  for (const { body } of fragments) expect(remove).toHaveBeenCalledWith(body)
+  for (const { body } of remaining) expect(remove).toHaveBeenCalledWith(body)
   expect(simulation.workpieces.get(ball.id)).toBe(ball)
   expect(ball.lifecycle).toBe('active')
   simulation.resetExperiment()

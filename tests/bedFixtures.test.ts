@@ -1,6 +1,6 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
-import { workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
+import { type WorkpieceId } from '../src/objects/workpieceDefinitions'
 import { bedFixtures, type BedFixture } from '../src/simulation/bedFixtures'
 import { occupiedBounds } from '../src/simulation/placement'
 import { closedGap } from '../src/simulation/PressController'
@@ -63,7 +63,8 @@ it.each<[BedFixture, boolean]>([['none', false], ['vblock', false], ['spikes', t
     sim.setMaxForce(700)
     lowerFully()
     run(60)
-    expect(brick.fragments?.length ?? 0).toBe(breaks ? workpieceDefinitions.brick.fracturePattern.length : 0)
+    if (breaks) expect(brick.fragments!.length).toBeGreaterThanOrEqual(40)
+    else expect(brick.fragments).toBeUndefined()
   })
 
 it('punches a tile through the ring die with the cylinder head', () => {

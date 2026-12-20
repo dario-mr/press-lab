@@ -67,7 +67,8 @@ it.each<[PressHead, boolean]>([['flat', false], ['cylinder', false], ['wedge', t
     sim.setMaxForce(700)
     sim.move('lower')
     for (let i = 0; i < 900 && !sim.workpiece!.fragments; i++) run(1)
-    expect(sim.workpiece!.fragments?.length ?? 0).toBe(breaks ? workpieceDefinitions.brick.fracturePattern.length : 0)
+    if (breaks) expect(sim.workpiece!.fragments!.length).toBeGreaterThan(1)
+    else expect(sim.workpiece!.fragments).toBeUndefined()
     if (!breaks) {
       const held = sim.snapshot()
       expect(held.phase).toBe('Force limited')

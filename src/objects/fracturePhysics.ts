@@ -1,5 +1,5 @@
 import {
-  CoefficientCombineRule, ColliderDesc, JointData, RigidBodyDesc,
+  CoefficientCombineRule, ColliderDesc, Compound, ConvexPolyhedron, JointData, RigidBodyDesc,
   type Collider, type RevoluteImpulseJoint, type RigidBody, type World,
 } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
@@ -27,6 +27,8 @@ export function createFragments(
   const centerOfMass = pattern.reduce((sum, cell) => sum.addScaledVector(cell.center, cell.volume), new Vector3())
     .divideScalar(volume).applyQuaternion(rotation).add(origin)
   const hinged = !parentCell && pattern[0]?.panel === 'deck'
+  const release = parentCell ? material.fracture?.secondaryReleaseRate ?? material.fracture?.releaseRate
+    : material.fracture?.releaseRate
   const created: RigidBody[] = []
 
   try {
@@ -37,18 +39,24 @@ export function createFragments(
 
       // Release stored compression radially. The mass-weighted offsets
       // cancel and each additional velocity is parallel to its offset.
-      if (!hinged) velocity.addScaledVector(offset, material.fracture?.releaseRate ?? 0)
-      const hull = Float32Array.from(geometry.vertices, (coordinate) => coordinate * (hinged ? 1 : fragmentHullScale))
-      const descriptor = ColliderDesc.convexHull(hull)
-      if (!descriptor) throw new Error('Could not create a convex fragment')
-      if (material.fracture?.releaseRate) descriptor.setFrictionCombineRule(CoefficientCombineRule.Min)
-      descriptor.setMass(density * geometry.volume)
-        .setFriction(material.fracture?.fragmentFriction ?? material.friction)
-        .setRestitution(material.restitution ?? 0)
+      if (!hinged) velocity.addScaledVector(offset, release ?? 0)
       const body = world.createRigidBody(RigidBodyDesc.dynamic()
         .setTranslation(position.x, position.y, position.z).setRotation(rotation)
         .setLinvel(velocity.x, velocity.y, velocity.z).setAngvel(angular).setCcdEnabled(true))
       created.push(body)
+      const clearance = hinged ? 1 : fragmentHullScale
+      const hull = (part: FragmentGeometry) => new ConvexPolyhedron(
+        Float32Array.from(part.vertices, coordinate => coordinate * clearance))
+      const shape = geometry.parts ? new Compound(
+        geometry.parts.map(hull),
+        geometry.parts.map(part => new Vector3().copy(part.center).sub(geometry.center).multiplyScalar(clearance)),
+        geometry.parts.map(() => new Quaternion()),
+      ) : hull(geometry)
+      const descriptor = new ColliderDesc(shape)
+      if (material.fracture?.releaseRate) descriptor.setFrictionCombineRule(CoefficientCombineRule.Min)
+      descriptor.setMass(density * geometry.volume)
+        .setFriction(material.fracture?.fragmentFriction ?? material.friction)
+        .setRestitution(material.restitution ?? 0)
       const collider = world.createCollider(descriptor, body)
       body.recomputeMassPropertiesFromColliders()
       return { geometry, body, collider }

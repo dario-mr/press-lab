@@ -362,26 +362,26 @@ it('keeps cardboard panels upright after a drop and while the press is idle', ()
   expect(Math.max(...lid) - Math.min(...lid)).toBeLessThan(0.005)
 })
 
-it.each(['glass', 'melon'] as const)('breaks %s pieces again under continued pressure across all variants', id => {
+it.each(['glass', 'melon'] as const)('breaks %s pieces again under continued pressure', id => {
   simulation.setSpeed(0.55)
-  for (let variant = 0; variant < 4; variant++) {
-    simulation.resetExperiment()
-    const piece = place(id)
-    simulation.move('lower')
-    const counts = new Set<number>()
-    for (let i = 0; i < 550; i++) {
-      simulation.advance(fixedStep)
-      if (piece.fragments) counts.add(piece.fragments.length)
-    }
-    const primary = workpieceDefinitions[id].fracturePattern
-    expect([...counts][0]).toBe(primary.length)
-    expect(counts.size).toBeGreaterThan(2)
-    const fragments = piece.fragments!
-    expect(fragments.length).toBeGreaterThan(primary.length)
-    expect(fragments.length).toBeLessThanOrEqual(primary.length * 4)
-    expect(fragments.reduce((sum, item) => sum + item.body.mass(), 0)).toBeCloseTo(piece.definition.mass, 4)
-    expect(fragments.every(item => Number.isFinite(item.body.translation().y))).toBe(true)
+  simulation.resetExperiment()
+  const piece = place(id)
+  simulation.move('lower')
+  const counts = new Set<number>()
+  for (let i = 0; i < 550; i++) {
+    simulation.advance(fixedStep)
+    if (piece.fragments) counts.add(piece.fragments.length)
   }
+  const cut = piece.fractureDefinition
+  if (cut.representation !== 'rigid') throw Error('Expected rigid body')
+  const primary = cut.fracturePattern!
+  expect([...counts][0]).toBe(primary.length)
+  expect(counts.size).toBeGreaterThan(2)
+  const fragments = piece.fragments!
+  expect(fragments.length).toBeGreaterThan(primary.length)
+  expect(fragments.length).toBeLessThanOrEqual(primary.length * 4)
+  expect(fragments.reduce((sum, item) => sum + item.body.mass(), 0)).toBeCloseTo(piece.definition.mass, 4)
+  expect(fragments.every(item => Number.isFinite(item.body.translation().y))).toBe(true)
 })
 
 it('squashes the rubber Shiba and recovers its shape after a manual stroke', () => {
@@ -413,26 +413,24 @@ it('squashes the rubber Shiba and recovers its shape after a manual stroke', () 
 }, 30_000)
 
 it.each(['egg', 'bulb', 'apple', 'mug', 'laptop', 'concrete'] as const)(
-  'builds valid collision hulls for every %s fracture variant', id => {
+  'builds valid collision hulls for %s under compression', id => {
     simulation.resetExperiment()
-    for (let variant = 0; variant < 4; variant++) {
-      const piece = simulation.spawn(id, { x: 0, z: 0 })!
-      piece.observeCompression(1e5, 1)
-      if (id === 'laptop') {
-        expect(piece.fragments).toHaveLength(2)
-        simulation.move('lower')
-        for (let i = 0; i < 600 && piece.fragments!.length === 2; i++) simulation.advance(fixedStep)
-        simulation.resetPress()
-        for (let i = 0; i < 450; i++) simulation.advance(fixedStep)
-      }
-      expect(piece.fragments!.length).toBeGreaterThan(10)
-      for (const shard of piece.fragments!) {
-        expect(shard.geometry.volume).toBeGreaterThan(0)
-        expect(shard.body.mass()).toBeGreaterThan(0)
-        expect(shard.collider.isValid()).toBe(true)
-      }
-      simulation.remove(piece.id)
+    const piece = simulation.spawn(id, { x: 0, z: 0 })!
+    piece.observeCompression(1e5, 1)
+    if (id === 'laptop') {
+      expect(piece.fragments).toHaveLength(2)
+      simulation.move('lower')
+      for (let i = 0; i < 600 && piece.fragments!.length === 2; i++) simulation.advance(fixedStep)
+      simulation.resetPress()
+      for (let i = 0; i < 450; i++) simulation.advance(fixedStep)
     }
+    expect(piece.fragments!.length).toBeGreaterThan(10)
+    for (const shard of piece.fragments!) {
+      expect(shard.geometry.volume).toBeGreaterThan(0)
+      expect(shard.body.mass()).toBeGreaterThan(0)
+      expect(shard.collider.isValid()).toBe(true)
+    }
+    simulation.remove(piece.id)
   },
 )
 
@@ -458,3 +456,31 @@ it('pivots the laptop display under load before breaking it apart from the deck'
   expect(laptop.splitShard(deck, 1e5)).toBe(true)
   expect(laptop.fragments!.filter(shard => shard.geometry.panel === 'deck')).toHaveLength(3)
 })
+
+it.each([0, 0.45])('settles an upright apple placed at x=%s and wakes it on contact', x => {
+  const apple = simulation.spawn('apple', { x, z: 0 })!
+  for (let i = 0; i < 300; i++) simulation.advance(fixedStep)
+  expect(apple.awake).toBe(false)
+  expect(apple.pose!.position.x).toBeCloseTo(x, 2)
+  expect(apple.pose!.position.z).toBeCloseTo(0, 2)
+  expect(apple.pose!.orientation.w).toBeCloseTo(1, 3)
+  simulation.move('lower')
+  for (let i = 0; i < 500 && !apple.fragments; i++) simulation.advance(fixedStep)
+  expect(apple.lifecycle).toBe('fractured')
+})
+
+it.each(['brick', 'apple', 'egg', 'bulb', 'mug', 'crate'] as const)(
+  'breaks loaded %s pieces further while preserving mass', id => {
+    const piece = place(id)
+    simulation.move('lower')
+    for (let i = 0; i < 540 && !piece.fragments; i++) simulation.advance(fixedStep)
+    const first = piece.fragments!
+    const shard = first.find(f => f.geometry.children)!
+    expect(piece.splitShard(shard, 0)).toBe(false)
+    for (let i = 0; i < 240; i++) simulation.advance(fixedStep)
+    const debris = piece.fragments!
+    expect(debris.length).toBeGreaterThan(first.length)
+    expect(debris.reduce((mass, f) => mass + f.body.mass(), 0)).toBeCloseTo(piece.definition.mass, 4)
+    expect(debris.every(f => f.body.isValid() && f.body.mass() > 0)).toBe(true)
+  },
+)

@@ -1,5 +1,6 @@
 import { IcosahedronGeometry, Vector3 } from 'three'
 import { glassProfile, mugHandle, profiles } from './catalogueSolids'
+import type { Split } from './contactFracture'
 import type { FragmentGeometry } from './cuboidFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
@@ -47,7 +48,17 @@ function cutSolid(faces: Face[], normal: Vector3, distance: number) {
     const v = normal.clone().cross(u).normalize()
     const angle = (p: Vector3) => Math.atan2(p.dot(v) - center.dot(v), p.dot(u) - center.dot(u))
     rim.sort((a, b) => angle(a) - angle(b))
-    result.push({ points: rim, skin: false })
+    // A cut through the apple's shoulder can have a concave rim. A fan
+    // rooted at a rim vertex can then reverse some triangles and produce
+    // opposing clipping planes for the same cut. Fan from the sorting
+    // centre in that case, preserving the outward winding on both halves.
+    const edge = new Vector3()
+    const radial = new Vector3()
+    const folded = rim.some((p, i) => i > 0 && i < rim.length - 1 &&
+      edge.subVectors(p, rim[0]).cross(radial.subVectors(rim[i + 1], rim[0])).dot(normal) < -1e-12)
+    if (folded) {
+      rim.forEach((p, i) => result.push({ points: [center, p, rim[(i + 1) % rim.length]], skin: false }))
+    } else result.push({ points: rim, skin: false })
   }
   return result
 }
@@ -65,6 +76,7 @@ function fragment(faces: Face[]): FragmentGeometry {
     for (let i = 1; i < face.points.length - 1; i++) {
       const b = face.points[i]
       const c = face.points[i + 1]
+      if (new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).lengthSq() < 1e-24) continue
       const tetra = a.dot(new Vector3().crossVectors(b, c)) / 6
       volume += tetra
       center.addScaledVector(a.clone().add(b).add(c), tetra / 4)
@@ -77,9 +89,29 @@ function fragment(faces: Face[]): FragmentGeometry {
     vertices: points.flatMap(point => point.clone().sub(center).toArray()) }
 }
 
+// Reuse the solid clipper on the original triangulation. Keep skin and
+// interior faces distinct so the cut can also drive the display mesh.
+export const splitSolid: Split<FragmentGeometry> = (cell, normal, distance) => {
+  const { vertices, indices, center } = cell
+  const points: Vector3[] = []
+  for (let i = 0; i < vertices.length; i += 3) points.push(new Vector3().fromArray(vertices, i).add(center))
+  const depths = points.map(p => normal.dot(p) - distance)
+  if (Math.min(...depths) > -0.003 || Math.max(...depths) < 0.003) return
+  const faces: Face[] = []
+  for (let i = 0; i < indices.length; i += 3) {
+    faces.push({ points: [points[indices[i]], points[indices[i + 1]], points[indices[i + 2]]], skin: i < cell.exteriorIndexCount })
+  }
+  const a = fragment(cutSolid(faces, normal, distance))
+  const b = fragment(cutSolid(faces, normal.clone().negate(), -distance))
+  // Skip grazing cuts and non-convex sections that cannot form a closed cap.
+  if (!(Math.min(a.volume, b.volume) > Math.max(0.000002, cell.volume * 0.035)
+    && Math.abs(a.volume + b.volume - cell.volume) < cell.volume * 1e-5)) return
+  return [{ ...a, panel: cell.panel }, { ...b, panel: cell.panel }]
+}
+
 // Start with a solid rind. Scattered seeds produce both skin pieces and
 // interior pulp. Subsequent loads split each chunk along independent planes.
-export function melonPattern(size: Size, variant = 0) {
+export function melonPattern(size: Size, seed?: number) {
   const radius = size.width / 2
   const mesh = new IcosahedronGeometry(radius, 3)
   const { position } = mesh.attributes
@@ -88,12 +120,12 @@ export function melonPattern(size: Size, variant = 0) {
     skin.push({ points: [0, 1, 2].map(j => new Vector3().fromBufferAttribute(position, i + j)), skin: true })
   }
   mesh.dispose()
-  return fruitPieces(skin, radius, 5843 + variant * 971, 2)
+  return seed === undefined ? [fragment(skin)] : fruitPieces(skin, radius, seed, 2)
 }
 
 // Planar cuts through the whole fruit let the display mesh keep the
 // imported skin and its UVs while the cut surfaces expose pale flesh.
-export function applePattern(size: Size, variant = 0) {
+export function applePattern(size: Size, seed?: number) {
   const rings = profiles.apple.map(([y, radius]) => Array.from({ length: 24 }, (_, i) => {
     const a = i * Math.PI / 12
     return new Vector3(Math.cos(a) * size.width * radius / 2, y * size.height, Math.sin(a) * size.depth * radius / 2)
@@ -107,7 +139,7 @@ export function applePattern(size: Size, variant = 0) {
       skin.push({ points: [a[j], b[j], b[k], a[k]], skin: true })
     }
   }
-  return fruitPieces(skin, size.width / 2, 379 + variant * 971, 0)
+  return seed === undefined ? [fragment(skin)] : fruitPieces(skin, size.width / 2, seed, 0)
 }
 
 function fruitPieces(skin: Face[], radius: number, seed: number, splits: number) {
@@ -135,15 +167,31 @@ function fruitPieces(skin: Face[], radius: number, seed: number, splits: number)
 
 // Cut the surface in unwrapped coordinates. Repeated seeds across the
 // seam make the shards meet continuously around the cylinder.
-export function glassPattern(size: Size, variant = 0) {
-  return cutProfile(size, variant, glassProfile, 2)
-}
+type CutWall = (polygon: Vector3[], cell: FragmentGeometry, split: Split<Vector3[]>) => Vector3[][]
 
-function cutProfile(size: Size, variant: number, profile: typeof glassProfile, splits: number) {
-  const random = randomSequence(8751 + variant * 673)
+export function cutProfilePattern(
+  size: Size, geometry: 'glass' | 'egg' | 'bulb' | 'mug', seed: number, count: number,
+  density: (position: Vector3) => number, cut: CutWall,
+) {
+  const profile = geometry === 'glass' ? glassProfile : profiles[geometry]
+  const splits = geometry === 'glass' || geometry === 'mug' ? 2 : 1
+  const random = randomSequence(seed)
   const width = Math.PI * size.depth
   const half = size.height / 2
-  const seeds = Array.from({ length: 28 }, () => new Vector3(random() * width, (random() - 0.5) * size.height, 0))
+  // Sample the intact wall in material coordinates. Project each candidate
+  // onto the actual shoulder/rim before evaluating the tool's stress field.
+  const seeds: Vector3[] = []
+  while (seeds.length < count) {
+    const x = random() * width
+    const y = (random() - 0.5) * size.height
+    const i = profile.findIndex(([h], index) => index > 0 && h >= y / size.height)
+    const [y0, r0] = profile[i - 1]
+    const [y1, r1] = profile[i]
+    const r = (r0 + (r1 - r0) * (y / size.height - y0) / (y1 - y0)) * size.depth / 2
+    const angle = x * 2 / size.depth
+    const surface = new Vector3(r * Math.cos(angle) + (size.depth - size.width) / 2, y, r * Math.sin(angle))
+    if (random() < density(surface)) seeds.push(new Vector3(x, y, 0))
+  }
   const up = new Vector3(0, 1, 0)
   const down = new Vector3(0, -1, 0)
   function build(polygon: Vector3[], depth: number): FragmentGeometry {
@@ -185,19 +233,23 @@ function cutProfile(size: Size, variant: number, profile: typeof glassProfile, s
           if (!walls.some(({ normal, distance }) => Math.abs(normal.dot(panel[j]) - distance) < 1e-8 &&
             Math.abs(normal.dot(panel[k]) - distance) < 1e-8)) continue
           const end = Math.abs(Math.abs(panel[j].y) - half) < 1e-8 && Math.abs(panel[j].y - panel[k].y) < 1e-8
-          faces.push({ points: [outer[j], outer[k], inner[k], inner[j]], skin: end })
+          // A tapered wall can twist this quad. Use the same diagonal on
+          // both sides of the seam so neighbouring volumes cancel exactly.
+          const quad = [outer[j], outer[k], inner[k], inner[j]]
+          if (panel[j].y > panel[k].y) quad.push(quad.shift()!)
+          faces.push({ points: quad, skin: end })
         }
       }
     }
     const cell = fragment(faces)
-    if (!depth || cell.volume < 0.00055) return cell
+    if (!depth || cell.volume < (geometry === 'egg' || geometry === 'bulb' ? 0.00018 : 0.00055)) return cell
     const angle = random() * Math.PI
     const normal = new Vector3(Math.cos(angle), Math.sin(angle), 0)
     const distance = normal.dot(average(polygon))
     const children = [1, -1].map(sign => build(clip(polygon, normal.clone().multiplyScalar(sign), distance * sign), depth - 1))
     return { ...cell, children }
   }
-  return seeds.map(seed => {
+  return seeds.flatMap(seed => {
     let polygon = [new Vector3(seed.x - width, -half, 0), new Vector3(seed.x + width, -half, 0),
       new Vector3(seed.x + width, half, 0), new Vector3(seed.x - width, half, 0)]
     for (const other of seeds) {
@@ -209,7 +261,25 @@ function cutProfile(size: Size, variant: number, profile: typeof glassProfile, s
         polygon = clip(polygon, normal, normal.dot(seed) + normal.lengthSq() / 2)
       }
     }
-    return build(polygon, splits)
+    // Project tool planes onto the tangent of each unwrapped wall patch.
+    // Splitting here keeps both skins and the hollow interior intact.
+    const cell = build(polygon, 0)
+    const mid = average(polygon)
+    const angle = mid.x * 2 / size.depth
+    const radius = Math.hypot(cell.center.x + (size.width - size.depth) / 2, cell.center.z)
+    const parts = cut(polygon, cell, (poly, n, d) => {
+      const normal = new Vector3((n.z * Math.cos(angle) - n.x * Math.sin(angle)) * 2 * radius / size.depth, n.y, 0)
+      const distance = d - n.dot(cell.center) + normal.dot(mid)
+      const depths = poly.map(p => normal.dot(p) - distance)
+      if (Math.min(...depths) > -0.006 || Math.max(...depths) < 0.006) return
+      const a = clip(poly, normal, distance)
+      const b = clip(poly, normal.clone().negate(), -distance)
+      if (a.length < 3 || b.length < 3) return
+      return [a, b]
+    })
+    const shards = parts.map(part => build(part, splits))
+    if (shards.some(s => !(s.volume > 0.000002))) return [build(polygon, splits)]
+    return shards
   })
 }
 
@@ -238,12 +308,4 @@ export function handlePieces(size: Size) {
     faces.push({ points: a.reverse(), skin: false })
     return fragment(faces)
   })
-}
-
-export function profilePattern(id: keyof typeof profiles) {
-  return (size: Size, variant = 0) => {
-    const pieces = cutProfile(size, variant, profiles[id], 0)
-    if (id === 'mug') pieces.push(...handlePieces(size))
-    return pieces
-  }
 }

@@ -39,7 +39,8 @@ it('reports placement, one can buckle, fracture and debris impacts from the simu
   run(440)
 
   const kinds = (kind: SoundEvent['kind']) => heard.filter((event) => event.kind === kind)
-  expect(kinds('crack')).toEqual([expect.objectContaining({ material: 'brick' })])
+  expect(kinds('crack').filter(event => !event.fragment)).toEqual([expect.objectContaining({ material: 'brick' })])
+  expect(kinds('crack').some(event => event.fragment && event.material === 'brick')).toBe(true)
   expect(heard.indexOf(kinds('crack')[0])).toBeLessThan(heard.indexOf(kinds('fracture')[0]))
   expect(kinds('fracture')).toEqual([expect.objectContaining({ material: 'brick' })])
   // The can keeps crunching while it folds.

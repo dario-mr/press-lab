@@ -36,11 +36,11 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   appearance: WorkpieceAppearance
   selected: boolean
 }) {
-  const definition = workpiece.definition
+  const { definition, fractureDefinition } = workpiece
   const fragments = workpiece.fragments
   const geometry = useMemo(() => rigidDisplayGeometry(definition), [definition])
   const material = useMemo(() => workpieceMaterial(definition), [definition])
-  const pattern = definition.representation === 'rigid' ? definition.fracturePattern : undefined
+  const pattern = fractureDefinition.representation === 'rigid' ? fractureDefinition.fracturePattern : undefined
   const fragmentMaterial = useMemo(() => {
     if (!pattern) return
     const broken = new MeshStandardMaterial({
@@ -50,11 +50,11 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     else applyWorkpieceFinish(broken, definition, true)
     return [...materialLayers(workpieceMaterial(definition)), broken]
   }, [pattern, definition, appearance])
-  // Cut the pieces up front: doing it at the moment of fracture stalls the frame that should show them.
-  const display = useMemo(() => fragmentMaterial && fragmentBatches(definition, fragmentMaterial),
-    [fragmentMaterial, definition])
+  // Build the batch once the physics step has resolved the contact geometry.
+  const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial),
+    [fragmentMaterial, fractureDefinition])
   useFrame(() => {
-    if (workpiece.fragments) display?.update(workpiece.fragments)
+    if (workpiece.fragments && fractureDefinition === workpiece.fractureDefinition) display?.update(workpiece.fragments)
   })
   const fragmentsShown = useRef(false)
   const showingFragments = Boolean(fragments && display)

@@ -1,3 +1,4 @@
+import { contactFracture } from '../src/objects/contactFracture'
 import { BoxGeometry, Matrix4, Triangle, Vector3, BufferGeometry, Float32BufferAttribute } from 'three'
 import { expect, it } from 'vitest'
 import { detailedSurface } from '../src/rendering/deformableDetail'
@@ -85,7 +86,8 @@ it('keeps the bottle cap rigid while the neck and shell distort', () => {
 })
 
 it('cuts the display model into fragments that partition its surface and cap the fracture faces', () => {
-  const definition = workpieceDefinitions.tile
+  const definition = contactFracture(workpieceDefinitions.tile, { head: 'flat', point: [0, 0, 0], rotation: [0, 0, 0, 1] })
+  if (definition.representation !== 'rigid') throw Error('Expected tile')
   const { width, height, depth } = definition.dimensions
   const model = new BoxGeometry(width, height, depth).toNonIndexed()
   model.clearGroups()

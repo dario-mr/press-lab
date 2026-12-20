@@ -34,24 +34,7 @@ export const laptopCollider: Collider = size => {
     panels.map(p => p.center), panels.map(p => p.rotation))
 }
 
-export function profileCollider(profile: keyof typeof profiles): Collider {
-  return ({ width, height, depth }) => {
-    const vertices: number[] = []
-    for (const [y, r] of profiles[profile]) {
-      for (let i = 0; i < 24; i++) {
-        const angle = i * Math.PI / 12
-        vertices.push(Math.cos(angle) * r * width / 2, y * height, Math.sin(angle) * r * depth / 2)
-      }
-    }
-    return new ConvexPolyhedron(Float32Array.from(vertices))
-  }
-}
-
-// A hull standing on the bulb's flat 24-sided tip drifts on its contacts and rocks itself
-// over, so the screw cap is a cylinder (from its foot to the top of the thread).
-export const bulbCollider: Collider = ({ width, height, depth }) => {
-  const rings = profiles.bulb.filter(([y]) => y >= -0.46)
-  const [[foot], , [capTop, capRadius]] = profiles.bulb
+function profileHull(rings: typeof profiles.apple, { width, height, depth }: Size) {
   const vertices: number[] = []
   for (const [y, r] of rings) {
     for (let i = 0; i < 24; i++) {
@@ -59,9 +42,22 @@ export const bulbCollider: Collider = ({ width, height, depth }) => {
       vertices.push(Math.cos(angle) * r * width / 2, y * height, Math.sin(angle) * r * depth / 2)
     }
   }
-  const cap = (capTop - foot) / 2 * height
-  return new Compound([new ConvexPolyhedron(Float32Array.from(vertices)), new Cylinder(cap, capRadius * width / 2)],
-    [{ x: 0, y: 0, z: 0 }, { x: 0, y: foot * height + cap, z: 0 }], [identity, identity])
+  return new ConvexPolyhedron(Float32Array.from(vertices))
+}
+
+// A many-sided hull can keep rocking as the solver alternates supporting
+// vertices. Use a circular contact patch at the foot of upright models.
+export function profileCollider(profile: 'apple' | 'egg' | 'bulb'): Collider {
+  return size => {
+    const rings = profiles[profile]
+    if (profile === 'egg') return profileHull(rings, size)
+    const [foot, radius] = rings[0]
+    const [top, capRadius] = rings[2]
+    const halfHeight = ((profile === 'apple' ? rings[1][0] : top) - foot) * size.height / 2
+    const baseRadius = (profile === 'apple' ? radius : capRadius) * size.width / 2
+    return new Compound([profileHull(rings.slice(1), size), new Cylinder(halfHeight, baseRadius)],
+      [{ x: 0, y: 0, z: 0 }, { x: 0, y: foot * size.height + halfHeight, z: 0 }], [identity, identity])
+  }
 }
 
 export const mugCollider: Collider = size => {

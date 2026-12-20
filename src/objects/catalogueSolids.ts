@@ -92,12 +92,6 @@ export function crateBoards({ width, height, depth }: Size) {
   return boards
 }
 
-export function cratePattern(size: Size, variant = 0) {
-  return crateBoards(size).flatMap((board, index) =>
-    createCuboidFracture(board, 8963 + index * 31 + variant * 157, index % 3 === 1 ? 1 : 2)
-      .map(cell => ({ ...cell, center: board.center.clone().add(cell.center) })))
-}
-
 // Bottle profile in fractions of the object's height and radius.
 type Ring = [height: number, radius: number, innerRadius: number]
 export const glassProfile: Ring[] = [
@@ -148,7 +142,7 @@ export function laptopPanels({ width }: Size) {
   ]
 }
 
-export function laptopPattern(size: Size, variant = 0) {
+export function laptopPattern(size: Size, seed: number, cut: (panel: FragmentGeometry) => FragmentGeometry[], flat: boolean) {
   return laptopPanels(size).map(({ center, rotation, ...panel }, index) => {
     function place(cell: FragmentGeometry): FragmentGeometry {
       const vertices = [...cell.vertices]
@@ -165,7 +159,10 @@ export function laptopPattern(size: Size, variant = 0) {
     // The hinge yields before either panel breaks. The metal deck tears
     // into broad sections while the display can splinter further.
     const [whole] = createCuboidFracture(panel, 1, 1)
-    const children = createCuboidFracture(panel, 7231 + variant * 7919 + index, index ? 12 : 3, [], index === 1)
-    return place({ ...whole, children })
+    const body = place(whole)
+    const children = flat
+      ? createCuboidFracture(panel, seed + index, index ? 12 : 3, [], index === 1).map(place)
+      : cut(body)
+    return { ...body, children }
   })
 }

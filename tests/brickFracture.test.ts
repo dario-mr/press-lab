@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import { createCuboidFracture } from '../src/objects/cuboidFracture'
 import { brickCoreSpans, brickSections } from '../src/objects/brickCores'
-import { FractureVariants } from '../src/objects/fracturePatterns'
+import { contactFracture } from '../src/objects/contactFracture'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 
@@ -14,7 +14,9 @@ beforeAll(async () => { await init() })
 
 it('partitions the clay around the cores into repeatable, irregular convex cells', () => {
   const size = brick.dimensions
-  const cells = brick.fracturePattern
+  const cut = contactFracture(brick, { head: 'flat', point: [0, 0, 0], rotation: [0, 0, 0, 1] })
+  if (cut.representation !== 'rigid') throw Error('Expected brick')
+  const cells = cut.fracturePattern!
   const regenerated = createCuboidFracture(size, 2173, cells.length)
   expect(regenerated).toEqual(createCuboidFracture(size, 2173, cells.length))
   expect(regenerated).not.toEqual(createCuboidFracture(size, 3333, cells.length))
@@ -122,7 +124,7 @@ it('requires sustained force and transfers the moving brick’s mass and momentu
     const fragments = workpiece.fragments!
     expect(workpiece.lifecycle).toBe('fractured')
     expect(parent.isValid()).toBe(false)
-    expect(fragments).toHaveLength(brick.fracturePattern.length)
+    expect(fragments).toHaveLength(40)
     expect(fragments.reduce((sum, { body }) => sum + body.mass(), 0)).toBeCloseTo(brick.mass, 4)
     for (const { body, geometry } of fragments) {
       const expected = new Vector3().copy(geometry.center).applyQuaternion(orientation).add(origin)
@@ -144,18 +146,5 @@ it('requires sustained force and transfers the moving brick’s mass and momentu
     expect(fragments.every(({ body, collider }) => !body.isValid() && !collider.isValid())).toBe(true)
   } finally {
     world.free()
-  }
-})
-
-it.each([brick, workpieceDefinitions.tile])('cycles through four volume-preserving cuts for $id', (base) => {
-  const patterns = new FractureVariants()
-  const pieces = Array.from({ length: 5 }, () => patterns.forPlacement(base))
-  expect(pieces[4]).toBe(base)
-  expect(new Set(pieces).size).toBe(4)
-  const total = base.fracturePattern.reduce((sum, cell) => sum + cell.volume, 0)
-  for (const piece of pieces) {
-    if (piece.representation !== 'rigid') throw Error('Expected a rigid workpiece')
-    expect(piece.fracturePattern!.reduce((sum, cell) => sum + cell.volume, 0)).toBeCloseTo(total, 9)
-    expect(scaledWorkpiece(scaledWorkpiece(piece, 1.5), 1)).toBe(piece)
   }
 })

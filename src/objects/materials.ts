@@ -42,6 +42,7 @@ export interface RigidMaterial {
     readonly fragmentFriction: number
     readonly releaseRate?: number
     readonly secondaryForce?: number
+    readonly secondaryReleaseRate?: number
   }
 }
 
@@ -88,7 +89,7 @@ export const rigidTestMaterial = rigid({ friction: 0.7 })
 export const firedClay = rigid({
   friction: 0.35,
   restitution: 0.02,
-  fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13 }),
+  fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13, secondaryForce: 110, secondaryReleaseRate: 3 }),
 })
 
 export const foam = volumetric({
@@ -128,7 +129,7 @@ export const bottlePlastic = shell({
 export const glazedCeramic = rigid({
   friction: 0.48,
   restitution: 0.025,
-  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.125, fragmentFriction: 0.04, releaseRate: 6.5, secondaryForce: 55 }),
+  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.125, fragmentFriction: 0.28, releaseRate: 6.5, secondaryForce: 55 }),
 })
 
 export const cardboard = shell({
@@ -145,7 +146,7 @@ export const glass = rigid({
 
 export const pine = rigid({
   friction: 0.64,
-  fracture: { forceThreshold: 920, sustainedSeconds: 0.18, fragmentFriction: 0.43, releaseRate: 0.85 },
+  fracture: { forceThreshold: 920, sustainedSeconds: 0.18, fragmentFriction: 0.43, releaseRate: 0.85, secondaryForce: 125 },
 })
 
 export const rind = rigid({
@@ -160,17 +161,17 @@ export const electronics = rigid({
 
 export const eggshell = rigid({
   friction: 0.54, restitution: 0.03,
-  fracture: { forceThreshold: 135, sustainedSeconds: 0.045, fragmentFriction: 0.28, releaseRate: 1.6 },
+  fracture: { forceThreshold: 135, sustainedSeconds: 0.045, fragmentFriction: 0.28, releaseRate: 1.6, secondaryForce: 12 },
 })
 
 export const concrete = rigid({
   friction: 0.83, restitution: 0.02,
-  fracture: { forceThreshold: 1600, sustainedSeconds: 0.22, fragmentFriction: 0.53, releaseRate: 1.2, secondaryForce: 155 },
+  fracture: { forceThreshold: 1600, sustainedSeconds: 0.22, fragmentFriction: 0.42, releaseRate: 2.8, secondaryForce: 155 },
 })
 
 export const stoneware = rigid({
   friction: 0.58, restitution: 0.03,
-  fracture: { forceThreshold: 615, sustainedSeconds: 0.11, fragmentFriction: 0.35, releaseRate: 1.5 },
+  fracture: { forceThreshold: 615, sustainedSeconds: 0.11, fragmentFriction: 0.35, releaseRate: 1.5, secondaryForce: 65 },
 })
 
 export const softRubber = volumetric({

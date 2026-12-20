@@ -1,9 +1,11 @@
 import type { Collider, EventQueue } from '@dimforge/rapier3d-compat'
+import { Quaternion, Vector3 } from 'three'
+import type { ToolContact } from '../objects/contactFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { bedFixtures } from './bedFixtures'
 import { pressHeads } from './pressHeads'
-import { fixedStep } from './rig.mjs'
+import { fixedStep, plateHalfHeight } from './rig.mjs'
 import type { Trial } from './trial'
 
 interface Load {
@@ -15,6 +17,7 @@ interface Load {
   stress: number
   /** The fixture's reaction from below, concentrated the same way. */
   support: number
+  direct?: boolean
   shard?: RigidFragment
 }
 
@@ -31,6 +34,32 @@ function transmittedImpulse({ world, plateCollider, controller }: Trial, collide
     })
   })
   return impulse
+}
+
+// Read the contact patch only on the tick a tool actually breaks a body.
+// Rapier solver contacts are world-space, including contacts inside compound cores.
+function toolContact({ world, controller, plate }: Trial, collider: Collider, scale: number): ToolContact | undefined {
+  const { head, headCollider } = controller
+  const body = collider.parent()
+  if (!body) return
+  const point = new Vector3()
+  let count = 0
+  if (headCollider && head !== 'cylinder') world.contactPair(collider, headCollider, manifold => {
+    for (let i = 0; i < manifold.numSolverContacts(); i++) {
+      const p = manifold.solverContactPoint(i)
+      if (!p) continue
+      point.add(p)
+      count++
+    }
+  })
+  const tool = new Quaternion().copy(plate.rotation())
+  const tip = new Vector3(0, -plateHalfHeight, 0).applyQuaternion(tool).add(plate.translation())
+  // Perimeter cuts stay centred on the tool even in partial contact.
+  if (count) point.divideScalar(count)
+  else point.copy(tip)
+  const inverse = new Quaternion().copy(body.rotation()).invert()
+  point.sub(body.translation()).applyQuaternion(inverse).divideScalar(scale)
+  return { head, point: point.toArray(), rotation: inverse.multiply(tool).toArray() }
 }
 
 /** Resolve one fixed tick before replacing any fractured bodies in the world. */
@@ -64,6 +93,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
       if (!entry) return
       const vertical = Math.abs(event.totalForce().y) * world.timestep
       entry.impulse += vertical
+      entry.direct = true
       // A head's sloped faces turn thrust into larger normal forces that wedge a piece apart, and in
       // a brick's core opposite sides cancel in the vector sum. The summed magnitudes keep them.
       entry.stress += a === head || b === head
@@ -81,15 +111,16 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
 
   let fractured = 0
   let singleLoad = 0
-  for (const { piece, impulse, stress, support, shard } of loads.values()) {
+  for (const { piece, impulse, stress, support, shard, direct, collider } of loads.values()) {
     if (workpieces.size === 1) singleLoad += impulse / fixedStep
     // The load from above and the reaction from below are the same squeeze; count the harsher one.
     const force = Math.max(stress, support) / fixedStep
     if (shard) {
-      if (piece.splitShard(shard, force)) fractured++
+      if (piece.splitShard(shard, force, direct && controller.head !== 'flat')) fractured++
       continue
     }
-    piece.observeCompression(force, fixedStep)
+    piece.observeCompression(force, fixedStep, direct
+      ? () => toolContact(trial, collider, piece.definition.size?.factor ?? 1) : undefined)
     if (piece.fragments) fractured++
   }
   return { singleLoad, fractured }

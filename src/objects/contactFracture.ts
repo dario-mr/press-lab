@@ -1,0 +1,185 @@
+import { Quaternion, Vector3 } from 'three'
+import { pressHeads, ramRadius, type PressHead } from '../simulation/pressHeads'
+import { brickSections, concreteCores, createCoredBrickFracture, joinSections } from './brickCores'
+import { crateBoards, laptopPattern } from './catalogueSolids'
+import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
+import { applePattern, cutProfilePattern, handlePieces, melonPattern, splitSolid } from './curvedFracture'
+import { scaledWorkpiece, type WorkpieceDefinition } from './workpieceDefinitions'
+
+// Stored in the unscaled model frame so scene snapshots need no generated meshes.
+export interface ToolContact {
+  head: PressHead
+  point: [number, number, number]
+  rotation: [number, number, number, number]
+}
+
+export type Split<T> = (part: T, normal: Vector3, distance: number) => [T, T] | undefined
+
+export function contactFracture(definition: WorkpieceDefinition, contact: ToolContact) {
+  const scale = definition.size?.factor ?? 1
+  const base = definition.size?.definition ?? definition
+  if (base.representation !== 'rigid' || !base.material.fracture) return definition
+  const { dimensions: size, geometry } = base
+  const point = new Vector3().fromArray(contact.point)
+  const rotation = new Quaternion().fromArray(contact.rotation)
+  const inverse = rotation.clone().invert()
+  const radius = ramRadius / scale
+  const { head } = contact
+  const perimeter = head === 'cylinder' || head === 'flat'
+  const count = { wedge: 1, point: 3, cylinder: 8, flat: 4 }[head]
+  const planes = Array.from({ length: count }, (_, i) => {
+    const angle = i * Math.PI * (perimeter ? 2 : 1) / count
+    const normal = new Vector3(Math.cos(angle), 0, Math.sin(angle)).applyQuaternion(rotation)
+    const inset = head === 'flat' ? pressHeads.flat.footprint[i % 2] / scale : head === 'cylinder' ? radius : 0
+    return { normal, distance: normal.dot(point) + inset }
+  })
+  // Irregular crushing and wall tessellation are reproducible from the hit,
+  // independent of placement order. Quantize away solver noise.
+  const seed = [...contact.point, ...contact.rotation, scale].reduce(
+    (state, value) => Math.imul(state ^ Math.round(value * 1000), 16777619), count,
+  )
+  const axis = new Vector3(0, 1, 0).applyQuaternion(rotation)
+  const flat = head === 'flat'
+
+  function cut<T>(part: T, cell: FragmentGeometry, split: Split<T>): T[] {
+    // Limit radial cracks to the neighbourhood of the tip. A wedge instead
+    // drives a through-crack in the plane containing the edge and travel.
+    if (head === 'point') {
+      const offset = new Vector3().copy(cell.center).sub(point).applyQuaternion(inverse)
+      const reach = radius * 1.6
+      let extent = 0
+      const v = cell.vertices
+      for (let i = 0; i < v.length; i += 3) extent = Math.max(extent, Math.hypot(v[i], v[i + 1], v[i + 2]))
+      if (Math.hypot(offset.x, offset.z) > reach + extent) return [part]
+    }
+    if (!perimeter) {
+      let parts = [part]
+      for (const { normal, distance } of planes) {
+        parts = parts.flatMap(p => split(p, normal, distance) ?? [p])
+      }
+      return parts
+    }
+    // Clip only the remaining plug. Reject cells entirely outside a facet
+    // before cutting, so the punch does not score the surrounding material.
+    const vertex = new Vector3()
+    for (const { normal, distance } of planes) {
+      let inside = false
+      for (let i = 0; i < cell.vertices.length; i += 3) {
+        if (normal.dot(vertex.fromArray(cell.vertices, i).add(cell.center)) < distance) {
+          inside = true
+          break
+        }
+      }
+      if (!inside) return [part]
+    }
+    const outside: T[] = []
+    let plug = part
+    for (const { normal, distance } of planes) {
+      const halves = split(plug, normal, distance)
+      if (!halves) continue
+      plug = halves[0]
+      outside.push(halves[1])
+    }
+    return [...outside, plug]
+  }
+
+  const solids = (cell: FragmentGeometry) => cut(cell, cell, splitSolid)
+  // Repeated compression can shear a large piece across the loading axis.
+  function secondary(cell: FragmentGeometry, depth: number): FragmentGeometry {
+    if (!depth || cell.volume < 0.001) return cell
+    const normal = axis.clone().addScaledVector(planes[depth % count].normal, 0.45).normalize()
+    const children = splitSolid(cell, normal, normal.dot(cell.center))
+    return children ? { ...cell, children: children.map(child => secondary(child, depth - 1)) } : cell
+  }
+
+  // Once overloaded, a hollow section loses its web joints and shears
+  // diagonally across the walls. Further splits require renewed load.
+  function crushMasonry(cell: FragmentGeometry, depth: number): FragmentGeometry {
+    // Fired clay breaks into larger chips than the concrete aggregate.
+    if (!depth || cell.volume < (definition.id === 'brick' ? 0.0055 : 0.0025)) return cell
+    const { x, y, z } = cell.center
+    const angle = x * 17 + y * 31 + z * 23 + depth * 2.4
+    const normal = new Vector3(Math.cos(angle), 0.8, Math.sin(angle)).applyQuaternion(rotation).normalize()
+    const distance = normal.dot(cell.center) + 0.12 * Math.cbrt(cell.volume) * Math.sin(angle * 3)
+    const fragments = cell.parts
+      ? cell.parts.flatMap(part => splitSolid(part, normal, distance) ?? [part])
+      : splitSolid(cell, normal, distance)
+    if (!fragments || fragments.length < 2) return cell
+    return { ...cell, children: fragments.map(part => crushMasonry(part, depth - 1)) }
+  }
+
+  // Start with material boundaries only. The flat platen distributes
+  // compression across the footprint, while narrow heads cut whole solids.
+  function generate(): readonly FragmentGeometry[] {
+    switch (geometry) {
+      case 'glass': case 'egg': case 'bulb': case 'mug': {
+        const density = (surface: Vector3) => {
+          const local = surface.sub(point).applyQuaternion(inverse)
+          const radial = Math.hypot(local.x, local.z)
+          const distance = head === 'wedge' ? Math.abs(local.x)
+            : head === 'cylinder' ? Math.abs(radial - radius) : head === 'point' ? local.length() : Math.abs(local.y)
+          return 0.18 + 0.82 * Math.exp(-distance / radius)
+        }
+        const samples = { flat: 28, wedge: 10, point: 17, cylinder: 14 }[head]
+        const walls = cutProfilePattern(size, geometry, seed, samples, density, cut)
+        if (geometry === 'mug') walls.push(...handlePieces(size).flatMap(solids).map(cell => secondary(cell, 1)))
+        return walls
+      }
+      case 'laptop': return laptopPattern(size, seed, solids, flat)
+      case 'sphere': case 'apple': {
+        const fruit = geometry === 'sphere' ? melonPattern : applePattern
+        return fruit(size, flat ? seed : undefined).flatMap(solids)
+      }
+      case 'crate':
+        return crateBoards(size).flatMap((board, index) => {
+          // Split along the grain of each board under renewed compression.
+          const side = board.depth > board.width
+          const normal = new Vector3(side ? 0 : 0.08, 1, side ? 0.08 : 0)
+          if (board.height < board.depth && !side) normal.set(0.08, 0, 1)
+          normal.normalize()
+          return createCuboidFracture(board, seed + index * 31, flat && index % 3 !== 1 ? 2 : 1)
+            .flatMap(cell => solids({ ...cell, center: board.center.clone().add(cell.center) }))
+            .map(cell => {
+              if (cell.volume < 0.002) return cell
+              const children = splitSolid(cell, normal, normal.dot(cell.center))
+              return children ? { ...cell, children } : cell
+            })
+        })
+      case 'cored-brick': {
+        const cores = definition.id === 'concrete' ? concreteCores : undefined
+        if (flat) return createCoredBrickFracture(size, seed, cores).flatMap(solids)
+        const sections = brickSections(size, cores).flatMap((section, index) => {
+          const [wall] = createCuboidFracture(section, seed, 1, index < 2 ? [] : ['front', 'back'])
+          return solids({ ...wall, center: section.center })
+        })
+        return joinSections(sections, cell => {
+          const outside = ({ normal, distance }: typeof planes[number]) => normal.dot(cell.center) > distance
+          if (head === 'cylinder') return planes.findIndex(outside)
+          return planes.reduce((mask, plane) => mask * 2 + Number(outside(plane)), 0)
+        })
+      }
+      case 'cuboid': return createCuboidFracture(size, seed, flat ? 24 : 1, [], flat).flatMap(solids)
+    }
+  }
+
+  let pattern = generate()
+  if (pattern.length === 1 && !pattern[0].parts) {
+    // At a grazing hit the cutting plane may miss the bulk of the solid.
+    // Propagate an oblique crack from the contact toward its centre.
+    const cell = pattern[0]
+    const normal = new Vector3().copy(cell.center).sub(point).cross(axis).normalize()
+    if (!normal.lengthSq()) normal.copy(planes[0].normal)
+    pattern = splitSolid(cell, normal, normal.dot(cell.center)) ?? pattern
+  }
+  if (geometry === 'cored-brick') {
+    pattern = pattern.map(cell => crushMasonry(cell, definition.id === 'brick' ? 3 : 4))
+  } else if (geometry === 'apple') {
+    pattern = pattern.map(cell => secondary(cell, 2))
+  } else if (geometry === 'laptop' && !flat) {
+    pattern = pattern.map(panel => panel.panel === 'screen'
+      ? { ...panel, children: panel.children?.map(child => secondary(child, 2)) } : panel)
+  } else if (!flat && (geometry === 'sphere' || geometry === 'cuboid')) {
+    pattern = pattern.map(cell => secondary(cell, geometry === 'sphere' ? 2 : 1))
+  }
+  return scaledWorkpiece({ ...base, fracturePattern: pattern }, scale)
+}

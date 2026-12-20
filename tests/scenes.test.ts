@@ -33,7 +33,7 @@ it('undoes a group copy and deletion as single edits and drops stale redo entrie
   expect(sim.snapshot().canRedo).toBe(false)
 })
 
-it.each(['tile', 'can', 'glass', 'carton'] as const)('restores a crushed %s and can undo the entire stroke', id => {
+it.each(['tile', 'can', 'glass', 'carton', 'brick', 'apple'] as const)('restores a crushed %s and can undo the entire stroke', id => {
   const draft = sim.beginCataloguePlacement(id)!
   const piece = sim.applyPlacement(draft, sim.alignDraft(draft, draft.initialPose))!
   run(120)

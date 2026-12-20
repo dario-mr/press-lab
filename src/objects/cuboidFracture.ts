@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 export interface FragmentGeometry {
   readonly panel?: 'deck' | 'screen'
   readonly center: Readonly<{ x: number; y: number; z: number }>
+  readonly parts?: readonly FragmentGeometry[]
   readonly children?: readonly FragmentGeometry[]
   readonly volume: number
   readonly vertices: readonly number[]
@@ -142,6 +143,7 @@ export function scaleFragment(cell: FragmentGeometry, factor: number): FragmentG
     center: { x: center.x * factor, y: center.y * factor, z: center.z * factor },
     volume: volume * factor ** 3,
     vertices: vertices.map(coordinate => coordinate * factor),
+    parts: cell.parts?.map(part => scaleFragment(part, factor)),
     children: children?.map(child => scaleFragment(child, factor)),
   }
 }

@@ -1,4 +1,3 @@
-import { variantCount } from '../objects/fracturePatterns'
 import { workpieceDefinitions, workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { bedFixtureIds, type BedFixture } from './bedFixtures'
 import { pressHeadIds, type PressHead } from './pressHeads'
@@ -9,16 +8,16 @@ export type SharedScene = {
   fixture: BedFixture
   speed: number
   force: number
-  pieces: { id: WorkpieceId; scale: number; variant: number; pose: WorkpiecePose }[]
+  pieces: { id: WorkpieceId; scale: number; pose: WorkpiecePose }[]
 }
 
 const maxPieces = 100
 const round = (value: number) => Math.round(value * 1e4) / 1e4
 
-// Compact positional arrays: [head, fixture, speed, force, [id, scale, variant, x, y, z, qx, qy, qz, qw]...]
+// Compact positional arrays: [head, fixture, speed, force, [id, scale, x, y, z, qx, qy, qz, qw]...]
 export async function encodeScene(scene: SharedScene) {
-  const data = [scene.head, scene.fixture, scene.speed, scene.force, scene.pieces.map(({ id, scale, variant, pose: { position: p, orientation: q } }) =>
-    [id, round(scale), variant, ...[p.x, p.y, p.z, q.x, q.y, q.z, q.w].map(round)])]
+  const data = [scene.head, scene.fixture, scene.speed, scene.force, scene.pieces.map(({ id, scale, pose: { position: p, orientation: q } }) =>
+    [id, round(scale), ...[p.x, p.y, p.z, q.x, q.y, q.z, q.w].map(round)])]
   const stream = new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('deflate-raw'))
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -37,15 +36,15 @@ export async function decodeScene(code: string): Promise<SharedScene | undefined
     if (!Number.isFinite(speed) || !Number.isFinite(force) || !Array.isArray(pieces) || pieces.length > maxPieces) return
     const parsed: SharedScene['pieces'] = []
     for (const piece of pieces) {
-      if (!Array.isArray(piece) || piece.length !== 10) return
-      const [id, scale, variant, ...numbers] = piece
-      if (!Object.hasOwn(workpieceDefinitions, id) || !Number.isInteger(variant) || variant < 0 || variant >= variantCount) return
+      if (!Array.isArray(piece) || piece.length !== 9) return
+      const [id, scale, ...numbers] = piece
+      if (!Object.hasOwn(workpieceDefinitions, id)) return
       if (!(scale >= workpieceScaleLimits.min && scale <= workpieceScaleLimits.max)) return
       if (!numbers.every(Number.isFinite) || numbers.slice(0, 3).some(value => Math.abs(value) > 20)) return
       const [x, y, z, qx, qy, qz, qw] = numbers
       const length = Math.hypot(qx, qy, qz, qw)
       if (length < 1e-6) return
-      parsed.push({ id, scale, variant, pose: {
+      parsed.push({ id, scale, pose: {
         position: { x, y, z }, orientation: { x: qx / length, y: qy / length, z: qz / length, w: qw / length },
       } })
     }

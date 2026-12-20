@@ -1,6 +1,7 @@
 import { foldDamage } from './foldDamage'
 import type { World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
+import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
 import { createFragments, type RigidFragment } from './fracturePhysics'
 import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
@@ -76,6 +77,10 @@ function copyPose({ position, orientation }: WorkpiecePose): WorkpiecePose {
 export class WorkpieceInstance {
   readonly id = ++nextInstanceId
   private renderSurface?: DeformableSurface
+  private impact?: ToolContact
+  private cutDefinition?: WorkpieceDefinition
+  get fractureDefinition() { return this.cutDefinition ?? this.definition }
+
   private rigidFragments?: readonly RigidFragment[]
   private secondsAboveThreshold = 0
   private crackExtent = 0
@@ -115,16 +120,15 @@ export class WorkpieceInstance {
   // Rapier stores the bodies. Keep the rendering and damage state that
   // lives outside the solver, using stable indices into the fracture tree.
   saveState() {
-    const { definition } = this
+    const definition = this.fractureDefinition
     const cells = this.rigidFragments && definition.representation === 'rigid'
       ? definition.fracturePattern?.flatMap(flatten) : undefined
     return {
       id: definition.id, scale: definition.size?.factor ?? 1,
-      variant: definition.representation === 'rigid' ? definition.variant ?? 0 : 0,
       folds: this.surface?.folds?.weights.slice(),
       handles: this.handles, rest: this.surface?.restPositions,
       spawnPose: copyPose(this.spawnPose), placement: copyPose(this.placement),
-      buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
+      impact: this.impact, buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
       yolk: this.yolk && { ...this.yolk },
       fragments: this.rigidFragments?.map(({ body, collider, geometry }) => ({
         body: body.handle, collider: collider.handle, index: cells!.indexOf(geometry),
@@ -142,7 +146,11 @@ export class WorkpieceInstance {
     instance.secondsAboveThreshold = state.loadedFor
     instance.yolk = state.yolk
     if (state.fragments) {
-      const cells = definition.representation === 'rigid' && definition.fracturePattern?.flatMap(flatten)
+      if (!state.impact) throw new Error('Missing fracture contact')
+      instance.impact = state.impact
+      const cut = contactFracture(definition, state.impact)
+      instance.cutDefinition = cut
+      const cells = cut.representation === 'rigid' && cut.fracturePattern?.flatMap(flatten)
       instance.rigidFragments = state.fragments.map(({ body, collider, index }) => {
         if (!cells || !cells[index]) throw new Error('Unknown fragment in scene')
         return { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry: cells[index] }
@@ -303,22 +311,23 @@ export class WorkpieceInstance {
     }
   }
 
-  splitShard(shard: RigidFragment, force: number) {
-    const { definition, rigidFragments } = this
+  splitShard(shard: RigidFragment, force: number, directPunch = false) {
+    const { fractureDefinition: definition, rigidFragments } = this
     const { children } = shard.geometry
     if (!rigidFragments || !children || definition.representation !== 'rigid') return false
     const scale = definition.size?.factor ?? 1
     let threshold = definition.material.fracture?.secondaryForce
+    // A light bulb has a thinner wall than a bottle made from the same glass.
+    if (threshold && definition.geometry === 'bulb') threshold *= 0.4
     if (definition.geometry === 'laptop') {
       const [deck, lid] = definition.fracturePattern!
       if (shard.geometry === deck) {
-        if (rigidFragments.some(part => part.geometry === lid)) return false
+        if (!directPunch && rigidFragments.some(part => part.geometry === lid)) return false
         threshold = 1050
       } else if (shard.geometry === lid) {
-        const base = rigidFragments.find(part => part.geometry === deck)!
-        const angle = new Quaternion().copy(base.body.rotation()).angleTo(new Quaternion().copy(shard.body.rotation()))
-        // The hinge takes up travel before the end stop loads the glass.
-        if (angle < 0.51) return false
+        // The hinge takes up travel unless a punch has already broken the deck.
+        const base = rigidFragments.find(part => part.geometry === deck)
+        if (base && new Quaternion().copy(base.body.rotation()).angleTo(new Quaternion().copy(shard.body.rotation())) < 0.51) return false
         threshold = 210
       }
     }
@@ -329,13 +338,12 @@ export class WorkpieceInstance {
     return true
   }
 
-  observeCompression(force: number, dt: number) {
+  observeCompression(force: number, dt: number, contact?: () => ToolContact | undefined) {
     const physics = this.binding
     const definition = this.definition
     if (this.state !== 'active' || physics?.kind !== 'rigid' || definition.representation !== 'rigid') return
     const fracture = definition.material.fracture
-    const pattern = definition.fracturePattern
-    if (!fracture || !pattern) return
+    if (!fracture) return
 
     // A brief tap leaves no mark. Sustained compression opens seams and
     // permanently weakens the remaining section, even after unloading.
@@ -345,7 +353,14 @@ export class WorkpieceInstance {
     this.crackExtent = Math.min(1, Math.max(this.crackExtent, (progress - 0.15) / 0.85))
     if (this.secondsAboveThreshold < fracture.sustainedSeconds) return
 
-    const fragments = createFragments(this.world, physics.body, pattern, definition.material)
+    const impact = contact?.() ?? {
+      head: 'flat', point: [0, 0, 0], rotation: new Quaternion().copy(physics.body.rotation()).invert().toArray(),
+    } satisfies ToolContact
+    const cut = contactFracture(definition, impact)
+    if (cut.representation !== 'rigid' || !cut.fracturePattern) throw new Error('Missing fracture geometry')
+    const fragments = createFragments(this.world, physics.body, cut.fracturePattern, definition.material)
+    this.impact = impact
+    this.cutDefinition = cut
     this.world.removeRigidBody(physics.body)
     this.binding = undefined
     this.rigidFragments = fragments

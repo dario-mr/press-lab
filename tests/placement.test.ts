@@ -72,7 +72,7 @@ it('creates an independent workpiece on a support and resumes physics after appl
   expect(copy.definition.material).toBe(first.definition.material)
   expect(copy.definition.dimensions).toEqual(first.definition.dimensions)
   if (copy.definition.representation !== 'rigid' || first.definition.representation !== 'rigid') throw Error('Expected bricks')
-  expect(copy.definition.fracturePattern).not.toEqual(first.definition.fracturePattern)
+  expect(copy.definition.fracturePattern).toBeUndefined()
   expect(simulation.workpieces.size).toBe(2)
   expect(copy.id).not.toBe(first.id)
   expect(copy.physics!.body.handle).not.toBe(first.physics!.body.handle)
