@@ -53,7 +53,9 @@ const brushSteel: MeshStandardMaterial['onBeforeCompile'] = (shader) => {
     diffuseColor.rgb *= 1.0 + 0.045 * brush - 0.26 * score;
   `)
 }
-const steel = { color: '#9aaab0', metalness: 0.8, roughness: 0.32, onBeforeCompile: brushSteel }
+const metal = { color: '#9aaab0', metalness: 0.8, roughness: 0.32 }
+const steel = { ...metal, onBeforeCompile: brushSteel }
+const screwMetal = { ...metal, metalness: 0.9, roughness: 0.24, envMapIntensity: 1.8 }
 const chrome = { color: '#c4d2d7', metalness: 0.94, roughness: 0.16 }
 const black = { color: '#252d30', metalness: 0.26, roughness: 0.57 }
 
@@ -144,9 +146,9 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
         <group key={side}>
           <Cylinder radius={0.074} length={0.012} at={[side * 1.14, 2.54, crossbeamFront + 0.004]} finish={iron}
             rotation={[Math.PI / 2, 0, 0]} />
-          <Cylinder radius={0.046} length={0.035} at={[side * 1.14, 2.54, crossbeamFront + 0.01]} finish={steel}
+          <Cylinder radius={0.046} length={0.035} at={[side * 1.14, 2.54, crossbeamFront + 0.01]} finish={screwMetal}
             segments={6} rotation={[Math.PI / 2, 0, 0]} />
-          <Cylinder radius={0.046} length={0.03} at={[side * 1.08, -0.34, plateDepth / 2 + 0.013]} finish={steel}
+          <Cylinder radius={0.046} length={0.03} at={[side * 1.08, -0.34, plateDepth / 2 + 0.013]} finish={screwMetal}
             segments={6} rotation={[Math.PI / 2, 0, 0]} />
         </group>
       ))}
