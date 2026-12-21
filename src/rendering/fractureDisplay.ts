@@ -5,12 +5,48 @@ import type { RigidFragment } from '../objects/fracturePhysics'
 import { flatten } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { curvedPiece } from './catalogueModels'
+import { TriangleBlocks } from './clipGeometry'
 import { fragmentDisplayGeometry } from './fragmentGeometry'
 import { rigidDisplayGeometry } from './workpieceVisual'
 
 // Cut each pattern once. Every instance owns its GPU buffers, even when
 // the same template is reused at a different scale.
 const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
+
+// Shapes whose pieces are built from their fracture cells instead of cut from the display model.
+const builtPieces = ['sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
+
+// Every crush cuts a new pattern from the same display model, so keep the model,
+// with plain float attributes and triangle bounds, for each piece and size.
+const models = new Map<string, { model: BufferGeometry; blocks: TriangleBlocks; screenStart?: number }>()
+
+function cuttableModel(definition: WorkpieceDefinition) {
+  const { width, height, depth } = definition.dimensions
+  const key = `${definition.id} ${width} ${height} ${depth}`
+  let prepared = models.get(key)
+  if (prepared) return prepared
+  const geometry = rigidDisplayGeometry(definition)
+  const model = geometry.index ? geometry.toNonIndexed() : geometry
+  // The fragment builds restPosition from its clipped positions, including caps.
+  model.deleteAttribute('restPosition')
+  for (const [name, attribute] of Object.entries(model.attributes)) {
+    if (attribute instanceof BufferAttribute && !attribute.normalized && attribute.array instanceof Float32Array) continue
+    const { count, itemSize } = attribute
+    const values = new Float32Array(count * itemSize)
+    for (let i = 0; i < count * itemSize; i++) values[i] = attribute.getComponent(Math.floor(i / itemSize), i % itemSize)
+    model.setAttribute(name, new BufferAttribute(values, itemSize))
+  }
+  prepared = { model, blocks: new TriangleBlocks(model), screenStart: geometry.userData.screenStart }
+  if (model !== geometry) geometry.dispose()
+  models.set(key, prepared)
+  return prepared
+}
+
+/** Prepares the model that the piece's fractures are cut from, ahead of its first crush. */
+export function prepareFractureModel(definition: WorkpieceDefinition) {
+  if (definition.representation !== 'rigid' || !definition.material.fracture) return
+  if (!builtPieces.includes(definition.geometry)) cuttableModel(definition)
+}
 
 function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   if (definition.representation !== 'rigid' || !definition.fracturePattern) return
@@ -19,7 +55,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   let template = templates.get(base)
   if (!template) {
     const cells = base.fracturePattern.flatMap(flatten)
-    if (['sphere', 'glass', 'egg', 'bulb', 'mug'].includes(base.geometry)) {
+    if (base.geometry !== 'crate' && builtPieces.includes(base.geometry)) {
       template = cells.map(cell => curvedPiece(cell, capMaterial, base.geometry === 'sphere'))
     } else if (base.geometry === 'crate') {
       // Clip only the parent board. Cutting the entire crate adds coplanar
@@ -39,21 +75,19 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
         return piece
       })
     } else {
-      const geometry = rigidDisplayGeometry(base)
-      const model = geometry.index ? geometry.toNonIndexed() : geometry
+      const { model, blocks, screenStart } = cuttableModel(base)
+      const groups = model.groups
       try {
         // At the hinge the two panels overlap. Cut only the assembly that
         // belongs to this fragment, preserving the GLB's material indices.
-        const split = geometry.userData.screenStart
-        const deck = model.groups.slice(0, split)
-        const screen = model.groups.slice(split)
+        const deck = groups.slice(0, screenStart)
+        const screen = groups.slice(screenStart)
         template = cells.map(cell => {
           if (cell.panel) model.groups = cell.panel === 'deck' ? deck : screen
-          return fragmentDisplayGeometry(model, cell, base.dimensions, capMaterial, !!cell.panel || base.geometry === 'apple')
+          return fragmentDisplayGeometry(model, cell, base.dimensions, capMaterial, !!cell.panel || base.geometry === 'apple', blocks)
         })
       } finally {
-        if (model !== geometry) model.dispose()
-        geometry.dispose()
+        model.groups = groups
       }
     }
     templates.set(base, template)
