@@ -1,10 +1,11 @@
-import { TextureLoader, type Texture, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
+import { SRGBColorSpace, TextureLoader, type Texture, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import appleUrl from '../assets/models/apple.glb?url'
 import laptopUrl from '../assets/models/macbook.glb?url'
 import concreteUrl from '../assets/models/concrete-block.glb?url'
 import pineUrl from '../assets/textures/pine.jpg'
+import concreteBreakUrl from '../assets/textures/concrete-break.jpg'
 import brickUrl from '../assets/models/brick.glb?url'
 import canUrl from '../assets/models/cola-can.glb?url'
 import bottleUrl from '../assets/models/plastic-bottle.glb?url'
@@ -62,6 +63,7 @@ const loading = new Map<string, Promise<Asset>>()
 
 let pineLoading: Promise<Texture> | undefined
 export let pineTexture: Texture
+export let concreteBreakTexture: Texture
 
 export function hasWorkpieceAsset(id: string) {
   return id === 'crate' || hasImportedModel(id)
@@ -164,7 +166,14 @@ export function loadWorkpieceAsset(id: string) {
   }
   let pending = loading.get(id)
   if (!pending) {
-    pending = loadAsset(createLoader(), sources[id]).then((asset) => {
+    pending = Promise.all([
+      loadAsset(createLoader(), sources[id]),
+      id === 'concrete' && new TextureLoader().loadAsync(concreteBreakUrl).then((texture) => {
+        texture.colorSpace = SRGBColorSpace
+        texture.anisotropy = 4
+        concreteBreakTexture = texture
+      }),
+    ]).then(([asset]) => {
       assets.set(id, asset)
       return asset
     })

@@ -27,6 +27,11 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
     metalness: appearance?.metalness, roughness: appearance?.roughness,
     side: appearance?.doubleSided ? DoubleSide : FrontSide,
   })
+  // The block's open cores show broken concrete, matching the caps once it fractures.
+  if (Array.isArray(material)) {
+    const core = material.findIndex(layer => layer.name === 'CoreWall')
+    if (core >= 0) material[core] = breakMaterial(definition, appearance!)
+  }
   for (const layer of materialLayers(material)) {
     if (ghost) layer.setValues({ transparent: true, opacity: layer.opacity * 0.62, depthWrite: false })
     layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
@@ -41,16 +46,24 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 
 /** The intact surface layers followed by the fracture cap, as indexed by fragment geometry groups. */
 export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
+  return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
+}
+
+function breakMaterial(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
   const broken = new MeshStandardMaterial({
     color: appearance.fractureColor ?? appearance.color, metalness: 0, roughness: 0.93, emissive: '#ffc76d',
   })
   if (definition.id === 'glass') broken.setValues({ color: appearance.color, roughness: 0.19 })
   else applyWorkpieceFinish(broken, definition, true)
-  return [...materialLayers(workpieceMaterial(definition)), broken]
+  return broken
 }
 
 export function rigidDisplayGeometry(definition: WorkpieceDefinition) {
-  if (hasImportedModel(definition.id)) return rigidAssetGeometry(definition)
+  if (hasImportedModel(definition.id)) {
+    const model = rigidAssetGeometry(definition)
+    model.setAttribute('restPosition', model.attributes.position.clone())
+    return model
+  }
   const { width, height, depth } = definition.dimensions
   const box = catalogueModel(definition) ?? new BoxGeometry(width, height, depth)
   box.setAttribute('restPosition', box.attributes.position.clone())
