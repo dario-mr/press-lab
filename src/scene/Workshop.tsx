@@ -9,6 +9,7 @@ import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
 import { ParticleDisplay } from '../rendering/fractureParticles'
+import { warmUpFractures } from '../rendering/fractureWarmup'
 import { BedFixture, HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
 import { homePosition, homeTarget, SandboxInteraction, type GizmoMode } from './SandboxInteraction'
@@ -127,7 +128,7 @@ function Gizmo({ interaction, mode, snapping }: { interaction: SandboxInteractio
 }
 
 function Scene({ simulation, interaction, selectedIds, select, refresh, mode, snapping }: WorkshopProps) {
-  const { gl, camera, size, invalidate } = useThree()
+  const { gl, scene, camera, size, invalidate } = useThree()
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || !size.width || !size.height) return
     const aspect = size.width / size.height
@@ -149,6 +150,11 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   const stepping = useRef(false)
   const particles = useMemo(() => new ParticleDisplay(), [simulation])
   useEffect(() => () => particles.dispose(), [particles])
+  useEffect(() => {
+    let cancelled = false
+    void warmUpFractures(gl, scene, camera, particles, () => cancelled)
+    return () => { cancelled = true }
+  }, [gl, scene, camera, particles])
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
     // The first demand frame includes all the time spent idle.

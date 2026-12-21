@@ -1,7 +1,7 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Mesh, MeshStandardMaterial,
 } from 'three'
-import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import type { WorkpieceAppearance, WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
 import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
@@ -37,6 +37,16 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
 
 export function materialLayers(material: MeshStandardMaterial | MeshStandardMaterial[]) {
   return Array.isArray(material) ? material : [material]
+}
+
+/** The intact surface layers followed by the fracture cap, as indexed by fragment geometry groups. */
+export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
+  const broken = new MeshStandardMaterial({
+    color: appearance.fractureColor ?? appearance.color, metalness: 0, roughness: 0.93, emissive: '#ffc76d',
+  })
+  if (definition.id === 'glass') broken.setValues({ color: appearance.color, roughness: 0.19 })
+  else applyWorkpieceFinish(broken, definition, true)
+  return [...materialLayers(workpieceMaterial(definition)), broken]
 }
 
 export function rigidDisplayGeometry(definition: WorkpieceDefinition) {

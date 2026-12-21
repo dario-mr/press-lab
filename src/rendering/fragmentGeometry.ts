@@ -2,7 +2,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Box3, BufferAttribute, BufferGeometry, Plane, Triangle, Vector3 } from 'three'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { clipGeometry } from './clipGeometry'
+import { clipGeometry, type TriangleBlocks } from './clipGeometry'
 
 const tolerance = 1e-6
 
@@ -13,12 +13,12 @@ const tolerance = 1e-6
  */
 export function fragmentDisplayGeometry(
   model: BufferGeometry, fragment: FragmentGeometry, dimensions: WorkpieceDefinition['dimensions'], capMaterial: number,
-  interiorOnly = false,
+  interiorOnly = false, blocks?: TriangleBlocks,
 ): BufferGeometry {
   if (fragment.parts) {
     const sections = fragment.parts.map(part => {
       const offset = new Vector3().copy(part.center).sub(fragment.center).multiplyScalar(fragmentHullScale)
-      return fragmentDisplayGeometry(model, part, dimensions, capMaterial, interiorOnly)
+      return fragmentDisplayGeometry(model, part, dimensions, capMaterial, interiorOnly, blocks)
         .translate(offset.x, offset.y, offset.z)
     })
     const merged = mergeGeometries(sections)
@@ -52,10 +52,10 @@ export function fragmentDisplayGeometry(
     normals.push(normal, normal, normal)
   }
 
-  // Imported skins may extend beyond the coarse collision profile. When
-  // only interior planes define the cut, keep the full exterior and UVs.
+  // Imported skins can extend beyond the collision profile. Only the interior
+  // planes constrain their surface, even where the panels meet at the hinge.
   const bounds = interiorOnly ? undefined : new Box3().setFromPoints(points).expandByScalar(tolerance)
-  const clipped = clipGeometry(model, planes, bounds)
+  const clipped = clipGeometry(model, planes, bounds, blocks)
   const surfaceCount = clipped.attributes.position.count
   const count = surfaceCount + caps.length
   const geometry = new BufferGeometry()
@@ -72,9 +72,15 @@ export function fragmentDisplayGeometry(
   geometry.addGroup(surfaceCount, caps.length, capMaterial)
   // The fracture finish samples the intact workpiece's frame, so grain continues across pieces.
   geometry.setAttribute('restPosition', geometry.attributes.position.clone())
-  // Match collision clearance so adjacent shards remain distinguishable
-  // even when a flat plate pins them in their original arrangement.
-  geometry.translate(-center.x, -center.y, -center.z)
-  if (fragment.panel && !planes.length) return geometry
-  return geometry.scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
+  // Move into the body frame. Match collision clearance so adjacent shards remain
+  // distinguishable even when a flat plate pins them in their original arrangement.
+  // Normals keep their direction under both, so only positions change.
+  const scale = fragment.panel && !planes.length ? 1 : fragmentHullScale
+  const positions = geometry.attributes.position.array
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] = (positions[i] - center.x) * scale
+    positions[i + 1] = (positions[i + 1] - center.y) * scale
+    positions[i + 2] = (positions[i + 2] - center.z) * scale
+  }
+  return geometry
 }

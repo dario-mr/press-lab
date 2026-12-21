@@ -235,6 +235,11 @@ export class ParticleDisplay {
     }
   }
 
+  /** Gives each batch its instance colours, which select the shader variant, so it can compile before the first spray. */
+  prepareWarmup() {
+    for (const mesh of Object.values(this.batches)) mesh.setColorAt(0, new Color())
+  }
+
   update(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, camera: Camera, dt: number) {
     const active = this.simulation.advance(pieces, plateY, dt)
     for (const mesh of Object.values(this.batches)) mesh.count = 0

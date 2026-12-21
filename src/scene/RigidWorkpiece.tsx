@@ -1,13 +1,12 @@
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { BackSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from 'three'
+import { BackSide, type BufferGeometry, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
 import { dentFruit } from '../rendering/fruitDent'
 import { fragmentBatches } from '../rendering/fractureDisplay'
-import { applyWorkpieceFinish } from '../rendering/workpieceFinish'
-import { materialLayers, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
+import { fragmentMaterials, materialLayers, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function BodyMesh({ body, active, hold, geometry, children }: {
   body: RigidBody
@@ -42,15 +41,8 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   const geometry = useMemo(() => rigidDisplayGeometry(definition), [definition, workpiece])
   const material = useMemo(() => workpieceMaterial(definition), [definition])
   const pattern = fractureDefinition.representation === 'rigid' ? fractureDefinition.fracturePattern : undefined
-  const fragmentMaterial = useMemo(() => {
-    if (!pattern) return
-    const broken = new MeshStandardMaterial({
-      color: appearance.fractureColor ?? appearance.color, metalness: 0, roughness: 0.93, emissive: '#ffc76d',
-    })
-    if (definition.id === 'glass') broken.setValues({ color: appearance.color, roughness: 0.19 })
-    else applyWorkpieceFinish(broken, definition, true)
-    return [...materialLayers(workpieceMaterial(definition)), broken]
-  }, [pattern, definition, appearance])
+  const fragmentMaterial = useMemo(() => pattern ? fragmentMaterials(definition, appearance) : undefined,
+    [pattern, definition, appearance])
   // Build the batch once the physics step has resolved the contact geometry.
   const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial),
     [fragmentMaterial, fractureDefinition])
