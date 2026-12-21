@@ -55,7 +55,7 @@ export function createFragments(
       const descriptor = new ColliderDesc(shape)
       if (material.fracture?.releaseRate) descriptor.setFrictionCombineRule(CoefficientCombineRule.Min)
       descriptor.setMass(density * geometry.volume)
-        .setFriction(material.fracture?.fragmentFriction ?? material.friction)
+        .setFriction(geometry.coin ? 0.095 : material.fracture?.fragmentFriction ?? material.friction)
         .setRestitution(material.restitution ?? 0)
       const collider = world.createCollider(descriptor, body)
       body.recomputeMassPropertiesFromColliders()

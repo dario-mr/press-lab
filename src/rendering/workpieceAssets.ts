@@ -1,7 +1,9 @@
-import { SRGBColorSpace, TextureLoader, type Texture, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
+import { SRGBColorSpace, TextureLoader, type Texture, type Object3D, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { stackParts } from '../objects/stackParts'
+import { bankCells, bankSize } from '../objects/piggyBank'
+import bankUrl from '../assets/models/piggy-bank.glb?url'
 import chipUrl from '../assets/models/chip.glb?url'
 import appleUrl from '../assets/models/apple.glb?url'
 import laptopUrl from '../assets/models/macbook.glb?url'
@@ -29,6 +31,7 @@ interface Source {
 }
 
 const sources: Readonly<Record<string, Source>> = {
+  piggy: { url: bankUrl },
   chips: { url: chipUrl },
   apple: { url: appleUrl },
   laptop: { url: laptopUrl },
@@ -59,6 +62,7 @@ interface Asset {
   geometry: BufferGeometry
   materials: MeshStandardMaterial[]
   size: Vector3
+  pieces?: BufferGeometry[]
 }
 
 const assets = new Map<string, Asset>()
@@ -76,9 +80,63 @@ export function hasImportedModel(id: string) {
   return id in sources
 }
 
+// The bank is exported already cut. Group the intact shell by material for a
+// handful of draw calls, but keep the same triangles grouped by body for replay.
+function bankAsset(scene: Object3D): Asset {
+  const materials: MeshStandardMaterial[] = []
+  const intact: BufferGeometry[] = []
+  const fragments: BufferGeometry[][] = bankCells.map(() => [])
+  scene.traverse(object => {
+    if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return
+    const index = object.userData.piece ?? object.parent?.userData.piece
+    if (!bankCells[index]) throw new Error('Unmatched piggy bank fragment')
+    const part = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone()
+    part.applyMatrix4(object.matrixWorld)
+    part.deleteAttribute('uv')
+    object.geometry.dispose()
+    let layer = materials.indexOf(object.material)
+    if (layer < 0) layer = materials.push(object.material) - 1
+    part.clearGroups()
+    part.addGroup(0, part.attributes.position.count, layer)
+    fragments[index].push(part)
+    if (object.material.name !== 'Break') intact.push(part)
+  })
+
+  function combine(parts: BufferGeometry[]) {
+    if (!parts.length) throw new Error('Missing piggy bank geometry')
+    parts.sort((a, b) => a.groups[0].materialIndex! - b.groups[0].materialIndex!)
+    const mesh = mergeGeometries(parts)
+    let offset = 0
+    for (const part of parts) {
+      const { count, materialIndex } = part.groups[0]
+      const last = mesh.groups.at(-1)
+      if (last && last.materialIndex === materialIndex) last.count += count
+      else mesh.addGroup(offset, count, materialIndex)
+      offset += count
+    }
+    return mesh
+  }
+  const geometry = combine(intact)
+  const pieces = fragments.map((parts, i) => {
+    const mesh = combine(parts)
+    mesh.setAttribute('restPosition', mesh.attributes.position.clone())
+    const { x, y, z } = bankCells[i].center
+    mesh.translate(-x, -y, -z)
+    for (const part of parts) part.dispose()
+    return mesh
+  })
+  const { width, height, depth } = bankSize
+  return { geometry, materials, pieces, size: new Vector3(width, height, depth) }
+}
+
+export function bankPieces() {
+  return getAsset('piggy').pieces!
+}
+
 async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMaterial }: Source): Promise<Asset> {
   const { scene } = await loader.loadAsync(url)
   scene.updateMatrixWorld(true)
+  if (url === bankUrl) return bankAsset(scene)
   const parts: BufferGeometry[] = []
   const materials: MeshStandardMaterial[] = []
   let cap: BottleCapRange | undefined

@@ -178,6 +178,11 @@ export const concrete = rigid({
   fracture: { forceThreshold: 1600, sustainedSeconds: 0.22, fragmentFriction: 0.42, releaseRate: 2.8, secondaryForce: 155 },
 })
 
+export const porcelain = rigid({
+  friction: 0.55, restitution: 0.09,
+  fracture: { forceThreshold: 430, sustainedSeconds: 0.075, fragmentFriction: 0.28, releaseRate: 4.5 },
+})
+
 export const stoneware = rigid({
   friction: 0.58, restitution: 0.03,
   fracture: { forceThreshold: 615, sustainedSeconds: 0.11, fragmentFriction: 0.35, releaseRate: 1.5, secondaryForce: 65 },

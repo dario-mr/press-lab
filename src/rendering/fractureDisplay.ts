@@ -7,6 +7,7 @@ import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { curvedPiece } from './catalogueModels'
 import { TriangleBlocks } from './clipGeometry'
 import { fragmentDisplayGeometry } from './fragmentGeometry'
+import { bankPieces } from './workpieceAssets'
 import { rigidDisplayGeometry } from './workpieceVisual'
 
 // Cut each pattern once. Every instance owns its GPU buffers, even when
@@ -14,7 +15,7 @@ import { rigidDisplayGeometry } from './workpieceVisual'
 const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
 
 // Shapes whose pieces are built from their fracture cells instead of cut from the display model.
-const builtPieces = ['sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
+const builtPieces = ['piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
 
 // Every crush cuts a new pattern from the same display model, so keep the model,
 // with plain float attributes and triangle bounds, for each piece and size.
@@ -55,7 +56,9 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   let template = templates.get(base)
   if (!template) {
     const cells = base.fracturePattern.flatMap(flatten)
-    if (base.geometry !== 'crate' && builtPieces.includes(base.geometry)) {
+    if (base.geometry === 'piggy') {
+      template = bankPieces()
+    } else if (base.geometry !== 'crate' && builtPieces.includes(base.geometry)) {
       template = cells.map(cell => curvedPiece(cell, capMaterial, base.geometry === 'sphere'))
     } else if (base.geometry === 'crate') {
       // Clip only the parent board. Cutting the entire crate adds coplanar

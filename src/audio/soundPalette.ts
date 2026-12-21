@@ -24,6 +24,7 @@ export function shotsFor(event: Heard): Shot[] {
 
 function surfaceShots(event: Heard): Shot[] {
   switch (event.kind) {
+    case 'coin': return [{ group: 'coin-ring', gain: 0.84, rate: [0.87, 1.12], cooldown: 0.065 }]
     case 'scatter': return [{ group: 'poker-scatter', gain: 0.8, rate: [0.94, 1.04], cooldown: 0.45 }]
     case 'impact':
       if (event.material === 'egg' && event.fragment) return []
@@ -38,6 +39,7 @@ function surfaceShots(event: Heard): Shot[] {
       }
       return [impactShots[event.material]]
     case 'crack':
+      if (event.material === 'piggy') return [{ group: 'tile-break', gain: 0.34, duration: 0.06 }]
       if (event.material === 'laptop' && !event.fragment) return []
       if (event.material === 'egg') return [{ group: 'egg-crack', gain: 0.3, duration: 0.09 }]
       if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
@@ -48,6 +50,10 @@ function surfaceShots(event: Heard): Shot[] {
       return [{ group: ['tile', 'glass', 'bulb', 'mug', 'laptop'].includes(event.material) ? 'tile-break' : 'brick-break',
       gain: 0.6, rate: [1.25, 1.45], duration: 0.075 }]
     case 'fracture':
+      if (event.material === 'piggy') return [
+        { group: 'ceramic-smash', gain: 0.72, rate: [0.86, 0.96] },
+        { group: 'coin-spill', gain: 0.96, delay: 0.19 },
+      ]
       if (event.material === 'egg') return [{ group: 'egg-crack', gain: 0.94 }]
       if (event.material === 'glass' || event.material === 'bulb') return [{ group: 'tile-shatter', gain: 1, rate: [1.25, 1.4] }]
       if (event.material === 'laptop') return [{ group: 'tile-break', gain: 0.85 }, { group: 'can-crush', gain: 0.4, delay: 0.06 }]
@@ -102,6 +108,7 @@ const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
 }
 
 const impactShots: Record<WorkpieceId, Shot> = {
+  piggy: { group: 'stone-hit', gain: 0.42, rate: [1.32, 1.56], cooldown: 0.085 },
   chips: { group: 'poker-clink', gain: 0.72, rate: [0.93, 1.08], cooldown: 0.045 },
   glass: { group: 'stone-hit', gain: 0.6, rate: [1.65, 2] },
   crate: { group: 'wood-knock', gain: 0.63, rate: [0.81, 1.08] },

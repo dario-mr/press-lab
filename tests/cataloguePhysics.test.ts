@@ -45,9 +45,9 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
   return { initial, loaded, recovered: workpiece.height ?? 0 }
 }
 
-it('offers nineteen crushable catalogue objects', () => {
+it('offers twenty crushable catalogue objects', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips',
+    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy',
   ])
 })
 

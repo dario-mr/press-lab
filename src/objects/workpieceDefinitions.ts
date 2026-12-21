@@ -6,9 +6,10 @@ import {
   chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
+import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, softRubber, springSteel, stoneware,
+  casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -66,7 +67,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
+    readonly geometry: 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -329,6 +330,16 @@ const definitions = Object.freeze({
     appearance: { color: '#bf132b', metalness: 0, roughness: 0.45 },
     geometry: 'chip', collider: chipCollider,
     ...casinoClay,
+  }),
+  piggy: Object.freeze({
+    id: 'piggy', name: 'Piggy bank', catalogueName: 'Piggy bank',
+    description: 'A glazed ceramic pig shatters and spills a dozen gold coins.',
+    category: 'masonry', dimensions: bankSize, mass: 2.4,
+    appearance: { color: '#ff919a', fractureColor: '#ffead6', metalness: 0, roughness: 0.23 },
+    defaultPose: upright(bankSize.height / 2),
+    geometry: 'piggy', collider: bankCollider,
+    press: { minGap: 0.025, cycle: { label: 'Break the piggy bank' } },
+    ...porcelain,
   }),
   block: Object.freeze({
     id: 'block',

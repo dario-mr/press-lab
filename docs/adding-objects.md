@@ -8,7 +8,7 @@ For an uninterrupted run, ask for **end-to-end integration**. Inspect the render
 
 Read the [tracker](crushable-objects.md) and pick a similar existing object. Describe what should happen at rest, on first contact, under increasing pressure and after release. Decide which parts can move independently, what the inside looks like, and what should make sound. Turn those observations into test cases.
 
-Gather reference views and real dimensions. Keep proportions consistent as you choose a size for the press bed. Record the creator, source URL, license and edits for external assets. Check that the license permits edits and redistribution of the files in this public repository.
+Gather reference views and real dimensions. Keep proportions consistent as you choose a size for the press bed. Record the creator, source URL, license and edits for external model assets. Check that the license permits edits and redistribution of the files in this public repository.
 
 ## 2. Make and review the model
 
@@ -22,6 +22,8 @@ BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
 "$BLENDER" -b --factory-startup --python-exit-code 1 -P scripts/preview/poker_chips.py -- --export-chip
 ```
 
+For a hollow object with loose contents, see the [piggy bank generator](../scripts/preview/piggy_bank.py). Run it with the same Blender command, replacing the script path. Omit the export flag for four studio views including a head-on close-up in `.previews/piggy-bank/`. Append `-- --export` to rebuild both `piggy-bank.glb` and `piggy-bank.json` in `src/assets/models/`. Keep the two outputs together. Each GLB node has a piece number matching a collision hull in the JSON file. The cut surfaces are hidden until fracture. The press head affects contact, timing and motion, while all heads use the same cuts.
+
 ## 3. Integrate the visible model and physics
 
 - Export a lightweight GLB to `src/assets/models/`. Use Y up, long side along X, metallic-roughness materials and baked artwork without studio lighting. Register it in [workpieceAssets.ts](../src/rendering/workpieceAssets.ts). This loader merges meshes, so preserve part boundaries or load a reusable part separately.
@@ -31,7 +33,7 @@ BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
 
 ## 4. Add recorded sound
 
-Prefer real CC0 recordings with public, account-free downloads. Verify the license on each sound page, test the direct download signed out, audition the clips and document the files like the [chip recordings](audio-sources.md#poker-chips). Keep the audio local.
+Prefer real CC0 recordings with public, account-free downloads. Verify the license on each sound page, test the direct download signed out and audition the clips. Keep the audio local and omit credits for CC0 sounds.
 
 Put numbered MP3 variants in `src/assets/audio/`, such as `poker-clink-1.mp3`. [SoundEngine.ts](../src/audio/SoundEngine.ts) groups them by removing the numeric suffix, picks a random clip and skips leading silence. Map events to groups in [soundPalette.ts](../src/audio/soundPalette.ts). Tune gain, playback rate and cooldown against the motor. Use [soundEvents.ts](../src/simulation/soundEvents.ts) for new physics triggers. Check that a burst plays once and a resting pile stays quiet.
 
@@ -39,4 +41,4 @@ Put numbered MP3 variants in `src/assets/audio/`, such as `poker-clink-1.mp3`. [
 
 - Test a centered and offset press, different heads, release and slow-motion replay. Check for early motion, tunneling, overlapping parts, endless jitter and repeated sounds. Verify selection, duplication, deletion, undo, redo, saved scenes and shared links.
 - Add physics, audio and browser coverage. Update catalogue expectations and the README count. Run `pnpm test`, `pnpm build` and relevant Playwright tests, such as `pnpm exec playwright test tests/sandbox.browser.ts`.
-- Check loading cost, GLB size and frame time with one object and several copies. Capture the actual game and listen to a press cycle. Link the source, model and sound credits in the tracker. Keep review captures outside version control. Record remaining limitations and distinguish tested changes from a published release.
+- Check loading cost, GLB size and frame time with one object and several copies. Capture the actual game and listen to a press cycle. Link the source and model in the tracker. Keep review captures outside version control. Record remaining limitations and distinguish tested changes from a published release.

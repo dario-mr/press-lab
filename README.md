@@ -8,7 +8,7 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 
 ## Features
 
-- **19 crushable objects**, from cans and bricks to eggs, watermelons and laptops, each failing in its own way: shattering, crumpling, splintering, tearing or bursting.
+- **20 crushable objects**, from cans and bricks to eggs, watermelons and laptops, each failing in its own way: shattering, crumpling, splintering, tearing or bursting.
 - **Configurable press:** ram speed, force limit, four heads and three bed fixtures.
 - **Slow motion and replay** of the last crush from any angle.
 - **Scene building** with snapping, stacking, undo and redo, and scenes saved in your browser.

@@ -4,7 +4,7 @@ import type { WorkpieceId } from '../objects/workpieceDefinitions'
 
 // Intensities are normalised to 0..1 so the audio layer never needs solver units.
 export interface SoundEvent {
-  kind: 'place' | 'scatter' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring'
+  kind: 'coin' | 'place' | 'scatter' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring'
   material: WorkpieceId
   intensity: number
   fragment?: boolean
@@ -120,7 +120,9 @@ export class SoundMonitor {
         }
       }
       if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass(), dt)
-      for (const fragment of workpiece.fragments ?? []) this.observeBody(fragment.body, id, dt, fragment.body.linvel(), true)
+      for (const { body, geometry } of workpiece.fragments ?? []) {
+        this.observeBody(body, id, dt, body.linvel(), true, geometry.coin)
+      }
     }
     if (!fastChips) this.scattering = false
   }
@@ -148,7 +150,7 @@ export class SoundMonitor {
     this.surfaces = seenSurfaces
   }
 
-  private observeBody(body: RigidBody, material: WorkpieceId, dt: number, { x, y, z }: Vector, fragment = false) {
+  private observeBody(body: RigidBody, material: WorkpieceId, dt: number, { x, y, z }: Vector, fragment = false, coin = false) {
     const previous = this.bodies.get(body)
     const tracked = { vx: x, vy: y, vz: z, quietFor: (previous?.quietFor ?? impactCooldown) + dt }
     this.bodies.set(body, tracked)
@@ -158,7 +160,7 @@ export class SoundMonitor {
     tracked.quietFor = 0
     // Heavier bodies sound louder for the same velocity change.
     const intensity = clamp((change / 3) * Math.min(1.5, 0.5 + Math.sqrt(body.mass())))
-    this.emit({ kind: 'impact', material, intensity, fragment, position: at(body.translation()) })
+    this.emit({ kind: coin ? 'coin' : 'impact', material, intensity, fragment, position: at(body.translation()) })
   }
 
   // Shells crunch for as long as they keep folding. Elastic objects sound once when a crush
