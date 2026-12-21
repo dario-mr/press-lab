@@ -463,7 +463,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(18)
+      expect(tiles).toHaveLength(19)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {
@@ -662,4 +662,13 @@ test('restores a damaged object and selects the fresh copy', async ({ page }) =>
   await expect(selection.getByText('Clay brick')).toBeVisible()
   await expect(selection.getByRole('button', { name: 'Move', exact: true })).toBeEnabled()
   await expect(restore).toBeHidden()
+})
+
+test('places loose poker chips as a single selection', async ({ page }) => {
+  const { drop, selection, clear } = await sandbox(page)
+  await expect(page.getByRole('button', { name: 'Chips', exact: true })).toBeEnabled()
+  await drop('Chips', [0, 0, 0])
+  await expect(selection.getByText('11 objects')).toBeVisible()
+  await selection.getByRole('button', { name: 'Delete' }).click()
+  await expect(clear).toBeDisabled()
 })

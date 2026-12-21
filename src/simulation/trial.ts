@@ -1,6 +1,7 @@
 import { World, type PrismaticImpulseJoint } from '@dimforge/rapier3d-compat'
+import { stackParts } from '../objects/stackParts'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { findWorkpiece, type WorkpieceDefinition, type WorkpieceId } from '../objects/workpieceDefinitions'
+import { findWorkpiece, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { PressController } from './PressController'
 import { createRig } from './rig.mjs'
 
@@ -69,6 +70,23 @@ function saveSettledTrial(trial: Trial, workpiece: WorkpieceInstance): () => Tri
   }
 }
 
+/** Publish the stack together, so a failed placement cannot leave a partial pile. */
+export function spawnStack(trial: Trial, stack: WorkpieceDefinition, pose: WorkpiecePose) {
+  const pieces: WorkpieceInstance[] = []
+  try {
+    for (const part of stackParts(stack, pose)) {
+      const piece = WorkpieceInstance.spawn(trial.world, part.definition, part.pose)
+      pieces.push(piece)
+      piece.activate()
+    }
+  } catch (error) {
+    for (const piece of pieces) piece.dispose()
+    throw error
+  }
+  for (const piece of pieces) trial.workpieces.set(piece.id, piece)
+  return pieces
+}
+
 const settledTrials = new Map<Specimen, () => Trial>()
 
 export function createTrial(specimen: Specimen): Trial {
@@ -83,6 +101,10 @@ export function createTrial(specimen: Specimen): Trial {
     const trial = { ...rig, specimen, controller, workpieces }
     if (!definition) return trial
 
+    if (definition.stackCount) {
+      spawnStack(trial, definition, definition.defaultPose)
+      return trial
+    }
     const workpiece = WorkpieceInstance.spawn(rig.world, definition)
     workpieces.set(workpiece.id, workpiece)
     workpiece.activate()

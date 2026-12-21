@@ -3,12 +3,12 @@ import { canDiameter, canHeight, canSurface } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
 import { cartonSize, cartonSurface } from './catalogueSolids'
 import {
-  ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
+  chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, softRubber, springSteel, stoneware,
+  casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -28,6 +28,7 @@ export interface WorkpieceAppearance {
 interface DefinitionMetadata {
   readonly id: WorkpieceId
   readonly size?: { readonly definition: WorkpieceDefinition; readonly factor: number }
+  readonly stackCount?: number
   readonly name: string
   readonly catalogueName?: string
   readonly description: string
@@ -65,7 +66,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
+    readonly geometry: 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -94,6 +95,7 @@ const mugSize = Object.freeze({ width: 0.99, height: 0.84, depth: 0.75 })
 const appleSize = Object.freeze({ width: 0.76, height: 0.78, depth: 0.76 })
 const laptopSize = Object.freeze({ width: 1.38, height: 0.925, depth: 1.309 })
 const concreteSize = Object.freeze({ width: 1.12, height: 0.56, depth: 0.56 })
+const chipSize = Object.freeze({ width: 0.78, height: 0.066, depth: 0.78 })
 const definitions = Object.freeze({
   can: Object.freeze({
     id: 'can',
@@ -319,6 +321,15 @@ const definitions = Object.freeze({
     geometry: Object.freeze({ shape: 'shiba', latticeSpacing: 0.16 }),
     ...softRubber,
   }),
+  chips: Object.freeze({
+    id: 'chips', name: 'Poker chip', catalogueName: 'Chips',
+    description: 'A stack of loose casino chips that slide apart under pressure.',
+    category: 'plastics', dimensions: chipSize, mass: 0.48,
+    defaultPose: upright(chipSize.height / 2),
+    appearance: { color: '#bf132b', metalness: 0, roughness: 0.45 },
+    geometry: 'chip', collider: chipCollider,
+    ...casinoClay,
+  }),
   block: Object.freeze({
     id: 'block',
     name: 'Rigid test block',
@@ -339,12 +350,21 @@ export const workpieceDefinitions = definitions satisfies {
   [Id in WorkpieceId]: WorkpieceDefinition & { id: Id }
 }
 export const defaultWorkpiece = workpieceDefinitions.ball
+// The catalogue places a stack. Saved scenes, duplication and replay operate on individual chips.
+const stackCount = 11
+const stackHeight = chipSize.height * stackCount
+const chipStack: WorkpieceDefinition = Object.freeze({
+  ...definitions.chips, name: 'Poker chips', stackCount,
+  dimensions: Object.freeze({ ...chipSize, height: stackHeight }),
+  defaultPose: upright(stackHeight / 2), mass: definitions.chips.mass * stackCount,
+})
 export const workpieceCatalogue: readonly WorkpieceDefinition[] = Object.freeze(
-  Object.values(workpieceDefinitions).filter((definition) => definition.category !== 'diagnostics'),
+  Object.values(workpieceDefinitions).filter((definition) => definition.category !== 'diagnostics')
+    .map(definition => definition.id === 'chips' ? chipStack : definition),
 )
 
 export function findWorkpiece(id: WorkpieceId | 'empty'): WorkpieceDefinition | undefined {
-  return id === 'empty' ? undefined : workpieceDefinitions[id]
+  return id === 'empty' ? undefined : id === 'chips' ? chipStack : workpieceDefinitions[id]
 }
 
 export const workpieceScaleLimits = { min: 0.5, max: 2 }

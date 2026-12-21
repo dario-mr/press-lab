@@ -415,7 +415,9 @@ export class SandboxInteraction {
     const candidate = drag.lastValid
     const result = commit && candidate && this.simulation.applyPlacement(drag.draft, candidate.pose, candidate.factor)
     if (result) {
-      if (!drag.draft.companions) this.select(result.id)
+      const count = drag.draft.definition.stackCount
+      if (count) this.selectMany([...this.simulation.workpieces.keys()].slice(-count))
+      else if (!drag.draft.companions) this.select(result.id)
     } else this.simulation.cancelPlacement(drag.draft)
     if (notify) {
       this.updatePivot()

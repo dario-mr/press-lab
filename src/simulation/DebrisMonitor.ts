@@ -5,14 +5,21 @@ import { fixedStep } from './rig.mjs'
 
 const quietSamples = 5
 
+// A loose chip pinned under the platen can jitter just like a shard.
+function looseBodies(piece: WorkpieceInstance) {
+  if (piece.definition.id === 'chips' && piece.physics?.kind === 'rigid') return [piece.physics]
+  return piece.fragments
+}
+
 export class DebrisMonitor {
   private debrisTicks = 0
   private resting = new WeakMap<RigidBody, { position: Vector3; rotation: Quaternion; samples: number }>()
 
   hasMotion(pieces: Iterable<WorkpieceInstance>) {
     for (const workpiece of pieces) {
-      if (workpiece.fragments) {
-        for (const { body } of workpiece.fragments) {
+      const loose = looseBodies(workpiece)
+      if (loose) {
+        for (const { body } of loose) {
           if (!body.isSleeping() && (this.resting.get(body)?.samples ?? 0) < quietSamples) return true
         }
       } else if (workpiece.awake) return true
@@ -31,7 +38,7 @@ export class DebrisMonitor {
     }
     if (++this.debrisTicks % Math.round(0.1 / fixedStep)) return
     for (const piece of pieces) {
-      for (const { body } of piece.fragments ?? []) {
+      for (const { body } of looseBodies(piece) ?? []) {
         if (body.isSleeping()) {
           this.resting.delete(body)
           continue

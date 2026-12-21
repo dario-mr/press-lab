@@ -85,6 +85,9 @@ export const aluminium = shell({
   linearDamping: 3,
 })
 
+// Very low chip-to-chip friction lets the offset layers slip before the ram pins them.
+// The bed and floor still contribute their own higher friction.
+export const casinoClay = rigid({ friction: 0.001, restitution: 0.08 })
 export const rigidTestMaterial = rigid({ friction: 0.7 })
 
 export const firedClay = rigid({

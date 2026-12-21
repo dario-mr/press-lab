@@ -1,5 +1,5 @@
 import { Ball, Compound, ConvexPolyhedron, Cuboid, Cylinder, type Shape } from '@dimforge/rapier3d-compat'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { brickSections, concreteCores } from './brickCores'
 import { crateBoards, laptopPanels, profiles } from './catalogueSolids'
 import { handlePieces } from './curvedFracture'
@@ -13,6 +13,13 @@ export type Collider = (size: Size) => Shape
 const identity = { x: 0, y: 0, z: 0, w: 1 }
 
 export const boxCollider: Collider = ({ width, height, depth }) => new Cuboid(width / 2, height / 2, depth / 2)
+
+export const chipCollider: Collider = ({ width, height }) => {
+  // Flat box contacts keep the thin layers from crossing. Their corners trace a twelve-sided rim.
+  const bars = [0, 1, 2].map(() => new Cuboid(width * Math.SQRT1_2 / 2, height / 2, width * Math.SQRT1_2 / 2))
+  return new Compound(bars, bars.map(() => new Vector3()),
+    bars.map((_, i) => new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), i * Math.PI / 6)))
+}
 
 export const ballCollider: Collider = ({ width }) => new Ball(width / 2)
 

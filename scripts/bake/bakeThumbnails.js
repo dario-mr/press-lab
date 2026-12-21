@@ -40,7 +40,8 @@ export async function bakeThumbnails() {
         const tile = definition.id === 'tile'
         rim.intensity = tile ? 0.35 : 2
         key.intensity = tile ? 1.6 : 3.2
-        const direction = definition.id === 'mug' ? new Vector3(0, 0.31, 1).normalize()
+        const direction = definition.id === 'chips' ? new Vector3(0.75, 1.1, 1).normalize()
+          : definition.id === 'mug' ? new Vector3(0, 0.31, 1).normalize()
           : tile ? new Vector3(0.35, 1, 0.72).normalize() : view
         camera.position.copy(center).addScaledVector(direction, radius * 3.75)
         camera.lookAt(center)

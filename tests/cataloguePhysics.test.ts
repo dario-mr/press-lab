@@ -45,9 +45,9 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
   return { initial, loaded, recovered: workpiece.height ?? 0 }
 }
 
-it('offers eighteen crushable catalogue objects', () => {
+it('offers nineteen crushable catalogue objects', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba',
+    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips',
   ])
 })
 
@@ -532,3 +532,49 @@ it.each(['brick', 'apple', 'egg', 'bulb', 'mug', 'crate'] as const)(
     expect(debris.every(f => f.body.isValid() && f.body.mass() > 0)).toBe(true)
   },
 )
+
+it.each(['flat', 'wedge', 'point', 'cylinder'] as const)('settles loose chips, then ejects them sideways under the %s head', head => {
+  simulation.setHead(head)
+  simulation.setSpeed(pressSettings.speed.initial)
+  place('chips')
+  const pieces = [...simulation.workpieces.values()]
+  const bodies = pieces.map(piece => {
+    if (piece.physics?.kind !== 'rigid') throw Error('Expected a rigid poker chip')
+    return piece.physics.body
+  })
+  expect(new Set(bodies.map(body => body.handle)).size).toBe(11)
+  const radius = pieces[0].definition.dimensions.width / 2
+  const distance = () => bodies.map(body => {
+    const { x, z } = body.translation()
+    return Math.hypot(x, z)
+  })
+  expect(Math.max(...distance())).toBeLessThan(radius / 8)
+  for (let i = 1; i < bodies.length; i++) {
+    expect(bodies[i].translation().y - bodies[i - 1].translation().y).toBeGreaterThan(0.035)
+  }
+
+  simulation.move('lower')
+  let peak = 0
+  for (let i = 0; i < 540; i++) {
+    simulation.advance(fixedStep)
+    for (const body of bodies) {
+      const { x, z } = body.linvel()
+      peak = Math.max(peak, Math.hypot(x, z))
+    }
+  }
+  simulation.move('stop')
+  expect(peak).toBeGreaterThan(1)
+  expect(distance().filter(r => r > radius * 2).length).toBeGreaterThanOrEqual(3)
+})
+
+it('undoes a whole stack and restores each chip exactly once from a shared scene', () => {
+  place('chips')
+  const scene = simulation.shareScene()
+  expect(scene.pieces).toHaveLength(11)
+  simulation.travelHistory('undo')
+  expect(simulation.workpieces.size).toBe(0)
+  simulation.travelHistory('redo')
+  expect(simulation.shareScene()).toEqual(scene)
+  expect(simulation.loadSharedScene(scene)).toBe(true)
+  expect(simulation.shareScene()).toEqual(scene)
+})

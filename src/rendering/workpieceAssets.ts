@@ -1,6 +1,8 @@
 import { SRGBColorSpace, TextureLoader, type Texture, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { stackParts } from '../objects/stackParts'
+import chipUrl from '../assets/models/chip.glb?url'
 import appleUrl from '../assets/models/apple.glb?url'
 import laptopUrl from '../assets/models/macbook.glb?url'
 import concreteUrl from '../assets/models/concrete-block.glb?url'
@@ -27,6 +29,7 @@ interface Source {
 }
 
 const sources: Readonly<Record<string, Source>> = {
+  chips: { url: chipUrl },
   apple: { url: appleUrl },
   laptop: { url: laptopUrl },
   concrete: { url: concreteUrl },
@@ -198,7 +201,15 @@ export function importedGeometry(id: string, box: Box3) {
 }
 
 /** The model filling the workpiece's dimensions around its centre. */
-export function rigidAssetGeometry(definition: WorkpieceDefinition) {
+export function rigidAssetGeometry(definition: WorkpieceDefinition): BufferGeometry {
+  if (definition.stackCount) {
+    const parts = stackParts(definition, { position: new Vector3(), orientation: new Quaternion() })
+      .map(({ definition, pose }) => rigidAssetGeometry(definition)
+        .applyQuaternion(pose.orientation).translate(...pose.position.toArray()))
+    const stack = mergeGeometries(parts)
+    for (const part of parts) part.dispose()
+    return stack
+  }
   const { width, height, depth } = definition.dimensions
   const half = new Vector3(width / 2, height / 2, depth / 2)
   return importedGeometry(definition.id, new Box3(half.clone().negate(), half))

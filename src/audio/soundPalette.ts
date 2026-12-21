@@ -24,6 +24,7 @@ export function shotsFor(event: Heard): Shot[] {
 
 function surfaceShots(event: Heard): Shot[] {
   switch (event.kind) {
+    case 'scatter': return [{ group: 'poker-scatter', gain: 0.8, rate: [0.94, 1.04], cooldown: 0.45 }]
     case 'impact':
       if (event.material === 'egg' && event.fragment) return []
       if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
@@ -72,6 +73,7 @@ function surfaceShots(event: Heard): Shot[] {
       return event.material === 'ball' ? [{ group: 'rubber-squeak', gain: 0.45, rate: [0.9, 1.2] }] : []
     case 'spring': return [{ group: 'spring-boing', gain: 0.35, rate: [0.8, 1.1] }]
     case 'place': {
+      if (event.material === 'chips') return [{ group: 'poker-stack', gain: 0.78, cooldown: 0.1 }]
       const touch = impactShots[event.material]
       return [{ ...touch, gain: touch.gain * 0.65, duration: 0.11 }]
     }
@@ -100,6 +102,7 @@ const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
 }
 
 const impactShots: Record<WorkpieceId, Shot> = {
+  chips: { group: 'poker-clink', gain: 0.72, rate: [0.93, 1.08], cooldown: 0.045 },
   glass: { group: 'stone-hit', gain: 0.6, rate: [1.65, 2] },
   crate: { group: 'wood-knock', gain: 0.63, rate: [0.81, 1.08] },
   carton: { group: 'bottle-crunch', gain: 0.28, rate: [0.6, 0.8] },

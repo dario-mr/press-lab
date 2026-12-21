@@ -125,6 +125,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
         if (geometry === 'mug') walls.push(...handlePieces(size).flatMap(solids).map(cell => secondary(cell, 1)))
         return walls
       }
+      case 'chip': return []
       case 'laptop': return laptopPattern(size, seed, solids, flat)
       case 'sphere': case 'apple': {
         const fruit = geometry === 'sphere' ? melonPattern : applePattern

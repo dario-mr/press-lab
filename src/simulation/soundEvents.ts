@@ -4,7 +4,7 @@ import type { WorkpieceId } from '../objects/workpieceDefinitions'
 
 // Intensities are normalised to 0..1 so the audio layer never needs solver units.
 export interface SoundEvent {
-  kind: 'place' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring'
+  kind: 'place' | 'scatter' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring'
   material: WorkpieceId
   intensity: number
   fragment?: boolean
@@ -58,6 +58,7 @@ interface Surface {
 
 export class SoundMonitor {
   private events: SoundEvent[] = []
+  private scattering = false
   private readonly bodies = new WeakMap<RigidBody, Tracked>()
   private falls = new WeakMap<WorkpieceInstance, { y: number; speed?: number; quietFor: number }>()
   private cracked = new WeakSet<WorkpieceInstance>()
@@ -86,6 +87,7 @@ export class SoundMonitor {
   // Sample velocity every fixed tick. A slow render frame can contain enough
   // free-fall acceleration to exceed the impact threshold all by itself.
   observeMotion(workpieces: Iterable<WorkpieceInstance>, dt: number) {
+    let fastChips = 0
     for (const workpiece of workpieces) {
       const id = workpiece.definition.id
       if (!workpiece.fragments && workpiece.cracking > 0.15 && !this.cracked.has(workpiece)) {
@@ -106,10 +108,21 @@ export class SoundMonitor {
       }
 
       const physics = workpiece.physics
-      if (physics?.kind === 'rigid') this.observeBody(physics.body, id, dt)
+      if (physics?.kind === 'rigid') {
+        const velocity = physics.body.linvel()
+        this.observeBody(physics.body, id, dt, velocity)
+        // One rattle as several chips escape together. A vertical drop only makes impact sounds.
+        if (id === 'chips' && Math.hypot(velocity.x, velocity.z) > 0.75) {
+          if (++fastChips === 3 && !this.scattering) {
+            this.emit({ kind: 'scatter', material: id, intensity: 0.9, position: positionOf(workpiece) })
+            this.scattering = true
+          }
+        }
+      }
       if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass(), dt)
-      for (const fragment of workpiece.fragments ?? []) this.observeBody(fragment.body, id, dt, true)
+      for (const fragment of workpiece.fragments ?? []) this.observeBody(fragment.body, id, dt, fragment.body.linvel(), true)
     }
+    if (!fastChips) this.scattering = false
   }
 
   // Elastic bodies stop over several ticks. Use their incoming speed for
@@ -135,8 +148,7 @@ export class SoundMonitor {
     this.surfaces = seenSurfaces
   }
 
-  private observeBody(body: RigidBody, material: WorkpieceId, dt: number, fragment = false) {
-    const { x, y, z } = body.linvel()
+  private observeBody(body: RigidBody, material: WorkpieceId, dt: number, { x, y, z }: Vector, fragment = false) {
     const previous = this.bodies.get(body)
     const tracked = { vx: x, vy: y, vz: z, quietFor: (previous?.quietFor ?? impactCooldown) + dt }
     this.bodies.set(body, tracked)

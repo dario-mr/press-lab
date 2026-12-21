@@ -17,7 +17,7 @@ import { stepCompression } from './compression'
 import { SoundMonitor, type MachineSound } from './soundEvents'
 import { pressHeadIds, pressHeads, type PressHead } from './pressHeads'
 import { defaultSolverIterations, fixedStep, floorY, openPlateY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
-import { createTrial, disposeTrial, setCrossingRecovery, type Specimen } from './trial'
+import { createTrial, disposeTrial, setCrossingRecovery, spawnStack, type Specimen } from './trial'
 import type { SharedScene } from './sharedScene'
 
 export const simulationSpeeds = [0.25, 0.5, 1] as const
@@ -64,7 +64,7 @@ export class PressSimulation {
       events = new EventQueue(true)
       this.events = events
       this.refreshGeometry()
-      if (specimen === 'empty') this.configureExperiment(true)
+      if (specimen === 'empty' || this.workpieces.size > 1) this.configureExperiment(true)
     } catch (error) {
       events?.free()
       disposeTrial(this.trial)
@@ -230,7 +230,12 @@ export class PressSimulation {
     return this.addWorkpiece(definition, pose)
   }
 
-  private addWorkpiece(definition: WorkpieceDefinition, pose: WorkpiecePose) {
+  private addWorkpiece(definition: WorkpieceDefinition, pose: WorkpiecePose): WorkpieceInstance {
+    if (definition.stackCount) {
+      const top = spawnStack(this.trial, definition, pose).at(-1)!
+      this.finishEdit(top)
+      return top
+    }
     const instance = WorkpieceInstance.spawn(this.trial.world, definition, pose)
     try {
       instance.activate()
@@ -602,7 +607,7 @@ export class PressSimulation {
     this.plateY = plateY
     disposeTrial(previous)
     this.experiment = false
-    if (experiment) this.configureExperiment(true)
+    if (experiment || next.workpieces.size > 1) this.configureExperiment(true)
     this.revision++
     this.stroke.reset()
     this.clock.discardPendingTime()

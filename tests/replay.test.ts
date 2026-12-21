@@ -76,3 +76,19 @@ it('stops a replay part way and restores the crushed scene', () => {
   expect(simulation.snapshot()).toMatchObject({ replaying: false, simulationSpeed: 1, fragmentCount: crushed.fragmentCount })
   expect(simulation.snapshot().gap).toBeCloseTo(crushed.gap, 3)
 })
+
+it('replays the loose stack and restores the scattered chip poses', () => {
+  const draft = simulation.beginCataloguePlacement('chips')!
+  simulation.applyPlacement(draft, simulation.alignDraft(draft, draft.initialPose))
+  runUntil(() => !simulation.running)
+  const positions = () => [...simulation.workpieces.values()].map(piece => piece.pose!.position)
+  const stack = positions()
+  hold('lower', () => simulation.press.atBottom || simulation.snapshot().phase === 'Force limited')
+  hold('raise', () => simulation.press.atTop)
+  const scattered = positions()
+  expect(scattered.some(({ x, z }) => Math.hypot(x, z) > 0.6)).toBe(true)
+  simulation.startReplay()
+  expect(positions()).toEqual(stack)
+  runUntil(() => !simulation.replaying)
+  expect(positions()).toEqual(scattered)
+})

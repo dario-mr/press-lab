@@ -258,3 +258,19 @@ it('adds weight to hard hits and breaks, and debris after a break, but not to so
   // Light objects have no body layer of their own.
   expect(shotsFor({ kind: 'impact', material: 'egg', intensity: 1 })).toHaveLength(1)
 })
+
+it('plays a stack placement, one scatter and separate chip impacts under pressure', async () => {
+  const { shotsFor } = await import('../src/audio/soundPalette')
+  const draft = simulation.beginCataloguePlacement('chips')!
+  simulation.applyPlacement(draft, simulation.alignDraft(draft, draft.initialPose))
+  run(120)
+  const groups = () => heard.flatMap(shotsFor).map(shot => shot.group)
+  expect(groups().filter(group => group === 'poker-stack')).toHaveLength(1)
+  expect(groups()).not.toContain('poker-scatter')
+  heard.length = 0
+  simulation.move('lower')
+  run(540)
+  expect(groups().filter(group => group === 'poker-scatter')).toHaveLength(1)
+  expect(groups()).toContain('poker-clink')
+  expect(groups()).not.toContain('stone-hit')
+})
