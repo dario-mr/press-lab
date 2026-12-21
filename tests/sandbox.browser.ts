@@ -234,7 +234,7 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     ['Sponge', 'Sponge'], ['Spring', 'Spring'], ['Bottle', 'Bottle'], ['Tile', 'Ceramic tile'],
     ['Glass', 'Glass bottle'], ['Crate', 'Wooden crate'], ['Box', 'Cardboard box'],
     ['Melon', 'Watermelon'], ['Egg', 'Egg'], ['Bulb', 'Light bulb'], ['Mug', 'Ceramic mug'],
-    ['Apple', 'Apple'], ['Laptop', 'Laptop'], ['Block', 'Concrete block'], ['Shiba', 'Rubber Shiba'], ['Piggy bank', 'Piggy bank'],
+    ['Apple', 'Apple'], ['Laptop', 'Laptop'], ['Block', 'Concrete block'], ['Shiba', 'Rubber Shiba'], ['Piggy bank', 'Piggy bank'], ['Geode', 'Geode'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
     await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024)
@@ -463,7 +463,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(20)
+      expect(tiles).toHaveLength(21)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {

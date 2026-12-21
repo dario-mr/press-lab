@@ -21,6 +21,18 @@ const cartonPreamble = /* glsl */ `
 
 // Finish returns pigment multiplier, surface relief in scene units, roughness offset, and accent coverage.
 const finishes: Record<string, string> = {
+  geode: /* glsl */ `
+    // Rotate each scale of grain and vary its spacing across the stone.
+    mat3 turn = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);
+    vec3 q = turn * p * 26.0;
+    q += vec3(0.39, -0.28, 0.2) * grain(q * 0.48);
+    float rock = grain(q) - 0.5;
+    float grit = grain(turn * q * 3.25) - 0.5;
+    float flecks = grain(turn * p * 318.0) - 0.5;
+    float pits = smoothstep(0.2, 0.48, grit + 0.46 * flecks);
+    return vec4(0.62 + 0.5 * rock + 0.28 * grit + 0.75 * flecks - 0.32 * pits,
+      0.005 * rock + 0.0016 * grit - 0.0007 * pits, 0.12 * grit, 0.0);
+  `,
   melon: /* glsl */ `
     float freckles = grain(p * 175.0);
     float mottling = grain(p * 20.0) + 0.6 * grain(p * 58.0);

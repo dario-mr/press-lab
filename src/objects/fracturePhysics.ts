@@ -37,12 +37,19 @@ export function createFragments(
       const offset = position.clone().sub(centerOfMass)
       const velocity = new Vector3().crossVectors(angular, offset).add(linear)
 
-      // Release stored compression radially. The mass-weighted offsets
-      // cancel and each additional velocity is parallel to its offset.
-      if (!hinged) velocity.addScaledVector(offset, release ?? 0)
+      // The bank vents sideways under the plate. Preserve inherited motion
+      // and the independent release of loose coins.
+      if (!hinged) {
+        if (!geometry.coin && offset.y > 0) offset.y *= material.fracture?.upwardReleaseScale ?? 1
+        velocity.addScaledVector(offset, release ?? 0)
+      }
       const body = world.createRigidBody(RigidBodyDesc.dynamic()
         .setTranslation(position.x, position.y, position.z).setRotation(rotation)
         .setLinvel(velocity.x, velocity.y, velocity.z).setAngvel(angular).setCcdEnabled(true))
+      if (geometry.children && material.fracture?.largePieceDamping) {
+        body.setAngularDamping(material.fracture.largePieceDamping)
+        body.setAdditionalSolverIterations(4)
+      }
       created.push(body)
       const clearance = hinged ? 1 : fragmentHullScale
       const hull = (part: FragmentGeometry) => new ConvexPolyhedron(

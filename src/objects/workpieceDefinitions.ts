@@ -6,10 +6,11 @@ import {
   chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
+import { geodeCollider, geodeSize } from './geode'
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -67,7 +68,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
+    readonly geometry: 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -340,6 +341,16 @@ const definitions = Object.freeze({
     geometry: 'piggy', collider: bankCollider,
     press: { minGap: 0.025, cycle: { label: 'Break the piggy bank' } },
     ...porcelain,
+  }),
+  geode: Object.freeze({
+    id: 'geode', name: 'Geode', catalogueName: 'Geode',
+    description: 'A rough stone splits to reveal amethyst crystals, then crumbles under pressure.',
+    category: 'masonry', dimensions: geodeSize, mass: 6.4,
+    appearance: { color: '#887461', fractureColor: '#c19ade', metalness: 0, roughness: 0.86 },
+    defaultPose: upright(geodeSize.height / 2),
+    geometry: 'geode', collider: geodeCollider,
+    press: { minGap: 0.025, cycle: { label: 'Crush the geode' } },
+    ...basalt,
   }),
   block: Object.freeze({
     id: 'block',

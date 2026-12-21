@@ -4,7 +4,7 @@ Follow the [object workflow](adding-objects.md). Update each status as work prog
 
 | Object | Status | What happens under the press | Suggested model and physics work |
 | --- | --- | --- | --- |
-| Geode | Idea | A rough stone splits open to reveal sparkling purple crystals. | Use a rock scan or textured shell. Build the cavity and crystal clusters to fit the fracture pieces, keeping crystals attached to each half. |
+| Geode | Crush tested | A rough stone splits open to reveal amethyst crystals. Continued pressure breaks each half into sections and then smaller chunks. | [Blender source](../scripts/preview/geode.py) · [Geode model](../src/assets/models/geode.glb) · [Collision shapes](../src/assets/models/geode.json). Up to 32 pieces keep their attached crystals. Sections outside the load can stay intact. |
 | Piggy bank | Crush tested | A pink ceramic shell breaks into 32 pieces and releases 12 gold coins. | [Blender source](../scripts/preview/piggy_bank.py) · [Bank model](../src/assets/models/piggy-bank.glb). The coins move independently after fracture. |
 | Disco ball | Idea | Mirror tiles peel away and scatter as the core collapses. | Generate rows of beveled mirror tiles around a core. Release tiles in small clusters to limit the number of moving bodies. |
 | Ice cube | Idea | Cracks spread through cloudy ice before it splinters into translucent chunks. | Model softened edges and trapped bubbles. Test the crack effect and overlapping shards under workshop lighting. |

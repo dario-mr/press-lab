@@ -1,9 +1,11 @@
 import { Box3, DirectionalLight, HemisphereLight, PerspectiveCamera, PMREMGenerator, Scene, Sphere, Vector3, WebGLRenderer } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { geodeHalves } from '../../src/objects/geode'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { workpieceCatalogue } from '../../src/objects/workpieceDefinitions'
 import { createPlacementDraft } from '../../src/simulation/placementDraft'
 import { disposePreview, materialLayers, previewMesh } from '../../src/rendering/workpieceVisual'
-import { hasWorkpieceAsset, loadWorkpieceAsset } from '../../src/rendering/workpieceAssets'
+import { hasWorkpieceAsset, loadWorkpieceAsset, precutPieces } from '../../src/rendering/workpieceAssets'
 
 export async function bakeThumbnails() {
   await Promise.all(workpieceCatalogue.filter(({ id }) => hasWorkpieceAsset(id)).map(({ id }) => loadWorkpieceAsset(id)))
@@ -31,6 +33,19 @@ export async function bakeThumbnails() {
     for (const definition of workpieceCatalogue) {
       const mesh = previewMesh(createPlacementDraft(definition, definition.defaultPose))
       try {
+        // Show the crystal cavity in the catalogue. Placement still uses the whole stone.
+        if (definition.id === 'geode') {
+          mesh.geometry.dispose()
+          const parts = geodeHalves[0].parts.map(({ center }, index) =>
+            precutPieces('geode')[index].clone().translate(center.x, center.y, center.z))
+          mesh.geometry = mergeGeometries(parts).rotateY(-0.45).rotateZ(0.28)
+          let offset = 0
+          for (const part of parts) {
+            for (const group of part.groups) mesh.geometry.addGroup(offset + group.start, group.count, group.materialIndex)
+            offset += part.attributes.position.count
+            part.dispose()
+          }
+        }
         for (const material of materialLayers(mesh.material)) material.emissiveIntensity = 0
         const bounds = new Box3().setFromObject(mesh)
         const center = bounds.getCenter(new Vector3())

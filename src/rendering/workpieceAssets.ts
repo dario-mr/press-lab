@@ -2,6 +2,9 @@ import { SRGBColorSpace, TextureLoader, type Texture, type Object3D, Box3, Buffe
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { stackParts } from '../objects/stackParts'
+import type { FragmentGeometry } from '../objects/cuboidFracture'
+import { geodeChunks, geodeSize } from '../objects/geode'
+import geodeUrl from '../assets/models/geode.glb?url'
 import { bankCells, bankSize } from '../objects/piggyBank'
 import bankUrl from '../assets/models/piggy-bank.glb?url'
 import chipUrl from '../assets/models/chip.glb?url'
@@ -31,6 +34,7 @@ interface Source {
 }
 
 const sources: Readonly<Record<string, Source>> = {
+  geode: { url: geodeUrl },
   piggy: { url: bankUrl },
   chips: { url: chipUrl },
   apple: { url: appleUrl },
@@ -80,16 +84,20 @@ export function hasImportedModel(id: string) {
   return id in sources
 }
 
-// The bank is exported already cut. Group the intact shell by material for a
-// handful of draw calls, but keep the same triangles grouped by body for replay.
-function bankAsset(scene: Object3D): Asset {
+// Group the exterior by material and keep one mesh per smallest fragment.
+// Larger pieces reuse those meshes while the fragments still move together.
+function precutAsset(
+  scene: Object3D, cells: readonly FragmentGeometry[], size: WorkpieceDefinition['dimensions'],
+  exterior: (name: string) => boolean,
+): Asset {
   const materials: MeshStandardMaterial[] = []
   const intact: BufferGeometry[] = []
-  const fragments: BufferGeometry[][] = bankCells.map(() => [])
+  const fragments = cells.map(() => [] as BufferGeometry[])
   scene.traverse(object => {
     if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return
     const index = object.userData.piece ?? object.parent?.userData.piece
-    if (!bankCells[index]) throw new Error('Unmatched piggy bank fragment')
+    const parts = fragments[index]
+    if (!parts) throw new Error('Unmatched model fragment')
     const part = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone()
     part.applyMatrix4(object.matrixWorld)
     part.deleteAttribute('uv')
@@ -98,12 +106,12 @@ function bankAsset(scene: Object3D): Asset {
     if (layer < 0) layer = materials.push(object.material) - 1
     part.clearGroups()
     part.addGroup(0, part.attributes.position.count, layer)
-    fragments[index].push(part)
-    if (object.material.name !== 'Break') intact.push(part)
+    parts.push(part)
+    if (exterior(object.material.name)) intact.push(part)
   })
 
   function combine(parts: BufferGeometry[]) {
-    if (!parts.length) throw new Error('Missing piggy bank geometry')
+    if (!parts.length) throw new Error('Missing fragment geometry')
     parts.sort((a, b) => a.groups[0].materialIndex! - b.groups[0].materialIndex!)
     const mesh = mergeGeometries(parts)
     let offset = 0
@@ -120,23 +128,24 @@ function bankAsset(scene: Object3D): Asset {
   const pieces = fragments.map((parts, i) => {
     const mesh = combine(parts)
     mesh.setAttribute('restPosition', mesh.attributes.position.clone())
-    const { x, y, z } = bankCells[i].center
+    const { x, y, z } = cells[i].center
     mesh.translate(-x, -y, -z)
     for (const part of parts) part.dispose()
     return mesh
   })
-  const { width, height, depth } = bankSize
+  const { width, height, depth } = size
   return { geometry, materials, pieces, size: new Vector3(width, height, depth) }
 }
 
-export function bankPieces() {
-  return getAsset('piggy').pieces!
+export function precutPieces(id: 'geode' | 'piggy') {
+  return getAsset(id).pieces!
 }
 
 async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMaterial }: Source): Promise<Asset> {
   const { scene } = await loader.loadAsync(url)
   scene.updateMatrixWorld(true)
-  if (url === bankUrl) return bankAsset(scene)
+  if (url === bankUrl) return precutAsset(scene, bankCells, bankSize, name => name !== 'Break')
+  if (url === geodeUrl) return precutAsset(scene, geodeChunks, geodeSize, name => name === 'Rock')
   const parts: BufferGeometry[] = []
   const materials: MeshStandardMaterial[] = []
   let cap: BottleCapRange | undefined

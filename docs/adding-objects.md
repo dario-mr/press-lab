@@ -24,6 +24,8 @@ BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
 
 For a hollow object with loose contents, see the [piggy bank generator](../scripts/preview/piggy_bank.py). Run it with the same Blender command, replacing the script path. Omit the export flag for four studio views including a head-on close-up in `.previews/piggy-bank/`. Append `-- --export` to rebuild both `piggy-bank.glb` and `piggy-bank.json` in `src/assets/models/`. Keep the two outputs together. Each GLB node has a piece number matching a collision hull in the JSON file. The cut surfaces are hidden until fracture. The press head affects contact, timing and motion, while all heads use the same cuts.
 
+For staged crushing, run the [geode generator](../scripts/preview/geode.py) with the same Blender command. It renders to `.previews/geode/` by default. Append `-- --export` to rebuild the GLB and collision JSON together. The game uses a lighter crystal mesh and vertex colors. Each numbered mesh is one of the smallest chunks. [geode.ts](../src/objects/geode.ts) groups those chunks into larger pieces. Keep the order of the meshes, hulls and fracture tree leaves aligned. Test stopping immediately after the first split, then lowering the plate again.
+
 ## 3. Integrate the visible model and physics
 
 - Export a lightweight GLB to `src/assets/models/`. Use Y up, long side along X, metallic-roughness materials and baked artwork without studio lighting. Register it in [workpieceAssets.ts](../src/rendering/workpieceAssets.ts). This loader merges meshes, so preserve part boundaries or load a reusable part separately.

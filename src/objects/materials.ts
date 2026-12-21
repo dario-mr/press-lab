@@ -42,6 +42,8 @@ export interface RigidMaterial {
     readonly compressionBeforeSplit?: number
     readonly fragmentFriction: number
     readonly releaseRate?: number
+    readonly upwardReleaseScale?: number
+    readonly largePieceDamping?: number
     readonly secondaryForce?: number
     readonly secondaryReleaseRate?: number
   }
@@ -178,9 +180,14 @@ export const concrete = rigid({
   fracture: { forceThreshold: 1600, sustainedSeconds: 0.22, fragmentFriction: 0.42, releaseRate: 2.8, secondaryForce: 155 },
 })
 
+export const basalt = rigid({
+  friction: 0.78, restitution: 0.025,
+  fracture: { forceThreshold: 1250, sustainedSeconds: 0.18, fragmentFriction: 0.4, largePieceDamping: 7, releaseRate: 2.1, secondaryForce: 200, secondaryReleaseRate: 2.4 },
+})
+
 export const porcelain = rigid({
   friction: 0.55, restitution: 0.09,
-  fracture: { forceThreshold: 430, sustainedSeconds: 0.075, fragmentFriction: 0.28, releaseRate: 4.5 },
+  fracture: { forceThreshold: 430, sustainedSeconds: 0.075, fragmentFriction: 0.28, releaseRate: 4.5, upwardReleaseScale: 0.08 },
 })
 
 export const stoneware = rigid({

@@ -32,6 +32,9 @@ it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('releases the coins onl
   for (let i = 0; i < 600 && !pig.fragments; i++) simulation.advance(fixedStep)
   const pieces = pig.fragments!
   const coins = pieces.filter(f => f.geometry.coin)
+  const top = pieces.filter(f => !f.geometry.coin && f.geometry.center.y > 0.08)
+  expect(top.length).toBeGreaterThan(0)
+  expect(Math.max(...top.map(f => f.body.linvel().y))).toBeLessThan(0.25)
   expect(coins).toHaveLength(12)
   expect(pieces.length - coins.length).toBe(32)
   expect(new Set(pieces.map(f => f.body.handle)).size).toBe(pieces.length)

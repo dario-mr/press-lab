@@ -760,7 +760,10 @@ export class PressSimulation {
 
   advance(delta: number) {
     if (this.disposed) return 0
+    const replaying = this.replaying
     this.updateReplay()
+    // The last playback tick belongs to the replay, not the restored pile.
+    if (replaying && !this.replaying) return 0
     const simulated = this.clock.advance(delta, this.simulationSpeed, () => this.running, () => this.step())
     if (!simulated) return 0
     this.refreshGeometry()

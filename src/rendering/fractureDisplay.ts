@@ -1,13 +1,13 @@
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { crateBoards } from '../objects/catalogueSolids'
-import { BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, type MeshStandardMaterial } from 'three'
+import { Vector3, BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, type MeshStandardMaterial } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import { flatten } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { curvedPiece } from './catalogueModels'
 import { TriangleBlocks } from './clipGeometry'
 import { fragmentDisplayGeometry } from './fragmentGeometry'
-import { bankPieces } from './workpieceAssets'
+import { precutPieces } from './workpieceAssets'
 import { rigidDisplayGeometry } from './workpieceVisual'
 
 // Cut each pattern once. Every instance owns its GPU buffers, even when
@@ -15,7 +15,7 @@ import { rigidDisplayGeometry } from './workpieceVisual'
 const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
 
 // Shapes whose pieces are built from their fracture cells instead of cut from the display model.
-const builtPieces = ['piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
+const builtPieces = ['geode', 'piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
 
 // Every crush cuts a new pattern from the same display model, so keep the model,
 // with plain float attributes and triangle bounds, for each piece and size.
@@ -56,8 +56,8 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   let template = templates.get(base)
   if (!template) {
     const cells = base.fracturePattern.flatMap(flatten)
-    if (base.geometry === 'piggy') {
-      template = bankPieces()
+    if (base.geometry === 'piggy' || base.geometry === 'geode') {
+      template = precutPieces(base.geometry)
     } else if (base.geometry !== 'crate' && builtPieces.includes(base.geometry)) {
       template = cells.map(cell => curvedPiece(cell, capMaterial, base.geometry === 'sphere'))
     } else if (base.geometry === 'crate') {
@@ -102,8 +102,11 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
     for (let i = 0; i < rest.length; i++) rest[i] *= scale
     return piece
   })
-  const indices = new Map(definition.fracturePattern.flatMap(flatten).map((cell, i) => [cell, i]))
-  return { pieces, indices }
+  const cells = definition.fracturePattern.flatMap(flatten)
+  const grouped = base.geometry === 'geode'
+  const rendered = grouped ? cells.filter(cell => !cell.children) : cells
+  const indices = new Map(rendered.map((cell, i) => [cell, i]))
+  return { pieces, indices, cells, grouped }
 }
 
 // Each material gets one multi-draw batch. Keep parent and child cuts resident
@@ -111,7 +114,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
 export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[]) {
   const display = fracturePieces(definition, materials.length - 1)
   if (!display) return
-  const { pieces, indices } = display
+  const { pieces, indices, cells, grouped } = display
   const group = new Group()
   const slots = pieces.map(() => [] as { batch: BatchedMesh; id: number }[])
   materials.forEach((material, layer) => {
@@ -141,11 +144,24 @@ export function fragmentBatches(definition: WorkpieceDefinition, materials: Mesh
   const transform = new Object3D()
   let previous: readonly RigidFragment[] = []
   const sleeping = new WeakSet<RigidFragment>()
-  const parts = (fragment: RigidFragment) => slots[indices.get(fragment.geometry)!]
+  // The geode changes which body drives each chunk, never its mesh. Cache
+  // child offsets in the parent's frame across all three levels of breakage.
+  const bindings = new Map(cells.map(cell => {
+    const leaves = grouped ? flatten(cell).filter(child => !child.children) : [cell]
+    return [cell, leaves.map(leaf => ({
+      slots: slots[indices.get(leaf)!],
+      offset: leaf === cell ? undefined : new Vector3().copy(leaf.center).sub(cell.center),
+    }))]
+  }))
+  const parts = (fragment: RigidFragment) => bindings.get(fragment.geometry)!
+  const offset = new Vector3()
+  function visible(fragment: RigidFragment, show: boolean) {
+    for (const part of parts(fragment)) for (const { batch, id } of part.slots) batch.setVisibleAt(id, show)
+  }
   function update(fragments: readonly RigidFragment[]) {
     if (previous !== fragments) {
-      for (const old of previous) for (const { batch, id } of parts(old)) batch.setVisibleAt(id, false)
-      for (const next of fragments) for (const { batch, id } of parts(next)) batch.setVisibleAt(id, true)
+      for (const old of previous) visible(old, false)
+      for (const next of fragments) visible(next, true)
       previous = fragments
     }
     for (const fragment of fragments) {
@@ -154,10 +170,14 @@ export function fragmentBatches(definition: WorkpieceDefinition, materials: Mesh
         if (sleeping.has(fragment)) continue
         sleeping.add(fragment)
       } else sleeping.delete(fragment)
-      transform.position.copy(body.translation())
+      const position = body.translation()
       transform.quaternion.copy(body.rotation())
-      transform.updateMatrix()
-      for (const { batch, id } of parts(fragment)) batch.setMatrixAt(id, transform.matrix)
+      for (const part of parts(fragment)) {
+        transform.position.copy(position)
+        if (part.offset) transform.position.add(offset.copy(part.offset).applyQuaternion(transform.quaternion))
+        transform.updateMatrix()
+        for (const { batch, id } of part.slots) batch.setMatrixAt(id, transform.matrix)
+      }
     }
   }
   return { group, update, dispose: () => group.children.forEach(child => (child as BatchedMesh).dispose()) }

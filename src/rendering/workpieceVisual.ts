@@ -35,7 +35,8 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
   for (const layer of materialLayers(material)) {
     if (ghost) layer.setValues({ transparent: true, opacity: layer.opacity * 0.62, depthWrite: false })
     layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
-    if (!imported) applyWorkpieceFinish(layer, definition)
+    const rock = definition.id === 'geode' && layer.name === 'Rock'
+    if (!imported || rock) applyWorkpieceFinish(layer, definition)
   }
   return material
 }

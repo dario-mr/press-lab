@@ -154,6 +154,10 @@ export function createWorkpiecePhysics(world: World, definition: WorkpieceDefini
       const collider = world.createCollider(new ColliderDesc(definition.collider(definition.dimensions))
         .setMass(definition.mass)
         .setFriction(definition.material.friction).setRestitution(definition.material.restitution ?? 0), body)
+      if (definition.material.fracture?.largePieceDamping) {
+        body.setAngularDamping(definition.material.fracture.largePieceDamping)
+        body.setAdditionalSolverIterations(4)
+      }
       if (definition.id === 'chips') {
         body.setAdditionalSolverIterations(2)
         body.setAngularDamping(1.2)
