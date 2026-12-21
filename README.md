@@ -18,8 +18,8 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 
 | Action | Shortcut |
 | --- | --- |
-| Lower or raise the press | Hold **↓** or **↑** |
-| Move, rotate or resize the selected object | **G**, **R**, **S** |
+| Lower or raise the press | Hold **↓** or **S** to lower, **↑** or **W** to raise |
+| Move, rotate or resize the selected object | **G**, **R**, **E** |
 | Select several objects | **Shift**-click |
 | Duplicate the selection | **Ctrl/Cmd+D** |
 | Delete the selection | **Delete** or **Backspace** |

@@ -25,6 +25,7 @@ export default function App() {
   const canResize = selectedIds.length === 1 && Boolean(selected?.canResize)
   const damagedSelection = selectedIds.length === 1 && selected?.damaged
   const activeSelection = selectedIds.every(id => simulation?.workpieces.get(id)?.lifecycle === 'active')
+  const showRotation = mode === 'rotate' && selectedIds.length === 1 && Boolean(selected) && activeSelection
 
   useEffect(() => {
     let disposed = false
@@ -133,7 +134,7 @@ export default function App() {
           remove()
         } else if ((key === 'g' || (key === 'r' && selectedIds.length === 1)) && simulation?.canSpawn) {
           setMode(key === 'g' ? 'translate' : 'rotate')
-        } else if (key === 's' && simulation?.canSpawn && canResize) {
+        } else if (key === 'e' && simulation?.canSpawn && canResize) {
           setMode('scale')
         }
       }
@@ -169,7 +170,7 @@ export default function App() {
           <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
             canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
             duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
-          <div className="placement-tools">
+          <div className={`placement-tools${showRotation ? ' rotating' : ''}`}>
             <button type="button" aria-pressed={snapping} disabled={readings?.placing}
               title="Snap to centres and edges, centre stacks and rotate in 15° steps"
               onClick={() => setSnapping(value => !value)}>
@@ -178,7 +179,7 @@ export default function App() {
               </svg>
               Snap{snapping && mode === 'rotate' ? ' 15°' : ''}
             </button>
-            {mode === 'rotate' && selected && selectedIds.length === 1 && activeSelection && (
+            {showRotation && selected && (
               <RotationInput key={selected.id} disabled={!readings?.canSpawn} rotate={(axis, angle) => {
                 const applied = simulation?.rotateBy(selected.id, axis, angle)
                 if (applied) refresh()

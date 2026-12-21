@@ -149,6 +149,8 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #283539;
+  --bar-gap: 7px;
+  --bar-height: 48px;
 }
 .viewport { position: absolute; inset: 0; }
 .viewport canvas { display: block; cursor: grab; touch-action: none; }
@@ -283,7 +285,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 
 .press-control {
   position: absolute;
-  bottom: 7px;
+  bottom: var(--bar-gap);
+  height: var(--bar-height);
   left: 50%;
   transform: translateX(-50%);
   width: min(460px, calc(100% - 16px));
@@ -401,7 +404,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 
   .workbench-sidebar { container-type: normal; grid-row: 2; }
   .catalogue-item { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }
-  .press-control { bottom: 4px; padding: 4px; }
+  .stage { --bar-gap: 4px; --bar-height: 50px; }
+  .press-control { padding: 4px; }
   .catalogue h2 { margin-bottom: 0; }
   .press-actions > button, .press-buttons button { min-height: 40px; }
   .intro { padding-block: 8px; }
@@ -456,11 +460,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   position: absolute;
   top: 10px;
   right: 10px;
+  font-size: 13px;
+}
+.placement-tools.rotating {
   padding: 4px;
   border: 1px solid #536167;
   border-radius: 9px;
   background: #151d21eb;
-  font-size: 13px;
 }
 .placement-tools button, .placement-tools input, .placement-tools select {
   font: inherit;
@@ -490,7 +496,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .restore-tools {
   top: auto;
   right: 50%;
-  bottom: 88px;
+  bottom: calc(var(--bar-height) + 2 * var(--bar-gap));
   transform: translateX(50%);
   width: max-content;
 }

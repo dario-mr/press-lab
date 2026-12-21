@@ -86,12 +86,13 @@ export function PressControls({ simulation, readings, refresh }: Props) {
     refresh()
   }, [simulation, refresh])
 
-  // Hold ArrowDown or ArrowUp anywhere to lower or raise, like holding the buttons.
+  // Hold ArrowDown/S or ArrowUp/W anywhere to lower or raise, like holding the buttons.
   const lowerButton = useRef<HTMLButtonElement>(null)
   const raiseButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const keys: Record<string, [Direction, typeof lowerButton]> = {
       ArrowDown: ['lower', lowerButton], ArrowUp: ['raise', raiseButton],
+      s: ['lower', lowerButton], w: ['raise', raiseButton],
     }
     function onKeyDown(event: KeyboardEvent) {
       const binding = keys[event.key]
@@ -146,25 +147,25 @@ export function PressControls({ simulation, readings, refresh }: Props) {
       <div className="press-actions">
         <div className="action-row press-buttons">
           <button ref={lowerButton} className="secondary-button lower-button hold-button" type="button"
-            aria-keyshortcuts="ArrowDown" title="Hold to lower (↓ key)" disabled={!canDrive || readings?.atBottom}
+            aria-keyshortcuts="ArrowDown S" title="Hold to lower (↓ or S key)" disabled={!canDrive || readings?.atBottom}
             data-active={readings?.command === 'lower'} {...holdButton('lower')}>
             <span aria-hidden="true">↓</span> Lower
           </button>
           <button ref={raiseButton} className="secondary-button hold-button" type="button"
-            aria-keyshortcuts="ArrowUp" title="Hold to raise (↑ key)" disabled={!canDrive || readings?.atTop}
+            aria-keyshortcuts="ArrowUp W" title="Hold to raise (↑ or W key)" disabled={!canDrive || readings?.atTop}
             data-active={readings?.command === 'raise'} {...holdButton('raise')}>
             <span aria-hidden="true">↑</span> Raise
           </button>
         </div>
         <button className="secondary-button" type="button" disabled={!canDrive || readings?.atTop}
-          aria-label="Reset press" title="Reset press — return to the top and keep all objects" onClick={() => {
+          aria-label="Reset press" title="Send press to top" onClick={() => {
             hold.current = null
             simulation?.resetPress()
             refresh()
           }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />
+            <path d="M5 4h14M12 20V9M6 14l6-6 6 6" />
           </svg>
         </button>
         <button className="secondary-button" type="button" disabled={!readings?.replaying && !readings?.canReplay}

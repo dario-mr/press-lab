@@ -16,7 +16,7 @@ const actions = {
     icon: <path d="M20 11a8 8 0 0 0-14-5L4 8m0-4v4h4m-4 5a8 8 0 0 0 14 5l2-2m0 4v-4h-4" />,
   },
   resize: {
-    name: 'Resize', shortcut: 'S', keys: 'S',
+    name: 'Resize', shortcut: 'E', keys: 'E',
     icon: <path d="M14 10l6-6m-5 0h5v5M10 14l-6 6m5 0H4v-5" />,
   },
   duplicate: {
