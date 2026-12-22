@@ -1,4 +1,5 @@
-import { BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
+import { BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, Vector2, Vector3 } from 'three'
+import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { lampInsert, screw } from './bulb'
@@ -19,14 +20,15 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
       const path = rings.map(([y, r]) => new Vector2(r * depth / 2, y * height))
       if (id === 'mug') path.unshift(new Vector2(0, -height / 2))
       if (id === 'mug') {
-        for (const [y, , r] of rings.slice(2, -1).reverse()) path.push(new Vector2(r * depth / 2, y * height))
-        path.push(new Vector2(0, rings[2][0] * height))
+        for (const [y, , r] of rings.slice(0, -1).reverse()) {
+          if (r > 0) path.push(new Vector2(r * depth / 2, y * height))
+        }
+        path.push(new Vector2(0, path.at(-1)!.y))
       }
       const body = new LatheGeometry(path, 64).translate((depth - width) / 2, 0, 0)
       if (id === 'egg') return body
-      const { x, y, radius, tube } = mugHandle(dimensions)
       const attachment = id === 'bulb' ? screw(dimensions)
-        : new TorusGeometry(radius, tube, 12, 24, Math.PI).rotateZ(-Math.PI / 2).translate(x, y, 0)
+        : new ParametricGeometry((u, v, point) => mugHandle(dimensions, u, v, point), 48, 24)
       const mesh = mergeGeometries([body, attachment])
       body.dispose()
       attachment.dispose()
@@ -105,12 +107,13 @@ export function curvedPiece(cell: FragmentGeometry, cap: number, definition: Ext
       mesh.attributes.normal.setXYZ(i, normal.x, normal.y, normal.z)
     }
   }
-  if (shape === 'glass' || shape === 'egg' || shape === 'bulb') {
+  if (shape === 'glass' || shape === 'egg' || shape === 'bulb' || shape === 'mug') {
     // Restore the lathe normals around each curved shard. Preserve the slope
     // of the shoulder and the distinction between inside, outside and cut.
     const normals = mesh.attributes.normal
     for (let i = 0; i < exteriorIndexCount; i++) {
       const x = positions[3 * i] + (dimensions.width - dimensions.depth) / 2, z = positions[3 * i + 2]
+      if (shape === 'mug' && cell.center.x > dimensions.depth - dimensions.width / 2) continue
       const radius = Math.hypot(x, z)
       if (!radius) continue
       const nx = normals.getX(i), nz = normals.getZ(i)

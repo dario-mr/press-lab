@@ -292,14 +292,8 @@ export function cutProfilePattern(
 
 // Split the ceramic loop across its arc, leaving the central opening clear.
 export function handlePieces(size: Size) {
-  const { x, y, radius, tube } = mugHandle(size)
   function ring(step: number) {
-    const angle = Math.PI * (step / 24 - 0.5)
-    return Array.from({ length: 12 }, (_, i) => {
-      const t = i * Math.PI / 6
-      const r = radius + tube * Math.cos(t)
-      return new Vector3(x + r * Math.cos(angle), y + r * Math.sin(angle), tube * Math.sin(t))
-    })
+    return Array.from({ length: 12 }, (_, i) => mugHandle(size, step / 24, i / 12, new Vector3()))
   }
   return Array.from({ length: 4 }, (_, part) => {
     let a = ring(part * 6)

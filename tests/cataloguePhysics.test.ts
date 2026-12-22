@@ -579,6 +579,21 @@ it('undoes a whole stack and restores each chip exactly once from a shared scene
   expect(simulation.shareScene()).toEqual(scene)
 })
 
+it.each(['point', 'cylinder'] as const)('reaches the mug floor with the %s through its open rim', head => {
+  simulation.setHead(head)
+  const draft = simulation.beginCataloguePlacement('mug')!
+  const pose = simulation.alignDraft(draft, draft.initialPose)
+  // Center the bowl, accounting for the handle in the catalogue bounds.
+  const { width, depth } = draft.definition.dimensions
+  const mug = simulation.applyPlacement(draft, { ...pose, position: { ...pose.position, x: (width - depth) / 2 } })!
+  for (let tick = 0; tick < 140; tick++) simulation.advance(fixedStep)
+  simulation.move('lower')
+  for (let tick = 0; tick < 550 && !mug.fragments; tick++) simulation.advance(fixedStep)
+  expect(mug.fragments).toBeDefined()
+  expect(simulation.press.gap).toBeLessThan(0.08)
+  expect(simulation.press.gap).toBeGreaterThan(0.025)
+})
+
 it('breaks the bulb stem separately and buckles a single metal base under renewed load', () => {
   const bulb = place('bulb')
   const stages = new Set<string>()

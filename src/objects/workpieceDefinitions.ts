@@ -284,7 +284,7 @@ const definitions = Object.freeze({
     id: 'mug', name: 'Ceramic mug', catalogueName: 'Mug',
     description: 'A glazed stoneware cup with a breakable loop handle.',
     category: 'masonry', dimensions: mugSize, mass: 1.8,
-    appearance: { color: '#202b32', fractureColor: '#ede5d7', metalness: 0.02, roughness: 0.28 },
+    appearance: { color: '#1c2a33', fractureColor: '#bc8758', metalness: 0, roughness: 0.21 },
     defaultPose: upright(mugSize.height / 2),
     ...stoneware,
     geometry: 'mug',

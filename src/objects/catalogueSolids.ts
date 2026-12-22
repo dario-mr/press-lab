@@ -130,8 +130,10 @@ export const profiles: Record<'egg' | 'bulb' | 'mug' | 'apple', Ring[]> = {
     }),
   ],
   mug: [
-    [-0.5, 0.84, 0], [-0.46, 0.94, 0], [-0.36, 0.96, 0.84],
-    [0.46, 1, 0.89], [0.49, 0.99, 0.9], [0.5, 0.95, 0.95],
+    [-0.5, 0.867, 0], [-0.474, 0.874, 0], [-0.469, 0.912, 0], [-0.451, 0.938, 0],
+    [-0.424, 0.95, 0], [-0.402, 0.953, 0.78], [-0.395, 0.954, 0.818],
+    [-0.375, 0.955, 0.852], [-0.35, 0.956, 0.863], [0.465, 1, 0.9],
+    [0.479, 1, 0.9], [0.491, 0.991, 0.909], [0.498, 0.973, 0.927], [0.5, 0.95, 0.95],
   ],
   apple: [
     [-0.5, 0.37, 0], [-0.44, 0.64, 0], [-0.33, 0.81, 0], [-0.19, 0.94, 0],
@@ -140,9 +142,20 @@ export const profiles: Record<'egg' | 'bulb' | 'mug' | 'apple', Ring[]> = {
   ],
 }
 
-export function mugHandle(size: Size) {
-  return { x: size.depth - size.width / 2 - 0.015 * size.depth, y: size.height * 0.04,
-    radius: size.depth * 0.27, tube: size.depth * 0.065 }
+// Sweep from the lower root to the upper one. Broaden both joints and
+// bring the upper arc out a little further, like a pulled clay handle.
+export function mugHandle(size: Size, u: number, v: number, point: Vector3) {
+  const angle = Math.PI * (u - 0.5)
+  const t = 2 * Math.PI * v
+  const lift = Math.sin(angle)
+  const tube = 0.066 * (1 + 0.44 * lift ** 12)
+  const radial = tube * Math.cos(t)
+  const x = Math.cos(angle) * (0.28 + 0.048 * lift + radial)
+  return point.set(
+    (0.968 + x) * size.depth - size.width / 2,
+    size.height * 0.027 + lift * (0.319 + radial) * size.depth,
+    size.depth * tube * Math.sin(t),
+  )
 }
 
 // The open MacBook has a 70-degree display. These dimensions and centres

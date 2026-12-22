@@ -28,6 +28,8 @@ function surfaceShots(event: Heard): Shot[] {
     case 'scatter': return [{ group: 'poker-scatter', gain: 0.8, rate: [0.94, 1.04], cooldown: 0.45 }]
     case 'impact':
       if (event.material === 'egg' && event.fragment) return []
+      if (event.material === 'mug' && event.fragment) return event.intensity < 0.18 ? []
+        : [{ group: 'stone-hit', gain: 0.3, rate: [1.35, 1.53], cooldown: 0.13 }]
       if (event.material === 'ice' && event.fragment) {
         if (event.intensity < 0.22) return []
         return [{ group: 'ice-clink', gain: 0.29, rate: [0.79, 0.98], cooldown: 0.18 }]
@@ -60,6 +62,9 @@ function surfaceShots(event: Heard): Shot[] {
       ]
       if (event.material === 'piggy') return [{ group: 'tile-break', gain: 0.34, duration: 0.06 }]
       if (event.material === 'laptop' && !event.fragment) return []
+      if (event.material === 'mug' && event.fragment) return [
+        { group: 'tile-break', gain: 0.31, rate: [1.01, 1.14], duration: 0.125, cooldown: 0.18 },
+      ]
       if (event.material === 'egg') return [{ group: 'egg-crack', gain: 0.3, duration: 0.09 }]
       if ((event.material === 'glass' || event.material === 'bulb') && !event.fragment) return []
       if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
@@ -96,10 +101,11 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'vacuum-pop', gain: 0.72, rate: [1.22, 1.3], duration: 0.15 },
         { group: 'glass-shatter', gain: 0.68, rate: [1.29, 1.37], delay: 0.016 },
       ]
+      if (event.material === 'mug') return [{ group: 'ceramic-smash', gain: 0.93, rate: [0.89, 0.95] }]
       if (event.material === 'laptop') return [{ group: 'tile-break', gain: 0.85 }, { group: 'can-crush', gain: 0.4, delay: 0.06 }]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.97, rate: [0.84, 1] }]
       if (event.material === 'melon' || event.material === 'apple') return [{ group: 'melon-split', gain: 0.95, rate: [0.82, 0.96] }]
-      return event.material === 'tile' || event.material === 'mug'
+      return event.material === 'tile'
       ? [{ group: 'tile-break', gain: 1 }, { group: 'tile-shatter', gain: 0.7, delay: 0.04 }]
       // A brick cracks, then crumbles; a little real brick knock gives it weight without a slam.
       : [
@@ -163,7 +169,7 @@ const impactShots: Record<WorkpieceId, Shot> = {
   egg: { group: 'wood-knock', gain: 0.2, rate: [1.74, 1.9], lowpass: 1760, cooldown: 0.18 },
   apple: { group: 'melon-drop', gain: 0.48, rate: [1.2, 1.4] },
   bulb: { group: 'glass-set', gain: 0.38, rate: [1.38, 1.49], cooldown: 0.18 },
-  mug: { group: 'stone-hit', gain: 0.55, rate: [1.35, 1.55] },
+  mug: { group: 'glass-set', gain: 0.63, rate: [0.76, 0.84], lowpass: 3400, cooldown: 0.16 },
   concrete: { group: 'brick-hit', gain: 0.92, rate: [0.76, 0.9] },
   laptop: { group: 'stone-hit', gain: 0.5, rate: [1.25, 1.4] },
   brick: { group: 'stone-hit', gain: 0.9, rate: [0.85, 1.1] },

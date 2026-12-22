@@ -69,10 +69,11 @@ export function profileCollider(profile: 'apple' | 'egg' | 'bulb'): Collider {
 export const mugCollider: Collider = size => {
   const { width, height, depth } = size
   // A floor and a ring of wall segments leave the cup open for a narrow tool.
-  const [, , [floor, , inner]] = profiles.mug
+  const bowl = profiles.mug.filter(([, , r]) => r > 0)
+  const floor = bowl[0][0]
   const offset = (depth - width) / 2
   const walls = Array.from({ length: 16 }, (_, i) => new ConvexPolyhedron(Float32Array.from(
-    [i, i + 1].flatMap(edge => [inner, 1].flatMap(r => [floor, 0.5].flatMap(y => [
+    [i, i + 1].flatMap(edge => bowl.flatMap(([y, outer, inner]) => [inner, outer].flatMap(r => [
       offset + Math.cos(edge * Math.PI / 8) * r * depth / 2, y * height, Math.sin(edge * Math.PI / 8) * r * depth / 2,
     ]))))))
   const handle = handlePieces(size)
@@ -82,7 +83,7 @@ export const mugCollider: Collider = size => {
     ...walls.map(() => ({ x: 0, y: 0, z: 0 })),
     ...handle.map(piece => piece.center),
   ]
-  return new Compound([new Cylinder((floor + 0.5) / 2 * height, depth / 2), ...solids],
+  return new Compound([new Cylinder((floor + 0.5) / 2 * height, depth * profiles.mug[0][1] / 2), ...solids],
     centers, centers.map(() => identity))
 }
 

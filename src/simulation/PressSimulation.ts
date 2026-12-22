@@ -639,9 +639,10 @@ export class PressSimulation {
         const { definition } = piece
         if (definition.representation !== 'rigid' || !definition.material.fracture) continue
         const { min, max } = occupiedBounds(piece)
-        // A narrow tool can reach the thin deck below the open display.
-        const reachesDeck = definition.geometry === 'laptop' && this.press.head !== 'flat'
-        if ((!reachesDeck && (max.y > closedGap * 1.5 || min.y < -0.01)) || max.y < 0 || min.x > plateHalfWidth || max.x < -plateHalfWidth ||
+        // A narrow tool can reach a low surface inside the object's bounds,
+        // such as the laptop deck or the floor of a cup.
+        const reachesFloor = (definition.geometry === 'laptop' || definition.geometry === 'mug') && this.press.head !== 'flat'
+        if ((!reachesFloor && (max.y > closedGap * 1.5 || min.y < -0.01)) || max.y < 0 || min.x > plateHalfWidth || max.x < -plateHalfWidth ||
             min.z > 1 || max.z < -1) continue
         gap = Math.min(gap, definition.press?.minGap ?? closedGap)
       }

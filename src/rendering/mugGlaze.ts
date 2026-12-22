@@ -55,7 +55,12 @@ export function applyMugGlaze(material: MeshStandardMaterial, { width, height, d
         vec2 uvMark = vec2(atan(sin(2. * angle), cos(2. * angle)) / 3.6, vCup.y / 0.4) + 0.5;
         vec4 logo = texture2D(mark, uvMark);
         float radius = length(vCup.xz);
-        float wall = step(0.465, radius) * step(radius, 0.505);
+        // Both glazes are uniform. The unglazed foot and the clay on a cut
+        // stay distinct from the ivory bowl, even on a separated fragment.
+        float inner = 1. - step(0.463, radius);
+        if (vCup.y < -0.472) diffuseColor.rgb = vec3(0.44, 0.245, 0.115);
+        else if (inner > 0.5 || vCup.y > 0.496) diffuseColor.rgb = vec3(0.78, 0.69, 0.55);
+        float wall = (1. - inner) * step(radius, 0.505);
         float line = 1. - smoothstep(0.005, 0.005 + fwidth(vCup.y), abs(vCup.y + 0.35));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.88), wall * line);
         diffuseColor.rgb = mix(diffuseColor.rgb, logo.rgb, wall * logo.a);

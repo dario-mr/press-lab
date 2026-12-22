@@ -232,7 +232,7 @@ export const porcelain = rigid({
 
 export const stoneware = rigid({
   friction: 0.58, restitution: 0.03,
-  fracture: { forceThreshold: 615, sustainedSeconds: 0.11, fragmentFriction: 0.35, releaseRate: 1.5, secondaryForce: 65 },
+  fracture: { forceThreshold: 615, sustainedSeconds: 0.042, fragmentFriction: 0.35, releaseRate: 1.5, secondaryForce: 65 },
 })
 
 export const softRubber = volumetric({
