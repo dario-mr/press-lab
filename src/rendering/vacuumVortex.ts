@@ -1,5 +1,5 @@
 import {
-  BatchedMesh, Box3, BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, Group, MathUtils, Matrix4, Mesh,
+  BatchedMesh, Box3, BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, MathUtils, Matrix4, Mesh,
   MeshStandardMaterial, TorusGeometry, Vector3, type Material, type Object3D,
 } from 'three'
 
@@ -12,7 +12,11 @@ const flight = 0.8
 const retract = 0.35
 const throat = vortexMouth.clone().setY(vortexMouth.y + 0.2)
 
-interface Debris { pivot: Group; start: Vector3; axis: Vector3; delay: number }
+interface Piece {
+  pivot: Group
+  instance?: { mesh: InstancedMesh; id: number; local: Matrix4 }
+}
+interface Debris extends Piece { start: Vector3; axis: Vector3; delay: number }
 
 function buildHose() {
   const hose = new Group()
@@ -34,14 +38,34 @@ function buildHose() {
 }
 
 /** The drawn parts under `source`, one group per whole object and one per shard, each pivoting on its middle. */
-function copyPieces(source: Object3D) {
-  const pieces: { pivot: Group; geometries: BufferGeometry[]; materials: Material[] }[] = []
+function copyPieces(source: Object3D, group: Group, resources: { dispose(): void }[]) {
+  const pieces: Piece[] = []
   source.updateWorldMatrix(true, true)
   for (const object of source.children) {
     const whole: Mesh[] = []
     const shards = new Map<string, Mesh[]>()
     object.traverseVisible(child => {
       if (!(child instanceof Mesh) || child.userData.outline) return
+      if (child instanceof InstancedMesh) {
+        // Keep the per-ball colors and a single draw call. Matrices below
+        // are in world space, including any transforms above the source.
+        const mesh = child.clone(false)
+        mesh.matrix.identity()
+        mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale)
+        mesh.frustumCulled = false
+        group.add(mesh)
+        resources.push(mesh, mesh.geometry, ...[mesh.material].flat())
+        for (let id = 0; id < mesh.count; id++) {
+          const local = new Matrix4()
+          child.getMatrixAt(id, local)
+          local.premultiply(child.matrixWorld)
+          const pivot = new Group()
+          pivot.position.setFromMatrixPosition(local)
+          local.setPosition(0, 0, 0)
+          pieces.push({ pivot, instance: { mesh, id, local } })
+        }
+        return
+      }
       if (!(child instanceof BatchedMesh)) {
         const copy = new Mesh(child.geometry, child.material)
         child.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
@@ -79,9 +103,9 @@ function copyPieces(source: Object3D) {
       bounds.getCenter(pivot.position)
       for (const mesh of meshes) mesh.position.sub(pivot.position)
       pivot.add(...meshes)
-      pieces.push({
-        pivot, geometries: meshes.map(mesh => mesh.geometry), materials: meshes.flatMap(mesh => mesh.material),
-      })
+      resources.push(...meshes.map(mesh => mesh.geometry), ...meshes.flatMap(mesh => mesh.material))
+      group.add(pivot)
+      pieces.push({ pivot })
     }
   }
   return pieces
@@ -102,16 +126,13 @@ export class VacuumVortex {
 
   /** Copy what is drawn under `source`. Returns how long the clean-up takes, or 0 with nothing to do. */
   start(source: Object3D) {
-    const pieces = copyPieces(source)
-    if (!pieces.length) return 0
     this.cancel()
-    this.debris = pieces.map(({ pivot, geometries, materials }, index) => {
-      // The originals are disposed as they unmount; drawing the copies uploads them again.
-      this.resources.push(...geometries, ...materials)
-      this.group.add(pivot)
+    const pieces = copyPieces(source, this.group, this.resources)
+    if (!pieces.length) return 0
+    this.debris = pieces.map(({ pivot, instance }, index) => {
       const start = pivot.position.clone()
       const axis = new Vector3(Math.sin(index * 12.9), 1, Math.cos(index * 7.7)).normalize()
-      return { pivot, start, axis, delay: lead + stagger * Math.min(1, start.distanceTo(vortexMouth) / 6) }
+      return { pivot, instance, start, axis, delay: lead + stagger * Math.min(1, start.distanceTo(vortexMouth) / 6) }
     })
     this.group.add(this.hose)
     this.end = Math.max(...this.debris.map(piece => piece.delay)) + flight + retract
@@ -149,7 +170,7 @@ export class VacuumVortex {
     // The nozzle shudders while it swallows.
     const gulp = away ? 1 : 1 + 0.05 * Math.sin(time * 38)
     this.hose.scale.set(gulp, 1, gulp)
-    for (const { pivot, start, axis, delay } of this.debris) {
+    for (const { pivot, instance, start, axis, delay } of this.debris) {
       const t = MathUtils.clamp((time - delay) / flight, 0, 1)
       const radius = Math.hypot(start.x - throat.x, start.z - throat.z) * (1 - t * t * (3 - 2 * t))
       const angle = Math.atan2(start.z - throat.z, start.x - throat.x) + 4.5 * t * t
@@ -161,6 +182,11 @@ export class VacuumVortex {
       pivot.quaternion.setFromAxisAngle(axis, 9 * t * t)
       pivot.scale.setScalar(1 - MathUtils.smoothstep(t, 0.65, 1))
       pivot.visible = t < 1
+      if (instance) {
+        pivot.updateMatrix()
+        instance.mesh.setMatrixAt(instance.id, pivot.matrix.multiply(instance.local))
+        if (instance.id === instance.mesh.count - 1) instance.mesh.instanceMatrix.needsUpdate = true
+      }
     }
   }
 }

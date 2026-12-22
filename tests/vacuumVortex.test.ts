@@ -1,4 +1,4 @@
-import { BatchedMesh, BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial } from 'three'
+import { BatchedMesh, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { expect, it, vi } from 'vitest'
 import { VacuumVortex, vortexMouth } from '../src/rendering/vacuumVortex'
 
@@ -51,4 +51,31 @@ it('stops as soon as the bench is replaced, and ignores an empty scene', () => {
   expect(vortex.update(1 / 60, 'first')).toBe(true)
   expect(vortex.update(1 / 60, 'undone')).toBe(false)
   expect(vortex.group.children).toHaveLength(0)
+})
+
+it('lifts every displaced magnet from its world position with its own color', () => {
+  const balls = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 216)
+  const source = new Group()
+  source.position.x = 2
+  source.add(balls)
+  for (let i = 0; i < balls.count; i++) {
+    balls.setMatrixAt(i, new Matrix4().makeTranslation(i / 216, .2, -.4))
+    balls.setColorAt(i, balls.material.color.clone().setHSL(i / 216, 1, .5))
+  }
+  const vortex = new VacuumVortex()
+  vortex.start(source)
+  const copy = vortex.group.children[0] as InstancedMesh
+  expect(copy.count).toBe(216)
+  expect(copy.instanceColor!.array).toEqual(balls.instanceColor!.array)
+  const position = (i: number) => {
+    const m = new Matrix4()
+    copy.getMatrixAt(i, m)
+    return new Vector3().setFromMatrixPosition(m)
+  }
+  for (let i = 0; i < balls.count; i++) expect(position(i).x).toBeCloseTo(2 + i / 216)
+  for (let frame = 0; frame < 60; frame++) vortex.update(1 / 60, source)
+  for (let i = 0; i < balls.count; i++) expect(position(i).y).toBeGreaterThan(.2)
+  const dispose = vi.spyOn(copy, 'dispose')
+  vortex.cancel()
+  expect(dispose).toHaveBeenCalledOnce()
 })

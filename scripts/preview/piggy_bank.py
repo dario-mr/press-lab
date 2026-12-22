@@ -284,7 +284,8 @@ for i in range(12):
     pieces.append(group)
 
 # Express the GLB and collision samples in the same centred, Y-up game frame.
-rotation = Matrix.Rotation(-.97,4,'Z')
+# The snout points along Blender +X. Turn it toward the game camera (+Z after export).
+rotation = Matrix.Rotation(-pi/2,4,'Z')
 rotated = [rotation @ p for p in bounds]
 low = Vector(min(p[j] for p in rotated) for j in range(3))
 high = Vector(max(p[j] for p in rotated) for j in range(3))
