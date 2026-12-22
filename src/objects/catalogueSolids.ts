@@ -136,10 +136,24 @@ export const profiles: Record<'egg' | 'bulb' | 'mug' | 'apple', Ring[]> = {
     [0.479, 1, 0.9], [0.491, 0.991, 0.909], [0.498, 0.973, 0.927], [0.5, 0.95, 0.95],
   ],
   apple: [
-    [-0.5, 0.37, 0], [-0.44, 0.64, 0], [-0.33, 0.81, 0], [-0.19, 0.94, 0],
-    [-0.04, 1, 0], [0.09, 0.97, 0], [0.2, 0.9, 0], [0.33, 0.7, 0],
-    [0.4, 0.46, 0], [0.435, 0.29, 0], [0.5, 0.035, 0],
+    [-0.5, 0.37, 0], [-0.46, 0.57, 0], [-0.42, 0.65, 0], [-0.36, 0.74, 0],
+    [-0.26, 0.87, 0], [-0.14, 0.962, 0], [-0.02, 1, 0], [0.083, 0.995, 0],
+    [0.17, 0.943, 0], [0.245, 0.85, 0], [0.30, 0.72, 0], [0.343, 0.559, 0],
+    [0.356, 0.42, 0], [0.35, 0.32, 0], [0.334, 0.17, 0], [0.319, 0.09, 0], [0.303, 0.03, 0],
   ],
+}
+
+// Keep the peel and the cut volume on the same five-lobed surface.
+export function appleRings({ width, height, depth }: Size) {
+  return profiles.apple.map(([y, radius]) => Array.from({ length: 36 }, (_, i) => {
+    const a = i * Math.PI / 18
+    const lobe = Math.cos(5 * a + y)
+    const r = radius * (1 + 0.014 * lobe) / 2
+    const shoulder = y > 0.17 ? 0.009 * Math.sin(radius * Math.PI) : 0
+    // An eccentric well keeps the stem rooted on one side of a centre slice.
+    const inset = y > 0.3 ? Math.max(0, 0.32 - radius) * 0.13 : 0
+    return new Vector3(width * (r * Math.cos(a) - inset), height * (y + shoulder * lobe), depth * r * Math.sin(a))
+  }))
 }
 
 // Sweep from the lower root to the upper one. Broaden both joints and

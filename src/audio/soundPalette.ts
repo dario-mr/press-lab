@@ -104,7 +104,11 @@ function surfaceShots(event: Heard): Shot[] {
       if (event.material === 'mug') return [{ group: 'ceramic-smash', gain: 0.93, rate: [0.89, 0.95] }]
       if (event.material === 'laptop') return [{ group: 'tile-break', gain: 0.85 }, { group: 'can-crush', gain: 0.4, delay: 0.06 }]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.97, rate: [0.84, 1] }]
-      if (event.material === 'melon' || event.material === 'apple') return [{ group: 'melon-split', gain: 0.95, rate: [0.82, 0.96] }]
+      if (event.material === 'apple') return [
+        { group: 'melon-split', gain: 0.85, rate: [1.24, 1.38], duration: 0.38 },
+        { group: 'melon-pulp', gain: 0.34, delay: 0.05, rate: [1.22, 1.34], duration: 0.25 },
+      ]
+      if (event.material === 'melon') return [{ group: 'melon-split', gain: 0.95, rate: [0.82, 0.96] }]
       return event.material === 'tile'
       ? [{ group: 'tile-break', gain: 1 }, { group: 'tile-shatter', gain: 0.7, delay: 0.04 }]
       // A brick cracks, then crumbles; a little real brick knock gives it weight without a slam.

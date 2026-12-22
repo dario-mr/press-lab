@@ -13,7 +13,6 @@ import geodeUrl from '../assets/models/geode.glb?url'
 import { bankCells, bankSize } from '../objects/piggyBank'
 import bankUrl from '../assets/models/piggy-bank.glb?url'
 import chipUrl from '../assets/models/chip.glb?url'
-import appleUrl from '../assets/models/apple.glb?url'
 import laptopUrl from '../assets/models/macbook.glb?url'
 import concreteUrl from '../assets/models/concrete-block.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
@@ -47,7 +46,6 @@ const sources: Readonly<Record<string, Source>> = {
   geode: { url: geodeUrl },
   piggy: { url: bankUrl },
   chips: { url: chipUrl },
-  apple: { url: appleUrl },
   laptop: { url: laptopUrl },
   concrete: { url: concreteUrl },
   brick: { url: brickUrl, transform: new Matrix4().makeRotationY(Math.PI / 2) },

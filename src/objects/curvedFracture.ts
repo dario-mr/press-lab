@@ -1,5 +1,5 @@
 import { IcosahedronGeometry, Vector3 } from 'three'
-import { glassProfile, mugHandle, profiles } from './catalogueSolids'
+import { appleRings, glassProfile, mugHandle, profiles } from './catalogueSolids'
 import type { Split } from './contactFracture'
 import type { FragmentGeometry } from './cuboidFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
@@ -123,20 +123,17 @@ export function melonPattern(size: Size, seed?: number) {
   return seed === undefined ? [fragment(skin)] : fruitPieces(skin, radius, seed, 2)
 }
 
-// Planar cuts through the whole fruit let the display mesh keep the
-// imported skin and its UVs while the cut surfaces expose pale flesh.
+// The shoulder quads are not planar. Use the same diagonal as the display
+// mesh so volume and cut rims agree for every head.
 export function applePattern(size: Size, seed?: number) {
-  const rings = profiles.apple.map(([y, radius]) => Array.from({ length: 24 }, (_, i) => {
-    const a = i * Math.PI / 12
-    return new Vector3(Math.cos(a) * size.width * radius / 2, y * size.height, Math.sin(a) * size.depth * radius / 2)
-  }))
+  const rings = appleRings(size)
   const skin: Face[] = [{ points: rings[0], skin: true }, { points: rings.at(-1)!.slice().reverse(), skin: true }]
   for (let i = 1; i < rings.length; i++) {
     const a = rings[i - 1]
     const b = rings[i]
     for (let j = 0; j < a.length; j++) {
       const k = (j + 1) % a.length
-      skin.push({ points: [a[j], b[j], b[k], a[k]], skin: true })
+      skin.push({ points: [a[j], b[j], b[k]], skin: true }, { points: [a[j], b[k], a[k]], skin: true })
     }
   }
   return seed === undefined ? [fragment(skin)] : fruitPieces(skin, size.width / 2, seed, 0)

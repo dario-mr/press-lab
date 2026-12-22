@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { lampInsert, screw } from './bulb'
 import { cubeGeometry } from './magneticBalls'
-import { crateBoards, glassProfile, mugHandle, profiles } from '../objects/catalogueSolids'
+import { appleRings, crateBoards, glassProfile, mugHandle, profiles } from '../objects/catalogueSolids'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 
@@ -12,6 +12,32 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
   const { width, height, depth } = dimensions
   switch (id) {
     case 'magnets': return cubeGeometry(width)
+    case 'apple': {
+      const rings = appleRings(dimensions)
+      const n = rings[0].length
+      // Continue the recessed crown into a short, bent stalk.
+      for (const [y, x, r] of [[0.35, -0.042, 0.013], [0.47, -0.075, 0.014], [0.497, -0.087, 0.017], [0.5, -0.088, 0.012]]) {
+        rings.push(Array.from({ length: n }, (_, j) => {
+          const a = 2 * Math.PI * j / n
+          return new Vector3(width * (x + r * Math.cos(a)), height * y, depth * r * Math.sin(a))
+        }))
+      }
+      const indices = []
+      for (let i = 0; i < rings.length - 1; i++) {
+        for (let j = 0; j < n; j++) {
+          const a = i * n + j
+          const b = i * n + (j + 1) % n
+          indices.push(a, a + n, b + n, a, b + n, b)
+        }
+      }
+      const top = n * (rings.length - 1)
+      for (let j = 1; j < n - 1; j++) indices.push(0, j, j + 1, top, top + j + 1, top + j)
+      const mesh = new BufferGeometry()
+      mesh.setAttribute('position', new Float32BufferAttribute(rings.flatMap(row => row.flatMap(v => v.toArray())), 3))
+      mesh.setIndex(indices)
+      mesh.computeVertexNormals()
+      return mesh
+    }
     case 'melon': return new SphereGeometry(width / 2, 64, 40)
     case 'egg':
     case 'bulb':

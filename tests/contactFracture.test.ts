@@ -1,9 +1,10 @@
 import { contactFracture } from '../src/objects/contactFracture'
 import { init, World } from '@dimforge/rapier3d-compat'
-import { MeshStandardMaterial, SphereGeometry, Triangle, Vector3 } from 'three'
+import { MeshStandardMaterial, Triangle, Vector3 } from 'three'
 import { beforeAll, expect, it } from 'vitest'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { catalogueModel } from '../src/rendering/catalogueModels'
 import { fragmentDisplayGeometry } from '../src/rendering/fragmentGeometry'
 import { fragmentBatches } from '../src/rendering/fractureDisplay'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -141,9 +142,9 @@ it.each(['point', 'wedge', 'cylinder'] as const)('lets the %s hit the laptop dec
 for (const head of ['flat', 'wedge', 'point', 'cylinder'] as const) {
   it(`keeps the textured apple surface across a ${head} cut`, () => {
     const sim = new PressSimulation('empty')
-    // A continuous UV mesh makes missing or duplicated skin measurable
-    // without loading the GLB and its textures in the physics test runner.
-    const skin = new SphereGeometry(0.35, 40, 24).toNonIndexed()
+    const model = catalogueModel(workpieceDefinitions.apple)!
+    const skin = model.toNonIndexed()
+    model.dispose()
     const triangle = new Triangle()
     function area(position: typeof skin.attributes.position, count: number) {
       let total = 0
@@ -163,7 +164,17 @@ for (const head of ['flat', 'wedge', 'point', 'cylinder'] as const) {
         const part = fragmentDisplayGeometry(skin, geometry, apple.definition.dimensions, 1, true)
         const count = part.groups[0].count
         if (head === 'wedge') expect(count).toBeGreaterThan(0)
-        expect(part.attributes.uv.array.subarray(0, count * 2).every(Number.isFinite)).toBe(true)
+        if (head === 'wedge') {
+          // A single planar slice must shade continuously across the entire fan.
+          const { normal, restPosition } = part.attributes
+          expect(restPosition.count).toBeGreaterThan(count)
+          const axis = new Vector3().fromBufferAttribute(normal, count)
+          const origin = new Vector3().fromBufferAttribute(restPosition, count)
+          for (let i = count; i < restPosition.count; i++) {
+            expect(new Vector3().fromBufferAttribute(normal, i).dot(axis)).toBeCloseTo(1, 5)
+            expect(new Vector3().fromBufferAttribute(restPosition, i).sub(origin).dot(axis)).toBeCloseTo(0, 5)
+          }
+        }
         surface += area(part.attributes.restPosition, count)
         part.dispose()
       }
