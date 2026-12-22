@@ -233,7 +233,7 @@ it('separates the initial glass break from smaller crunches and settling chips',
 it('plays one eggshell crack and keeps shell debris quiet', async () => {
   const { shotsFor } = await import('../src/audio/soundPalette')
   const egg = { material: 'egg', intensity: 1 } as const
-  expect(shotsFor({ ...egg, kind: 'fracture' }).map(shot => shot.group)).toEqual(['egg-crack'])
+  expect(shotsFor({ ...egg, kind: 'fracture' }).map(shot => shot.group)).toEqual(['egg-crack', 'melon-pulp'])
   expect(shotsFor({ ...egg, kind: 'impact', fragment: true })).toEqual([])
 })
 

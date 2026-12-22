@@ -171,7 +171,7 @@ export class WorkpieceInstance {
   // Restoring existing debris must not replay its fracture effects.
   restoredFragments?: readonly RigidFragment[]
   // Where a broken egg's yolk settled, so it survives undo and saved scenes.
-  yolk?: { x: number; y: number; z: number }
+  yolk?: { x: number; y: number; z: number; flattening: number }
 
   get lastPlacement() { return this.placement }
   get damaged() {

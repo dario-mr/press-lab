@@ -156,9 +156,13 @@ const finishes: Record<string, string> = {
       0.06 * edge - 0.55 * tape - 0.2 * labelled, max(clamp(ink, 0.0, 1.0) * (1.0 - tape), max(labelled, 0.45 * tape)));
   `,
   egg: /* glsl */ `
-    float pores = grain(p * 190.0);
-    float spots = smoothstep(0.73, 0.9, grain(p * 56.0) + 0.12 * pores);
-    return vec4(0.89 + 0.14 * pores - 0.46 * spots, 0.00034 * pores, 0.08 * pores, 0.0);
+    if (vLining > 0.5) {
+      pigment = vec3(0.78, 0.65, 0.49);
+      return vec4(1., 0., -0.07, 0.);
+    }
+    float pores = grain(p * 230.);
+    float spots = smoothstep(0.81, 0.96, grain(p * 66.) + 0.08 * pores);
+    return vec4(0.82 + 0.18 * grain(p * 5.) + 0.06 * pores - 0.68 * spots, 0.00017 * pores, 0.04 * pores, 0.);
   `,
   bulb: /* glsl */ `
     float base = 1.0 - step(-0.263, p.y);
@@ -247,12 +251,15 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
     shader.vertexShader = /* glsl */ `
       attribute vec3 restPosition;
       varying vec3 vRest;
+      ${name === 'egg' ? 'varying float vLining;' : ''}
       ${shader.vertexShader}`.replace('#include <begin_vertex>', /* glsl */ `
         #include <begin_vertex>
         vRest = restPosition;
+        ${name === 'egg' ? 'vLining = step(dot(normal, restPosition), 0.);' : ''}
       `)
     shader.fragmentShader = /* glsl */ `
       varying vec3 vRest;
+      ${name === 'egg' ? 'varying float vLining;' : ''}
       ${name === 'crate' ? 'uniform sampler2D woodBoards;' : ''}
       ${name === 'carton' ? cartonPreamble : ''}
       ${name === 'concreteCore' ? 'uniform sampler2D concreteBreak;' : ''}

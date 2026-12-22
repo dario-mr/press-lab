@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh,
+  AdditiveBlending, LatheGeometry, Vector2, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh,
   MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry,
   TetrahedronGeometry, Vector3, type Camera,
 } from 'three'
@@ -39,7 +39,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
   ],
   melon: [{ kind: 'juice', count: 126, color: '#bb0e23' }],
   egg: [
-    { kind: 'juice', count: 48, color: '#ffac14' },
+    { kind: 'juice', count: 27, color: '#ffb840' },
     { kind: 'chip', count: 12, color: '#ffebce' },
   ],
   apple: [{ kind: 'juice', count: 31, color: '#ffc86d' }],
@@ -107,7 +107,13 @@ export class FractureParticles {
       p.age += dt
       if (p.age >= p.lifetime || pieces.get(p.owner.id) !== p.owner) continue
       particles[alive++] = p
-      if (p.landedAt !== undefined) continue
+      if (p.landedAt !== undefined) {
+        if (p.kind === 'yolk' && p.owner.yolk && p.position.y === 0) {
+          const gap = plateY - plateHalfHeight
+          p.owner.yolk.flattening = Math.max(p.owner.yolk.flattening, 1 - Math.max(0, gap) / (p.size * 0.87))
+        }
+        continue
+      }
       const dust = p.kind === 'dust'
       if (dust) p.velocity.multiplyScalar(Math.exp(-3.2 * dt))
       p.velocity.y += (dust ? 0.38 : -9.81) * dt
@@ -124,7 +130,7 @@ export class FractureParticles {
         if (p.kind === 'juice' || p.kind === 'yolk') {
           p.landedAt = p.age
           p.velocity.setScalar(0)
-          if (p.kind === 'yolk') p.owner.yolk = { x: pos.x, y: pos.y, z: pos.z }
+          if (p.kind === 'yolk') p.owner.yolk = { x: pos.x, y: pos.y, z: pos.z, flattening: 0 }
           continue
         }
         p.velocity.y = Math.abs(p.velocity.y) * 0.32
@@ -177,7 +183,8 @@ export class FractureParticles {
       }
     }
     // A settled yolk stays for good, but needs no further frames.
-    return particles.filter(p => p.kind !== 'yolk' || p.landedAt === undefined).length
+    return particles.filter(p => p.kind !== 'yolk' || p.landedAt === undefined ||
+      (p.landedAt >= 0 && p.age - p.landedAt < 0.36)).length
   }
 }
 
@@ -192,7 +199,7 @@ function yolk(owner: WorkpieceInstance, fragments: readonly RigidFragment[]): Pa
   }
   return {
     owner, kind: 'yolk', age: 0, lifetime: Infinity, landedAt: owner.yolk ? -1 : undefined,
-    position, velocity: new Vector3(0, -0.5, 0), color: new Color('#ff8400'),
+    position, velocity: new Vector3(0, -0.5, 0), color: new Color('#ee6600'),
     size: 0.15 * (owner.definition.size?.factor ?? 1), spin: 0,
   }
 }
@@ -226,6 +233,25 @@ function dustBatch() {
   return new InstancedMesh(plane, material, capacity)
 }
 
+// A glossy meniscus around a thin transparent film. Use the same landed
+// position as the yolk so undo, replay and scene restore need no second event.
+function albumen() {
+  const film = new LatheGeometry([
+    new Vector2(1, 0), new Vector2(0.999, 0.24), new Vector2(0.993, 0.52), new Vector2(0.98, 0.61),
+    new Vector2(0.88, 0.34), new Vector2(0.6, 0.4), new Vector2(0, 1),
+  ], 80)
+  const p = film.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x)
+    const r = 1 + 0.085 * Math.sin(3 * a) + 0.06 * Math.cos(5 * a) + 0.025 * Math.sin(11 * a)
+    p.setXYZ(i, r * x, p.getY(i), r * z)
+  }
+  film.computeVertexNormals()
+  return new InstancedMesh(film, new MeshStandardMaterial({
+    color: '#787650', roughness: 0.17, transparent: true, opacity: 0.32, depthWrite: false,
+  }), capacity)
+}
+
 export class ParticleDisplay {
   readonly group = new Group()
   private readonly simulation = new FractureParticles()
@@ -246,7 +272,8 @@ export class ParticleDisplay {
   private readonly sparks = new InstancedMesh(new TetrahedronGeometry(1), new MeshBasicMaterial({
     blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
   }), capacity)
-  private readonly batches = { yolk: this.yolks, juice: this.juice, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks }
+  private readonly whites = albumen()
+  private readonly batches = { white: this.whites, yolk: this.yolks, juice: this.juice, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks }
 
   constructor() {
     for (const mesh of Object.values(this.batches)) {
@@ -280,7 +307,17 @@ export class ParticleDisplay {
         // Half the sphere sits below the surface, leaving a low glossy dome.
         const settle = p.landedAt === undefined ? 0 : Math.min(1, (p.age - p.landedAt) / 0.15)
         object.rotation.set(0, 0, 0)
-        object.scale.set(size * (1 + 0.3 * settle), size * (1 - 0.5 * settle), size * (1 + 0.3 * settle))
+        const flat = p.owner.yolk?.flattening ?? 0
+        if (p.landedAt !== undefined) {
+          const spread = size * (0.65 + 3.05 * Math.min(1, (p.age - p.landedAt) / 0.36) + 0.38 * flat)
+          object.scale.set(spread, size * 0.098, spread * 0.76)
+          object.position.y += 0.001
+          object.updateMatrix()
+          this.whites.setMatrixAt(this.whites.count++, object.matrix)
+          object.position.y -= 0.001
+        }
+        const radius = size * (1 + 0.15 * settle + 0.8 * flat)
+        object.scale.set(radius, size * (1 - 0.13 * settle) * (1 - flat), radius * (1 - 0.1 * flat))
       } else if (p.kind === 'juice' && p.landedAt !== undefined) {
         const spread = size * (1 + 2.2 * Math.min(1, (p.age - p.landedAt) / 0.09))
         object.rotation.set(0, p.spin, 0)

@@ -112,11 +112,11 @@ export const glassProfile: Ring[] = glassSection.map(([y, outer, inner]) =>
 // Both the lathed display surface and the unwrapped fracture pattern use these
 // rings. A zero inner radius fills the cross section, as in the apple.
 export const profiles: Record<'egg' | 'bulb' | 'mug' | 'apple', Ring[]> = {
-  egg: [
-    [-0.5, 0.13, 0], [-0.48, 0.36, 0.25], [-0.43, 0.61, 0.56], [-0.35, 0.82, 0.77],
-    [-0.24, 0.95, 0.9], [-0.12, 1, 0.95], [0, 0.99, 0.94], [0.14, 0.91, 0.86],
-    [0.27, 0.77, 0.72], [0.38, 0.57, 0.52], [0.46, 0.34, 0.28], [0.5, 0, 0],
-  ],
+  egg: Array.from({ length: 25 }, (_, i): Ring => {
+    const t = Math.PI * (i / 24 - 0.5)
+    const r = i === 0 || i === 24 ? 0 : Math.cos(t) * (1 - 0.16 * Math.sin(t)) / 1.012
+    return [0.5 * Math.sin(t), r, Math.max(0, r - 0.033 / Math.max(0.19, Math.cos(t)))]
+  }),
   bulb: [
     [-0.5, 0.22, 0], [-0.46, 0.4, 0], [-0.28, 0.4, 0.33], [-0.25, 0.46, 0.41],
     [-0.16, 0.49, 0.45], [-0.09, 0.61, 0.57], [0.03, 0.88, 0.84], [0.12, 0.98, 0.94],

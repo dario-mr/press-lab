@@ -1,4 +1,4 @@
-import { Box3, Quaternion, Vector3 } from 'three'
+import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
 import { fragmentHullScale } from '../objects/cuboidFracture'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
@@ -47,11 +47,15 @@ export function findPlacement(
   bed: readonly Box3[],
   placement?: Placement,
 ): WorkpiecePose | undefined {
+  // Use the rotated footprint for objects that spawn on their side.
   const { width, height, depth } = definition.dimensions
+  const rotation = new Matrix4().makeRotationFromQuaternion(new Quaternion().copy(definition.defaultPose.orientation))
+  const extent = new Box3().setFromCenterAndSize(new Vector3(), new Vector3(width, height, depth))
+    .applyMatrix4(rotation).getSize(new Vector3())
   const soft = definition.representation !== 'rigid'
-  const halfWidth = width / 2 + (soft ? clearance : clearance / 2)
-  const halfDepth = depth / 2 + (soft ? clearance : clearance / 2)
-  const top = height + (soft ? 2 * clearance : 0)
+  const halfWidth = extent.x / 2 + (soft ? clearance : clearance / 2)
+  const halfDepth = extent.z / 2 + (soft ? clearance : clearance / 2)
+  const top = extent.y + (soft ? 2 * clearance : 0)
   const maxX = plateHalfWidth - halfWidth
   const maxZ = 1 - halfDepth
   const occupied = new Map<number, Box3>()

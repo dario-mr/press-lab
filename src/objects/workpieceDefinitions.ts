@@ -95,6 +95,10 @@ const crateSize = Object.freeze({ width: 1.08, height: 0.78, depth: 0.88 })
 const melonSize = Object.freeze({ width: 0.94, height: 0.94, depth: 0.94 })
 const shibaSize = Object.freeze({ width: 0.465, height: 1.25, depth: 1.176 })
 const eggSize = Object.freeze({ width: 0.52, height: 0.71, depth: 0.52 })
+// Placement bounds follow the rotated box, so start with its lowest corner
+// on the bed and let the egg settle onto its broad flank.
+const eggTilt = 1.72
+const eggClearance = (eggSize.width * Math.sin(eggTilt) - eggSize.height * Math.cos(eggTilt)) / 2
 const bulbSize = Object.freeze({ width: 0.54, height: 0.9, depth: 0.54 })
 const mugSize = Object.freeze({ width: 0.99, height: 0.84, depth: 0.75 })
 const appleSize = Object.freeze({ width: 0.76, height: 0.78, depth: 0.76 })
@@ -255,8 +259,11 @@ const definitions = Object.freeze({
     id: 'egg', name: 'Egg', catalogueName: 'Egg',
     description: 'A speckled shell that cracks open and spills yolk.',
     category: 'food', dimensions: eggSize, mass: 0.45,
-    appearance: { color: '#dca877', fractureColor: '#fff3dc', metalness: 0, roughness: 0.66 },
-    defaultPose: upright(eggSize.height / 2),
+    appearance: { color: '#bf7644', fractureColor: '#f3d9b2', metalness: 0, roughness: 0.43 },
+    defaultPose: Object.freeze({
+      position: Object.freeze({ x: 0, y: eggClearance, z: 0 }),
+      orientation: Object.freeze({ x: 0, y: 0, z: Math.sin(eggTilt / 2), w: Math.cos(eggTilt / 2) }),
+    }),
     ...eggshell,
     geometry: 'egg',
     collider: profileCollider('egg'),

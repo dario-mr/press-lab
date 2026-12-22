@@ -87,7 +87,13 @@ it('keeps an egg yolk where it settled, across later frames and a restored scene
   expect(advance()).toBe(0)
   const yolk = effects.particles.find(p => p.kind === 'yolk')!
   expect(yolk.landedAt).toBeDefined()
-  expect(piece.yolk).toEqual({ x: yolk.position.x, y: yolk.position.y, z: yolk.position.z })
+  expect(piece.yolk).toEqual({ x: yolk.position.x, y: yolk.position.y, z: yolk.position.z, flattening: 0 })
+  // A later stroke leaves the spill flatter even after release.
+  effects.advance(simulation.workpieces, 0.14, fixedStep)
+  expect(piece.yolk!.flattening).toBeGreaterThan(0.5)
+  const spread = piece.yolk!.flattening
+  advance()
+  expect(piece.yolk!.flattening).toBe(spread)
   expect(piece.saveState().yolk).toEqual(piece.yolk)
 
   const restored = new FractureParticles()

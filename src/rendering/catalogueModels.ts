@@ -16,7 +16,7 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
     case 'mug': {
       const rings = profiles[id]
       const path = rings.map(([y, r]) => new Vector2(r * depth / 2, y * height))
-      path.unshift(new Vector2(0, -height / 2))
+      if (id !== 'egg') path.unshift(new Vector2(0, -height / 2))
       if (id === 'mug') {
         for (const [y, , r] of rings.slice(2, -1).reverse()) path.push(new Vector2(r * depth / 2, y * height))
         path.push(new Vector2(0, rings[2][0] * height))
@@ -101,7 +101,7 @@ export function curvedPiece(cell: FragmentGeometry, cap: number, shape: Extract<
       mesh.attributes.normal.setXYZ(i, normal.x, normal.y, normal.z)
     }
   }
-  if (shape === 'glass') {
+  if (shape === 'glass' || shape === 'egg') {
     // Restore the lathe normals around each curved shard. Preserve the slope
     // of the shoulder and the distinction between inside, outside and cut.
     const normals = mesh.attributes.normal
