@@ -116,6 +116,8 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
     // The load from above and the reaction from below are the same squeeze; count the harsher one.
     const force = Math.max(stress, support) / fixedStep
     if (shard) {
+      // Falling splinters and the landing impact must not open the next doll.
+      if (shard.geometry.dollScale !== undefined && !direct) continue
       if (piece.splitShard(shard, force, direct && controller.head !== 'flat')) fractured++
       continue
     }

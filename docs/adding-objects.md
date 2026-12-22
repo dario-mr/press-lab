@@ -26,6 +26,8 @@ For a hollow object with loose contents, see the [piggy bank generator](../scrip
 
 For staged crushing, run the [geode generator](../scripts/preview/geode.py) with the same Blender command. It renders to `.previews/geode/` by default. Append `-- --export` to rebuild the GLB and collision JSON together. The game uses a lighter crystal mesh and vertex colors. Each numbered mesh is one of the smallest chunks. [geode.ts](../src/objects/geode.ts) groups those chunks into larger pieces. Keep the order of the meshes, hulls and fracture tree leaves aligned. Test stopping immediately after the first split, then lowering the plate again.
 
+For nested objects, see the [doll generator](../scripts/preview/matryoshka.py). Make `rsvg-convert` available on PATH for the painted textures. Run the Blender command with that script for studio views in `.previews/matryoshka/` or append `-- --export` to rebuild `dolls.glb` and `dolls.json`. [The fracture tree](../src/objects/dolls.ts) releases one intact child with each shell. Test stopping and resuming at every reveal.
+
 ## 3. Integrate the visible model and physics
 
 - Export a lightweight GLB to `src/assets/models/`. Use Y up, long side along X, metallic-roughness materials and baked artwork without studio lighting. Register it in [workpieceAssets.ts](../src/rendering/workpieceAssets.ts). This loader merges meshes, so preserve part boundaries or load a reusable part separately.
@@ -42,5 +44,5 @@ Put numbered MP3 variants in `src/assets/audio/`, such as `poker-clink-1.mp3`. [
 ## 5. Verify and record the result
 
 - Test a centered and offset press, different heads, release and slow-motion replay. Check for early motion, tunneling, overlapping parts, endless jitter and repeated sounds. Verify selection, duplication, deletion, undo, redo, saved scenes and shared links.
-- Add physics, audio and browser coverage. Update catalogue expectations and the README count. Run `pnpm test`, `pnpm build` and relevant Playwright tests, such as `pnpm exec playwright test tests/sandbox.browser.ts`.
+- Add physics, audio and browser coverage. Update catalogue expectations and any object count in the README. Run `pnpm test`, `pnpm build` and relevant Playwright tests, such as `pnpm exec playwright test tests/sandbox.browser.ts`.
 - Check loading cost, GLB size and frame time with one object and several copies. Capture the actual game and listen to a press cycle. Link the source and model in the tracker. Keep review captures outside version control. Record remaining limitations and distinguish tested changes from a published release.

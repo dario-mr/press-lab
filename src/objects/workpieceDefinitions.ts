@@ -6,11 +6,12 @@ import {
   chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
+import { dollCollider, dollSize } from './dolls'
 import { geodeCollider, geodeSize } from './geode'
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, linden, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -68,7 +69,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
+    readonly geometry: 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -351,6 +352,16 @@ const definitions = Object.freeze({
     geometry: 'geode', collider: geodeCollider,
     press: { minGap: 0.025, cycle: { label: 'Crush the geode' } },
     ...basalt,
+  }),
+  dolls: Object.freeze({
+    id: 'dolls', name: 'Nested Russian dolls', catalogueName: 'Nesting dolls',
+    description: 'Five painted wooden dolls crack one at a time, right down to the solid baby.',
+    category: 'wood', dimensions: dollSize, mass: 2.8,
+    appearance: { color: '#bd2031', fractureColor: '#e1b481', metalness: 0, roughness: 0.34 },
+    defaultPose: upright(dollSize.height / 2),
+    geometry: 'dolls', collider: dollCollider,
+    press: { minGap: 0.025, cycle: { label: 'Crush the nesting dolls' } },
+    ...linden,
   }),
   block: Object.freeze({
     id: 'block',

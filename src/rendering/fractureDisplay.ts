@@ -15,7 +15,7 @@ import { rigidDisplayGeometry } from './workpieceVisual'
 const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
 
 // Shapes whose pieces are built from their fracture cells instead of cut from the display model.
-const builtPieces = ['geode', 'piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
+const builtPieces = ['dolls', 'geode', 'piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
 
 // Every crush cuts a new pattern from the same display model, so keep the model,
 // with plain float attributes and triangle bounds, for each piece and size.
@@ -56,7 +56,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   let template = templates.get(base)
   if (!template) {
     const cells = base.fracturePattern.flatMap(flatten)
-    if (base.geometry === 'piggy' || base.geometry === 'geode') {
+    if (base.geometry === 'dolls' || base.geometry === 'piggy' || base.geometry === 'geode') {
       template = precutPieces(base.geometry)
     } else if (base.geometry !== 'crate' && builtPieces.includes(base.geometry)) {
       template = cells.map(cell => curvedPiece(cell, capMaterial, base.geometry === 'sphere'))
@@ -103,7 +103,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
     return piece
   })
   const cells = definition.fracturePattern.flatMap(flatten)
-  const grouped = base.geometry === 'geode'
+  const grouped = base.geometry === 'geode' || base.geometry === 'dolls'
   const rendered = grouped ? cells.filter(cell => !cell.children) : cells
   const indices = new Map(rendered.map((cell, i) => [cell, i]))
   return { pieces, indices, cells, grouped }
@@ -144,10 +144,12 @@ export function fragmentBatches(definition: WorkpieceDefinition, materials: Mesh
   const transform = new Object3D()
   let previous: readonly RigidFragment[] = []
   const sleeping = new WeakSet<RigidFragment>()
-  // The geode changes which body drives each chunk, never its mesh. Cache
-  // child offsets in the parent's frame across all three levels of breakage.
+  // A geode group displays all its descendants. Nested dolls show only
+  // the exposed shell, keeping the smaller shells hidden until release.
   const bindings = new Map(cells.map(cell => {
-    const leaves = grouped ? flatten(cell).filter(child => !child.children) : [cell]
+    const leaves = grouped && cell.children
+      ? (cell.dollScale !== undefined ? cell.children : flatten(cell)).filter(child => !child.children)
+      : [cell]
     return [cell, leaves.map(leaf => ({
       slots: slots[indices.get(leaf)!],
       offset: leaf === cell ? undefined : new Vector3().copy(leaf.center).sub(cell.center),

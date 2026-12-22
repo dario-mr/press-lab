@@ -43,6 +43,10 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'dust', count: 12, color: '#deeff5' },
     { kind: 'glass', count: 38, color: '#b8deed' },
   ],
+  dolls: [
+    { kind: 'dust', count: 10, color: '#e7bf8e' },
+    { kind: 'splinter', count: 17, color: '#d7a977' },
+  ],
   geode: [
     { kind: 'dust', count: 22, color: '#b39881' },
     { kind: 'chip', count: 18, color: '#937a68' },
@@ -138,7 +142,7 @@ export class FractureParticles {
       this.seen.set(piece, current)
       const laptop = piece.definition.id === 'laptop'
       const firstBreak = !previous || (laptop && previous.length === 2)
-      const sources = current.filter(shard => !previous?.includes(shard)
+      const sources = current.filter(shard => shard.geometry.dollScale === undefined && !previous?.includes(shard)
         && (!laptop || (current.length > 2 && shard.geometry.panel === 'screen')))
       if (!sources.length) continue
       for (const spray of palette) {

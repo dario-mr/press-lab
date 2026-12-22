@@ -1,6 +1,8 @@
 import { Vector3 } from 'three'
 
 export interface FragmentGeometry {
+  /** Relative height of an intact nested doll, independent of placement scale. */
+  readonly dollScale?: number
   readonly coin?: boolean
   readonly panel?: 'deck' | 'screen'
   readonly center: Readonly<{ x: number; y: number; z: number }>

@@ -150,6 +150,14 @@ export const glass = rigid({
   fracture: { forceThreshold: 510, sustainedSeconds: 0.09, fragmentFriction: 0.26, releaseRate: 1.25, secondaryForce: 34 },
 })
 
+export const linden = rigid({
+  friction: 0.62, restitution: 0.025,
+  fracture: {
+    forceThreshold: 620, sustainedSeconds: 0.10, fragmentFriction: 0.28,
+    largePieceDamping: 6, releaseRate: 10, secondaryForce: 280,
+  },
+})
+
 export const pine = rigid({
   friction: 0.64,
   fracture: { forceThreshold: 920, sustainedSeconds: 0.18, fragmentFriction: 0.43, releaseRate: 0.85, secondaryForce: 125 },

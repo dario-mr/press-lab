@@ -4,6 +4,7 @@ import { brickSections, concreteCores, createCoredBrickFracture, joinSections } 
 import { crateBoards, laptopPattern } from './catalogueSolids'
 import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
 import { applePattern, cutProfilePattern, handlePieces, melonPattern, splitSolid } from './curvedFracture'
+import { dollPattern } from './dolls'
 import { geodeHalves } from './geode'
 import { bankCells } from './piggyBank'
 import { scaledWorkpiece, type WorkpieceDefinition } from './workpieceDefinitions'
@@ -127,6 +128,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
         if (geometry === 'mug') walls.push(...handlePieces(size).flatMap(solids).map(cell => secondary(cell, 1)))
         return walls
       }
+      case 'dolls': return dollPattern
       case 'geode': return geodeHalves
       case 'piggy': return bankCells
       case 'chip': return []

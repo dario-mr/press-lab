@@ -39,6 +39,9 @@ function surfaceShots(event: Heard): Shot[] {
       }
       return [impactShots[event.material]]
     case 'crack':
+      if (event.material === 'dolls') return event.fragment
+        ? [{ group: 'wood-split', gain: 0.79, rate: [1.06, 1.32] }]
+        : [{ group: 'wood-knock', gain: 0.4, duration: 0.07 }]
       if (event.material === 'geode' && event.fragment) return [
         { group: 'brick-crumble', gain: 0.55, rate: [0.95, 1.24], cooldown: 0.14 },
         { group: 'glass-crunch', gain: 0.36, rate: [0.84, 1.08], cooldown: 0.14 },
@@ -54,6 +57,7 @@ function surfaceShots(event: Heard): Shot[] {
       return [{ group: ['tile', 'glass', 'bulb', 'mug', 'laptop'].includes(event.material) ? 'tile-break' : 'brick-break',
       gain: 0.6, rate: [1.25, 1.45], duration: 0.075 }]
     case 'fracture':
+      if (event.material === 'dolls') return [{ group: 'wood-split', gain: 0.95, rate: [0.87, 0.98] }]
       if (event.material === 'geode') return [
         { group: 'brick-break', gain: 0.95, rate: [0.77, 0.92] },
         { group: 'glass-chip', gain: 0.46, delay: 0.08 },
@@ -116,6 +120,7 @@ const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
 }
 
 const impactShots: Record<WorkpieceId, Shot> = {
+  dolls: { group: 'wood-knock', gain: 0.46, rate: [1.12, 1.34], cooldown: 0.08 },
   geode: { group: 'stone-hit', gain: 0.78, rate: [0.78, 1.03], cooldown: 0.09 },
   piggy: { group: 'stone-hit', gain: 0.42, rate: [1.32, 1.56], cooldown: 0.085 },
   chips: { group: 'poker-clink', gain: 0.72, rate: [0.93, 1.08], cooldown: 0.045 },

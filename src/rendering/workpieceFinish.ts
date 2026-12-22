@@ -21,6 +21,12 @@ const cartonPreamble = /* glsl */ `
 
 // Finish returns pigment multiplier, surface relief in scene units, roughness offset, and accent coverage.
 const finishes: Record<string, string> = {
+  dolls: /* glsl */ `
+    vec3 q = p * vec3(130.0, 9.0, 130.0);
+    float fibres = grain(q + grain(q * 0.13));
+    float rings = sin(4.0 * length(q.xz) + 2.0 * fibres);
+    return vec4(0.52 + 0.46 * fibres + 0.07 * rings, 0.00055 * fibres, 0.1 * fibres, 0.0);
+  `,
   geode: /* glsl */ `
     // Rotate each scale of grain and vary its spacing across the stone.
     mat3 turn = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);

@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { stackParts } from '../objects/stackParts'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
+import { dollSize, outerPieceCount, splinters } from '../objects/dolls'
+import dollsUrl from '../assets/models/dolls.glb?url'
 import { geodeChunks, geodeSize } from '../objects/geode'
 import geodeUrl from '../assets/models/geode.glb?url'
 import { bankCells, bankSize } from '../objects/piggyBank'
@@ -34,6 +36,7 @@ interface Source {
 }
 
 const sources: Readonly<Record<string, Source>> = {
+  dolls: { url: dollsUrl },
   geode: { url: geodeUrl },
   piggy: { url: bankUrl },
   chips: { url: chipUrl },
@@ -88,7 +91,7 @@ export function hasImportedModel(id: string) {
 // Larger pieces reuse those meshes while the fragments still move together.
 function precutAsset(
   scene: Object3D, cells: readonly FragmentGeometry[], size: WorkpieceDefinition['dimensions'],
-  exterior: (name: string) => boolean,
+  exterior: (name: string, index: number) => boolean,
 ): Asset {
   const materials: MeshStandardMaterial[] = []
   const intact: BufferGeometry[] = []
@@ -100,14 +103,13 @@ function precutAsset(
     if (!parts) throw new Error('Unmatched model fragment')
     const part = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone()
     part.applyMatrix4(object.matrixWorld)
-    part.deleteAttribute('uv')
     object.geometry.dispose()
     let layer = materials.indexOf(object.material)
     if (layer < 0) layer = materials.push(object.material) - 1
     part.clearGroups()
     part.addGroup(0, part.attributes.position.count, layer)
     parts.push(part)
-    if (exterior(object.material.name)) intact.push(part)
+    if (exterior(object.material.name, index)) intact.push(part)
   })
 
   function combine(parts: BufferGeometry[]) {
@@ -137,13 +139,14 @@ function precutAsset(
   return { geometry, materials, pieces, size: new Vector3(width, height, depth) }
 }
 
-export function precutPieces(id: 'geode' | 'piggy') {
+export function precutPieces(id: 'dolls' | 'geode' | 'piggy') {
   return getAsset(id).pieces!
 }
 
 async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMaterial }: Source): Promise<Asset> {
   const { scene } = await loader.loadAsync(url)
   scene.updateMatrixWorld(true)
+  if (url === dollsUrl) return precutAsset(scene, splinters, dollSize, (_, index) => index < outerPieceCount)
   if (url === bankUrl) return precutAsset(scene, bankCells, bankSize, name => name !== 'Break')
   if (url === geodeUrl) return precutAsset(scene, geodeChunks, geodeSize, name => name === 'Rock')
   const parts: BufferGeometry[] = []

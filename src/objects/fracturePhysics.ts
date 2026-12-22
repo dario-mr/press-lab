@@ -27,6 +27,7 @@ export function createFragments(
   const centerOfMass = pattern.reduce((sum, cell) => sum.addScaledVector(cell.center, cell.volume), new Vector3())
     .divideScalar(volume).applyQuaternion(rotation).add(origin)
   const hinged = !parentCell && pattern[0]?.panel === 'deck'
+  const shell = pattern.some(cell => cell.dollScale !== undefined)
   const release = parentCell ? material.fracture?.secondaryReleaseRate ?? material.fracture?.releaseRate
     : material.fracture?.releaseRate
   const created: RigidBody[] = []
@@ -37,9 +38,15 @@ export function createFragments(
       const offset = position.clone().sub(centerOfMass)
       const velocity = new Vector3().crossVectors(angular, offset).add(linear)
 
-      // The bank vents sideways under the plate. Preserve inherited motion
-      // and the independent release of loose coins.
-      if (!hinged) {
+      const intactDoll = geometry.dollScale !== undefined
+      if (intactDoll) {
+        // The inner doll falls out of the seat without the shell's outward kick.
+        velocity.copy(linear)
+      } else if (!hinged) {
+        // Smaller shells have less time to clear the next face. Keep the
+        // release speed proportional to the square root of the radius.
+        if (shell) offset.divideScalar(Math.sqrt(parentCell?.dollScale ?? 1))
+        if (shell || parentCell?.dollScale !== undefined) offset.y = 0
         if (!geometry.coin && offset.y > 0) offset.y *= material.fracture?.upwardReleaseScale ?? 1
         velocity.addScaledVector(offset, release ?? 0)
       }
@@ -51,7 +58,7 @@ export function createFragments(
         body.setAdditionalSolverIterations(4)
       }
       created.push(body)
-      const clearance = hinged ? 1 : fragmentHullScale
+      const clearance = hinged || intactDoll ? 1 : fragmentHullScale
       const hull = (part: FragmentGeometry) => new ConvexPolyhedron(
         Float32Array.from(part.vertices, coordinate => coordinate * clearance))
       const shape = geometry.parts ? new Compound(
@@ -60,9 +67,10 @@ export function createFragments(
         geometry.parts.map(() => new Quaternion()),
       ) : hull(geometry)
       const descriptor = new ColliderDesc(shape)
-      if (material.fracture?.releaseRate) descriptor.setFrictionCombineRule(CoefficientCombineRule.Min)
+      if (material.fracture?.releaseRate && !intactDoll) descriptor.setFrictionCombineRule(CoefficientCombineRule.Min)
+      const friction = intactDoll ? material.friction : material.fracture?.fragmentFriction ?? material.friction
       descriptor.setMass(density * geometry.volume)
-        .setFriction(geometry.coin ? 0.095 : material.fracture?.fragmentFriction ?? material.friction)
+        .setFriction(geometry.coin ? 0.095 : friction)
         .setRestitution(material.restitution ?? 0)
       const collider = world.createCollider(descriptor, body)
       body.recomputeMassPropertiesFromColliders()

@@ -336,6 +336,10 @@ export class WorkpieceInstance {
     if (!rigidFragments || !children || definition.representation !== 'rigid') return false
     const scale = definition.size?.factor ?? 1
     let threshold = definition.material.fracture?.secondaryForce
+    // A nested doll has less wall area carrying the same ram load.
+    if (threshold && shard.geometry.dollScale !== undefined) {
+      threshold *= shard.geometry.dollScale ** 2
+    }
     // A light bulb has a thinner wall than a bottle made from the same glass.
     if (threshold && definition.geometry === 'bulb') threshold *= 0.4
     if (definition.geometry === 'laptop') {
