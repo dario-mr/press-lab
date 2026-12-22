@@ -9,10 +9,11 @@ import { createWorkpieceRig } from '../src/simulation/trial'
 beforeAll(async () => { await init() })
 
 describe('workpiece definitions', () => {
-  it('shares material behaviour across geometries and distinguishes diagnostic blocks', () => {
+  it('breaks thin lamp glass more readily than bottle glass and distinguishes diagnostic blocks', () => {
     const { glass, bulb, block, spring, ball } = workpieceDefinitions
-    expect(glass.material).toBe(bulb.material)
-    expect(glass.behaviours).toBe(bulb.behaviours)
+    expect(bulb.material.fracture.forceThreshold).toBeLessThan(glass.material.fracture.forceThreshold)
+    expect(bulb.material.fracture.sustainedSeconds).toBeLessThan(glass.material.fracture.sustainedSeconds)
+    expect(glass.behaviours).toEqual(bulb.behaviours)
     expect(glass.behaviours).toEqual(['rigid', 'brittle'])
     expect(block.behaviours).toEqual(['rigid'])
     expect(spring.behaviours).toEqual(['mechanical', 'elastic'])

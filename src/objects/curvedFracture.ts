@@ -180,12 +180,13 @@ export function cutProfilePattern(
   const random = randomSequence(seed)
   const width = Math.PI * size.depth
   const half = size.height / 2
+  const bottom = profile[0][0] * size.height
   // Sample the intact wall in material coordinates. Project each candidate
   // onto the actual shoulder/rim before evaluating the tool's stress field.
   const seeds: Vector3[] = []
   while (seeds.length < count) {
     const x = random() * width
-    const y = (random() - 0.5) * size.height
+    const y = bottom + random() * (half - bottom)
     const i = profile.findIndex(([h], index) => index > 0 && h >= y / size.height)
     const [y0, r0] = profile[i - 1]
     const [y1, r1] = profile[i]
@@ -256,7 +257,7 @@ export function cutProfilePattern(
     return { ...cell, children }
   }
   return seeds.flatMap(seed => {
-    let polygon = [new Vector3(seed.x - width, -half, 0), new Vector3(seed.x + width, -half, 0),
+    let polygon = [new Vector3(seed.x - width, bottom, 0), new Vector3(seed.x + width, bottom, 0),
       new Vector3(seed.x + width, half, 0), new Vector3(seed.x - width, half, 0)]
     for (const other of seeds) {
       for (const shift of [-width, 0, width]) {

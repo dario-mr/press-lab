@@ -578,3 +578,19 @@ it('undoes a whole stack and restores each chip exactly once from a shared scene
   expect(simulation.loadSharedScene(scene)).toBe(true)
   expect(simulation.shareScene()).toEqual(scene)
 })
+
+it('breaks the bulb stem separately and buckles a single metal base under renewed load', () => {
+  const bulb = place('bulb')
+  const stages = new Set<string>()
+  simulation.move('lower')
+  for (let tick = 0; tick < 540; tick++) {
+    simulation.advance(fixedStep)
+    if (!bulb.fragments) continue
+    const bases = bulb.fragments.filter(f => f.geometry.bulbBase)
+    expect(bases).toHaveLength(1)
+    stages.add(bases[0].geometry.bulbBase!)
+  }
+  expect([...stages]).toEqual(['stem', 'bare', 'folded'])
+  expect(simulation.drainSoundEvents().filter(e => e.kind === 'buckle')).toHaveLength(1)
+  expect(bulb.fragments!.reduce((mass, f) => mass + f.body.mass(), 0)).toBeCloseTo(bulb.definition.mass, 4)
+})

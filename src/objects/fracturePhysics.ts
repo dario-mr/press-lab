@@ -47,7 +47,7 @@ export function createFragments(
       } else if (intactDoll) {
         // The inner doll falls out of the seat without the shell's outward kick.
         velocity.copy(linear)
-      } else if (!hinged && !geometry.magnet) {
+      } else if (!hinged && !geometry.magnet && !geometry.bulbBase) {
         // Smaller shells have less time to clear the next face. Keep the
         // release speed proportional to the square root of the radius.
         if (shell) offset.divideScalar(Math.sqrt(parentCell?.dollScale ?? 1))

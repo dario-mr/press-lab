@@ -341,8 +341,8 @@ export class WorkpieceInstance {
     if (threshold && shard.geometry.dollScale !== undefined) {
       threshold *= shard.geometry.dollScale ** 2
     }
-    // A light bulb has a thinner wall than a bottle made from the same glass.
-    if (threshold && definition.geometry === 'bulb') threshold *= 0.4
+    if (shard.geometry.bulbBase === 'stem') threshold = 28
+    if (shard.geometry.bulbBase === 'bare') threshold = 215
     if (definition.geometry === 'laptop') {
       const [deck, lid] = definition.fracturePattern!
       if (shard.geometry === deck) {

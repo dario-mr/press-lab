@@ -1,3 +1,4 @@
+import { socketTop } from './bulb'
 import { Quaternion, Vector3 } from 'three'
 import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
@@ -118,9 +119,15 @@ export const profiles: Record<'egg' | 'bulb' | 'mug' | 'apple', Ring[]> = {
     return [0.5 * Math.sin(t), r, Math.max(0, r - 0.033 / Math.max(0.19, Math.cos(t)))]
   }),
   bulb: [
-    [-0.5, 0.22, 0], [-0.46, 0.4, 0], [-0.28, 0.4, 0.33], [-0.25, 0.46, 0.41],
-    [-0.16, 0.49, 0.45], [-0.09, 0.61, 0.57], [0.03, 0.88, 0.84], [0.12, 0.98, 0.94],
-    [0.2, 1, 0.96], [0.3, 0.94, 0.9], [0.4, 0.74, 0.7], [0.47, 0.44, 0.39], [0.5, 0, 0],
+    [socketTop, 0.411, 0.38], [-0.245, 0.43, 0.4], [-0.225, 0.444, 0.414],
+    [-0.18, 0.45, 0.42], [-0.145, 0.46, 0.43], [-0.114, 0.483, 0.453],
+    [-0.08, 0.526, 0.496], [-0.045, 0.589, 0.559], [0, 0.696, 0.666],
+    [0.05, 0.824, 0.794], [0.08, 0.885, 0.855],
+    ...Array.from({ length: 16 }, (_, i): Ring => {
+      const t = Math.PI * (i - 3) / 24
+      const r = i === 15 ? 0 : Math.cos(t)
+      return [0.212 + 0.288 * Math.sin(t), r, Math.max(0, r - 0.027 / Math.max(r, 0.18))]
+    }),
   ],
   mug: [
     [-0.5, 0.84, 0], [-0.46, 0.94, 0], [-0.36, 0.96, 0.84],

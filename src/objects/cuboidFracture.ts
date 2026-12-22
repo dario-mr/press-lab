@@ -4,6 +4,7 @@ export interface FragmentGeometry {
   /** Relative height of an intact nested doll, independent of placement scale. */
   readonly dollScale?: number
   readonly magnet?: { radius: number; layer: number }
+  readonly bulbBase?: 'stem' | 'bare' | 'folded'
   readonly footScale?: number
   readonly disco?: 'eye' | 'shell' | 'plastic' | 'mirror'
   readonly coin?: boolean

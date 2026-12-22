@@ -63,6 +63,7 @@ export class SoundMonitor {
   private falls = new WeakMap<WorkpieceInstance, { y: number; speed?: number; quietFor: number }>()
   private cracked = new WeakSet<WorkpieceInstance>()
   private surfaces = new Map<WorkpieceInstance, Surface>()
+  private foldedBulbs = new WeakSet<WorkpieceInstance>()
   private fragmentCounts = new WeakMap<WorkpieceInstance, number>()
 
   placed(piece: WorkpieceInstance) {
@@ -95,6 +96,13 @@ export class SoundMonitor {
         this.emit({ kind: 'crack', material: id, intensity: 0.7, position: positionOf(workpiece) })
       }
       if (workpiece.fragments) {
+        if (id === 'bulb' && !this.foldedBulbs.has(workpiece) &&
+            workpiece.fragments.some(f => f.geometry.bulbBase === 'folded')) {
+          this.foldedBulbs.add(workpiece)
+          if (!workpiece.restoredFragments?.some(f => f.geometry.bulbBase === 'folded')) {
+            this.emit({ kind: 'buckle', material: id, intensity: 0.73, position: positionOf(workpiece) })
+          }
+        }
         const previous = this.fragmentCounts.get(workpiece) ?? workpiece.restoredFragments?.length
         const count = workpiece.fragments.length
         if (count > (previous ?? 0)) {

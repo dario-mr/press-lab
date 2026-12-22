@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import { pressHeads, ramRadius, type PressHead } from '../simulation/pressHeads'
 import { brickSections, concreteCores, createCoredBrickFracture, joinSections } from './brickCores'
+import { bulbBase } from './bulb'
 import { crateBoards, laptopPattern } from './catalogueSolids'
 import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
 import { applePattern, cutProfilePattern, handlePieces, melonPattern, splitSolid } from './curvedFracture'
@@ -127,6 +128,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
         }
         const samples = { flat: 28, wedge: 10, point: 17, cylinder: 14 }[head]
         const walls = cutProfilePattern(size, geometry, seed, samples, density, cut)
+        if (geometry === 'bulb') walls.push(bulbBase(size))
         if (geometry === 'mug') walls.push(...handlePieces(size).flatMap(solids).map(cell => secondary(cell, 1)))
         return walls
       }

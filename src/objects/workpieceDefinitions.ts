@@ -13,7 +13,7 @@ import { geodeCollider, geodeSize } from './geode'
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, linden, mirrorShell, platedMagnet, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, mirrorShell, platedMagnet, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -273,9 +273,9 @@ const definitions = Object.freeze({
     id: 'bulb', name: 'Light bulb', catalogueName: 'Bulb',
     description: 'A frosted glass globe with a threaded metal base.',
     category: 'glass', dimensions: bulbSize, mass: 0.56,
-    appearance: { color: '#e1eff0', fractureColor: '#b9dee0', metalness: 0.09, roughness: 0.29 },
+    appearance: { color: '#c9d6d9', fractureColor: '#b9dee0', metalness: 0.025, roughness: 0.34 },
     defaultPose: upright(bulbSize.height / 2),
-    ...glass,
+    ...lampGlass,
     geometry: 'bulb',
     collider: profileCollider('bulb'),
     press: { minGap: 0.025, cycle: { label: 'Run bulb test' } },

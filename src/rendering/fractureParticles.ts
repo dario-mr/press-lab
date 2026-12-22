@@ -152,7 +152,7 @@ export class FractureParticles {
       this.seen.set(piece, current)
       const laptop = piece.definition.id === 'laptop'
       const firstBreak = !previous || (laptop && previous.length === 2)
-      const sources = current.filter(shard => shard.geometry.dollScale === undefined && !previous?.includes(shard)
+      const sources = current.filter(shard => !shard.geometry.bulbBase && shard.geometry.dollScale === undefined && !previous?.includes(shard)
         && (!laptop || (current.length > 2 && shard.geometry.panel === 'screen')))
       if (!sources.length) continue
       for (const spray of palette) {

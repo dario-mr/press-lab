@@ -1,6 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { lampInsert, screw } from './bulb'
 import { cubeGeometry } from './magneticBalls'
 import { crateBoards, glassProfile, mugHandle, profiles } from '../objects/catalogueSolids'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
@@ -16,18 +17,19 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
     case 'mug': {
       const rings = profiles[id]
       const path = rings.map(([y, r]) => new Vector2(r * depth / 2, y * height))
-      if (id !== 'egg') path.unshift(new Vector2(0, -height / 2))
+      if (id === 'mug') path.unshift(new Vector2(0, -height / 2))
       if (id === 'mug') {
         for (const [y, , r] of rings.slice(2, -1).reverse()) path.push(new Vector2(r * depth / 2, y * height))
         path.push(new Vector2(0, rings[2][0] * height))
       }
       const body = new LatheGeometry(path, 64).translate((depth - width) / 2, 0, 0)
-      if (id !== 'mug') return body
+      if (id === 'egg') return body
       const { x, y, radius, tube } = mugHandle(dimensions)
-      const handle = new TorusGeometry(radius, tube, 12, 24, Math.PI).rotateZ(-Math.PI / 2).translate(x, y, 0)
-      const mesh = mergeGeometries([body, handle])
+      const attachment = id === 'bulb' ? screw(dimensions)
+        : new TorusGeometry(radius, tube, 12, 24, Math.PI).rotateZ(-Math.PI / 2).translate(x, y, 0)
+      const mesh = mergeGeometries([body, attachment])
       body.dispose()
-      handle.dispose()
+      attachment.dispose()
       return mesh
     }
     case 'glass': {
@@ -76,7 +78,9 @@ function tornFace(out: number[], a: Vector3, b: Vector3, c: Vector3) {
   }
 }
 
-export function curvedPiece(cell: FragmentGeometry, cap: number, shape: Extract<WorkpieceDefinition, { representation: 'rigid' }>['geometry']) {
+export function curvedPiece(cell: FragmentGeometry, cap: number, definition: Extract<WorkpieceDefinition, { representation: 'rigid' }>) {
+  const { geometry: shape, dimensions } = definition
+  if (cell.bulbBase) return lampInsert(dimensions, cell).scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
   const melon = shape === 'sphere'
   const { indices, vertices, exteriorIndexCount, center } = cell
   const mesh = new BufferGeometry()
@@ -101,12 +105,12 @@ export function curvedPiece(cell: FragmentGeometry, cap: number, shape: Extract<
       mesh.attributes.normal.setXYZ(i, normal.x, normal.y, normal.z)
     }
   }
-  if (shape === 'glass' || shape === 'egg') {
+  if (shape === 'glass' || shape === 'egg' || shape === 'bulb') {
     // Restore the lathe normals around each curved shard. Preserve the slope
     // of the shoulder and the distinction between inside, outside and cut.
     const normals = mesh.attributes.normal
     for (let i = 0; i < exteriorIndexCount; i++) {
-      const x = positions[3 * i], z = positions[3 * i + 2]
+      const x = positions[3 * i] + (dimensions.width - dimensions.depth) / 2, z = positions[3 * i + 2]
       const radius = Math.hypot(x, z)
       if (!radius) continue
       const nx = normals.getX(i), nz = normals.getZ(i)

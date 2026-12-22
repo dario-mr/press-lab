@@ -1,3 +1,4 @@
+import { applyLampFinish } from './bulb'
 import { applyGeodeRind } from './geodeRind'
 import { applyMugGlaze } from './mugGlaze'
 import { cartonPrint } from './carton'
@@ -164,11 +165,6 @@ const finishes: Record<string, string> = {
     float spots = smoothstep(0.81, 0.96, grain(p * 66.) + 0.08 * pores);
     return vec4(0.82 + 0.18 * grain(p * 5.) + 0.06 * pores - 0.68 * spots, 0.00017 * pores, 0.04 * pores, 0.);
   `,
-  bulb: /* glsl */ `
-    float base = 1.0 - step(-0.263, p.y);
-    float thread = 0.5 + 0.5 * cos(145.0 * p.y - angle);
-    return vec4(0.94, base * thread * 0.003, -0.15 * base, base);
-  `,
   ball: /* glsl */ `
     float pebbles = grain(p * 155.0);
     float seam = band(p.y + 0.013 * sin(angle * 2.0), 0.006);
@@ -227,13 +223,13 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
   const interiors: Record<string, string> = { melon: 'flesh', apple: 'appleCore', brick: 'clayCore', concrete: 'concreteCore' }
   const name = fracture ? interiors[definition.id] ?? 'fracture' : definition.id
   if (name === 'geode') return applyGeodeRind(material, definition.size?.factor ?? 1)
+  if (name === 'bulb') return applyLampFinish(material, definition.dimensions)
   if (name === 'mug') return applyMugGlaze(material, definition.dimensions)
   const accents: Record<string, string> = {
     appleCore: 'vec3(0.078, 0.025, 0.009)',
     flesh: 'vec3(0.012, 0.004, 0.002)',
     melon: 'vec3(0.12, 0.045, 0.009)',
     carton: 'cartonAccent',
-    bulb: 'vec3(0.18, 0.16, 0.13) * (1.0 + 0.66 * cos(145.0 * vRest.y / finishDimensions.y - atan(vRest.z, vRest.x)))',
   }
   const accent = accents[name] ?? 'vec3(0.52, 0.43, 0.25)'
   const finish = finishes[name]

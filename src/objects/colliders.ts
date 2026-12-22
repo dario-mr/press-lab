@@ -58,12 +58,11 @@ export function profileCollider(profile: 'apple' | 'egg' | 'bulb'): Collider {
   return size => {
     const rings = profiles[profile]
     if (profile === 'egg') return profileHull(rings, size)
-    const [foot, radius] = rings[0]
-    const [top, capRadius] = rings[2]
-    const halfHeight = ((profile === 'apple' ? rings[1][0] : top) - foot) * size.height / 2
-    const baseRadius = (profile === 'apple' ? radius : capRadius) * size.width / 2
-    return new Compound([profileHull(rings.slice(1), size), new Cylinder(halfHeight, baseRadius)],
-      [{ x: 0, y: 0, z: 0 }, { x: 0, y: foot * size.height + halfHeight, z: 0 }], [identity, identity])
+    const bulb = profile === 'bulb'
+    const halfHeight = ((bulb ? rings[0][0] : rings[1][0]) + 0.5) * size.height / 2
+    const baseRadius = (bulb ? 0.219 : rings[0][1] / 2) * size.width
+    return new Compound([profileHull(bulb ? rings : rings.slice(1), size), new Cylinder(halfHeight, baseRadius)],
+      [{ x: 0, y: 0, z: 0 }, { x: 0, y: -size.height / 2 + halfHeight, z: 0 }], [identity, identity])
   }
 }
 
