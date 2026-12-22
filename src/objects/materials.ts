@@ -150,6 +150,11 @@ export const glass = rigid({
   fracture: { forceThreshold: 510, sustainedSeconds: 0.09, fragmentFriction: 0.26, releaseRate: 1.25, secondaryForce: 34 },
 })
 
+export const platedMagnet = rigid({
+  friction: 0.42, restitution: 0.16,
+  fracture: { forceThreshold: 650, sustainedSeconds: 0.18, fragmentFriction: 0.32 },
+})
+
 export const linden = rigid({
   friction: 0.62, restitution: 0.025,
   fracture: {

@@ -1,5 +1,5 @@
 import {
-  CoefficientCombineRule, ColliderDesc, Compound, ConvexPolyhedron, JointData, RigidBodyDesc,
+  Ball, CoefficientCombineRule, ColliderDesc, Compound, ConvexPolyhedron, JointData, RigidBodyDesc,
   type Collider, type RevoluteImpulseJoint, type RigidBody, type World,
 } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
@@ -42,7 +42,7 @@ export function createFragments(
       if (intactDoll) {
         // The inner doll falls out of the seat without the shell's outward kick.
         velocity.copy(linear)
-      } else if (!hinged) {
+      } else if (!hinged && !geometry.magnet) {
         // Smaller shells have less time to clear the next face. Keep the
         // release speed proportional to the square root of the radius.
         if (shell) offset.divideScalar(Math.sqrt(parentCell?.dollScale ?? 1))
@@ -57,11 +57,15 @@ export function createFragments(
         body.setAngularDamping(material.fracture.largePieceDamping)
         body.setAdditionalSolverIterations(4)
       }
+      if (geometry.magnet) {
+        body.setLinearDamping(2.2)
+        body.setAngularDamping(18)
+      }
       created.push(body)
       const clearance = hinged || intactDoll ? 1 : fragmentHullScale
       const hull = (part: FragmentGeometry) => new ConvexPolyhedron(
         Float32Array.from(part.vertices, coordinate => coordinate * clearance))
-      const shape = geometry.parts ? new Compound(
+      const shape = geometry.magnet ? new Ball(geometry.magnet.radius) : geometry.parts ? new Compound(
         geometry.parts.map(hull),
         geometry.parts.map(part => new Vector3().copy(part.center).sub(geometry.center).multiplyScalar(clearance)),
         geometry.parts.map(() => new Quaternion()),

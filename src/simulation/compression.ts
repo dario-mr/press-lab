@@ -1,3 +1,4 @@
+import { attractMagnets } from '../objects/magneticBalls'
 import type { Collider, EventQueue } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import type { ToolContact } from '../objects/contactFracture'
@@ -77,6 +78,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
   }
 
   for (let step = 0; step < substeps; step++) {
+    attractMagnets(workpieces.values(), world.timestep)
     world.step(loads.size ? events : undefined)
     if (!loads.size) continue
     // Compound platen contacts can have zero manifold impulses after a coupled

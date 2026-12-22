@@ -6,12 +6,13 @@ import {
   chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
+import { magnetSize } from './magneticBalls'
 import { dollCollider, dollSize } from './dolls'
 import { geodeCollider, geodeSize } from './geode'
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, linden, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, linden, platedMagnet, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -69,7 +70,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
+    readonly geometry: 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -362,6 +363,16 @@ const definitions = Object.freeze({
     geometry: 'dolls', collider: dollCollider,
     press: { minGap: 0.025, cycle: { label: 'Crush the nesting dolls' } },
     ...linden,
+  }),
+  magnets: Object.freeze({
+    id: 'magnets', name: 'Magnetic cube', catalogueName: 'Magnets',
+    description: 'Sustained pressure buckles the grid. Nearby balls snap together regardless of color.',
+    category: 'metals', dimensions: magnetSize, mass: 8.64,
+    appearance: { color: '#ffffff', metalness: 0.86, roughness: 0.18 },
+    defaultPose: upright(magnetSize.height / 2),
+    geometry: 'magnets', collider: boxCollider,
+    press: { minGap: 0.025, cycle: { label: 'Separate the magnets' } },
+    ...platedMagnet,
   }),
   block: Object.freeze({
     id: 'block',

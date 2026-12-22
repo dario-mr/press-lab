@@ -1,4 +1,5 @@
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { looseMagnets } from './magneticBalls'
 import { crateBoards } from '../objects/catalogueSolids'
 import { Vector3, BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, type MeshStandardMaterial } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
@@ -15,7 +16,7 @@ import { rigidDisplayGeometry } from './workpieceVisual'
 const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
 
 // Shapes whose pieces are built from their fracture cells instead of cut from the display model.
-const builtPieces = ['dolls', 'geode', 'piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
+const builtPieces = ['magnets', 'dolls', 'geode', 'piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
 
 // Every crush cuts a new pattern from the same display model, so keep the model,
 // with plain float attributes and triangle bounds, for each piece and size.
@@ -112,6 +113,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
 // Each material gets one multi-draw batch. Keep parent and child cuts resident
 // so secondary fractures only switch visibility and update rigid transforms.
 export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[]) {
+  if (definition.id === 'magnets') return looseMagnets(definition.dimensions.width, materials[0])
   const display = fracturePieces(definition, materials.length - 1)
   if (!display) return
   const { pieces, indices, cells, grouped } = display

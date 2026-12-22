@@ -46,10 +46,16 @@ export class DebrisMonitor {
         const position = body.translation()
         const rotation = new Quaternion().copy(body.rotation())
         const anchor = this.resting.get(body)
-        if (!anchor || anchor.position.distanceToSquared(position) > 0.012 ** 2 ||
-            Math.abs(anchor.rotation.dot(rotation)) < Math.cos(0.15)) {
+        // Smooth balls can spin in place and creep as their neighbours tug.
+        // Measure travel per sample so tiny corrections don't accumulate.
+        const ball = piece.definition.id === 'magnets'
+        if (!anchor || anchor.position.distanceToSquared(position) > (ball ? 0.004 : 0.012) ** 2 ||
+            (!ball && Math.abs(anchor.rotation.dot(rotation)) < Math.cos(0.15))) {
           this.resting.set(body, { position: new Vector3().copy(position), rotation, samples: 0 })
-        } else anchor.samples++
+        } else {
+          if (ball) anchor.position.copy(position)
+          anchor.samples++
+        }
       }
     }
   }

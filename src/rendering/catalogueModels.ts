@@ -1,6 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { cubeGeometry } from './magneticBalls'
 import { crateBoards, glassProfile, mugHandle, profiles } from '../objects/catalogueSolids'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -8,6 +9,7 @@ import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
   const { width, height, depth } = dimensions
   switch (id) {
+    case 'magnets': return cubeGeometry(width)
     case 'melon': return new SphereGeometry(width / 2, 64, 40)
     case 'egg':
     case 'bulb':

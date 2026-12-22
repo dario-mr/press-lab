@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 export interface FragmentGeometry {
   /** Relative height of an intact nested doll, independent of placement scale. */
   readonly dollScale?: number
+  readonly magnet?: { radius: number; layer: number }
   readonly coin?: boolean
   readonly panel?: 'deck' | 'screen'
   readonly center: Readonly<{ x: number; y: number; z: number }>
@@ -145,6 +146,7 @@ export function scaleFragment(cell: FragmentGeometry, factor: number): FragmentG
     ...cell,
     center: { x: center.x * factor, y: center.y * factor, z: center.z * factor },
     volume: volume * factor ** 3,
+    magnet: cell.magnet && { ...cell.magnet, radius: cell.magnet.radius * factor },
     vertices: vertices.map(coordinate => coordinate * factor),
     parts: cell.parts?.map(part => scaleFragment(part, factor)),
     children: children?.map(child => scaleFragment(child, factor)),
