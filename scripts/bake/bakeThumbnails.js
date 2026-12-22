@@ -38,7 +38,9 @@ export async function bakeThumbnails() {
           mesh.geometry.dispose()
           const parts = geodeHalves[0].parts.map(({ center }, index) =>
             precutPieces('geode')[index].clone().translate(center.x, center.y, center.z))
-          mesh.geometry = mergeGeometries(parts).rotateY(-0.45).rotateZ(0.28)
+          mesh.geometry = mergeGeometries(parts)
+          // Keep the rock's projection normals in the same frame as restPosition.
+          mesh.rotation.set(0, -0.45, 0.28, 'ZYX')
           let offset = 0
           for (const part of parts) {
             for (const group of part.groups) mesh.geometry.addGroup(offset + group.start, group.count, group.materialIndex)
@@ -47,7 +49,7 @@ export async function bakeThumbnails() {
           }
         }
         for (const material of materialLayers(mesh.material)) material.emissiveIntensity = 0
-        const bounds = new Box3().setFromObject(mesh)
+        const bounds = new Box3().setFromObject(mesh, definition.id === 'geode')
         const center = bounds.getCenter(new Vector3())
         const radius = bounds.getBoundingSphere(new Sphere()).radius
         // See more of the painted glaze and avoid a direct reflection of the rim light.
@@ -71,7 +73,7 @@ export async function bakeThumbnails() {
         const positions = mesh.geometry.attributes.position
         let extent = 0
         for (let i = 0; i < positions.count; i++) {
-          point.fromBufferAttribute(positions, i).project(camera)
+          point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld).project(camera)
           extent = Math.max(extent, Math.abs(point.x), Math.abs(point.y))
         }
         camera.zoom = 0.9 / extent

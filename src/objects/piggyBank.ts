@@ -13,12 +13,23 @@ export const bankCells: readonly FragmentGeometry[] = bank.cells.map(({ center, 
   indices: [], exteriorIndexCount: 0,
 }))
 
-// One hull supports the intact bank on its four feet and catches the ear tips.
+// A single flat face through the four foot centres keeps the intact bank
+// from rocking between the rounded bevels sampled by the fragment hulls.
+const hull: number[] = []
+const sole = -height / 2
+for (const { center, vertices, coin } of bankCells) {
+  if (coin) continue
+  for (let i = 0; i < vertices.length; i += 3) {
+    const y = center.y + vertices[i + 1]
+    if (y > sole + 0.01) hull.push(center.x + vertices[i], y, center.z + vertices[i + 2])
+  }
+}
+// Foot centres in the exported model's frame (offset by the snout and tail).
+for (const x of [-0.2136, 0.2136]) {
+  for (const z of [-0.27768, 0.33672]) hull.push(x, sole, z)
+}
+
 export const bankCollider: Collider = size => {
   const scale = size.width / width
-  const points = bankCells.filter(cell => !cell.coin).flatMap(({ center, vertices }) => {
-    const offset = [center.x, center.y, center.z]
-    return vertices.map((value, i) => (value + offset[i % 3]) * scale)
-  })
-  return new ConvexPolyhedron(Float32Array.from(points))
+  return new ConvexPolyhedron(Float32Array.from(hull, value => value * scale))
 }

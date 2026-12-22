@@ -19,6 +19,31 @@ function place(x = 0) {
   return simulation.applyPlacement(draft, { ...pose, position: { ...pose.position, x } })!
 }
 
+it('stays level and settles in place after placement and moving', () => {
+  const pig = place()
+  function checkLanding() {
+    const start = pig.pose!.position
+    let drift = 0, tilt = 0
+    for (let i = 0; i < 120; i++) {
+      run(1)
+      const { position, orientation } = pig.pose!
+      drift = Math.max(drift, Math.hypot(position.x - start.x, position.z - start.z))
+      tilt = Math.max(tilt, Math.hypot(orientation.x, orientation.z))
+    }
+    expect(drift).toBeLessThan(0.002)
+    expect(tilt).toBeLessThan(0.002)
+    expect(pig.awake).toBe(false)
+  }
+  checkLanding()
+  const draft = simulation.beginPlacement(pig.id)!
+  const target = simulation.alignDraft(draft, {
+    position: { ...draft.initialPose.position, x: 0.18 },
+    orientation: { x: 0, y: Math.sin(0.4), z: 0, w: Math.cos(0.4) },
+  })
+  expect(simulation.applyPlacement(draft, target)).toBe(pig)
+  checkLanding()
+})
+
 it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('releases the coins only after the %s head breaks the bank', head => {
   simulation.setHead(head)
   const x = head === 'flat' ? 0 : 0.12

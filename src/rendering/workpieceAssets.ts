@@ -16,6 +16,8 @@ import chipUrl from '../assets/models/chip.glb?url'
 import appleUrl from '../assets/models/apple.glb?url'
 import laptopUrl from '../assets/models/macbook.glb?url'
 import concreteUrl from '../assets/models/concrete-block.glb?url'
+import rockColorUrl from '../assets/textures/geode-color.webp'
+import rockNormalUrl from '../assets/textures/geode-normal.webp'
 import pineUrl from '../assets/textures/pine.jpg'
 import concreteBreakUrl from '../assets/textures/concrete-break.jpg'
 import brickUrl from '../assets/models/brick.glb?url'
@@ -81,6 +83,8 @@ const assets = new Map<string, Asset>()
 const loading = new Map<string, Promise<Asset>>()
 
 let pineLoading: Promise<Texture> | undefined
+export let rockColor: Texture
+export let rockNormal: Texture
 export let pineTexture: Texture
 export let concreteBreakTexture: Texture
 
@@ -247,6 +251,13 @@ export function loadWorkpieceAsset(id: string) {
   if (!pending) {
     pending = Promise.all([
       loadAsset(createLoader(), sources[id]),
+      id === 'geode' && Promise.all([rockColorUrl, rockNormalUrl].map(url =>
+        new TextureLoader().loadAsync(url))).then(([color, normal]) => {
+        color.colorSpace = SRGBColorSpace
+        color.anisotropy = normal.anisotropy = 4
+        rockColor = color
+        rockNormal = normal
+      }),
       id === 'concrete' && new TextureLoader().loadAsync(concreteBreakUrl).then((texture) => {
         texture.colorSpace = SRGBColorSpace
         texture.anisotropy = 4

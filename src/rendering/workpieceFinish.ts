@@ -1,3 +1,4 @@
+import { applyGeodeRind } from './geodeRind'
 import { applyMugGlaze } from './mugGlaze'
 import { cartonPrint } from './carton'
 import type { MeshStandardMaterial } from 'three'
@@ -26,18 +27,6 @@ const finishes: Record<string, string> = {
     float fibres = grain(q + grain(q * 0.13));
     float rings = sin(4.0 * length(q.xz) + 2.0 * fibres);
     return vec4(0.52 + 0.46 * fibres + 0.07 * rings, 0.00055 * fibres, 0.1 * fibres, 0.0);
-  `,
-  geode: /* glsl */ `
-    // Rotate each scale of grain and vary its spacing across the stone.
-    mat3 turn = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);
-    vec3 q = turn * p * 26.0;
-    q += vec3(0.39, -0.28, 0.2) * grain(q * 0.48);
-    float rock = grain(q) - 0.5;
-    float grit = grain(turn * q * 3.25) - 0.5;
-    float flecks = grain(turn * p * 318.0) - 0.5;
-    float pits = smoothstep(0.2, 0.48, grit + 0.46 * flecks);
-    return vec4(0.62 + 0.5 * rock + 0.28 * grit + 0.75 * flecks - 0.32 * pits,
-      0.005 * rock + 0.0016 * grit - 0.0007 * pits, 0.12 * grit, 0.0);
   `,
   melon: /* glsl */ `
     float freckles = grain(p * 175.0);
@@ -213,6 +202,7 @@ const finishes: Record<string, string> = {
 export function applyWorkpieceFinish(material: MeshStandardMaterial, definition: WorkpieceDefinition, fracture = false) {
   const interiors: Record<string, string> = { melon: 'flesh', apple: 'appleCore', brick: 'clayCore', concrete: 'concreteCore' }
   const name = fracture ? interiors[definition.id] ?? 'fracture' : definition.id
+  if (name === 'geode') return applyGeodeRind(material, definition.size?.factor ?? 1)
   if (name === 'mug') return applyMugGlaze(material, definition.dimensions)
   const accents: Record<string, string> = {
     appleCore: 'vec3(0.078, 0.025, 0.009)',
