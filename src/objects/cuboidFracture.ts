@@ -4,6 +4,8 @@ export interface FragmentGeometry {
   /** Relative height of an intact nested doll, independent of placement scale. */
   readonly dollScale?: number
   readonly magnet?: { radius: number; layer: number }
+  readonly footScale?: number
+  readonly disco?: 'eye' | 'shell' | 'plastic' | 'mirror'
   readonly coin?: boolean
   readonly panel?: 'deck' | 'screen'
   readonly center: Readonly<{ x: number; y: number; z: number }>
@@ -146,6 +148,7 @@ export function scaleFragment(cell: FragmentGeometry, factor: number): FragmentG
     ...cell,
     center: { x: center.x * factor, y: center.y * factor, z: center.z * factor },
     volume: volume * factor ** 3,
+    footScale: cell.footScale && cell.footScale * factor,
     magnet: cell.magnet && { ...cell.magnet, radius: cell.magnet.radius * factor },
     vertices: vertices.map(coordinate => coordinate * factor),
     parts: cell.parts?.map(part => scaleFragment(part, factor)),

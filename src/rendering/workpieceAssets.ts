@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { stackParts } from '../objects/stackParts'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
+import { discoPieces, discoSize } from '../objects/discoBall'
+import discoUrl from '../assets/models/disco.glb?url'
 import { dollSize, outerPieceCount, splinters } from '../objects/dolls'
 import dollsUrl from '../assets/models/dolls.glb?url'
 import { geodeChunks, geodeSize } from '../objects/geode'
@@ -36,6 +38,7 @@ interface Source {
 }
 
 const sources: Readonly<Record<string, Source>> = {
+  disco: { url: discoUrl },
   dolls: { url: dollsUrl },
   geode: { url: geodeUrl },
   piggy: { url: bankUrl },
@@ -139,13 +142,14 @@ function precutAsset(
   return { geometry, materials, pieces, size: new Vector3(width, height, depth) }
 }
 
-export function precutPieces(id: 'dolls' | 'geode' | 'piggy') {
+export function precutPieces(id: 'disco' | 'dolls' | 'geode' | 'piggy') {
   return getAsset(id).pieces!
 }
 
 async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMaterial }: Source): Promise<Asset> {
   const { scene } = await loader.loadAsync(url)
   scene.updateMatrixWorld(true)
+  if (url === discoUrl) return precutAsset(scene, discoPieces, discoSize, () => true)
   if (url === dollsUrl) return precutAsset(scene, splinters, dollSize, (_, index) => index < outerPieceCount)
   if (url === bankUrl) return precutAsset(scene, bankCells, bankSize, name => name !== 'Break')
   if (url === geodeUrl) return precutAsset(scene, geodeChunks, geodeSize, name => name === 'Rock')

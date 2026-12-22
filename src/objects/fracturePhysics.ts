@@ -3,6 +3,7 @@ import {
   type Collider, type RevoluteImpulseJoint, type RigidBody, type World,
 } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
+import { discoShellCollider } from './discoBall'
 import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
 import type { RigidMaterial } from './materials'
 
@@ -39,7 +40,11 @@ export function createFragments(
       const velocity = new Vector3().crossVectors(angular, offset).add(linear)
 
       const intactDoll = geometry.dollScale !== undefined
-      if (intactDoll) {
+      if (geometry.disco === 'mirror') {
+        // The backing caves in while the released glass slides out along the bed.
+        offset.y = 0
+        velocity.addScaledVector(offset, 3.2)
+      } else if (intactDoll) {
         // The inner doll falls out of the seat without the shell's outward kick.
         velocity.copy(linear)
       } else if (!hinged && !geometry.magnet) {
@@ -57,6 +62,10 @@ export function createFragments(
         body.setAngularDamping(material.fracture.largePieceDamping)
         body.setAdditionalSolverIterations(4)
       }
+      if (geometry.disco) {
+        body.setLinearDamping(geometry.disco === 'shell' ? 8 : 1.4)
+        body.setAngularDamping(geometry.disco === 'shell' ? 16 : 4)
+      }
       if (geometry.magnet) {
         body.setLinearDamping(2.2)
         body.setAngularDamping(18)
@@ -65,7 +74,8 @@ export function createFragments(
       const clearance = hinged || intactDoll ? 1 : fragmentHullScale
       const hull = (part: FragmentGeometry) => new ConvexPolyhedron(
         Float32Array.from(part.vertices, coordinate => coordinate * clearance))
-      const shape = geometry.magnet ? new Ball(geometry.magnet.radius) : geometry.parts ? new Compound(
+      const shape = geometry.disco === 'shell' ? discoShellCollider(geometry)
+        : geometry.magnet ? new Ball(geometry.magnet.radius) : geometry.parts ? new Compound(
         geometry.parts.map(hull),
         geometry.parts.map(part => new Vector3().copy(part.center).sub(geometry.center).multiplyScalar(clearance)),
         geometry.parts.map(() => new Quaternion()),
@@ -80,6 +90,18 @@ export function createFragments(
       body.recomputeMassPropertiesFromColliders()
       return { geometry, body, collider }
     })
+    if (pattern[0]?.disco === 'eye') {
+      const [eye, core] = fragments
+      // The slight eccentricity of the stem makes a vertical load fold the eye.
+      const pivot = new Vector3().copy(eye.geometry.center)
+      pivot.y += Math.min(...eye.geometry.vertices.filter((_, i) => i % 3 === 1))
+      pivot.z += (eye.geometry.center.y - pivot.y) * 0.3
+      const joint = world.createImpulseJoint(JointData.revolute(
+        pivot.clone().sub(core.geometry.center), pivot.clone().sub(eye.geometry.center), { x: 1, y: 0, z: 0 },
+      ), core.body, eye.body, true) as RevoluteImpulseJoint
+      joint.setContactsEnabled(false)
+      joint.setLimits(-1.55, 1.55)
+    }
     if (hinged) {
       // Both bodies retain the original coordinate axes. Their vertices
       // already include the inclination of the open lid.

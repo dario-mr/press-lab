@@ -49,11 +49,14 @@ export class DebrisMonitor {
         // Smooth balls can spin in place and creep as their neighbours tug.
         // Measure travel per sample so tiny corrections don't accumulate.
         const ball = piece.definition.id === 'magnets'
-        if (!anchor || anchor.position.distanceToSquared(position) > (ball ? 0.004 : 0.012) ** 2 ||
-            (!ball && Math.abs(anchor.rotation.dot(rotation)) < Math.cos(0.15))) {
+        // Thin mirror strips also make small corrections as the pile settles.
+        const strips = piece.definition.id === 'disco'
+        if (!anchor || anchor.position.distanceToSquared(position) > (ball || strips ? 0.004 : 0.012) ** 2 ||
+            (!ball && Math.abs(anchor.rotation.dot(rotation)) < Math.cos(strips ? 0.07 : 0.15))) {
           this.resting.set(body, { position: new Vector3().copy(position), rotation, samples: 0 })
         } else {
-          if (ball) anchor.position.copy(position)
+          if (ball || strips) anchor.position.copy(position)
+          if (strips) anchor.rotation.copy(rotation)
           anchor.samples++
         }
       }

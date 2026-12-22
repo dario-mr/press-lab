@@ -39,6 +39,10 @@ function surfaceShots(event: Heard): Shot[] {
       }
       return [impactShots[event.material]]
     case 'crack':
+      if (event.material === 'disco') return event.fragment ? [
+        { group: 'glass-crunch', gain: 0.64, rate: [1.05, 1.32], cooldown: 0.095 },
+        { group: 'bottle-crunch', gain: 0.42, rate: [0.76, 0.95], cooldown: 0.19 },
+      ] : []
       if (event.material === 'magnets') return []
       if (event.material === 'dolls') return event.fragment
         ? [{ group: 'wood-split', gain: 0.79, rate: [1.06, 1.32] }]
@@ -58,6 +62,7 @@ function surfaceShots(event: Heard): Shot[] {
       return [{ group: ['tile', 'glass', 'bulb', 'mug', 'laptop'].includes(event.material) ? 'tile-break' : 'brick-break',
       gain: 0.6, rate: [1.25, 1.45], duration: 0.075 }]
     case 'fracture':
+      if (event.material === 'disco') return [{ group: 'coin-ring', gain: 0.48, duration: 0.14 }]
       if (event.material === 'magnets') return [
         { group: 'poker-clink', gain: 0.4, rate: [1.32, 1.52] },
       ]
@@ -124,6 +129,7 @@ const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
 }
 
 const impactShots: Record<WorkpieceId, Shot> = {
+  disco: { group: 'glass-chip', gain: 0.38, rate: [0.94, 1.22], cooldown: 0.09 },
   magnets: { group: 'coin-ring', gain: 0.48, rate: [1.32, 1.7], duration: 0.095, cooldown: 0.065 },
   dolls: { group: 'wood-knock', gain: 0.46, rate: [1.12, 1.34], cooldown: 0.08 },
   geode: { group: 'stone-hit', gain: 0.78, rate: [0.78, 1.03], cooldown: 0.09 },

@@ -16,7 +16,7 @@ import { rigidDisplayGeometry } from './workpieceVisual'
 const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
 
 // Shapes whose pieces are built from their fracture cells instead of cut from the display model.
-const builtPieces = ['magnets', 'dolls', 'geode', 'piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
+const builtPieces = ['disco', 'magnets', 'dolls', 'geode', 'piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
 
 // Every crush cuts a new pattern from the same display model, so keep the model,
 // with plain float attributes and triangle bounds, for each piece and size.
@@ -57,7 +57,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   let template = templates.get(base)
   if (!template) {
     const cells = base.fracturePattern.flatMap(flatten)
-    if (base.geometry === 'dolls' || base.geometry === 'piggy' || base.geometry === 'geode') {
+    if (base.geometry === 'disco' || base.geometry === 'dolls' || base.geometry === 'piggy' || base.geometry === 'geode') {
       template = precutPieces(base.geometry)
     } else if (base.geometry !== 'crate' && builtPieces.includes(base.geometry)) {
       template = cells.map(cell => curvedPiece(cell, capMaterial, base.geometry === 'sphere'))
@@ -104,7 +104,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
     return piece
   })
   const cells = definition.fracturePattern.flatMap(flatten)
-  const grouped = base.geometry === 'geode' || base.geometry === 'dolls'
+  const grouped = base.geometry === 'disco' || base.geometry === 'geode' || base.geometry === 'dolls'
   const rendered = grouped ? cells.filter(cell => !cell.children) : cells
   const indices = new Map(rendered.map((cell, i) => [cell, i]))
   return { pieces, indices, cells, grouped }

@@ -6,13 +6,14 @@ import {
   chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
+import { discoCollider, discoSize } from './discoBall'
 import { magnetSize } from './magneticBalls'
 import { dollCollider, dollSize } from './dolls'
 import { geodeCollider, geodeSize } from './geode'
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, linden, platedMagnet, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, linden, mirrorShell, platedMagnet, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -70,7 +71,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
+    readonly geometry: 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -373,6 +374,16 @@ const definitions = Object.freeze({
     geometry: 'magnets', collider: boxCollider,
     press: { minGap: 0.025, cycle: { label: 'Separate the magnets' } },
     ...platedMagnet,
+  }),
+  disco: Object.freeze({
+    id: 'disco', name: 'Disco ball',
+    description: 'The hanging ring folds down as strips of mirror glass peel off the collapsing shell.',
+    category: 'glass', dimensions: discoSize, mass: 3.8,
+    appearance: { color: '#c4d2de', metalness: 1, roughness: 0.09 },
+    defaultPose: upright(discoSize.height / 2),
+    geometry: 'disco', collider: discoCollider,
+    press: { minGap: 0.025, cycle: { label: 'Crush the disco ball' } },
+    ...mirrorShell,
   }),
   block: Object.freeze({
     id: 'block',

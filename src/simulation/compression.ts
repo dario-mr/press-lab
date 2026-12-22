@@ -120,7 +120,20 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
     if (shard) {
       // Falling splinters and the landing impact must not open the next doll.
       if (shard.geometry.dollScale !== undefined && !direct) continue
-      if (piece.splitShard(shard, force, direct && controller.head !== 'flat')) fractured++
+      // A narrow punch fits inside the exposed rim. Let the weakened band
+      // buckle when the descending tip passes its midpoint, without adding a
+      // solid collision surface that would trap the loose glass above it.
+      let load = force
+      if (shard.geometry.disco === 'shell' && shard.geometry.parts && controller.command === 'lower' &&
+          controller.head !== 'flat') {
+        const tip = new Vector3().copy(trial.plate.translation())
+        tip.y = controller.gap
+        tip.sub(shard.body.translation()).applyQuaternion(new Quaternion().copy(shard.body.rotation()).invert())
+          .add(shard.geometry.center)
+        const rim = shard.geometry.parts[0].center
+        if (tip.y <= rim.y && Math.hypot(tip.x, tip.z) < Math.hypot(rim.x, rim.z)) load = Math.max(load, controller.maxForce)
+      }
+      if (piece.splitShard(shard, load, direct && controller.head !== 'flat')) fractured++
       continue
     }
     piece.observeCompression(force, fixedStep, direct
