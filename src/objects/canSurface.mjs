@@ -1,5 +1,4 @@
 export const canHeight = 1.06
-// Match the scan's diameter/height ratio, allowing for the shell imperfections.
 export const canDiameter = 0.58
 export const canSegments = 20
 const wallStart = 2

@@ -62,6 +62,7 @@ export async function bakeThumbnails() {
           : definition.id === 'disco' ? new Vector3(0.28, 0.32, 1).normalize()
           : definition.id === 'dolls' ? new Vector3(0.13, 0.14, 1).normalize()
           : definition.id === 'piggy' ? new Vector3(0, 0.32, 1).normalize()
+          : definition.id === 'can' ? new Vector3(0.06, 0.33, 1).normalize()
           : definition.id === 'mug' ? new Vector3(0, 0.31, 1).normalize()
           : softLight ? new Vector3(0.35, 1, 0.72).normalize() : view
         camera.position.copy(center).addScaledVector(direction, radius * 3.75)

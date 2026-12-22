@@ -247,7 +247,7 @@ it.each(['brick', 'ball', 'can', 'sponge', 'spring', 'bottle', 'tile', 'glass', 
   expect(instance.canResize).toBe(true)
 })
 
-it('fits the catalogue can to the scan diameter without stretching the sides', () => {
+it('fits the catalogue can to the shell diameter without stretching the sides', () => {
   const draft = simulation.beginCataloguePlacement('can')!
   const size = new Box3().setFromArray(draft.positions).getSize(new Vector3())
   expect(size.x / size.y).toBeCloseTo(0.557, 2)

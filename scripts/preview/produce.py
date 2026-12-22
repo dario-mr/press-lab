@@ -1,4 +1,4 @@
-"""Apple study. Set MODEL to apple."""
+"""Apple and aluminium can studies. Set MODEL to apple or can."""
 
 import os
 import sys
@@ -24,6 +24,38 @@ from studio import (
     tube,
     turn,
 )
+
+runtime = os.getenv("EXPORT") == "1"
+
+
+def export_shell(filename):
+    # Collapse the detail meshes to a single draw range per material.
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in bpy.context.scene.objects:
+        if obj.type in ("MESH", "CURVE") and obj.name != "Sweep":
+            if obj.type == "CURVE":
+                obj.data.bevel_resolution = 1
+            obj.select_set(True)
+            bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.convert(target="MESH")
+    for obj in bpy.context.selected_objects:
+        if not obj.data.uv_layers:
+            obj.data.uv_layers.new(do_init=False)
+    bpy.ops.object.join()
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    obj = bpy.context.object
+    obj.name = model
+    bpy.ops.export_scene.gltf(
+        filepath=str(out / filename),
+        export_format="GLB",
+        use_selection=True,
+        export_texcoords=model == "can",
+        export_animations=False,
+        export_yup=True,
+        export_image_format="JPEG",
+        export_jpeg_quality=94,
+    )
+
 
 def sphere(name, pos, scale, mat):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=36, ring_count=18, location=pos)
@@ -235,3 +267,188 @@ def apple():
 
 if model == "apple":
     apple()
+
+
+def hide_models():
+    for ob in bpy.context.scene.objects:
+        if ob.type in ("MESH", "CURVE") and ob.name != "Sweep":
+            ob.hide_render = True
+
+
+def can():
+    metal, s = material("Drawn aluminium", (0.66, 0.68, 0.71), 0.243)
+    s.inputs["Metallic"].default_value = 0.94
+    cut, _ = material("Scored seam", (0.057, 0.048, 0.045), 0.31)
+    ink, s = material("Baked enamel", (0.6, 0.01, 0.01), 0.266)
+    s.inputs["Metallic"].default_value = 0.32
+    s.inputs["Coat Weight"].default_value = 0.32
+    tex = ink.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(out / "wrap.png"))
+    ink.node_tree.links.new(tex.outputs[0], s.inputs[0])
+
+    def oval(name, x, y, z, w, h, d, m):
+        pts = [
+            (x + w * cos(tau * i / 96), y + h * sin(tau * i / 96), z) for i in range(97)
+        ]
+        return tube(name, pts, d, m)
+
+    def end(z, fold):
+        initial = set(bpy.context.scene.objects)
+        lathe(
+            "Double seam",
+            [
+                (2.68, -0.238),
+                (2.764, -0.18),
+                (2.793, -0.128),
+                (2.796, -0.04),
+                (2.763, 0),
+                (2.68, 0),
+                (2.646, -0.035),
+                (2.618, -0.18),
+                (2.53, -0.328),
+                (2.447, -0.341),
+                (2.338, -0.226),
+                (2.21, -0.19),
+                (0, -0.19),
+            ],
+            metal,
+        )
+        oval("Counter sink", 0, 0, -0.195, 2.489, 2.489, 0.021, cut).location.z = -0.143
+        oval("Scored opening", 0, 1.005, -0.186, 1.078, 0.839, 0.021, cut)
+        oval("Raised panel", 0, 0.995, -0.18, 0.957, 0.723, 0.033, metal)
+        oval("Finger well", 0, -1.024, -0.193, 1.02, 0.919, 0.024, metal)
+        # Solid tab with a rolled aperture and flattened nose.
+        verts = []
+        for i in range(96):
+            a = tau * i / 96
+
+            def signed(v):
+                return (1 if v > 0 else -1) * abs(v) ** 0.71
+
+            for w, h, center in [(0.842, 1.43, -0.391), (0.602, 0.548, -1.014)]:
+                verts.append((w * signed(cos(a)), center + h * signed(sin(a)), -0.061))
+        tab = mesh(
+            "Stay-on tab",
+            verts,
+            [(i, (i + 2) % 192, (i + 3) % 192, i + 1) for i in range(0, 192, 2)],
+            metal,
+            False,
+        )
+        tab.modifiers.new("Thickness", "SOLIDIFY").thickness = 0.087
+        bevel = tab.modifiers.new("Rounded tab", "BEVEL")
+        bevel.width = 0.035
+        bevel.segments = 4
+        for offset in (0, 1):
+            tube("Rolled tab", verts[offset::2] + [verts[offset]], 0.032, metal)
+        sphere("Rivet", (0, 0, -0.053), (0.21, 0.21, 0.057), metal)
+        oval("Rivet seam", 0, 0, -0.064, 0.23, 0.23, 0.021, cut)
+        for obj in set(bpy.context.scene.objects) - initial:
+            obj.location.z += z
+            if fold:
+                obj.rotation_euler.y = 0.025
+                obj.location.x += 0.035
+                obj.location.y += 0.035
+
+    def body(fold):
+        z = 3.09 if fold else 11.84
+        lathe(
+            "Recessed heel",
+            [
+                (0, 0.325),
+                (1.72, 0.21),
+                (2.09, 0.098),
+                (2.23, 0.02),
+                (2.34, 0),
+                (2.409, 0.049),
+                (2.46, 0.17),
+                (2.51, 0.27),
+                (2.68, 0.37),
+                (2.85, 0.424),
+            ],
+            metal,
+        )
+        n = 72 if runtime else 168
+
+        def path(a):
+            p = [
+                (2.839, 0.418),
+                (3.036, 0.538),
+                (3.17, 0.73),
+                (3.27, 0.89),
+                (3.3, 1.091),
+            ]
+            steps = 42 if runtime else 145
+            for i in range(1, steps):
+                t = i / steps
+                r = 3.30
+                h = 1.091 + t * 9.39
+                if fold:
+                    phase = (
+                        t * 5.4
+                        + 0.161 * cos(3 * a + 5 * t)
+                        + 0.087 * sin(7 * a - 3 * t)
+                    )
+                    edge = 2 * abs(2 * (phase % 1) - 1) - 1
+                    env = min(1, (1 - t) * 7, t * 7)
+                    r += env * (
+                        0.73 * edge
+                        + 0.39 * cos(5 * a + 2.6 * t)
+                        + 0.112 * sin(11 * a + phase)
+                        + 0.187 * sin(3 * a - 8 * t)
+                    )
+                    h = (
+                        0.69
+                        + t * 1.72
+                        + env
+                        * (
+                            0.17 * sin(3 * a + 4 * t)
+                            + 0.12 * sin(2 * a - 14 * t)
+                            + 0.075 * cos(7 * a + 4 * t)
+                            - 0.096 * sin(phase * tau)
+                        )
+                    )
+                p.append((r, h))
+            if fold:
+                for i in [2, 3, 4]:
+                    p[i] = (p[i][0], 0.49 + 0.046 * i)
+            p.extend(
+                [
+                    (3.291, z - 0.59 if fold else z - 1.305),
+                    (3.248, z - 0.541 if fold else z - 1.209),
+                    (3.19, z - 0.48 if fold else z - 1.066),
+                    (2.823, z - 0.36 if fold else z - 0.538),
+                    (2.724, z - 0.301 if fold else z - 0.38),
+                    (2.697, z - 0.196),
+                ]
+            )
+            return p
+
+        can = turn("Printed wall", path, ink, n)
+        layer = can.data.uv_layers.new()
+        k = len(path(0))
+        rings = path(0) if not fold else intact
+        for poly in can.data.polygons:
+            for l in poly.loop_indices:
+                idx = can.data.loops[l].vertex_index
+                u = idx // k / n
+                if u > 0.5 or (u == 0.5 and poly.index // (k - 1) >= n // 2):
+                    u -= 1
+                layer.data[l].uv = (u + 0.5, (rings[idx % k][1] - 0.418) / 11.226)
+        end(z, fold)
+        return rings
+
+    if runtime:
+        tex.image.scale(2048, 1024)
+        s.inputs["Coat Weight"].default_value = 0
+    intact = body(False)
+    if runtime:
+        return export_shell("cola-can.glb")
+    shot("studio", 860, 1100, (0, 0, 5.87), 14.45, 0.138)
+    shot("detail", 1050, 760, (0, 0, 10.48), 8.36, 0.74)
+    hide_models()
+    body(True)
+    shot("broken", 1100, 770, (0, 0, 1.51), 11.37, 0.49)
+
+
+if model == "can":
+    can()
