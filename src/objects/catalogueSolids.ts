@@ -94,11 +94,20 @@ export function crateBoards({ width, height, depth }: Size) {
 
 // Bottle profile in fractions of the object's height and radius.
 type Ring = [height: number, radius: number, innerRadius: number]
-export const glassProfile: Ring[] = [
-  [-0.5, 0.9, 0], [-0.47, 1, 0.87], [-0.2, 1, 0.91], [0.09, 1, 0.91],
-  [0.14, 0.95, 0.86], [0.23, 0.55, 0.46], [0.27, 0.42, 0.33],
-  [0.43, 0.42, 0.33], [0.44, 0.49, 0.33], [0.49, 0.49, 0.33], [0.5, 0.45, 0.33],
+// Sample the studio section in centimetres. Both surfaces share heights so
+// a cut through the rolled crown or shoulder can close across the wall.
+const glassSection: Ring[] = [
+  [0, 2.94, 0], [0.12, 3.19, 0], [0.35, 3.32, 0], [0.61, 3.35, 0],
+  [0.65, 3.35, 2.74], [0.92, 3.35, 3.03], [1.32, 3.31, 3.09],
+  [9.12, 3.31, 3.09], [9.58, 3.26, 3.01], [10.06, 3.05, 2.76],
+  [10.64, 2.55, 2.2], [11.36, 1.75, 1.45], [11.89, 1.39, 1.17],
+  [12.47, 1.28, 1.04], [14.55, 1.21, 0.96],
+  [14.74, 1.3, 0.96], [14.95, 1.5, 0.96], [15.1, 1.45, 0.96],
+  [15.2, 1.26, 0.95], [15.36, 1.26, 0.95], [15.56, 1.5, 0.94],
+  [15.9, 1.45, 0.94], [16.12, 1.37, 0.94], [16.21, 1.26, 1.04],
 ]
+export const glassProfile: Ring[] = glassSection.map(([y, outer, inner]) =>
+  [y / 16.21 - 0.5, outer / 3.35, inner / 3.35])
 
 // Both the lathed display surface and the unwrapped fracture pattern use these
 // rings. A zero inner radius fills the cross section, as in the apple.

@@ -34,7 +34,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'glass', count: 36, color: '#b5e5fc' },
   ],
   glass: [
-    { kind: 'dust', count: 24, color: '#c7eee8' },
+    { kind: 'dust', count: 8, color: '#c7eee8' },
     { kind: 'glass', count: 56, color: '#7fcab5' },
   ],
   melon: [{ kind: 'juice', count: 126, color: '#bb0e23' }],
@@ -171,7 +171,7 @@ export class FractureParticles {
             position: new Vector3().copy(body.translation()), velocity,
             color: new Color(spray.color).multiplyScalar(between(0.7, 1.35)),
             lifetime: between(range.lifetime[0], range.lifetime[1]),
-            size: size * (piece.definition.size?.factor ?? 1), spin: between(-18, 18),
+            size: size * (piece.definition.size?.factor ?? 1) * (piece.definition.id === 'glass' ? 0.62 : 1), spin: between(-18, 18),
           })
         }
       }

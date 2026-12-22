@@ -196,7 +196,7 @@ export function cutProfilePattern(
   }
   const up = new Vector3(0, 1, 0)
   const down = new Vector3(0, -1, 0)
-  function build(polygon: Vector3[], depth: number): FragmentGeometry {
+  function wall(polygon: Vector3[]): FragmentGeometry {
     const faces: Face[] = []
     // Tessellate in the flat pattern first. Every shard then follows the
     // shoulder, lip and curved wall, even when it spans several profile rings.
@@ -243,7 +243,11 @@ export function cutProfilePattern(
         }
       }
     }
-    const cell = fragment(faces)
+    return fragment(faces)
+  }
+  // The head only subdivides some primary cells. Reuse an uncut cell's
+  // tessellation when attaching the secondary fracture tree.
+  function build(polygon: Vector3[], depth: number, cell = wall(polygon)): FragmentGeometry {
     if (!depth || cell.volume < (geometry === 'egg' || geometry === 'bulb' ? 0.00018 : 0.00055)) return cell
     const angle = random() * Math.PI
     const normal = new Vector3(Math.cos(angle), Math.sin(angle), 0)
@@ -265,7 +269,7 @@ export function cutProfilePattern(
     }
     // Project tool planes onto the tangent of each unwrapped wall patch.
     // Splitting here keeps both skins and the hollow interior intact.
-    const cell = build(polygon, 0)
+    const cell = wall(polygon)
     const mid = average(polygon)
     const angle = mid.x * 2 / size.depth
     const radius = Math.hypot(cell.center.x + (size.width - size.depth) / 2, cell.center.z)
@@ -279,8 +283,8 @@ export function cutProfilePattern(
       if (a.length < 3 || b.length < 3) return
       return [a, b]
     })
-    const shards = parts.map(part => build(part, splits))
-    if (shards.some(s => !(s.volume > 0.000002))) return [build(polygon, splits)]
+    const shards = parts.map(part => build(part, splits, part === polygon ? cell : undefined))
+    if (shards.some(s => !(s.volume > 0.000002))) return [build(polygon, splits, cell)]
     return shards
   })
 }

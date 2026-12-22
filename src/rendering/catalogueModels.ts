@@ -32,12 +32,15 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
     }
     case 'glass': {
       const profile = [
-        new Vector2(0, -height / 2),
+        new Vector2(0, -0.479 * height),
+        new Vector2(0.28 * width, -0.486 * height),
+        new Vector2(0.4 * width, -0.5 * height),
         ...glassProfile.map(([y, r]) => new Vector2(r * width / 2, y * height)),
-        ...glassProfile.slice(1).reverse().map(([y, , r]) => new Vector2(r * width / 2, y * height)),
-        new Vector2(0, -0.47 * height),
+        ...glassProfile.filter(([, , r]) => r > 0).reverse().map(([y, , r]) => new Vector2(r * width / 2, y * height)),
+        new Vector2(0.28 * width, -0.458 * height),
+        new Vector2(0, -0.448 * height),
       ]
-      return new LatheGeometry(profile, 64)
+      return new LatheGeometry(profile, 96)
     }
     case 'crate': {
       const boards = crateBoards(dimensions).map(board => {
@@ -73,7 +76,8 @@ function tornFace(out: number[], a: Vector3, b: Vector3, c: Vector3) {
   }
 }
 
-export function curvedPiece(cell: FragmentGeometry, cap: number, melon: boolean) {
+export function curvedPiece(cell: FragmentGeometry, cap: number, shape: Extract<WorkpieceDefinition, { representation: 'rigid' }>['geometry']) {
+  const melon = shape === 'sphere'
   const { indices, vertices, exteriorIndexCount, center } = cell
   const mesh = new BufferGeometry()
   const positions: number[] = []
@@ -95,6 +99,19 @@ export function curvedPiece(cell: FragmentGeometry, cap: number, melon: boolean)
     for (let i = 0; i < exteriorIndexCount; i++) {
       normal.fromArray(positions, i * 3).normalize()
       mesh.attributes.normal.setXYZ(i, normal.x, normal.y, normal.z)
+    }
+  }
+  if (shape === 'glass') {
+    // Restore the lathe normals around each curved shard. Preserve the slope
+    // of the shoulder and the distinction between inside, outside and cut.
+    const normals = mesh.attributes.normal
+    for (let i = 0; i < exteriorIndexCount; i++) {
+      const x = positions[3 * i], z = positions[3 * i + 2]
+      const radius = Math.hypot(x, z)
+      if (!radius) continue
+      const nx = normals.getX(i), nz = normals.getZ(i)
+      const scale = Math.sign(x * nx + z * nz) * Math.hypot(nx, nz) / radius
+      normals.setXYZ(i, x * scale, normals.getY(i), z * scale)
     }
   }
   return mesh.translate(-center.x, -center.y, -center.z).scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)

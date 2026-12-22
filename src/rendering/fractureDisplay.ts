@@ -60,7 +60,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
     if (base.geometry === 'disco' || base.geometry === 'dolls' || base.geometry === 'piggy' || base.geometry === 'geode') {
       template = precutPieces(base.geometry)
     } else if (base.geometry !== 'crate' && builtPieces.includes(base.geometry)) {
-      template = cells.map(cell => curvedPiece(cell, capMaterial, base.geometry === 'sphere'))
+      template = cells.map(cell => curvedPiece(cell, capMaterial, base.geometry))
     } else if (base.geometry === 'crate') {
       // Clip only the parent board. Cutting the entire crate adds coplanar
       // caps on its inner walls and can capture faces from adjoining boards.

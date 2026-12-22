@@ -61,6 +61,7 @@ function surfaceShots(event: Heard): Shot[] {
       if (event.material === 'piggy') return [{ group: 'tile-break', gain: 0.34, duration: 0.06 }]
       if (event.material === 'laptop' && !event.fragment) return []
       if (event.material === 'egg') return [{ group: 'egg-crack', gain: 0.3, duration: 0.09 }]
+      if (event.material === 'glass' && !event.fragment) return []
       if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
         return [{ group: 'glass-crunch', gain: 0.84, rate: [0.88, 1.04], cooldown: 0.16 }]
       }
@@ -84,7 +85,11 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'coin-spill', gain: 0.96, delay: 0.19 },
       ]
       if (event.material === 'egg') return [{ group: 'egg-crack', gain: 0.94 }]
-      if (event.material === 'glass' || event.material === 'bulb') return [{ group: 'tile-shatter', gain: 1, rate: [1.25, 1.4] }]
+      if (event.material === 'glass') return [
+        { group: 'glass-shatter', gain: 0.94, rate: [0.88, 0.98] },
+        { group: 'tile-shatter', gain: 0.38, rate: [1.15, 1.22], delay: 0.022 },
+      ]
+      if (event.material === 'bulb') return [{ group: 'tile-shatter', gain: 1, rate: [1.25, 1.4] }]
       if (event.material === 'laptop') return [{ group: 'tile-break', gain: 0.85 }, { group: 'can-crush', gain: 0.4, delay: 0.06 }]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.97, rate: [0.84, 1] }]
       if (event.material === 'melon' || event.material === 'apple') return [{ group: 'melon-split', gain: 0.95, rate: [0.82, 0.96] }]
@@ -110,7 +115,7 @@ function surfaceShots(event: Heard): Shot[] {
     case 'place': {
       if (event.material === 'chips') return [{ group: 'poker-stack', gain: 0.78, cooldown: 0.1 }]
       const touch = impactShots[event.material]
-      return [{ ...touch, gain: touch.gain * 0.65, duration: 0.11 }]
+      return [{ ...touch, gain: touch.gain * 0.65, duration: event.material === 'glass' ? 0.48 : 0.11 }]
     }
   }
 }
@@ -144,7 +149,7 @@ const impactShots: Record<WorkpieceId, Shot> = {
   geode: { group: 'stone-hit', gain: 0.78, rate: [0.78, 1.03], cooldown: 0.09 },
   piggy: { group: 'stone-hit', gain: 0.42, rate: [1.32, 1.56], cooldown: 0.085 },
   chips: { group: 'poker-clink', gain: 0.72, rate: [0.93, 1.08], cooldown: 0.045 },
-  glass: { group: 'stone-hit', gain: 0.6, rate: [1.65, 2] },
+  glass: { group: 'glass-set', gain: 0.78, rate: [1.04, 1.14], cooldown: 0.18 },
   crate: { group: 'wood-knock', gain: 0.63, rate: [0.81, 1.08] },
   carton: { group: 'bottle-crunch', gain: 0.28, rate: [0.6, 0.8] },
   melon: { group: 'melon-drop', gain: 0.62, rate: [0.88, 1] },

@@ -211,7 +211,7 @@ const definitions = Object.freeze({
     id: 'glass', name: 'Glass bottle', catalogueName: 'Glass',
     description: 'A hollow green bottle that breaks into curved glass shards.',
     category: 'glass', dimensions: glassSize, mass: 1.25,
-    appearance: { color: '#085642', fractureColor: '#085642', metalness: 0.22, roughness: 0.18 },
+    appearance: { color: '#55d6a0', metalness: 0, roughness: 0.085 },
     defaultPose: upright(glassSize.height / 2),
     ...glass,
     geometry: 'glass',

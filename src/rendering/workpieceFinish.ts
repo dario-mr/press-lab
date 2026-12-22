@@ -92,10 +92,6 @@ const finishes: Record<string, string> = {
     float shade = 1.0 + (0.72 * juice + 0.67 * fibre + 0.54 * pulp) * (1.0 - 0.78 * rind);
     return vec4(shade, mix(relief, 0.004 * (1.0 - d), pip), -0.61 + 0.17 * fibre + 0.22 * rind - 0.1 * pip, pip);
   `,
-  glass: /* glsl */ `
-    float rib = smoothstep(0.45, 0.95, cos(angle * 44.0)) * band(p.y + 0.43, 0.05);
-    return vec4(0.87 + 0.08 * rib, 0.0014 * rib, 0.02 * rib, 0.0);
-  `,
   crate: /* glsl */ `
     // Sample one photographed plank per board, keeping the grain attached
     // to the rest pose when boards split. Avoid the seams in the source.

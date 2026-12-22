@@ -1,7 +1,7 @@
 import { Ball, Compound, ConvexPolyhedron, Cuboid, Cylinder, type Shape } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { brickSections, concreteCores } from './brickCores'
-import { crateBoards, laptopPanels, profiles } from './catalogueSolids'
+import { crateBoards, glassProfile, laptopPanels, profiles } from './catalogueSolids'
 import { handlePieces } from './curvedFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
@@ -87,17 +87,18 @@ export const mugCollider: Collider = size => {
     centers, centers.map(() => identity))
 }
 
-export const glassCollider: Collider = ({ width, height }) => {
-  // Two coaxial sections keep the narrow neck clear when stacking.
-  const shoulder: number[] = []
-  for (let i = 0; i < 24; i++) {
-    const t = i * Math.PI / 12
-    for (const [y, radius] of [[0.09, 0.5], [0.27, 0.21]]) {
-      shoulder.push(Math.cos(t) * radius * width, y * height, Math.sin(t) * radius * width)
-    }
-  }
-  return new Compound([
-    new Cylinder(height * 0.295, width / 2), new ConvexPolyhedron(new Float32Array(shoulder)),
-    new Cylinder(height * 0.115, width * 0.22),
-  ], [-0.205, 0, 0.385].map(y => ({ x: 0, y: y * height, z: 0 })), [identity, identity, identity])
+export const glassCollider: Collider = size => {
+  // A level circular foot takes the weight. Leave the bore open above the
+  // shoulder so a centered cone loads the inside of the lip, not a solid lid.
+  const { width, height } = size
+  const foot = glassProfile[2][0]
+  const half = (foot + 0.5) * height / 2
+  const shoulder = glassProfile.findIndex(([y]) => y > 0.25)
+  const neck = glassProfile.slice(shoulder)
+  const walls = Array.from({ length: 12 }, (_, i) => new ConvexPolyhedron(Float32Array.from(
+    [i, i + 1].flatMap(edge => neck.flatMap(([y, outer, inner]) => [inner, outer].flatMap(r => [
+      Math.cos(edge * Math.PI / 6) * r * width / 2, y * height, Math.sin(edge * Math.PI / 6) * r * width / 2,
+    ]))))))
+  const parts = [new Cylinder(half, width * glassProfile[0][1] / 2), profileHull(glassProfile.slice(2, shoulder + 1), size), ...walls]
+  return new Compound(parts, parts.map((_, i) => ({ x: 0, y: i === 0 ? half - height / 2 : 0, z: 0 })), parts.map(() => identity))
 }

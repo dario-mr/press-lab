@@ -81,7 +81,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
       <primitive attach="material" object={material} />
       {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={definition.id === 'crate' ? undefined : geometry} scale={1.028}>
         {definition.id === 'crate' && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
-        <meshBasicMaterial color="#ffca52" side={BackSide} toneMapped={false} />
+        <meshBasicMaterial color="#ffca52" side={BackSide} transparent={definition.id === 'glass'} toneMapped={false} />
       </mesh>}
     </BodyMesh>
   )

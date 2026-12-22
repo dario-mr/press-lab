@@ -3,6 +3,7 @@ import {
 } from 'three'
 import type { WorkpieceAppearance, WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
+import { bottleGlass } from './bottleGlass'
 import { IceMaterial } from './ice'
 import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
@@ -23,7 +24,9 @@ export function workpieceGeometry(
 export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false, preview = false) {
   const appearance = definition.appearance
   const imported = hasImportedModel(definition.id)
-  const material = definition.id === 'ice' ? new IceMaterial(definition) : imported ? importedMaterials(definition.id) : new MeshStandardMaterial({
+  const material = definition.id === 'ice' ? new IceMaterial(definition)
+    : definition.id === 'glass' ? bottleGlass(definition, 'whole')
+    : imported ? importedMaterials(definition.id) : new MeshStandardMaterial({
     vertexColors: definition.id === 'magnets',
     color: appearance?.color ?? '#879499',
     metalness: appearance?.metalness, roughness: appearance?.roughness,
@@ -51,6 +54,7 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 /** The intact surface layers followed by the fracture cap, as indexed by fragment geometry groups. */
 export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
   if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')]
+  if (definition.id === 'glass') return [bottleGlass(definition, 'wall'), bottleGlass(definition, 'edge')]
   return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
 }
 
@@ -58,8 +62,7 @@ function breakMaterial(definition: WorkpieceDefinition, appearance: WorkpieceApp
   const broken = new MeshStandardMaterial({
     color: appearance.fractureColor ?? appearance.color, metalness: 0, roughness: 0.93, emissive: '#ffc76d',
   })
-  if (definition.id === 'glass') broken.setValues({ color: appearance.color, roughness: 0.19 })
-  else applyWorkpieceFinish(broken, definition, true)
+  applyWorkpieceFinish(broken, definition, true)
   return broken
 }
 
