@@ -123,7 +123,7 @@ function surfaceShots(event: Heard): Shot[] {
       if (event.material === 'carton') return [{ group: 'bottle-crunch', gain: 0.42, rate: [0.55, 0.75] }]
       return event.material === 'can'
       ? [{ group: 'can-crush', gain: 0.9, rate: [0.85, 1.1] }]
-      : [{ group: 'bottle-crunch', gain: 0.6, rate: [0.9, 1.1] }]
+      : [{ group: 'bottle-crunch', gain: 0.51, rate: [0.94, 1.18] }]
     // A dry sponge is effectively silent while it compresses.
     case 'squish':
       if (event.material === 'shiba') return [{ group: 'rubber-squeak', gain: 0.38, rate: [1.08, 1.32] }]

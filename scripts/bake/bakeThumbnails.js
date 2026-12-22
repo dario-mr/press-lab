@@ -49,6 +49,15 @@ export async function bakeThumbnails() {
           }
         }
         for (const material of materialLayers(mesh.material)) material.emissiveIntensity = 0
+        // With no workshop behind the bottle, tint the transparent cutout
+        // instead of refracting the empty thumbnail canvas.
+        if (definition.id === 'bottle') {
+          const wall = materialLayers(mesh.material).find(layer => layer.name === 'Clear PET')
+          wall.transmission = 0
+          wall.transparent = true
+          wall.opacity = 0.78
+          wall.color.set('#66a6bb')
+        }
         const bounds = new Box3().setFromObject(mesh, definition.id === 'geode')
         const center = bounds.getCenter(new Vector3())
         const radius = bounds.getBoundingSphere(new Sphere()).radius

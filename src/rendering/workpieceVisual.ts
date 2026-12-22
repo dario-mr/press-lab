@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Mesh, MeshStandardMaterial,
+  BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
 } from 'three'
 import type { WorkpieceAppearance, WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
@@ -38,6 +38,18 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
     if (core >= 0) material[core] = breakMaterial(definition, appearance!)
   }
   for (const layer of materialLayers(material)) {
+    if (definition.id === 'bottle' && layer instanceof MeshPhysicalMaterial && layer.name === 'Clear PET') {
+      layer.side = FrontSide
+      layer.thickness = definition.dimensions.width * 0.12
+      // More plastic lies along the view ray at rib edges and tight folds.
+      layer.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_fragment>', /* glsl */ `
+          #include <transmission_fragment>
+          float grazing = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+          totalDiffuse *= exp(-grazing * vec3(1.9, 0.74, 0.48));
+        `)
+      }
+    }
     if (ghost) layer.setValues({ transparent: true, opacity: layer.opacity * 0.62, depthWrite: false })
     layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
     const rock = definition.id === 'geode' && layer.name === 'Rock'

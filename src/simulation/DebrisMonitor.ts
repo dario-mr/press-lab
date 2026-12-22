@@ -13,6 +13,7 @@ function looseBodies(piece: WorkpieceInstance) {
 
 export class DebrisMonitor {
   private debrisTicks = 0
+  private bottles = new WeakMap<WorkpieceInstance, { positions: Float32Array; samples: number }>()
   private resting = new WeakMap<RigidBody, { position: Vector3; rotation: Quaternion; samples: number }>()
 
   hasMotion(pieces: Iterable<WorkpieceInstance>) {
@@ -22,7 +23,7 @@ export class DebrisMonitor {
         for (const { body } of loose) {
           if (!body.isSleeping() && (this.resting.get(body)?.samples ?? 0) < quietSamples) return true
         }
-      } else if (workpiece.awake) return true
+      } else if (workpiece.awake && (this.bottles.get(workpiece)?.samples ?? 0) < quietSamples) return true
     }
     return false
   }
@@ -32,12 +33,27 @@ export class DebrisMonitor {
   // Leave the bodies untouched so the next stroke or edit resumes the pile.
   observe(pieces: Iterable<WorkpieceInstance>, pressing: boolean) {
     if (pressing) {
-      if (this.debrisTicks) this.resting = new WeakMap()
+      if (this.debrisTicks) {
+        this.resting = new WeakMap()
+        this.bottles = new WeakMap()
+      }
       this.debrisTicks = 0
       return
     }
     if (++this.debrisTicks % Math.round(0.1 / fixedStep)) return
     for (const piece of pieces) {
+      // Self-contact can keep a folded PET wall awake. Require every vertex
+      // to stay near its anchor so recovery and rolling still drive frames.
+      if (piece.definition.id === 'bottle' && piece.surface && piece.damaged) {
+        const { positions } = piece.surface
+        const anchor = this.bottles.get(piece)
+        if (!anchor) this.bottles.set(piece, { positions: positions.slice(), samples: 0 })
+        else if (positions.some((value, i) => Math.abs(value - anchor.positions[i]) > 0.004)) {
+          anchor.positions.set(positions)
+          anchor.samples = 0
+        } else anchor.samples++
+        continue
+      }
       for (const { body } of looseBodies(piece) ?? []) {
         if (body.isSleeping()) {
           this.resting.delete(body)

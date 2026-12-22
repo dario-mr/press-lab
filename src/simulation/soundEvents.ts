@@ -29,7 +29,6 @@ const crushFraction = 0.04
 // Summed edge plastic strain a shell must gain over consecutive deforming frames to crunch.
 // A real crush adds about 1 per step; a held load only creeps.
 const crunchStrain = 0.5
-const crunchInterval = 0.12 // seconds between crunches while a shell keeps folding
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 // Copied, so a solver that reuses its vectors cannot move a queued sound.
 const at = ({ x, y, z }: Vector): Vector => ({ x, y, z })
@@ -177,6 +176,7 @@ export class SoundMonitor {
     const height = workpiece.height ?? 0
     const previous = this.surfaces.get(workpiece)
     // Settling after placement moves far less than the crush threshold, so new objects start armed.
+    const crunchInterval = material === 'bottle' ? 0.19 : 0.12
     const tracked: Surface = previous ? { ...previous, height, sinceSound: previous.sinceSound + dt } : { height, rest: height, stillFor: 0, armed: true, sinceSound: crunchInterval }
     seen.set(workpiece, tracked)
     if (!previous || dt <= 0) return

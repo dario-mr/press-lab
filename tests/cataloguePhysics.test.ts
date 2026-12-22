@@ -118,6 +118,32 @@ it('buckles the bottle, then recovers some length and keeps permanent strain', (
   expect(bottle.damage!.maxPlasticStrain).toBeGreaterThan(0.05)
 })
 
+it('lets a twice-folded PET bottle settle between point strokes', () => {
+  simulation.setSpeed(0.6)
+  simulation.setHead('point')
+  const bottle = place('bottle')
+  function advance(ticks: number) {
+    for (let i = 0; i < ticks; i++) simulation.advance(fixedStep)
+  }
+  advance(430)
+  simulation.move('lower')
+  for (let i = 0; i < 580 && bottle.damage!.maxPlasticStrain <= 0.015; i++) advance(1)
+  simulation.move('stop')
+  advance(30)
+  simulation.move('raise')
+  advance(100)
+  simulation.move('lower')
+  advance(550)
+  expect(bottle.damaged).toBe(true)
+  simulation.move('raise')
+  advance(480)
+  simulation.move('stop')
+  for (let i = 0; i < 1200 && simulation.running; i++) advance(1)
+  expect(simulation.running).toBe(false)
+  simulation.move('lower')
+  expect(simulation.running).toBe(true)
+})
+
 it('leaves the tile intact under light load and breaks it into removable shards under higher load', () => {
   const tile = place('tile')
   simulation.setMaxForce(200)

@@ -1,4 +1,4 @@
-"""Apple and aluminium can studies. Set MODEL to apple or can."""
+"""Apple, aluminium can and PET bottle studies. Set MODEL to apple, can or bottle."""
 
 import os
 import sys
@@ -452,3 +452,182 @@ def can():
 
 if model == "can":
     can()
+
+
+def bottle():
+    pet, s = material("Clear PET", (0.84, 0.966, 1), 0.072)
+    s.inputs["Transmission Weight"].default_value = 0.97
+    s.inputs["IOR"].default_value = 1.57
+    blue, b = material("Aqua closure", (0.009, 0.34, 0.51), 0.31)
+    b.inputs["Coat Weight"].default_value = 0.13
+    neck, _ = material("Tamper ring", (0.013, 0.211, 0.339), 0.36)
+
+    def closure(fold):
+        z = 4.62 if fold else 10.77
+        start = set(bpy.context.scene.objects)
+        # Neck, tamper band and thread finish move together.
+        lathe(
+            "Transfer bead",
+            [
+                (0.55, -0.182),
+                (0.74, -0.133),
+                (0.763, -0.09),
+                (0.754, -0.05),
+                (0.58, -0.032),
+                (0.58, 0.42),
+                (0.51, 0.42),
+                (0.51, -0.175),
+            ],
+            pet,
+        )
+        lathe(
+            "Seal ring",
+            [
+                (0.565, 0.045),
+                (0.654, 0.045),
+                (0.672, 0.065),
+                (0.676, 0.164),
+                (0.666, 0.188),
+                (0.57, 0.188),
+            ],
+            blue if runtime else neck,
+        )
+
+        def cap(a):
+            r = 0.674 + 0.011 * cos(72 * a)
+            return [
+                (0.54, 0.214),
+                (0.664, 0.214),
+                (0.682, 0.233),
+                (r, 0.266),
+                (r, 0.724),
+                (0.673, 0.753),
+                (0.637, 0.792),
+                (0.598, 0.801),
+                (0.57, 0.791),
+                (0.537, 0.787),
+                (0, 0.787),
+            ]
+
+        turn("Knurled cap", cap, blue, 216 if runtime else 432)
+        if fold:
+            # Off-axis crush bends the shoulder. Keep neck and cap circular.
+            angle = 0.62
+            for ob in set(bpy.context.scene.objects) - start:
+                ob.rotation_euler.y = angle
+        for ob in set(bpy.context.scene.objects) - start:
+            ob.location = (1.34 if fold else 0, 0, z)
+
+    def section(a):
+        foot = (0.5 + 0.5 * cos(5 * a)) ** 1.55
+        p = [
+            (0, 0.39),
+            (0.23, 0.35),
+            (0.34, 0.32),
+            (0.47, 0.35),
+            (0.69, 0.406 - 0.19 * foot),
+            (1.016, 0.375 - 0.354 * foot),
+            (1.142, 0.374 - 0.374 * foot),
+            (1.263, 0.391 - 0.366 * foot),
+            (1.366, 0.444 - 0.334 * foot),
+            (1.461, 0.498 - 0.283 * foot),
+            (1.509, 0.584 - 0.176 * foot),
+            (1.531, 0.694 - 0.112 * foot),
+            (1.537, 0.803 - 0.032 * foot),
+            (1.53, 0.877),
+        ]
+        for i in range(10):
+            for dz, r in [
+                (0.008, 1.529),
+                (0.085, 1.509),
+                (0.169, 1.424),
+                (0.206, 1.407),
+                (0.246, 1.424),
+                (0.324, 1.504),
+                (0.4, 1.53),
+                (0.495, 1.542),
+                (0.64, 1.544),
+                (0.711, 1.537),
+            ]:
+                h = 0.879 + i * 0.735 + dz
+                wave = 0.102 * sin(3 * a + 0.48 * i) * sin(pi * (h - 0.88) / 7.35)
+                p.append((r + 0.012 * sin(2 * a + 0.5 * i), h + wave))
+        p.extend(
+            [
+                (1.511, 8.243),
+                (1.436, 8.314),
+                (1.429, 8.367),
+                (1.516, 8.455),
+                (1.55, 8.531),
+                (1.55, 8.713),
+                (1.527, 8.949),
+                (1.448, 9.182),
+                (1.346, 9.354),
+                (1.206, 9.544),
+                (0.94, 9.809),
+                (0.752, 10.031),
+                (0.61, 10.28),
+                (0.564, 10.415),
+                (0.559, 10.63),
+            ]
+        )
+        return p
+
+    def shell(fold):
+        ob = turn("Stretch blow moulding", section, pet, 60 if runtime else 160)
+        if fold:
+            for v in ob.data.vertices:
+                x, y, h = v.co
+                a = atan2(y, x)
+                t = max(0, (h - 0.66) / 9.97)
+                if t <= 0:
+                    continue
+                roof = max(0, (t - 0.73) / 0.27)
+                envelope = min(1, t * 8, (1 - t) * 6)
+                phase = (
+                    t * 6.38 + 0.175 * cos(3 * a - 3 * t) + 0.18 * sin(2 * a + 6 * t)
+                )
+                ridge = 2 * abs(2 * (phase % 1) - 1) - 1
+                width = 1 + envelope * (
+                    0.241 * ridge
+                    + 0.19 * cos(4 * a + 11 * t)
+                    + 0.116 * sin(3 * a + 17 * t)
+                    + 0.099 * cos(8 * a + phase)
+                )
+                shift = 1.34 * t**4 - 0.69 * sin(t * pi)
+                v.co = (
+                    shift + x * width * (1 - 0.19 * roof),
+                    y * width,
+                    0.66
+                    + t * 3.84
+                    - 0.58 * x * roof
+                    + envelope
+                    * (
+                        0.185 * sin(3 * a + 11 * t)
+                        + 0.096 * sin(phase * tau)
+                        + 0.122 * cos(5 * a + 7 * t)
+                    ),
+                )
+        if runtime:
+            closure(False)
+            return
+        sub = ob.modifiers.new("Mould radii", "SUBSURF")
+        sub.render_levels = 1
+        ob.modifiers.new("Wall", "SOLIDIFY").thickness = 0.021
+        closure(fold)
+
+    if runtime:
+        b.inputs["Coat Weight"].default_value = 0
+        s.inputs["Transmission Weight"].default_value = 0.86
+    shell(False)
+    if runtime:
+        return export_shell("plastic-bottle.glb")
+    shot("studio", 730, 1200, (0, 0, 5.75), 14.45, 0.13)
+    shot("detail", 940, 780, (0, 0, 9.84), 5.18, 0.24)
+    hide_models()
+    shell(True)
+    shot("broken", 1010, 920, (0, 0, 2.52), 7.28, 0.49)
+
+
+if model == "bottle":
+    bottle()

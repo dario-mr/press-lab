@@ -50,14 +50,7 @@ const sources: Readonly<Record<string, Source>> = {
   concrete: { url: concreteUrl },
   brick: { url: brickUrl, transform: new Matrix4().makeRotationY(Math.PI / 2) },
   can: { url: canUrl },
-  bottle: {
-    url: bottleUrl,
-    // The scanned bottle leans about 4°; this is its measured body axis.
-    transform: new Matrix4().makeRotationFromQuaternion(
-      new Quaternion().setFromUnitVectors(new Vector3(1.38, 18.46, 0.44).normalize(), new Vector3(0, 1, 0)),
-    ),
-    capMaterial: 'Material.024',
-  },
+  bottle: { url: bottleUrl, capMaterial: 'Aqua closure' },
   sponge: { url: spongeUrl },
   shiba: { url: shibaUrl },
   tile: {
