@@ -29,15 +29,21 @@ const finishes: Record<string, string> = {
     return vec4(0.52 + 0.46 * fibres + 0.07 * rings, 0.00055 * fibres, 0.1 * fibres, 0.0);
   `,
   melon: /* glsl */ `
-    float freckles = grain(p * 175.0);
-    float mottling = grain(p * 20.0) + 0.6 * grain(p * 58.0);
-    float warp = grain(p * vec3(7.0, 4.0, 7.0)) + 0.5 * mottling;
-    float veins = sin(8.0 * angle + 4.1 * warp) + 0.4 * sin(13.0 * angle + warp);
-    float stripes = smoothstep(-0.74, 0.88, veins + mottling - 0.65);
-    float scar = 1.0 - smoothstep(0.013, 0.034, length(p.xz) + 0.01 * freckles);
-    float field = smoothstep(0.34, 0.51, dot(p, vec3(0.32, -0.91, 0.25)) + 0.055 * mottling);
-    return vec4(0.16 + 0.66 * stripes + 0.28 * mottling + 0.15 * freckles,
-      0.00032 * freckles - 0.002 * scar, 0.09 * freckles, max(scar, 0.59 * field));
+    // The stripe axis leans toward the stem. Integer harmonics meet across atan's seam.
+    vec3 q = 2.0 * p;
+    float latitude = 0.96 * q.y - 0.28 * q.x;
+    float longitude = atan(0.96 * q.x + 0.28 * q.y, q.z);
+    float cloud = grain(q * 8.0) - 0.5;
+    float fleck = grain(q * 42.0) - 0.5;
+    float pores = grain(q * 118.0) - 0.5;
+    float phase = 10.0 * longitude + 2.0 * cloud + 1.4 * (grain(q * 19.0) - 0.5) + fleck + 0.62 * pores;
+    float bands = cos(phase) + 0.27 * sin(2.0 * phase + 5.0 * latitude) + grain(q * 4.0) - 0.5;
+    pigment = mix(vec3(0.009, 0.044, 0.011), pigment, smoothstep(-0.56, 0.52, bands));
+    float field = dot(q, vec3(0.39, -0.86, 0.33)) + 0.06 * cloud + 0.04 * fleck;
+    pigment = mix(pigment, vec3(0.65, 0.42, 0.08), smoothstep(0.84, 0.966, field));
+    float scar = smoothstep(0.994, 0.999, abs(latitude) + 0.002 * fleck);
+    return vec4(1.0 + 0.58 * cloud + 0.59 * fleck + 0.35 * pores,
+      0.00025 * pores + 0.00031 * fleck - 0.002 * scar, 0.12 * pores, scar);
   `,
   appleCore: /* glsl */ `
     // Five seed chambers encircle the stem. Sample the unbroken frame so
@@ -57,16 +63,34 @@ const finishes: Record<string, string> = {
     return vec4(0.86 + 0.18 * pulp - 0.16 * core, 0.0007 * pulp + 0.0015 * pip, -0.39 - 0.27 * pip, pip);
   `,
   flesh: /* glsl */ `
-    float pulp = grain(p * 120.0);
-    float juice = grain(p * 29.0);
-    float rind = smoothstep(0.432, 0.481, length(p) + 0.017 * juice);
-    vec3 pit = p * 13.0;
-    vec3 cell = floor(pit);
-    vec3 offset = vec3(gritHash(cell), gritHash(cell + 23.0), gritHash(cell + 47.0));
-    vec3 seed = (fract(pit) - 0.25 - 0.5 * offset) * vec3(1.0, 0.57, 1.1);
-    float seeds = step(0.39, offset.z) * (1.0 - smoothstep(0.085, 0.128, length(seed)));
-    return vec4((0.55 + 0.52 * pulp + 0.35 * juice) * (1.0 - 0.97 * seeds),
-       0.002 * pulp + 0.0015 * juice, -0.68 + 0.15 * pulp, rind);
+    // Evaluate the fruit in its original volume, including secondary cuts.
+    float juice = grain(p * 15.0) - 0.5;
+    float fibre = grain(p * 65.0) - 0.5;
+    float pulp = grain(p * 230.0) - 0.5;
+    float r = length(p) + 0.014 * juice + 0.006 * fibre;
+    float rind = smoothstep(0.424, 0.458, r);
+    pigment = mix(pigment, vec3(0.76, 0.29, 0.18), smoothstep(0.399, 0.45, r));
+    pigment = mix(pigment, vec3(0.79, 0.81, 0.48), rind);
+    pigment = mix(pigment, vec3(0.21, 0.39, 0.036), smoothstep(0.466, 0.489, r));
+    pigment = mix(pigment, vec3(0.013, 0.075, 0.012), smoothstep(0.485, 0.498, r));
+
+    // Six curving rows of tapered pips, offset along the tilted stem axis.
+    vec3 q = vec3(0.96 * p.x + 0.28 * p.y, 0.96 * p.y - 0.28 * p.x, p.z);
+    float sector = floor(atan(q.z, q.x) * 0.95493 + 0.5);
+    float a = sector * 1.047198;
+    vec2 axis = vec2(cos(a), sin(a));
+    vec3 cell = vec3(dot(q.xz, axis), q.y, dot(q.xz, vec2(-axis.y, axis.x))) * vec3(14.0, 17.0, 14.0);
+    cell.z += 0.55 * sin(9.0 * q.y + a);
+    vec3 id = floor(cell) + mod(sector, 6.0) * 11.0;
+    vec3 seed = fract(cell) - 0.5 + 0.28 * (vec3(gritHash(id), gritHash(id + 17.0), gritHash(id + 37.0)) - 0.5);
+    seed.x += seed.y * (gritHash(id + 3.0) - 0.5);
+    seed.yz *= 1.0 + 0.75 * seed.x;
+    float d = length(seed * vec3(2.7, 4.2, 5.0));
+    float row = step(abs(cell.z), 1.0) * step(0.14, length(q.xz)) * step(r, 0.385);
+    float pip = row * step(0.22, gritHash(id + 7.0)) * (1.0 - smoothstep(0.83, 1.0, d));
+    float relief = (0.003 * fibre + 0.0014 * pulp + 0.005 * juice) * (1.0 - 0.8 * rind);
+    float shade = 1.0 + (0.72 * juice + 0.67 * fibre + 0.54 * pulp) * (1.0 - 0.78 * rind);
+    return vec4(shade, mix(relief, 0.004 * (1.0 - d), pip), -0.61 + 0.17 * fibre + 0.22 * rind - 0.1 * pip, pip);
   `,
   glass: /* glsl */ `
     float rib = smoothstep(0.45, 0.95, cos(angle * 44.0)) * band(p.y + 0.43, 0.05);
@@ -206,8 +230,8 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
   if (name === 'mug') return applyMugGlaze(material, definition.dimensions)
   const accents: Record<string, string> = {
     appleCore: 'vec3(0.078, 0.025, 0.009)',
-    flesh: 'vec3(0.88, 0.94, 0.53)',
-    melon: 'vec3(0.52, 0.39, 0.085)',
+    flesh: 'vec3(0.012, 0.004, 0.002)',
+    melon: 'vec3(0.12, 0.045, 0.009)',
     carton: 'cartonAccent',
     bulb: 'vec3(0.18, 0.16, 0.13) * (1.0 + 0.66 * cos(145.0 * vRest.y / finishDimensions.y - atan(vRest.z, vRest.x)))',
   }
@@ -239,13 +263,13 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
       uniform vec3 finishDimensions;
       uniform float finishScale;
       ${surfaceNoise}
-      vec4 materialFinish(vec3 p) {
+      vec4 materialFinish(vec3 p, inout vec3 pigment) {
         float angle = atan(p.z, p.x);
         ${finish}
       }
       ${shader.fragmentShader}`.replace('#include <color_fragment>', /* glsl */ `
         #include <color_fragment>
-        vec4 finish = materialFinish(vRest / finishDimensions);
+        vec4 finish = materialFinish(vRest / finishDimensions, diffuseColor.rgb);
         diffuseColor.rgb *= finish.x;
         diffuseColor.rgb = mix(diffuseColor.rgb, ${accent}, finish.w);
       `).replace('#include <roughnessmap_fragment>', /* glsl */ `

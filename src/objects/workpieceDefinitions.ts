@@ -244,7 +244,7 @@ const definitions = Object.freeze({
     id: 'melon', name: 'Watermelon', catalogueName: 'Melon',
     description: 'A mottled green rind and soft red flesh that break down under pressure.',
     category: 'food', dimensions: melonSize, mass: 3.4,
-    appearance: { color: '#547927', fractureColor: '#c72133', metalness: 0, roughness: 0.49 },
+    appearance: { color: '#759e34', fractureColor: '#a30b1b', metalness: 0, roughness: 0.4 },
     defaultPose: upright(melonSize.height / 2),
     ...rind,
     geometry: 'sphere',

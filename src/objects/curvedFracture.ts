@@ -148,7 +148,9 @@ function fruitPieces(skin: Face[], radius: number, seed: number, splits: number)
   const seeds = Array.from({ length: 13 }, () => direction().multiplyScalar(radius * (0.25 + 0.62 * random())))
   function build(faces: Face[], depth: number): FragmentGeometry {
     const cell = fragment(faces)
-    if (!depth || cell.volume < radius ** 3 * 0.085) return cell
+    // A strip of tough rind holds a larger chunk together than bare pulp.
+    const minVolume = radius ** 3 * (cell.exteriorIndexCount ? 0.19 : 0.085)
+    if (!depth || cell.volume < minVolume) return cell
     const normal = direction()
     const distance = normal.dot(cell.center)
     const children = [1, -1].map(sign => build(cutSolid(faces, normal.clone().multiplyScalar(sign), distance * sign), depth - 1))

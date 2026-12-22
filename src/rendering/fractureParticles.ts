@@ -37,7 +37,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'dust', count: 24, color: '#c7eee8' },
     { kind: 'glass', count: 56, color: '#7fcab5' },
   ],
-  melon: [{ kind: 'juice', count: 84, color: '#ed1835' }],
+  melon: [{ kind: 'juice', count: 126, color: '#bb0e23' }],
   egg: [
     { kind: 'juice', count: 48, color: '#ffac14' },
     { kind: 'chip', count: 12, color: '#ffebce' },
@@ -156,11 +156,16 @@ export class FractureParticles {
         for (let i = 0; i < count && particles.length < capacity; i++) {
           const body = sources[i % sources.length].body
           const dust = spray.kind === 'dust'
-          const angle = between(0, Math.PI * 2)
+          // Juice follows the opening seams. Smaller drops travel furthest.
+          const melon = piece.definition.id === 'melon'
+          const motion = body.linvel()
+          const angle = melon && firstBreak
+            ? Math.atan2(motion.x, motion.z) + between(-0.48, 0.48)
+            : between(0, Math.PI * 2)
           const speed = between(range.speed[0], range.speed[1])
           const velocity = new Vector3(Math.sin(angle) * speed, between(0.2, dust ? 0.7 : 2), Math.cos(angle) * speed)
-          velocity.addScaledVector(body.linvel(), 0.22)
-          const size = between(range.size[0], range.size[1])
+          velocity.addScaledVector(motion, 0.22)
+          const size = melon ? between(0.004, 0.023 - 0.004 * speed) : between(range.size[0], range.size[1])
           particles.push({
             owner: piece, kind: spray.kind, age: 0,
             position: new Vector3().copy(body.translation()), velocity,
