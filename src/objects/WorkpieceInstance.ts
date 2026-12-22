@@ -181,7 +181,8 @@ export class WorkpieceInstance {
   get lifecycle() { return this.state }
   get physics() { return this.binding }
   get surface() { return this.renderSurface }
-  get rindContact() { return !this.fragments ? this.impact : undefined }
+  get iceContact() { return this.definition.id === 'ice' ? this.impact : undefined }
+  get rindContact() { return !this.fragments && this.definition.id !== 'ice' ? this.impact : undefined }
   get cracking() { return this.crackExtent }
   get fragments() { return this.rigidFragments }
 
@@ -375,6 +376,8 @@ export class WorkpieceInstance {
     const previous = this.crackExtent
     const progress = this.secondsAboveThreshold / fracture.sustainedSeconds
     this.crackExtent = Math.min(1, Math.max(this.crackExtent, (progress - 0.15) / 0.85))
+    // Keep the first crack anchored to the material through unloading and replay.
+    if (definition.id === 'ice' && this.crackExtent > 0 && !this.impact) this.impact = contact?.()
     if (progress < 1 && (!fracture.compressionBeforeSplit || this.crackExtent <= previous)) return
 
     const impact = contact?.() ?? {

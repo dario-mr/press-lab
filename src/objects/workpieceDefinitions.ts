@@ -13,7 +13,7 @@ import { geodeCollider, geodeSize } from './geode'
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, linden, mirrorShell, platedMagnet, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, linden, mirrorShell, platedMagnet, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -71,7 +71,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
+    readonly geometry: 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -101,6 +101,7 @@ const appleSize = Object.freeze({ width: 0.76, height: 0.78, depth: 0.76 })
 const laptopSize = Object.freeze({ width: 1.38, height: 0.925, depth: 1.309 })
 const concreteSize = Object.freeze({ width: 1.12, height: 0.56, depth: 0.56 })
 const chipSize = Object.freeze({ width: 0.78, height: 0.066, depth: 0.78 })
+const iceSize = Object.freeze({ width: 0.84, height: 0.84, depth: 0.84 })
 const definitions = Object.freeze({
   can: Object.freeze({
     id: 'can',
@@ -384,6 +385,16 @@ const definitions = Object.freeze({
     geometry: 'disco', collider: discoCollider,
     press: { minGap: 0.025, cycle: { label: 'Crush the disco ball' } },
     ...mirrorShell,
+  }),
+  ice: Object.freeze({
+    id: 'ice', name: 'Ice cube',
+    description: 'Cracks spread through cloudy ice before the cube splinters into slippery chunks.',
+    category: 'food', dimensions: iceSize, mass: 3.2,
+    appearance: { color: '#94d6f5', metalness: 0, roughness: 0.09 },
+    defaultPose: upright(iceSize.height / 2),
+    geometry: 'ice', collider: boxCollider,
+    press: { minGap: 0.025, cycle: { label: 'Crush the ice cube' } },
+    ...ice,
   }),
   block: Object.freeze({
     id: 'block',

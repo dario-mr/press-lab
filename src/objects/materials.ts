@@ -150,6 +150,14 @@ export const glass = rigid({
   fracture: { forceThreshold: 510, sustainedSeconds: 0.09, fragmentFriction: 0.26, releaseRate: 1.25, secondaryForce: 34 },
 })
 
+export const ice = rigid({
+  friction: 0.29, restitution: 0.06,
+  fracture: {
+    forceThreshold: 610, sustainedSeconds: 0.34, fragmentFriction: 0.16,
+    releaseRate: 2.9, upwardReleaseScale: 0, secondaryForce: 80, secondaryReleaseRate: 1.5,
+  },
+})
+
 export const mirrorShell = rigid({
   friction: 0.62, restitution: 0.02,
   fracture: {

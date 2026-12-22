@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { stackParts } from '../objects/stackParts'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
 import { discoPieces, discoSize } from '../objects/discoBall'
+import iceUrl from '../assets/models/ice.glb?url'
 import discoUrl from '../assets/models/disco.glb?url'
 import { dollSize, outerPieceCount, splinters } from '../objects/dolls'
 import dollsUrl from '../assets/models/dolls.glb?url'
@@ -38,6 +39,7 @@ interface Source {
 }
 
 const sources: Readonly<Record<string, Source>> = {
+  ice: { url: iceUrl },
   disco: { url: discoUrl },
   dolls: { url: dollsUrl },
   geode: { url: geodeUrl },

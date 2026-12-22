@@ -3,6 +3,7 @@ import {
 } from 'three'
 import type { WorkpieceAppearance, WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
+import { IceMaterial } from './ice'
 import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
 import { applyWorkpieceFinish } from './workpieceFinish'
@@ -22,7 +23,7 @@ export function workpieceGeometry(
 export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false, preview = false) {
   const appearance = definition.appearance
   const imported = hasImportedModel(definition.id)
-  const material = imported ? importedMaterials(definition.id) : new MeshStandardMaterial({
+  const material = definition.id === 'ice' ? new IceMaterial(definition) : imported ? importedMaterials(definition.id) : new MeshStandardMaterial({
     vertexColors: definition.id === 'magnets',
     color: appearance?.color ?? '#879499',
     metalness: appearance?.metalness, roughness: appearance?.roughness,
@@ -49,6 +50,7 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 
 /** The intact surface layers followed by the fracture cap, as indexed by fragment geometry groups. */
 export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
+  if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')]
   return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
 }
 

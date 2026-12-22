@@ -29,6 +29,10 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'chip', count: 10, color: '#b57840' },
     { kind: 'splinter', count: 24, color: '#edbc7b' },
   ],
+  ice: [
+    { kind: 'dust', count: 10, color: '#e8faff' },
+    { kind: 'glass', count: 36, color: '#b5e5fc' },
+  ],
   glass: [
     { kind: 'dust', count: 24, color: '#c7eee8' },
     { kind: 'glass', count: 56, color: '#7fcab5' },

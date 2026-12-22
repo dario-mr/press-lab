@@ -235,7 +235,7 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     ['Glass', 'Glass bottle'], ['Crate', 'Wooden crate'], ['Box', 'Cardboard box'],
     ['Melon', 'Watermelon'], ['Egg', 'Egg'], ['Bulb', 'Light bulb'], ['Mug', 'Ceramic mug'],
     ['Apple', 'Apple'], ['Laptop', 'Laptop'], ['Block', 'Concrete block'], ['Shiba', 'Rubber Shiba'], ['Piggy bank', 'Piggy bank'], ['Geode', 'Geode'],
-    ['Nesting dolls', 'Nested Russian dolls'], ['Magnets', 'Magnetic cube'], ['Disco ball', 'Disco ball'],
+    ['Nesting dolls', 'Nested Russian dolls'], ['Magnets', 'Magnetic cube'], ['Disco ball', 'Disco ball'], ['Ice cube', 'Ice cube'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
     await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024)
@@ -464,7 +464,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(24)
+      expect(tiles).toHaveLength(25)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {
@@ -597,7 +597,7 @@ test('keeps desktop panels inside the sidebar at laptop and desktop heights', as
     const grid = sidebar.locator('.catalogue-grid')
     const first = grid.locator('img').first()
     expect((await first.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    const last = grid.getByRole('button', { name: 'Shiba' })
+    const last = grid.getByRole('button').last()
     await grid.evaluate(el => { el.scrollTop = 0 })
     if (height === 600) await expect(last).not.toBeInViewport()
     await grid.evaluate(el => { el.scrollTop = el.scrollHeight })

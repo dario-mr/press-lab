@@ -47,7 +47,7 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
 
 it('offers the crushable objects in catalogue order', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco',
+    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice',
   ])
 })
 

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'rea
 import { BackSide, type BufferGeometry, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import { IceMaterial } from '../rendering/ice'
 import { dentFruit } from '../rendering/fruitDent'
 import { fragmentBatches } from '../rendering/fractureDisplay'
 import { fragmentMaterials, materialLayers, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
@@ -48,6 +49,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     [fragmentMaterial, fractureDefinition])
   const lastDent = useRef<{ geometry: BufferGeometry, height: number } | undefined>(undefined)
   useFrame(() => {
+    if (material instanceof IceMaterial) material.fracture(workpiece.cracking, workpiece.iceContact)
     const contact = workpiece.rindContact
     const height = workpiece.height
     if (contact && height && (lastDent.current?.geometry !== geometry || lastDent.current.height !== height)) {

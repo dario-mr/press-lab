@@ -130,6 +130,10 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
         if (geometry === 'mug') walls.push(...handlePieces(size).flatMap(solids).map(cell => secondary(cell, 1)))
         return walls
       }
+      case 'ice': {
+        const chunks = createCuboidFracture(size, seed, head === 'cylinder' ? 12 : flat ? 14 : 8)
+        return (flat ? chunks : chunks.flatMap(solids)).map(cell => secondary(cell, 2))
+      }
       case 'disco': return discoPattern
       case 'magnets': return ballGrid(size.width)
       case 'dolls': return dollPattern

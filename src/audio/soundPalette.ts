@@ -28,6 +28,10 @@ function surfaceShots(event: Heard): Shot[] {
     case 'scatter': return [{ group: 'poker-scatter', gain: 0.8, rate: [0.94, 1.04], cooldown: 0.45 }]
     case 'impact':
       if (event.material === 'egg' && event.fragment) return []
+      if (event.material === 'ice' && event.fragment) {
+        if (event.intensity < 0.22) return []
+        return [{ group: 'ice-clink', gain: 0.29, rate: [0.79, 0.98], cooldown: 0.18 }]
+      }
       if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
         if (event.intensity < 0.16) return []
         return [{ group: 'glass-chip', gain: 0.34, rate: [0.92, 1.12], cooldown: 0.12 }]
@@ -39,6 +43,9 @@ function surfaceShots(event: Heard): Shot[] {
       }
       return [impactShots[event.material]]
     case 'crack':
+      if (event.material === 'ice') return event.fragment
+        ? [{ group: 'ice-break', gain: 0.48, rate: [0.92, 1.06], duration: 0.21, cooldown: 0.15 }]
+        : [{ group: 'ice-snap', gain: 0.88 }]
       if (event.material === 'disco') return event.fragment ? [
         { group: 'glass-crunch', gain: 0.64, rate: [1.05, 1.32], cooldown: 0.095 },
         { group: 'bottle-crunch', gain: 0.42, rate: [0.76, 0.95], cooldown: 0.19 },
@@ -62,6 +69,7 @@ function surfaceShots(event: Heard): Shot[] {
       return [{ group: ['tile', 'glass', 'bulb', 'mug', 'laptop'].includes(event.material) ? 'tile-break' : 'brick-break',
       gain: 0.6, rate: [1.25, 1.45], duration: 0.075 }]
     case 'fracture':
+      if (event.material === 'ice') return [{ group: 'ice-break', gain: 0.92, rate: [0.94, 1.09] }]
       if (event.material === 'disco') return [{ group: 'coin-ring', gain: 0.48, duration: 0.14 }]
       if (event.material === 'magnets') return [
         { group: 'poker-clink', gain: 0.4, rate: [1.32, 1.52] },
@@ -129,6 +137,7 @@ const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
 }
 
 const impactShots: Record<WorkpieceId, Shot> = {
+  ice: { group: 'ice-clink', gain: 0.43, rate: [0.68, 0.8], cooldown: 0.11 },
   disco: { group: 'glass-chip', gain: 0.38, rate: [0.94, 1.22], cooldown: 0.09 },
   magnets: { group: 'coin-ring', gain: 0.48, rate: [1.32, 1.7], duration: 0.095, cooldown: 0.065 },
   dolls: { group: 'wood-knock', gain: 0.46, rate: [1.12, 1.34], cooldown: 0.08 },
