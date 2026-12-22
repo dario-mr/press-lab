@@ -1,5 +1,7 @@
 # Adding an object to Press Lab
 
+For an existing catalogue object, use the [remaster workflow](remastering-objects.md) and [remaster tracker](remaster-tracker.md). The [material checks](remastering-objects.md#3-build-materials-that-survive-the-crush) also apply to new objects.
+
 > Follow the Press Lab object workflow to add **[object]**. Use the tracker description, show me Blender renders first, then integrate the approved design with physics and recorded sound effects.
 
 For an uninterrupted run, ask for **end-to-end integration**. Inspect the renders during development and include them with the final result. When a preview is requested before integration, stop after step 2 for feedback.

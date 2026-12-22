@@ -1,5 +1,7 @@
 # Crushable object tracker
 
+Track improvements to existing objects in the [remaster tracker](remaster-tracker.md).
+
 Follow the [object workflow](adding-objects.md). Update each status as work progresses from **Idea** to **Model ready**, **Crush tested**, and **Shipped**. Link the source and model as they become available.
 
 | Object | Status | What happens under the press | Suggested model and physics work |
