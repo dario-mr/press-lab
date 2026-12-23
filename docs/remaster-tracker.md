@@ -1,6 +1,6 @@
 # Catalogue remaster tracker
 
-**Next up — Cardboard box.** Audit the current model and prepare the Blender proposal. The laptop follows. Follow the [remaster workflow](remastering-objects.md).
+**Next up — Cardboard box.** Integrated and awaiting crush review. The laptop follows. Follow the [remaster workflow](remastering-objects.md).
 
 The queue covers 18 of 25 catalogue objects. The seven newer examples are poker chips, piggy bank, geode, nesting dolls, magnetic balls, disco ball and ice cube. See the [new object tracker](crushable-objects.md) for their sources. The priorities and proposed checks below are starting points for the audit.
 
@@ -17,7 +17,7 @@ Update the active row from **Queued** to **Auditing**, **Model review**, **Integ
 | 7 | Aluminium can `can` | Committed | Permanent buckling | Check seams, pull tab and printed artwork across deep folds. |
 | 8 | Plastic bottle `bottle` | Committed | Cap stays rigid as the body creases | Check thin walls, moulded ribs and transparent folds under load. |
 | 9 | Wooden crate `crate` | Committed | Individual boards split | Align grain with each plank and inspect fasteners, end grain and splinters. |
-| 10 | Cardboard box `carton` | Queued | Creases remain after release | Inspect taped flaps, corrugation at edges and print distortion. |
+| 10 | Cardboard box `carton` | Committed | A box that dents and creases but never opens | Review the before and after views and the slow-motion crush. |
 | 11 | Laptop `laptop` | Queued | Screen and keyboard deck respond separately | Check hinge travel, screen cracking and exposed components during collapse. |
 | 12 | Clay brick `brick` | Queued | Open cores and rigid fragments | Compare fired clay, chipped edges and gritty fracture faces. |
 | 13 | Concrete block `concrete` | Queued | Open cores and rough aggregate | Match aggregate scale across outer walls, cores and freshly broken faces. |
@@ -161,7 +161,7 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 
 ### 2026-12-23 — Wooden crate (`crate`) · Crush review
 
-**Integrated after model approval. Crush approved on 2026-12-23.** Open `.previews/crate/comparison.png` for matched game views, `heads.png` for the point, wedge and cylinder, and `crush.mp4` for both crushes at ½× with the new crate's sound.
+**Integrated after model approval. Crush approved on 2026-12-23 and committed as `f07c103`.** Open `.previews/crate/comparison.png` for matched game views, `heads.png` for the point, wedge and cylinder, and `crush.mp4` for both crushes at ½× with the new crate's sound.
 
 - **Model.** Blender exports [board sizes, positions, nails and growth ring parameters](../src/assets/models/crate.json) for 18 boards and four cleats. The [display module](../src/rendering/crate.ts) builds the boards and ports the Blender wood shader. The game's lamps needed a darker, warmer multiplier to match the studio render. Inner faces are darkened while the crate is whole.
 - **Breaks.** [Boards](../src/objects/crate.ts) now only snap across or split along the grain, whatever angle the tool arrives at. Each piece keeps a box collider. Both sides of a break share one splinter pattern, so they fit together. Splinters and protruding nails are visual and can pass through neighbouring pieces or the bed.
@@ -169,3 +169,27 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 - **Sound.** The wood recordings are unchanged. Recorded half-speed runs measured −16.8 LUFS before and −18.8 after. The recordings were measured, not listened to.
 - **Cost.** Chromium Metal, 1440 × 940 at DPR 1. The p95 frame stayed near 16.8 ms. The worst frame, when the crate breaks, was 83 ms before and 83–100 after. With two crates breaking together it rose from 83 to 150 ms. A broken crate holds about 78,000 triangles against 6,400, including pieces hidden until a second break. Removing the plank photo and adding the boards and [thumbnail](../src/assets/thumbnails/crate.png) saves 3,913,372 bytes.
 - **Verification.** 348 unit tests, 21 browser tests and the production build passed. The [crate tests](../tests/crate.test.ts) cover overlap, grain-aligned breaks, matching splinters, rest, collapse and restore under every head.
+
+### 2026-12-23 — Cardboard box (`carton`) · Crush review
+
+**Integrated and committed as `3418e87`.** Open `.previews/carton/beforeafter.png` for the old box above the new one under each head, and `crush-angles.mp4` for close-up wedge, cone, cylinder and flat crushes at ¼ speed with sound.
+
+- **Model.** The [display model](../src/rendering/carton.ts) is one closed skin: scored walls, lid and base share every point along their common edges. The [finish](../src/rendering/workpieceFinish.ts) draws the tape, the seam and the lid's cut edge. The unchanged cage carries it. It has 2,775 vertices and 4,992 triangles, from 7,440 and 14,876. Size, mass, collision, artwork and label are unchanged.
+- **No holes.** The first versions tore the board where it stretched, and used separate flaps with an inner layer. Both showed as holes under the wedge and cone, so tearing, loose flaps and the inner layer are gone. Surface relief is gone too, because stretched triangles turned it into black specks.
+- **Crease wear.** Creases now lighten only the paper's fine fibres. The committed version masked the wear with coarse noise, which showed as white squares on crushed board.
+- **Checked in game.** A tinted copy of the game marks any visible inside face, and its pixels are counted in 14 stills per scene, through the stroke and from five views after release. Ten scenes: four heads centred, cone and cylinder offset, two boxes on their side, a 0.7 times wedge and a 1.4 times cone. All cone, wedge and cylinder scenes read zero, apart from one pixel in one view of the box on its side. Flat crushes show slivers of up to 32 pixels where a corner folds over itself.
+- **Tests.** Under every head, at rest, pressed and released, every edge of the skin has a face on both sides. The box also faces outwards from all directions at rest.
+- **Cost.** Updating the model takes 0.20 ms a frame, from 0.45 ms. Median and 95th percentile frames stay at 16.7–16.8 ms.
+- **Limitations.** Nothing separates, tears or pops open. The lid's cut edge is drawn, so it has no real thickness from the side.
+
+### 2026-12-23 — Cardboard box (`carton`) · Model review
+
+**Approved on 2026-12-23.** Baseline `f07c103`. Open `.previews/carton/review.png` for the game beside the proposal and `details.png` for the construction and half-crushed views. The torn views in it were rejected in the crush review. No runtime changes.
+
+- **Baseline.** Base size 0.94 × 0.68 × 0.76, mass 0.85, shown at the catalogue's 0.75 scale. Placed at the exact centre of the bed through a share link, because a pointer drop from the home camera lands too far forward. 1440 × 940 at device scale 1.5, 0.60 m/s, 2,500 N, 1×. Double-click (866, 560) to focus, deselect, then orbit 95 px left and 60 px down.
+- **Audit.** The [display shell](../src/rendering/carton.ts) is one closed, rounded skin carried by a [6 × 4 × 5 cage](../src/objects/catalogueSolids.ts). Seam, tape and print are painted by the [finish](../src/rendering/workpieceFinish.ts). Folds stay after release and every head leaves its own dent. Released lid height at the lowest point, from 0.51 at rest: flat 0.08, cone 0.25, wedge 0.10, cylinder 0.06. The lid never opens, however deep the cone goes. Crushed edges look paper-thin and the box shows no flaps or board edges. Flutes are drawn at half the real pitch for a box this size.
+- **References.** The [regular slotted container](https://en.wikipedia.com/wiki/Corrugated_box) has equal-length flaps, scores, slots and one glued joint, with the long flaps meeting in the middle. [Edge compression work](https://bioresources.cnr.ncsu.edu/BioRes_07/BioRes_07_2_2553_Popil_Overview_Edge_Compression_Buckling_1006.pdf) describes panels buckling before a crease forms and the load drops. Both were read through search summaries. No box press footage was found. The 38 × 27 × 31 cm size, 4 mm board and 7.8 mm flute pitch are design choices based on common C-flute board.
+- **Proposal.** Four walls in one scored strip with a glued corner, eight flaps, 4 mm board with visible flutes on cut edges, a real seam and two strips of tape with cutter teeth. Keep the size, cage, physics, artwork and label. Creases rub pale. The proposal also split corners and tore the seam, which the crush review rejected.
+- **What is approximated.** The crushed views bend the new model onto shapes saved from the game's own simulation, so they show reachable poses. Flaps and tape follow the cage and are visual. Nothing separates into its own body.
+- **Studio source.** Run `node scripts/preview/carton_poses.mjs`, then `SAMPLES=24 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/carton.py` from the repository root. Set `VIEWS` to render a subset. The [generator](../scripts/preview/carton.py), [shader](../scripts/preview/carton.osl) and [pose export](../scripts/preview/carton_poses.mjs) are original.
+- **Acceptance after approval.** At normal zoom the flaps, seam and board edge read at rest. Under each head, centred and offset, the box never opens. No gaps, flicker or inside-out board in the flattened pile. Compare the crush sound, rest, save, share and replay, and frame cost with one and several boxes.

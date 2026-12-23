@@ -102,6 +102,8 @@ export function bindSurfaceDetail(
     cap?: BottleCapRange; metal?: boolean; blend?: boolean; damage?: Float32Array
   } = {},
 ) {
+  // A finish that shows wear reads the fold under each point from here.
+  const wear = geometry.attributes.wear
   const updateCap = cap && bindBottleCap(geometry, vertices, cap)
   const position = geometry.attributes.position
   const shadingNormals = geometry.attributes.normal
@@ -221,9 +223,11 @@ export function bindSurfaceDetail(
             for (let j = 0; j < 3; j++) {
               crease = Math.max(crease, bends[faceIndex * 3 + j] * (1 - 4 * anchors[k + 2 + j]))
             }
+            wear?.setX(i, crease)
             if (crease > 0) {
               crease = Math.min(0.85, crease)
-              point.addScaledVector(normal, -0.055 * triangle.a.distanceTo(triangle.b) * crease)
+              // Only metal pinches inward. Folded board would be pushed through itself.
+              if (metal) point.addScaledVector(normal, -0.055 * triangle.a.distanceTo(triangle.b) * crease)
               const side = Math.sign(shadingNormal.dot(normal))
               shadingNormal.multiplyScalar(1 - crease).addScaledVector(normal, side * crease)
             }
@@ -238,6 +242,7 @@ export function bindSurfaceDetail(
       updateCap?.(points)
       position.needsUpdate = true
       shadingNormals.needsUpdate = true
+      if (wear) wear.needsUpdate = true
       geometry.boundingBox = null
       geometry.boundingSphere = null
     },

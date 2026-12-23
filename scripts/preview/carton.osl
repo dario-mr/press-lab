@@ -1,0 +1,115 @@
+// Kraft corrugated board. P0 is the point on the intact box in game units
+// (x along the long wall, y up, z towards the label). Stock runs across the
+// flutes, along them and through the board. Kind: 0 outside, 1 inside,
+// 2 cut across the flutes, 3 cut along them, 4 tape, 5 tape edge.
+float fibre(point p, float a, float b, float c)
+{
+    return noise(point(p[0] * a, p[1] * b, p[2] * c));
+}
+
+float stamp(string sheet, float u, float v, float cu, float cv, float w, float h, float x0, float y0, float x1, float y1)
+{
+    float s = (u - cu) / w + 0.5, t = (v - cv) / h + 0.5;
+    if (s < 0 || s > 1 || t < 0 || t > 1) return 0;
+    color c = texture(sheet, (768 + mix(x0, x1, s)) / 1536.0, 1 - mix(y0, y1, t) / 512.0, "wrap", "clamp");
+    return c[0];
+}
+
+shader carton(
+    string Sheet = "", vector P0 = 0, vector Stock = 0, float Kind = 0, float Damage = 0,
+    output color Col = 0, output float Rough = 0.8, output float Height = 0, output float Clear = 0)
+{
+    point p = point(P0[0], P0[1], P0[2]);
+    vector s = Stock;
+    float pitch = 0.0193, board = 0.0105;
+    float wave = cos(M_2PI * s[0] / pitch);
+    int kind = (int)floor(Kind + 0.5);
+
+    // Recycled kraft: long pale and dark fibres over cloudy pulp.
+    float cloud = noise(p * 5.0) * 0.55 + noise(p * 17.0) * 0.45;
+    point q = point(s[0], s[1], s[2] * 3);
+    float light = smoothstep(0.66, 0.86, fibre(q + 0.004 * noise(q * 90.0), 620, 90, 40));
+    float dark = smoothstep(0.7, 0.88, fibre(q + 3.1 + 0.004 * noise(q * 70.0), 110, 540, 40));
+    float fleck = smoothstep(0.83, 0.93, noise(q * 260.0 + 9.0));
+    float grain = noise(q * 900.0);
+    color kraft = color(0.43, 0.255, 0.122);
+    Col = kraft * (0.86 + 0.24 * cloud + 0.1 * (grain - 0.5));
+    Col = mix(Col, color(0.62, 0.43, 0.25), 0.3 * light);
+    Col = mix(Col, color(0.2, 0.105, 0.045), 0.26 * dark + 0.5 * fleck);
+    Rough = 0.82;
+    Height = 0.25 * grain + 0.25 * light;
+    Clear = 0;
+
+    float hx = 0.47, hz = 0.38, tall = 0.68;
+    // The liner sinks slightly between flutes, more so once it is crushed.
+    float crush = clamp(Damage, 0, 1);
+    float show = 0.35 + 0.65 * noise(p * 6.0 + 4.0) + 1.3 * crush;
+    Col *= 1 + 0.035 * show * wave;
+    Height += 0.8 * show * wave;
+
+    if (kind == 1) Col *= 0.86;
+    if (kind == 2 || kind == 3) {
+        // Two liners with a wavy medium glued between them.
+        float t = clamp(s[2] / board, 0, 1);
+        float liner = max(1 - smoothstep(0.09, 0.13, t), smoothstep(0.87, 0.91, t));
+        float centre = 0.5 + 0.38 * wave;
+        // Allow for the slope so the paper keeps its thickness on the flanks.
+        float slope = sqrt(1 + pow(0.38 * M_2PI * board / pitch * sin(M_2PI * s[0] / pitch), 2));
+        float medium = 1 - smoothstep(0.05 * slope, 0.09 * slope, abs(t - centre));
+        if (kind == 3) medium = 0.55 * smoothstep(0.3, 0.7, noise(point(s[1] * 60, t * 5, 3)));
+        float paper = max(liner, medium);
+        Col = mix(color(0.045, 0.022, 0.01), Col * 1.12, paper);
+        Height = 3 * paper;
+        return;
+    }
+
+    int top = P0[1] > tall - 0.02 || P0[1] < 0.02;
+    int end = !top && fabs(P0[0]) > hx - 0.0145 && fabs(P0[0]) - hx > fabs(P0[2]) - hz;
+
+    // Scores and folds rub pale, corners pick up dirt.
+    float inx = hx - fabs(P0[0]), iny = min(P0[1], tall - P0[1]), inz = hz - fabs(P0[2]);
+    float edge = top ? min(inx, inz) : min(iny, end ? inz : inx);
+    float worn = (1 - smoothstep(0.002, 0.013, edge)) * smoothstep(0.45, 0.8, 0.6 * noise(p * 26.0) + 0.4 * noise(p * 140.0) + 0.1 * grain);
+    float crease = smoothstep(0.3, 0.8, crush) * smoothstep(0.3, 0.72, noise(p * 60.0) * 0.6 + grain * 0.5);
+    Col = mix(Col, color(0.66, 0.47, 0.29), max(0.3 * worn, 0.72 * crease));
+    float dirt = smoothstep(0.62, 0.9, noise(p * 9.0 + 7.0)) * (1 - smoothstep(0.0, 0.09, edge));
+    Col *= 1 - 0.22 * dirt;
+    // Shipping scuffs.
+    float scuff = smoothstep(0.80, 0.88, noise(point(p[0] * 14 + p[2] * 11, p[1] * 160 + p[0] * 40, p[2] * 50)));
+    scuff *= smoothstep(0.55, 0.75, noise(p * 7.0 + 21.0));
+    Col = mix(Col, color(0.58, 0.4, 0.23), 0.4 * scuff);
+
+    if (kind == 4 || kind == 5) {
+        // Clear film with adhesive: amber, wrinkled, cloudy where air is trapped.
+        float air = smoothstep(0.62, 0.8, noise(point(p[0] * 9, p[1] * 9, p[2] * 30) + 2.0));
+        Col = mix(Col * color(0.98, 0.86, 0.66), color(0.72, 0.58, 0.4), 0.22 + 0.3 * air + 0.25 * crush);
+        if (kind == 5) Col = color(0.76, 0.62, 0.42);
+        float wrinkle = noise(point(p[0] * 16, p[1] * 16, p[2] * 90));
+        Height = 0.5 * show * wave + 1.2 * wrinkle + 3 * crush * noise(p * 70.0);
+        Rough = 0.2 + 0.14 * air;
+        Clear = 0.6;
+        return;
+    }
+    if (kind == 1 || top) return;
+
+    float across = end ? -sign(P0[0]) * P0[2] : sign(P0[2]) * P0[0], up = P0[1] - 0.34;
+    float ink = 0;
+    if (end) {
+        ink = stamp(Sheet, across, up, -0.2, 0.04, 0.17, 0.196, 0, 334, 260, 30);
+        if (P0[0] < 0) ink += stamp(Sheet, across, up, 0.2, -0.15, 0.17, 0.17, 510, 320, 770, 60);
+    } else {
+        ink = stamp(Sheet, across, up, 0.33, -0.21, 0.116, 0.126, 275, 320, 505, 70);
+        if (P0[2] < 0) ink += stamp(Sheet, across, up, 0, 0.04, 0.36, 0.054, 195, 458, 575, 400);
+        float a = (across + 0.183) / 0.348 + 0.5, b = up / 0.232 + 0.5;
+        if (P0[2] > 0 && a > 0 && a < 1 && b > 0 && b < 1) {
+            color label = texture(Sheet, 0.5 * a, b, "wrap", "clamp");
+            Col = label * (0.92 + 0.05 * grain + 0.04 * cloud) * (1 - 0.1 * crease);
+            Rough = 0.42;
+            Height = 0.35 * show * wave + 1.5;
+            return;
+        }
+    }
+    // Flexo plates kiss the flute tips harder than the valleys.
+    ink = clamp(ink, 0, 1) * (0.8 + 0.12 * wave - 0.35 * light - 0.5 * worn - 0.6 * crease - 0.25 * grain);
+    Col = mix(Col, color(0.052, 0.034, 0.026), clamp(ink, 0, 1));
+}
