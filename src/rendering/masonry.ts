@@ -3,7 +3,7 @@ import { contactFracture } from '../objects/contactFracture'
 import { flatten, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { meshPiece } from './brickPiece'
+import { meshPiece, type MasonryId } from './masonryPiece'
 
 const pieces = new WeakMap<FragmentGeometry, BufferGeometry>()
 
@@ -18,8 +18,8 @@ function keepPiece(cell: FragmentGeometry, { positions, normals, rest, indices }
 }
 
 /** One rough-faced piece in its body frame. */
-export function brickPiece(cell: FragmentGeometry) {
-  return pieces.get(cell) ?? keepPiece(cell, meshPiece(cell))
+export function masonryPiece(cell: FragmentGeometry, id: MasonryId) {
+  return pieces.get(cell) ?? keepPiece(cell, meshPiece(cell, id))
 }
 
 let workers: { first: Worker; later: Worker } | undefined
@@ -27,7 +27,7 @@ let requested = 0
 const waiting = new Map<number, FragmentGeometry>()
 
 function startWorker() {
-  const worker = new Worker(new URL('./brickWorker.ts', import.meta.url), { type: 'module' })
+  const worker = new Worker(new URL('./masonryWorker.ts', import.meta.url), { type: 'module' })
   worker.onmessage = ({ data }: MessageEvent<{ id: number; mesh: ReturnType<typeof meshPiece> }>) => {
     const cell = waiting.get(data.id)!
     waiting.delete(data.id)
@@ -38,38 +38,40 @@ function startWorker() {
 
 /**
  * Meshes pieces in the background. Any that are needed sooner are meshed on demand. Later splits
- * have their own worker, so several bricks breaking together do not wait for each other's.
+ * have their own worker, so several objects breaking together do not wait for each other's.
  */
-function requestPieces(cells: readonly FragmentGeometry[], split: 'first' | 'later') {
+function requestPieces(id: MasonryId, cells: readonly FragmentGeometry[], split: 'first' | 'later') {
   // Tests run without workers.
   if (typeof Worker === 'undefined') return
   workers ??= { first: startWorker(), later: startWorker() }
   const missing = cells.filter(cell => !pieces.has(cell))
   missing.forEach((cell, i) => waiting.set(requested + i, cell))
   // The parts of a later split are requested by themselves.
-  workers[split].postMessage({ first: requested, cells: missing.map(cell => ({ ...cell, children: undefined })) })
+  workers[split].postMessage({ id, first: requested, cells: missing.map(cell => ({ ...cell, children: undefined })) })
   requested += missing.length
 }
 
-/** Samples the clay and meshes one break here and in the workers, so the first real one runs compiled code. */
-export function prepareBrick(definition: WorkpieceDefinition) {
+/** Samples the material and meshes one break here and in the workers, so the first real one runs compiled code. */
+export function prepareMasonry(definition: WorkpieceDefinition) {
+  const id = definition.id as MasonryId
   const cut = contactFracture(definition, { head: 'flat', point: [0, definition.dimensions.height / 2, 0], rotation: [0, 0, 0, 1] })
   if (cut.representation !== 'rigid' || !cut.fracturePattern) return
-  requestPieces(cut.fracturePattern, 'first')
-  requestPieces(cut.fracturePattern.flatMap(flatten).filter(cell => !cell.children), 'later')
-  cut.fracturePattern.forEach(brickPiece)
+  requestPieces(id, cut.fracturePattern, 'first')
+  requestPieces(id, cut.fracturePattern.flatMap(flatten).filter(cell => !cell.children), 'later')
+  cut.fracturePattern.forEach(cell => masonryPiece(cell, id))
 }
 
 /**
- * Shows the pieces of one broken brick. They are meshed in the background while the press squeezes the
- * whole brick, or on demand if it breaks first.
+ * Shows the pieces of one broken brick or block. They are meshed in the background while the press
+ * squeezes the whole object, or on demand if it breaks first.
  */
-export function brickBatch(definition: WorkpieceDefinition, material: MeshStandardMaterial) {
+export function masonryBatch(definition: WorkpieceDefinition, material: MeshStandardMaterial) {
   if (definition.representation !== 'rigid' || !definition.fracturePattern) return
   const base = definition.size?.definition ?? definition
   if (base.representation !== 'rigid' || !base.fracturePattern) return
   const scale = definition.size?.factor ?? 1
-  // Placement scales the cells, while the clay is sampled at the original size.
+  const id = definition.id as MasonryId
+  // Placement scales the cells, while the material is sampled at the original size.
   const cells = definition.fracturePattern.flatMap(flatten)
   const sources = base.fracturePattern.flatMap(flatten)
   const indices = new Map(cells.map((cell, i) => [cell, i]))
@@ -87,9 +89,9 @@ export function brickBatch(definition: WorkpieceDefinition, material: MeshStanda
   const slots: (number | undefined)[] = []
 
   function slot(index: number) {
-    let id = slots[index]
-    if (id !== undefined) return id
-    let piece = brickPiece(sources[index])
+    let shown = slots[index]
+    if (shown !== undefined) return shown
+    let piece = masonryPiece(sources[index], id)
     if (scale !== 1) {
       piece = piece.clone()
       piece.scale(scale, scale, scale)
@@ -100,17 +102,17 @@ export function brickBatch(definition: WorkpieceDefinition, material: MeshStanda
       const { position } = batch.geometry.attributes
       batch.setGeometrySize(position.count * 2, batch.geometry.index!.count * 2)
     }
-    id = slots[index] = batch.addInstance(batch.addGeometry(piece))
-    batch.setVisibleAt(id, false)
+    shown = slots[index] = batch.addInstance(batch.addGeometry(piece))
+    batch.setVisibleAt(shown, false)
     batch.visible = true
-    return id
+    return shown
   }
 
   const transform = new Object3D()
   let previous: readonly RigidFragment[] = []
   const sleeping = new WeakSet<RigidFragment>()
-  requestPieces(base.fracturePattern, 'first')
-  requestPieces(later, 'later')
+  requestPieces(id, base.fracturePattern, 'first')
+  requestPieces(id, later, 'later')
   /** Moves meshed pieces to the batch, a few per frame, so they are uploaded before they show. */
   function prepare() {
     const deadline = performance.now() + 2

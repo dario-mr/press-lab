@@ -111,11 +111,11 @@ function surfaceShots(event: Heard): Shot[] {
       if (event.material === 'melon') return [{ group: 'melon-split', gain: 0.95, rate: [0.82, 0.96] }]
       return event.material === 'tile'
       ? [{ group: 'tile-break', gain: 1 }, { group: 'tile-shatter', gain: 0.7, delay: 0.04 }]
-      // A brick cracks, then crumbles; a little real brick knock gives it weight without a slam.
+      // Masonry cracks, then crumbles; a little real knock gives it weight without a slam.
       : [
           { group: 'brick-break', gain: 1, rate: [0.9, 1.05] },
           { group: 'brick-crumble', gain: 0.55, rate: [0.9, 1.1], delay: 0.04 },
-          { group: 'brick-hit', gain: 0.3, rate: [0.95, 1.05] },
+          { group: event.material === 'concrete' ? 'concrete-knock' : 'brick-hit', gain: 0.3, rate: [0.95, 1.05] },
         ]
     case 'buckle':
       if (event.material === 'bulb') return [{ group: 'can-crush', gain: 0.58, rate: [1.15, 1.24], duration: 0.25 }]
@@ -138,7 +138,7 @@ function surfaceShots(event: Heard): Shot[] {
 }
 
 const bodyLayers: Partial<Record<WorkpieceId, Shot>> = {
-  concrete: { group: 'brick-hit', gain: 0.6, rate: [0.5, 0.58], lowpass: 260 },
+  concrete: { group: 'concrete-knock', gain: 0.6, rate: [0.5, 0.58], lowpass: 260 },
   brick: { group: 'brick-hit', gain: 0.5, rate: [0.58, 0.66], lowpass: 300 },
   block: { group: 'brick-hit', gain: 0.42, rate: [0.66, 0.74], lowpass: 320 },
   crate: { group: 'wood-knock', gain: 0.46, rate: [0.5, 0.58], lowpass: 380 },
@@ -153,7 +153,7 @@ const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
   laptop: { group: 'glass-chip', gain: 0.2, rate: [0.9, 1.05], delay: 0.16 },
   tile: { group: 'stone-hit', gain: 0.24, rate: [1.9, 2.2], delay: 0.15 },
   mug: { group: 'stone-hit', gain: 0.22, rate: [1.8, 2.1], delay: 0.15 },
-  concrete: { group: 'stone-hit', gain: 0.32, rate: [0.72, 0.85], delay: 0.18 },
+  concrete: { group: 'concrete-knock', gain: 0.32, rate: [0.9, 1.1], delay: 0.18 },
   block: { group: 'stone-hit', gain: 0.28, rate: [0.9, 1.05], delay: 0.16 },
   crate: { group: 'wood-knock', gain: 0.3, rate: [1.3, 1.6], delay: 0.16 },
 }
@@ -174,7 +174,7 @@ const impactShots: Record<WorkpieceId, Shot> = {
   apple: { group: 'melon-drop', gain: 0.48, rate: [1.2, 1.4] },
   bulb: { group: 'glass-set', gain: 0.38, rate: [1.38, 1.49], cooldown: 0.18 },
   mug: { group: 'glass-set', gain: 0.63, rate: [0.76, 0.84], lowpass: 3400, cooldown: 0.16 },
-  concrete: { group: 'brick-hit', gain: 0.92, rate: [0.76, 0.9] },
+  concrete: { group: 'concrete-knock', gain: 0.95, rate: [0.82, 1.12], cooldown: 0.045 },
   laptop: { group: 'stone-hit', gain: 0.5, rate: [1.25, 1.4] },
   brick: { group: 'stone-hit', gain: 0.9, rate: [0.85, 1.1] },
   tile: { group: 'stone-hit', gain: 0.6, rate: [1.4, 1.8] },

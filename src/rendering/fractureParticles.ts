@@ -62,8 +62,8 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
   ],
   mug: [{ kind: 'chip', count: 21, color: '#c7976e' }],
   concrete: [
-    { kind: 'dust', count: 48, color: '#bcb7a9' },
-    { kind: 'chip', count: 42, color: '#96928c' },
+    { kind: 'dust', count: 48, color: '#b9b5aa' },
+    { kind: 'chip', count: 42, color: '#7d7a70' },
   ],
   laptop: [
     { kind: 'glass', count: 26, color: '#accad7' },

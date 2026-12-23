@@ -92,19 +92,20 @@ function motion(body: RigidBody, origin: Vector3) {
   }
 }
 
-it('fixes the crack where the load sets in, well before the brick breaks', () => {
+it.each(['brick', 'concrete'] as const)('fixes the crack where the load sets in, well before the %s breaks', id => {
+  const definition = workpieceDefinitions[id]
   const world = new World({ x: 0, y: 0, z: 0 })
   try {
-    const workpiece = WorkpieceInstance.spawn(world, brick)
+    const workpiece = WorkpieceInstance.spawn(world, definition)
     workpiece.activate()
-    const { forceThreshold, sustainedSeconds } = brick.material.fracture
-    const touch = (x: number) => (): ToolContact => ({ head: 'wedge', point: [x, 0.24, 0], rotation: [0, 0, 0, 1] })
-    expect(workpiece.fractureDefinition).toBe(brick)
+    const { forceThreshold, sustainedSeconds } = definition.material.fracture
+    const touch = (x: number) => (): ToolContact => ({ head: 'wedge', point: [x, definition.dimensions.height / 2, 0], rotation: [0, 0, 0, 1] })
+    expect(workpiece.fractureDefinition).toBe(definition)
 
     workpiece.observeCompression(forceThreshold, fixedStep, touch(0.2))
     const cut = workpiece.fractureDefinition
     expect(workpiece.lifecycle).toBe('active')
-    expect(cut).toEqual(contactFracture(brick, touch(0.2)()))
+    expect(cut).toEqual(contactFracture(definition, touch(0.2)()))
 
     // The contact drifts as the press squeezes. The prepared pieces must stay the ones that come loose.
     for (let time = fixedStep; time < sustainedSeconds; time += fixedStep) workpiece.observeCompression(forceThreshold, fixedStep, touch(0.1))

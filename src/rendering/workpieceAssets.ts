@@ -14,14 +14,17 @@ import { bankCells, bankSize } from '../objects/piggyBank'
 import bankUrl from '../assets/models/piggy-bank.glb?url'
 import chipUrl from '../assets/models/chip.glb?url'
 import laptopUrl from '../assets/models/macbook.glb?url'
-import concreteUrl from '../assets/models/concrete-block.glb?url'
+import concreteUrl from '../assets/models/concrete.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
 import rockNormalUrl from '../assets/textures/geode-normal.webp'
 import clayBreakUrl from '../assets/textures/clay-break.webp'
 import clayBreakNormalUrl from '../assets/textures/clay-break-normal.webp'
 import claySkinUrl from '../assets/textures/clay-skin.webp'
 import claySkinNormalUrl from '../assets/textures/clay-skin-normal.webp'
-import concreteBreakUrl from '../assets/textures/concrete-break.jpg'
+import concreteBreakUrl from '../assets/textures/concrete-break.webp'
+import concreteBreakNormalUrl from '../assets/textures/concrete-break-normal.webp'
+import concreteSkinUrl from '../assets/textures/concrete-skin.webp'
+import concreteSkinNormalUrl from '../assets/textures/concrete-skin-normal.webp'
 import brickUrl from '../assets/models/brick.glb?url'
 import canUrl from '../assets/models/cola-can.glb?url'
 import bottleUrl from '../assets/models/plastic-bottle.glb?url'
@@ -78,8 +81,13 @@ const loading = new Map<string, Promise<Asset>>()
 
 export let rockColor: Texture
 export let rockNormal: Texture
-export let concreteBreakTexture: Texture
-export let clayMaps: Record<'skinColor' | 'skinNormal' | 'breakColor' | 'breakNormal', Texture>
+/** The unbroken surface and fresh breaks of each masonry material. */
+export type MasonryMaps = Record<'skinColor' | 'skinNormal' | 'breakColor' | 'breakNormal', Texture>
+export const masonryMaps: Record<string, MasonryMaps> = {}
+const masonryUrls: Readonly<Record<string, readonly string[]>> = {
+  brick: [claySkinUrl, claySkinNormalUrl, clayBreakUrl, clayBreakNormalUrl],
+  concrete: [concreteSkinUrl, concreteSkinNormalUrl, concreteBreakUrl, concreteBreakNormalUrl],
+}
 
 /** Whether the loaded model's vertex colours carry an alpha, which selects a different shader. */
 export function hasVertexAlpha(id: string) {
@@ -244,7 +252,7 @@ export function loadWorkpieceAsset(id: string) {
         rockColor = color
         rockNormal = normal
       }),
-      id === 'brick' && Promise.all([claySkinUrl, claySkinNormalUrl, clayBreakUrl, clayBreakNormalUrl].map(url =>
+      id in masonryUrls && Promise.all(masonryUrls[id].map(url =>
         new TextureLoader().loadAsync(url))).then((maps) => {
         for (const map of maps) {
           map.wrapS = map.wrapT = RepeatWrapping
@@ -252,12 +260,7 @@ export function loadWorkpieceAsset(id: string) {
         }
         const [skinColor, skinNormal, breakColor, breakNormal] = maps
         skinColor.colorSpace = breakColor.colorSpace = SRGBColorSpace
-        clayMaps = { skinColor, skinNormal, breakColor, breakNormal }
-      }),
-      id === 'concrete' && new TextureLoader().loadAsync(concreteBreakUrl).then((texture) => {
-        texture.colorSpace = SRGBColorSpace
-        texture.anisotropy = 4
-        concreteBreakTexture = texture
+        masonryMaps[id] = { skinColor, skinNormal, breakColor, breakNormal }
       }),
     ]).then(([asset]) => {
       assets.set(id, asset)

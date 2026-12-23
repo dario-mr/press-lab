@@ -1,7 +1,6 @@
-import shape from '../assets/models/brick.json'
+import brick from '../assets/models/brick.json'
+import block from '../assets/models/concrete.json'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
-
-const { half, bores, bore, ease, lip, chips } = shape
 
 function lattice(i: number, j: number, k: number) {
   let n = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(k, 83492791)
@@ -11,7 +10,7 @@ function lattice(i: number, j: number, k: number) {
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
-/** Smooth value noise in -1..1, matching scripts/preview/brick.py so chips stay put when the brick breaks. */
+/** Smooth value noise in -1..1, matching scripts/preview/masonry.py so chips stay put when the brick breaks. */
 function noise(x: number, y: number, z: number, scale: number, shift: number) {
   x = x * scale + shift
   y = y * scale + shift
@@ -27,13 +26,18 @@ function noise(x: number, y: number, z: number, scale: number, shift: number) {
     w)
 }
 
-function skin(x: number, y: number, z: number) {
-  const a = Math.abs(x) - half[0] + ease, b = Math.abs(y) - half[1] + ease, c = Math.abs(z) - half[2] + ease
-  const box = Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(Math.max(a, b, c), 0) - ease
-  const hole = bore - Math.min(...bores.map(at => Math.hypot(x - at, z)))
-  const h = Math.min(1, Math.max(0, 0.5 + 0.5 * (box - hole) / lip))
-  let distance = mix(hole, box, h) + lip * h * (1 - h)
-    + 0.0014 * (1 + noise(x, y, z, 11, 5)) + 0.0006 * noise(x, y, z, 46, 3)
+/** The larger of two distances with an eased edge k wide. */
+function both(a: number, b: number, k: number) {
+  const h = Math.min(1, Math.max(0, 0.5 + 0.5 * (a - b) / k))
+  return mix(b, a, h) + k * h * (1 - h)
+}
+
+function box([w, h, d]: number[], ease: number, x: number, y: number, z: number) {
+  const a = Math.abs(x) - w + ease, b = Math.abs(y) - h + ease, c = Math.abs(z) - d + ease
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(Math.max(a, b, c), 0) - ease
+}
+
+function chipped(distance: number, chips: number[][], x: number, y: number, z: number) {
   for (const [cx, cy, cz, radius] of chips) {
     const dx = x - cx, dy = y - cy, dz = z - cz
     if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) > radius * 1.9) continue
@@ -43,21 +47,70 @@ function skin(x: number, y: number, z: number) {
   return distance
 }
 
-/** Relief shared by both sides of a crack, so fresh pieces fit together. */
-const torn = (x: number, y: number, z: number) => 0.012 * noise(x, y, z, 7, 21)
-  + 0.012 * (0.5 - Math.abs(noise(x, y, z, 15, 4))) + 0.009 * Math.abs(noise(x, y, z, 34, 33)) - 0.003
+interface Solid {
+  readonly half: number[]
+  /** Spacing of the sampling grid. */
+  readonly step: number
+  /** Width worn off sharp edges. The grid cannot resolve a thinner one. */
+  readonly crumble: number
+  /** Distance outside the unbroken surface. */
+  readonly skin: (x: number, y: number, z: number) => number
+  /** Relief shared by both sides of a crack, so fresh pieces fit together. */
+  readonly torn: (x: number, y: number, z: number) => number
+  /** Collision sections stop flat beside a hollow. How far a face there reaches past them to the real wall. */
+  readonly beyond: (axis: number, sign: number, distance: number) => number
+  /** Where along X a face across Z borders a hollow. Elsewhere it joins a web. */
+  readonly hollow: (x: number) => boolean
+}
 
-const step = 0.02
-const origin = half.map(h => -h - 2.37 * step)
-const nodes = half.map(h => Math.ceil(2 * h / step) + 6)
-const stride = [nodes[1] * nodes[2], nodes[2], 1]
-let field: { skin: Float32Array; relief: Float32Array } | undefined
+const solids: Record<'brick' | 'concrete', Solid> = {
+  brick: {
+    half: brick.half,
+    step: 0.02,
+    crumble: 0.008,
+    skin(x, y, z) {
+      const hole = brick.bore - Math.min(...brick.bores.map(at => Math.hypot(x - at, z)))
+      return chipped(both(box(brick.half, brick.ease, x, y, z), hole, brick.lip)
+        + 0.0014 * (1 + noise(x, y, z, 11, 5)) + 0.0006 * noise(x, y, z, 46, 3), brick.chips, x, y, z)
+    },
+    torn: (x, y, z) => 0.012 * noise(x, y, z, 7, 21)
+      + 0.012 * (0.5 - Math.abs(noise(x, y, z, 15, 4))) + 0.009 * Math.abs(noise(x, y, z, 34, 33)) - 0.003,
+    beyond: (axis, sign, distance) =>
+      axis === 0 && brick.bores.some(at => Math.abs(Math.abs(sign * distance - at) - 0.0702) < 1e-4) ? 0.03 : 0,
+    hollow: () => true,
+  },
+  concrete: {
+    half: block.half,
+    step: 0.016,
+    crumble: 0.016,
+    skin(x, y, z) {
+      let distance = box(block.half, block.ease, x, y, z)
+      const inset = block.taper * Math.min(1, Math.max(0, 0.5 + y / (2 * block.half[1]))) + block.round
+      for (const [left, right] of block.cores) {
+        const a = Math.abs(x - (left + right) / 2) - (right - left) / 2 + inset, b = Math.abs(z) - block.wall + inset
+        const core = Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - block.round
+        distance = both(distance, -core, block.lip)
+      }
+      const into = Math.abs(x) - block.half[0] + block.recess
+      distance = both(distance, Math.min(into, (block.flange + 0.5 * into - Math.abs(z)) * 0.9), block.lip)
+      return chipped(distance + 0.0013 * (1 + noise(x, y, z, 9, 5)) + 0.0011 * noise(x, y, z, 42, 3), block.chips, x, y, z)
+    },
+    torn: (x, y, z) => 0.7 * (0.013 * noise(x, y, z, 6, 21)
+      + 0.011 * (0.5 - Math.abs(noise(x, y, z, 13, 4))) + 0.011 * Math.abs(noise(x, y, z, 30, 33)) - 0.004),
+    beyond: (axis, sign, distance) =>
+      axis === 0 && block.cores.flat().some(at => Math.abs(sign * distance - at) < 1e-4)
+      || axis === 2 && Math.abs(distance + block.wall) < 1e-5 ? 0.035 : 0,
+    hollow: x => block.cores.some(([left, right]) => x > left && x < right),
+  },
+}
+export type MasonryId = keyof typeof solids
 
-/** Samples the whole brick once. Every piece of every pattern is cut from these values. */
-function clay() {
-  if (field) return field
+function sampled({ half, step, skin, torn }: Solid) {
+  const origin = half.map(h => -h - 2.37 * step)
+  const nodes = half.map(h => Math.ceil(2 * h / step) + 6)
+  const stride = [nodes[1] * nodes[2], nodes[2], 1]
   const count = nodes[0] * stride[0]
-  field = { skin: new Float32Array(count), relief: new Float32Array(count) }
+  const field = { origin, nodes, stride, skin: new Float32Array(count), relief: new Float32Array(count) }
   for (let i = 0, at = 0; i < nodes[0]; i++) for (let j = 0; j < nodes[1]; j++) for (let k = 0; k < nodes[2]; k++, at++) {
     const x = origin[0] + i * step, y = origin[1] + j * step, z = origin[2] + k * step
     field.skin[at] = skin(x, y, z)
@@ -66,16 +119,17 @@ function clay() {
   return field
 }
 
-/** Crumbles the sharp edge where two faces meet. The grid cannot resolve a thinner one. */
-const crumble = 0.008
-function meet(a: number, b: number) {
+const fields: Partial<Record<MasonryId, ReturnType<typeof sampled>>> = {}
+
+/** Crumbles the sharp edge where two faces meet. */
+function meet(a: number, b: number, crumble: number) {
   const h = crumble - Math.abs(a - b)
   return (a > b ? a : b) + (h > 0 ? h * h / (4 * crumble) : 0)
 }
 
-type Crack = [x: number, y: number, z: number, distance: number, relief: number]
+type Crack = [x: number, y: number, z: number, distance: number, relief: number, beyond: number]
 
-function cracks({ center, vertices, indices }: FragmentGeometry) {
+function cracks({ center, vertices, indices }: FragmentGeometry, { half, step, beyond }: Solid) {
   const { x: cx, y: cy, z: cz } = center
   const min = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
@@ -97,7 +151,7 @@ function cracks({ center, vertices, indices }: FragmentGeometry) {
     x /= length
     y /= length
     z /= length
-    let distance = x * (vertices[a] + cx) + y * (vertices[a + 1] + cy) + z * (vertices[a + 2] + cz)
+    const distance = x * (vertices[a] + cx) + y * (vertices[a + 1] + cy) + z * (vertices[a + 2] + cz)
     if (seen.some(p => Math.abs(p[3] - distance) < 1e-5 && Math.abs(p[0] - x) + Math.abs(p[1] - y) + Math.abs(p[2] - z) < 1e-4)) continue
     seen.push([x, y, z, distance])
     let across = 0
@@ -107,14 +161,11 @@ function cracks({ center, vertices, indices }: FragmentGeometry) {
     thickness = Math.min(thickness, across)
     const outer = [x, y, z].findIndex(value => Math.abs(value) > 1 - 1e-6)
     if (outer >= 0 && Math.abs(distance - half[outer]) < 1e-5) continue
-    // Collision sections stop flat beside a bore. Reach past them to its curved wall.
-    if (outer === 0 && bores.some(at => Math.abs(Math.abs(x * distance - at) - 0.0702) < 1e-4)) {
-      distance += 0.03
-      if (x > 0) max[0] += 0.03
-      else min[0] -= 0.03
-    }
-    const side = Math.abs(x) > 1e-6 ? x : Math.abs(y) > 1e-6 ? y : z
-    planes.push([x, y, z, distance, Math.sign(side)])
+    const side = Math.sign(Math.abs(x) > 1e-6 ? x : Math.abs(y) > 1e-6 ? y : z)
+    const reach = outer < 0 ? 0 : beyond(outer, side, distance)
+    if (reach && side > 0) max[outer] += reach
+    else if (reach) min[outer] -= reach
+    planes.push([x, y, z, distance, side, reach])
   }
   // Full relief would eat holes through a thin slab, and the grid needs two nodes across it.
   const rough = Math.min(1, Math.max(0, thickness - step) / 0.09)
@@ -131,9 +182,11 @@ function cracks({ center, vertices, indices }: FragmentGeometry) {
  * Meshes one rough-faced piece in its body frame. Uses surface nets: one vertex per grid cube that
  * the surface crosses. Runs in a worker, so it returns plain arrays.
  */
-export function meshPiece(cell: FragmentGeometry) {
-  const { skin, relief } = clay()
-  const parts = (cell.parts ?? [cell]).map(cracks)
+export function meshPiece(cell: FragmentGeometry, id: MasonryId) {
+  const shape = solids[id]
+  const { step, crumble, hollow } = shape
+  const { skin, relief, origin, nodes, stride } = fields[id] ??= sampled(shape)
+  const parts = (cell.parts ?? [cell]).map(part => cracks(part, shape))
   // Relief pushes a crack out by up to 0.024, and the net needs a clear node around it.
   const reach = 0.024 + 1.5 * step
   const clear = 0.024 + 2.5 * step
@@ -152,11 +205,12 @@ export function meshPiece(cell: FragmentGeometry) {
     const z = origin[2] + from[2] * step
     const source = (from[0] + i) * stride[0] + (from[1] + j) * stride[1] + from[2]
     inside.fill(Infinity)
+    const open = hollow(x)
     for (const { planes } of parts) {
       // Only the nodes near this part can matter.
       let first = 0, last = row - 1
-      for (const [nx, ny, nz, distance] of planes) {
-        const d = nx * x + ny * y + nz * z - distance
+      for (const [nx, ny, nz, distance, , beyond] of planes) {
+        const d = nx * x + ny * y + nz * z - distance - (open || !nz ? beyond : 0)
         const slope = nz * step
         if (slope > 1e-9) last = Math.min(last, Math.floor((clear - d) / slope))
         else if (slope < -1e-9) first = Math.max(first, Math.ceil((clear - d) / slope))
@@ -164,13 +218,13 @@ export function meshPiece(cell: FragmentGeometry) {
       }
       if (first > last) continue
       part.fill(-Infinity, first, last + 1)
-      for (const [nx, ny, nz, distance, rough] of planes) {
-        let d = nx * x + ny * y + nz * (z + first * step) - distance
+      for (const [nx, ny, nz, distance, rough, beyond] of planes) {
+        let d = nx * x + ny * y + nz * (z + first * step) - distance - (open || !nz ? beyond : 0)
         for (let k = first; k <= last; k++, d += nz * step) {
           const torn = d + rough * relief[source + k]
           const other = part[k]
           // Far from both faces the exact distance does not matter.
-          part[k] = torn < other - crumble ? other : other < torn - crumble ? torn : meet(other, torn)
+          part[k] = torn < other - crumble ? other : other < torn - crumble ? torn : meet(other, torn, crumble)
         }
       }
       for (let k = first; k <= last; k++) if (part[k] < inside[k]) inside[k] = part[k]
@@ -178,7 +232,7 @@ export function meshPiece(cell: FragmentGeometry) {
     // Clear nodes all round keep every piece closed.
     const rim = i < 2 || j < 2 || i === size[0] - 1 || j === size[1] - 1
     for (let k = 0; k < row; k++) {
-      const value = inside[k] === Infinity ? 1 : meet(skin[source + k], inside[k])
+      const value = inside[k] === Infinity ? 1 : meet(skin[source + k], inside[k], crumble)
       values[at + k] = rim || k < 2 || k === row - 1 ? Math.max(value, step / 2) : value
       if (values[at + k] < 0) solid[at / row] = 1
     }

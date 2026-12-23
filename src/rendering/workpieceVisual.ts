@@ -45,11 +45,6 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
     metalness: appearance?.metalness, roughness: appearance?.roughness,
     side: appearance?.doubleSided ? DoubleSide : FrontSide,
   })
-  // The block's open cores show broken concrete, matching the caps once it fractures.
-  if (Array.isArray(material)) {
-    const core = material.findIndex(layer => layer.name === 'CoreWall')
-    if (core >= 0) material[core] = breakMaterial(definition, appearance!)
-  }
   for (const layer of materialLayers(material)) {
     if (definition.id === 'bottle' && layer instanceof MeshPhysicalMaterial && layer.name === 'Clear PET') {
       layer.side = FrontSide
@@ -67,7 +62,7 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
     layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
     const rock = definition.id === 'geode' && layer.name === 'Rock'
     const wood = definition.id === 'dolls' && layer.name === 'Linden'
-    if (!imported || rock || wood || definition.id === 'brick') applyWorkpieceFinish(layer, definition)
+    if (!imported || rock || wood || definition.geometry === 'cored-brick') applyWorkpieceFinish(layer, definition)
   }
   return material
 }
@@ -80,8 +75,8 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
   if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')]
   if (definition.id === 'glass') return [bottleGlass(definition, 'wall'), bottleGlass(definition, 'edge')]
-  // The clay finish finds breaks by their depth below the skin.
-  if (definition.id === 'brick') return [breakMaterial(definition, appearance)]
+  // Masonry finishes find breaks by their depth below the skin.
+  if (definition.geometry === 'cored-brick') return [breakMaterial(definition, appearance)]
   return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
 }
 

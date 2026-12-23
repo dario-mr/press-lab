@@ -1,12 +1,12 @@
 import { applyLampFinish } from './bulb'
 import { applyClay } from './clay'
+import { applyConcrete } from './concrete'
 import { applyGeodeRind } from './geodeRind'
 import { applyMugGlaze } from './mugGlaze'
 import { cartonFinish, cartonFragment, cartonPrint, cartonVertex } from './carton'
 import { pineFinish, pineFragment, pineVertex } from './crate'
 import type { MeshStandardMaterial } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { concreteBreakTexture } from './workpieceAssets'
 import { surfaceNoise } from './surfaceNoise'
 
 // Finish returns pigment multiplier, surface relief in scene units, roughness offset, and accent coverage.
@@ -125,19 +125,6 @@ const finishes: Record<string, string> = {
     return vec4(0.68 + 0.26 * brush + 0.17 * temper + 0.2 * ground,
       0.00032 * brush, 0.20 * ground + 0.08 * brush, 0.0);
   `,
-  concreteCore: /* glsl */ `
-    // Photographed broken concrete (Poly Haven, CC0), a 1 m tile at the block's real scale,
-    // projected along the break face's dominant rest-frame axis so the grit stays sharp.
-    vec3 q = p * finishDimensions / finishScale;
-    vec3 n = abs(cross(dFdx(q), dFdy(q)));
-    vec2 uv = n.x > max(n.y, n.z) ? q.zy : n.y > n.z ? q.xz : q.xy;
-    uv = uv * (0.39 / 1.12) + 0.5;
-    // Keep only the photo's brightness variation; the material sets the colour the lighting is tuned for.
-    vec3 luma = vec3(0.3, 0.59, 0.11);
-    float tone = dot(texture2D(concreteBreak, uv).rgb, luma);
-    float shade = mix(1.0, tone / dot(textureLod(concreteBreak, uv, 12.0).rgb, luma), 0.65);
-    return vec4(shade, 0.0025 * tone, 0.0, 0.0);
-  `,
   // Broken faces: fine mineral grit sampled in scene units, continuous across pieces.
   fracture: /* glsl */ `
     vec3 q = p * finishDimensions * 42.0;
@@ -148,9 +135,10 @@ const finishes: Record<string, string> = {
 }
 
 export function applyWorkpieceFinish(material: MeshStandardMaterial, definition: WorkpieceDefinition, fracture = false) {
-  const interiors: Record<string, string> = { melon: 'flesh', apple: 'appleCore', concrete: 'concreteCore', crate: 'crateBreak' }
+  const interiors: Record<string, string> = { melon: 'flesh', apple: 'appleCore', crate: 'crateBreak' }
   const name = fracture ? interiors[definition.id] ?? 'fracture' : definition.id
   if (definition.id === 'brick') return applyClay(material, definition.size?.factor ?? 1, fracture)
+  if (definition.id === 'concrete') return applyConcrete(material, definition.size?.factor ?? 1, fracture)
   if (name === 'geode') return applyGeodeRind(material, definition.size?.factor ?? 1)
   if (name === 'bulb') return applyLampFinish(material, definition.dimensions)
   if (name === 'mug') return applyMugGlaze(material, definition.dimensions)
@@ -170,7 +158,6 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
   material.customProgramCacheKey = () => name
   material.onBeforeCompile = (shader) => {
     if (name === 'carton') shader.uniforms.cartonPrint = { value: cartonPrint() }
-    if (name === 'concreteCore') shader.uniforms.concreteBreak = { value: concreteBreakTexture }
     shader.uniforms.finishDimensions = { value: [width, height, depth] }
     shader.uniforms.finishScale = { value: scale }
     shader.vertexShader = /* glsl */ `
@@ -191,7 +178,6 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
       ${name === 'egg' ? 'varying float vLining;' : ''}
       ${wood ? pineFragment : ''}
       ${name === 'carton' ? cartonFragment : ''}
-      ${name === 'concreteCore' ? 'uniform sampler2D concreteBreak;' : ''}
       uniform vec3 finishDimensions;
       uniform float finishScale;
       ${surfaceNoise}

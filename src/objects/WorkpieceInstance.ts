@@ -387,14 +387,15 @@ export class WorkpieceInstance {
     const touch = () => contact?.() ?? {
       head: 'flat', point: [0, 0, 0], rotation: new Quaternion().copy(physics.body.rotation()).invert().toArray(),
     } satisfies ToolContact
-    // A brick cracks where the load sets in, so the display can build its pieces before they come loose.
-    if (definition.id === 'brick' && progress > 0 && !settling) {
+    // Masonry cracks where the load sets in, so the display can build its pieces before they come loose.
+    const masonry = definition.geometry === 'cored-brick'
+    if (masonry && progress > 0 && !settling) {
       this.impact = touch()
       this.cutDefinition = contactFracture(definition, this.impact)
     }
     if (progress < 1 && (!fracture.compressionBeforeSplit || this.crackExtent <= previous)) return
 
-    const impact = definition.id === 'brick' && this.impact || touch()
+    const impact = masonry && this.impact || touch()
     if (progress < 1) {
       // The rind yields before rupture. Reduce the support height so
       // the ram can follow the indentation without losing the load.

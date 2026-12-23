@@ -1,0 +1,100 @@
+// Solid dry-cast concrete in the intact block's rest frame (1 unit = 348 mm, Y up).
+// One set of stones runs through the block. Cement paste covers them on every cast
+// face, cores included. A break exposes them, or the sockets they left.
+// Everything repeats after one unit, so --export can bake seamless tiles.
+float wave(point p, vector k, float shift) { return pnoise(p * k + shift, (point)k); }
+vector stir(point p, float k) { return (vector)psnoise(p * k, point(k)); }
+
+float stones(point at, float k, float shift, float keep, float small, float large, output float id)
+{
+    point p = at * k + shift;
+    point base = floor(p);
+    float best = 9;
+    id = 0;
+    for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) for (int k = -1; k < 2; k++) {
+        point c = base + vector(i, j, k);
+        point t = mod(c - shift, k);
+        float pick = cellnoise(t + 71.5);
+        if (pick > keep) continue;
+        vector r = cellnoise(t + 0.5);
+        vector v = p - c - r;
+        float d = 0.95 * length(v);
+        for (int n = 0; n < 5; n++) {
+            vector axis = normalize((vector)cellnoise(t + 13.7 * n + 5) - 0.5);
+            d = max(d, abs(dot(v, axis)) / (0.8 + 0.35 * cellnoise(t + 3.1 * n)));
+        }
+        d /= mix(small, large, r[1] * r[1]);
+        if (d < best) { best = d; id = pick / keep; }
+    }
+    return 1 - best;
+}
+
+// Photographed aggregate, projected along three axes. The texture call does not wrap.
+color tiled(string file, float u, float v)
+{
+    // Stay clear of the border, where the filter would read black.
+    return texture(file, mix(0.0015, 0.9985, mod(u, 1)), mix(0.0015, 0.9985, mod(v, 1)), Dx(u), Dx(v), Dy(u), Dy(v));
+}
+
+color photo(string file, point p, normal n)
+{
+    vector w = pow(abs((vector)n), 5);
+    w /= w[0] + w[1] + w[2];
+    return w[0] * tiled(file, p[2] + 0.31, p[1] + 0.17)
+         + w[1] * tiled(file, p[0] + 0.62, p[2] + 0.55)
+         + w[2] * tiled(file, p[0] + 0.08, p[1] + 0.71);
+}
+
+color rock(float id)
+{
+    if (id < 0.36) return color(0.28, 0.27, 0.245);
+    if (id < 0.62) return color(0.19, 0.19, 0.185);
+    if (id < 0.78) return color(0.125, 0.128, 0.13);
+    if (id < 0.90) return color(0.255, 0.21, 0.16);
+    return color(0.4, 0.388, 0.36);
+}
+
+shader concrete(vector P0 = 0, float Depth = 0, string Photo = "",
+    output color Col = 0, output float Rough = 0.95, output float Height = 0)
+{
+    point p = point(P0[0], P0[1], P0[2]);
+    normal n = normalize(transform("object", N));
+    float cloud = wave(p, 3, 3), mid = wave(p, 14, 8), fine = wave(p, 90, 0), sand = wave(p, 280, 0);
+    float a, b, c, e;
+    point warped = p + 0.003 * stir(p, 55) + 0.001 * stir(p, 170);
+    float big = stones(warped, 30, 0, 0.85, 0.12, 0.5, a);
+    float grit = stones(warped, 58, 20, 0.85, 0.2, 0.5, b);
+    float grain = stones(warped, 120, 60, 0.95, 0.25, 0.52, e);
+    float gap = stones(p + 0.006 * stir(p, 95), 88, 40, 0.75, 0.1, 0.44, c);
+    float isBig = smoothstep(0, 0.12, big), isGrit = smoothstep(0, 0.15, grit) * (1 - isBig);
+    float dome = sqrt(clamp(big, 0, 1)), bead = sqrt(clamp(grit, 0, 1)), dot3 = sqrt(clamp(grain, 0, 1));
+
+    // Repeating every 348 mm, the photo's grains are 1 to 3 mm.
+    float tone = luminance(photo(Photo, p, n)) / 0.2;
+    float fresh = smoothstep(0.004, 0.0085, Depth + 0.004 * (fine - 0.5));
+
+    // Cast faces: paste over packed grains, small open voids between them, faint vertical mould drag.
+    float upright = 1 - smoothstep(0.5, 0.8, abs(n[1]));
+    float drag = upright * (wave(p, vector(60, 2, 60), 0) * 0.6 + wave(p, vector(170, 5, 170), 0) * 0.4 - 0.5);
+    float open = smoothstep(0.0, 0.3, gap) * smoothstep(0.34, 0.66, wave(p, 9, 60) * 0.45 + wave(p, 34, 0) * 0.55);
+    float worn = smoothstep(0.45, 0.75, wave(p, 6, 30) * 0.6 + mid * 0.4);
+    color cast = color(0.3, 0.295, 0.28) * (0.62 + 0.36 * cloud + 0.22 * mid + 0.2 * sand);
+    cast *= mix(1, tone, 0.4);
+    cast = mix(cast, rock(a), isBig * (0.05 + 0.25 * worn));
+    cast *= (1 + 0.2 * drag) * (0.86 + 0.2 * dot3) * (1 - 0.5 * open);
+
+    // Breaks: clean paste, stones standing proud, and sockets where others pulled out.
+    float pulled = step(0.75, cellnoise(a * 917));
+    color body = color(0.195, 0.19, 0.178) * (0.62 + 0.3 * fine + 0.45 * sand);
+    body *= mix(1, tone, 0.7);
+    body = mix(body, rock(b) * (0.75 + 0.25 * tone), 0.7 * isGrit);
+    body = mix(body, rock(a) * (0.7 + 0.25 * fine + 0.3 * sand), 0.95 * isBig * (1 - pulled));
+    body *= 1 - 0.25 * isBig * pulled;
+
+    Col = mix(cast, body, fresh);
+    Rough = mix(0.93, mix(0.96, 0.78, isBig * (1 - pulled)), fresh);
+    float outside = 0.0005 * drag + 0.0002 * sand + 0.0004 * fine + 0.0003 * dot3 + 0.0005 * bead + 0.0005 * dome - 0.0045 * open + 0.0021;
+    float inside = 0.0012 * abs(fine - 0.5) + 0.0004 * sand + 0.0005 * dot3 + 0.0016
+        + 0.005 * dome * (1 - 1.8 * pulled) + 0.0028 * bead * (1 - isBig);
+    Height = mix(outside, inside, fresh);
+}

@@ -1,6 +1,7 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { VoiceLimiter } from '../src/audio/SoundEngine'
+import { shotsFor } from '../src/audio/soundPalette'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import type { SoundEvent } from '../src/simulation/soundEvents'
@@ -56,6 +57,17 @@ it('reports placement, one can buckle, fracture and debris impacts from the simu
   simulation.resetPress()
   returnRam(simulation)
   expect(simulation.machineSound).toEqual({ motor: 0, strain: 0 })
+})
+
+it('knocks concrete pieces together without the ringing brick and stone clips', () => {
+  simulation.setMaxForce(2500)
+  simulation.spawn('concrete', { x: 0, z: 0 })
+  run(90)
+  simulation.move('lower')
+  run(700)
+  expect(heard.filter(event => event.kind === 'impact' && event.fragment).length).toBeGreaterThan(5)
+  const groups = new Set(heard.flatMap(shotsFor).map(shot => shot.group))
+  expect([...groups].sort()).toEqual(['brick-break', 'brick-crumble', 'concrete-knock'])
 })
 
 it('crunches a can for as long as it folds and stays silent while the press holds it', () => {

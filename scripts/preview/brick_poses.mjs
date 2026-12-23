@@ -1,10 +1,11 @@
-// Broken pieces and their resting poses from the game for scripts/preview/brick.py.
-// Run from the repository root: node scripts/preview/brick_poses.mjs
+// Broken pieces and their resting poses from the game for scripts/preview/brick.py and concrete.py.
+// Run from the repository root: node scripts/preview/brick_poses.mjs [brick|concrete]
 import { init } from '@dimforge/rapier3d-compat'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'vite'
 
-const folder = '.previews/brick/'
+const id = process.argv[2] ?? 'brick'
+const folder = `.previews/${id}/`
 await mkdir(folder, { recursive: true })
 const server = await createServer({
   configFile: false, logLevel: 'error', appType: 'custom', optimizeDeps: { noDiscovery: true },
@@ -14,7 +15,7 @@ try {
   const { PressSimulation } = await server.ssrLoadModule('/src/simulation/PressSimulation.ts')
   await init()
   const simulation = new PressSimulation('empty')
-  const draft = simulation.beginCataloguePlacement('brick')
+  const draft = simulation.beginCataloguePlacement(id)
   const pose = simulation.alignDraft(draft, draft.initialPose)
   const brick = simulation.applyPlacement(draft, { ...pose, position: { ...pose.position, x: 0, z: 0 } })
   const run = steps => { for (let i = 0; i < steps; i++) simulation.advance(1 / 120) }
