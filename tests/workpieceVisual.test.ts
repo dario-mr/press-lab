@@ -121,6 +121,29 @@ it('cuts the display model into fragments that partition its surface and cap the
   }
 })
 
+it('keeps metal highlights and raised details continuous across a bent solver edge', () => {
+  const rest = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1, 0])
+  const geometry = new BufferGeometry()
+  // Two points straddle the hinge at the same height above the sheet.
+  const source = [0.3, 0.0001, 0.02, 0.3, -0.0001, 0.02]
+  geometry.setAttribute('position', new Float32BufferAttribute(source, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute([0, 0, 1, 0, 0, 1], 3))
+  const detail = bindSurfaceDetail(geometry, rest, [0, 1, 2, 1, 0, 3], { metal: true })
+  const { position, normal } = geometry.attributes
+  detail.update(transformed(rest))
+  const expected = transformed(source)
+  for (let i = 0; i < expected.length; i++) expect(position.array[i]).toBeCloseTo(expected[i], 6)
+  const bent = rest.slice()
+  bent.set([0, 0, 1], 9)
+  detail.update(bent)
+  const first = new Vector3().fromBufferAttribute(normal, 0)
+  const second = new Vector3().fromBufferAttribute(normal, 1)
+  expect(first.dot(second)).toBeGreaterThan(0.999)
+  expect(new Vector3().fromBufferAttribute(position, 0).distanceTo(
+    new Vector3().fromBufferAttribute(position, 1))).toBeLessThan(0.001)
+  geometry.dispose()
+})
+
 it('retains a local metal crease after unloading a bent hinge', () => {
   const rest = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1, 0])
   const geometry = new BufferGeometry()
@@ -133,7 +156,9 @@ it('retains a local metal crease after unloading a bent hinge', () => {
   const folded = rest.slice()
   folded.set([0, 0, 1], 9)
   detail.update(folded)
-  expect(normal.getZ(0)).toBeGreaterThan(0.98)
+  // The ridge follows the bisector of the bent faces (+Y and +Z).
+  const bisector = new Vector3(0, 1, 1).normalize()
+  expect(new Vector3().fromBufferAttribute(normal, 0).dot(bisector)).toBeGreaterThan(0.98)
   expect(normal.getZ(1)).toBeCloseTo(0.8)
   detail.update(rest)
   expect(normal.getZ(0)).toBeGreaterThan(0.98)

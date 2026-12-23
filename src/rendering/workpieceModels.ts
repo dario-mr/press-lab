@@ -124,19 +124,23 @@ export function bindSurfaceDetail(
   }
 
   const tree = buildCageTree(cage.slice())
-  let nearest = cage[0]
+  // The polished can makes even small jumps in the rotation of adjacent
+  // solver triangles visible. Blend frames within a fraction of the can width
+  // in rest space, so the two sides of a deep fold never pick each other up.
+  const radiusSq = metal ? (tree.bounds.getSize(new Vector3()).x * 0.1) ** 2 : 0
+  const candidates: CageFace[] = []
+  const distances: number[] = []
   let nearestDistance = Infinity
   function visit(node: CageNode, distance: number) {
-    if (distance ** 2 >= nearestDistance) return
+    if (distance ** 2 >= nearestDistance + radiusSq) return
     if ('faces' in node) {
       for (const face of node.faces) {
         face.triangle.closestPointToPoint(point, projected)
         const candidate = point.distanceToSquared(projected)
-        if (candidate < nearestDistance) {
-          nearest = face
-          nearestDistance = candidate
-          closest.copy(projected)
-        }
+        if (candidate >= nearestDistance + radiusSq) continue
+        nearestDistance = Math.min(nearestDistance, candidate)
+        candidates.push(face)
+        distances.push(candidate)
       }
       return
     }
@@ -153,58 +157,81 @@ export function bindSurfaceDetail(
 
   const folds = metal && !damage ? foldDamage(vertices, faces) : undefined
 
-  // Pack the barycentric weights, local offset and local normal for each vertex.
-  const faceIndices = new Int32Array(position.count).fill(-1)
-  const anchors = new Float32Array(position.count * 9)
+  // Each anchor holds a face index, blend weight, barycentric coordinates,
+  // local offset and local shading normal. Empty ranges belong to the cap.
+  const ends = new Uint32Array(position.count)
+  const data: number[] = []
+  const stride = 11
   for (let i = 0; i < position.count; i++) {
-    if (cap && i >= cap.start && i < cap.start + cap.count) continue
+    const start = data.length
+    if (cap && i >= cap.start && i < cap.start + cap.count) {
+      ends[i] = start
+      continue
+    }
     point.fromBufferAttribute(position, i)
+    shadingNormal.fromBufferAttribute(shadingNormals, i)
+    candidates.length = distances.length = 0
     nearestDistance = Infinity
     visit(tree, 0)
-    faceIndices[i] = nearest.index
-    const { triangle, tangent, bitangent, normal } = nearest
-    const offset = i * 9
-    triangle.getBarycoord(closest, coordinates)!.toArray(anchors, offset)
-    point.sub(closest)
-    coordinates.set(point.dot(tangent), point.dot(bitangent), point.dot(normal)).toArray(anchors, offset + 3)
-    shadingNormal.fromBufferAttribute(shadingNormals, i)
-    coordinates.set(shadingNormal.dot(tangent), shadingNormal.dot(bitangent), shadingNormal.dot(normal))
-      .toArray(anchors, offset + 6)
+    let sum = 0
+    for (let j = 0; j < candidates.length; j++) {
+      const delta = distances[j] - nearestDistance
+      if (delta > radiusSq) continue
+      const weight = radiusSq ? (1 - delta / radiusSq) ** 3 : 1
+      const { triangle, tangent, bitangent, normal, index } = candidates[j]
+      triangle.closestPointToPoint(point, closest)
+      triangle.getBarycoord(closest, coordinates)
+      projected.subVectors(point, closest)
+      data.push(index, weight, coordinates.x, coordinates.y, coordinates.z,
+        projected.dot(tangent), projected.dot(bitangent), projected.dot(normal),
+        shadingNormal.dot(tangent), shadingNormal.dot(bitangent), shadingNormal.dot(normal))
+      sum += weight
+    }
+    for (let j = start; j < data.length; j += stride) data[j + 1] /= sum
+    ends[i] = data.length
   }
-
+  const anchors = new Float32Array(data)
+  const blended = new Vector3()
+  const blendedNormal = new Vector3()
   return {
     geometry,
     update(points: Float32Array) {
       for (const face of cage) updateCageFrame(face, points)
       folds?.update(points)
       const bends = damage ?? folds?.weights
-      for (let i = 0; i < faceIndices.length; i++) {
-        const faceIndex = faceIndices[i]
-        if (faceIndex < 0) continue
-        const { triangle, tangent, bitangent, normal } = cage[faceIndex]
-        const offset = i * 9
-        point.copy(triangle.a).multiplyScalar(anchors[offset])
-          .addScaledVector(triangle.b, anchors[offset + 1]).addScaledVector(triangle.c, anchors[offset + 2])
-          .addScaledVector(tangent, anchors[offset + 3]).addScaledVector(bitangent, anchors[offset + 4])
-          .addScaledVector(normal, anchors[offset + 5])
-        shadingNormal.copy(tangent).multiplyScalar(anchors[offset + 6]).addScaledVector(bitangent, anchors[offset + 7])
-          .addScaledVector(normal, anchors[offset + 8])
-        if (bends) {
-          // Barycentric coordinate i vanishes on the opposite edge.
-          let crease = 0
-          for (let j = 0; j < 3; j++) {
-            crease = Math.max(crease, bends[faceIndex * 3 + j] * (1 - 4 * anchors[offset + j]))
+      let k = 0
+      for (let i = 0; i < ends.length; i++) {
+        if (k === ends[i]) continue
+        blended.set(0, 0, 0)
+        blendedNormal.set(0, 0, 0)
+        for (; k < ends[i]; k += stride) {
+          const faceIndex = anchors[k]
+          const weight = anchors[k + 1]
+          const { triangle, tangent, bitangent, normal } = cage[faceIndex]
+          point.copy(triangle.a).multiplyScalar(anchors[k + 2])
+            .addScaledVector(triangle.b, anchors[k + 3]).addScaledVector(triangle.c, anchors[k + 4])
+            .addScaledVector(tangent, anchors[k + 5]).addScaledVector(bitangent, anchors[k + 6])
+            .addScaledVector(normal, anchors[k + 7])
+          shadingNormal.copy(tangent).multiplyScalar(anchors[k + 8]).addScaledVector(bitangent, anchors[k + 9])
+            .addScaledVector(normal, anchors[k + 10])
+          if (bends) {
+            let crease = 0
+            for (let j = 0; j < 3; j++) {
+              crease = Math.max(crease, bends[faceIndex * 3 + j] * (1 - 4 * anchors[k + 2 + j]))
+            }
+            if (crease > 0) {
+              crease = Math.min(0.85, crease)
+              point.addScaledVector(normal, -0.055 * triangle.a.distanceTo(triangle.b) * crease)
+              const side = Math.sign(shadingNormal.dot(normal))
+              shadingNormal.multiplyScalar(1 - crease).addScaledVector(normal, side * crease)
+            }
           }
-          if (crease > 0) {
-            crease = Math.min(0.85, crease)
-            const width = triangle.a.distanceTo(triangle.b)
-            point.addScaledVector(normal, -0.055 * width * crease)
-            const side = Math.sign(shadingNormal.dot(normal))
-            shadingNormal.multiplyScalar(1 - crease).addScaledVector(normal, side * crease).normalize()
-          }
+          blended.addScaledVector(point, weight)
+          blendedNormal.addScaledVector(shadingNormal, weight)
         }
-        position.setXYZ(i, point.x, point.y, point.z)
-        shadingNormals.setXYZ(i, shadingNormal.x, shadingNormal.y, shadingNormal.z)
+        blendedNormal.normalize()
+        position.setXYZ(i, blended.x, blended.y, blended.z)
+        shadingNormals.setXYZ(i, blendedNormal.x, blendedNormal.y, blendedNormal.z)
       }
       updateCap?.(points)
       position.needsUpdate = true

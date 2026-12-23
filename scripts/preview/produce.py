@@ -308,7 +308,9 @@ def can():
                 (2.53, -0.328),
                 (2.447, -0.341),
                 (2.338, -0.226),
-                (2.21, -0.19),
+                # Support the stamped detail during bending. A single fan
+                # from rim to centre cuts through the score and pull tab.
+                *[(2.21 * i / 10, -0.19) for i in range(10, 0, -1)],
                 (0, -0.19),
             ],
             metal,
@@ -327,10 +329,23 @@ def can():
 
             for w, h, center in [(0.842, 1.43, -0.391), (0.602, 0.548, -1.014)]:
                 verts.append((w * signed(cos(a)), center + h * signed(sin(a)), -0.061))
+        # Sample across the wide nose too, so it follows the lid under
+        # the rivet instead of bridging across a dent.
+        strips = 8 if runtime else 1
+        rows = [
+            tuple(a + (b - a) * j / strips for a, b in zip(outer, inner))
+            for outer, inner in zip(verts[::2], verts[1::2])
+            for j in range(strips + 1)
+        ]
         tab = mesh(
             "Stay-on tab",
-            verts,
-            [(i, (i + 2) % 192, (i + 3) % 192, i + 1) for i in range(0, 192, 2)],
+            rows,
+            [
+                (i + j, k + j, k + j + 1, i + j + 1)
+                for i in range(0, len(rows), strips + 1)
+                for k in [(i + strips + 1) % len(rows)]
+                for j in range(strips)
+            ],
             metal,
             False,
         )
