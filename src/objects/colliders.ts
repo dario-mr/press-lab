@@ -1,7 +1,7 @@
 import { Ball, Compound, ConvexPolyhedron, Cuboid, Cylinder, type Shape } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { brickSections, concreteCores } from './brickCores'
-import { crateBoards, glassProfile, laptopPanels, profiles } from './catalogueSolids'
+import { glassProfile, laptopPanels, profiles } from './catalogueSolids'
 import { handlePieces } from './curvedFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
@@ -33,7 +33,6 @@ function sections(boxes: (Size & { center: Vector3 })[]) {
 
 export const brickCollider: Collider = size => sections(brickSections(size))
 export const concreteCollider: Collider = size => sections(brickSections(size, concreteCores))
-export const crateCollider: Collider = size => sections(crateBoards(size))
 
 export const laptopCollider: Collider = size => {
   const panels = laptopPanels(size)

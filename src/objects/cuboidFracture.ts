@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import type { Plank } from './crate'
 
 export interface FragmentGeometry {
   /** Relative height of an intact nested doll, independent of placement scale. */
@@ -8,6 +9,7 @@ export interface FragmentGeometry {
   readonly footScale?: number
   readonly disco?: 'eye' | 'shell' | 'plastic' | 'mirror'
   readonly coin?: boolean
+  readonly plank?: Plank
   readonly panel?: 'deck' | 'screen'
   readonly center: Readonly<{ x: number; y: number; z: number }>
   readonly parts?: readonly FragmentGeometry[]

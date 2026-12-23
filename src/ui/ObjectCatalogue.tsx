@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { workpieceCatalogue, type WorkpieceId } from '../objects/workpieceDefinitions'
-import { hasWorkpieceAsset, loadWorkpieceAsset } from '../rendering/workpieceAssets'
+import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAssets'
 
 const thumbnails = import.meta.glob<string>('../assets/thumbnails/*.png', { eager: true, query: '?url', import: 'default' })
 const images = new Map<string, string>(workpieceCatalogue.map(({ id }) => [id, thumbnails[`../assets/thumbnails/${id}.png`]]))
@@ -13,7 +13,7 @@ export function useCatalogueThumbnails() {
       if (active) setAvailableAssets((previous) => new Map(previous).set(id, ready))
     }
     for (const { id } of workpieceCatalogue) {
-      if (!hasWorkpieceAsset(id)) continue
+      if (!hasImportedModel(id)) continue
       loadWorkpieceAsset(id).then(() => mark(id, true), (error) => {
         console.warn(`The ${id} model could not load.`, error)
         mark(id, false)
@@ -71,7 +71,7 @@ export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
       <div className="catalogue-grid">
         {workpieceCatalogue.map(({ id, name, catalogueName }) => (
           <button key={id} type="button" className="catalogue-item"
-            disabled={!enabled || (hasWorkpieceAsset(id) && !availableAssets.get(id))}
+            disabled={!enabled || (hasImportedModel(id) && !availableAssets.get(id))}
             onDragStart={(event) => event.preventDefault()}
             onPointerDown={(event) => {
               if (event.button !== 0 || !event.isPrimary) return

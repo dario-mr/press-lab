@@ -2,7 +2,7 @@ import { BatchedMesh, BufferAttribute, BufferGeometry, Group, type Camera, type 
 import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { prepareFractureModel } from './fractureDisplay'
 import type { ParticleDisplay } from './fractureParticles'
-import { hasWorkpieceAsset, loadWorkpieceAsset } from './workpieceAssets'
+import { hasImportedModel, loadWorkpieceAsset } from './workpieceAssets'
 import { fragmentMaterials } from './workpieceVisual'
 
 // A zero-area triangle selects the same shader programs as real shards without covering a pixel.
@@ -19,7 +19,7 @@ async function breakablePieces() {
   const breakable = workpieceCatalogue.filter(definition =>
     definition.representation === 'rigid' && definition.material.fracture && definition.appearance)
   const loaded = await Promise.all(breakable.map(({ id }) =>
-    hasWorkpieceAsset(id) ? loadWorkpieceAsset(id).then(() => true, () => false) : true))
+    hasImportedModel(id) ? loadWorkpieceAsset(id).then(() => true, () => false) : true))
   return breakable.filter((_, index) => loaded[index])
 }
 

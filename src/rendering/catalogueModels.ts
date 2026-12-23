@@ -1,10 +1,10 @@
 import { BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, Vector2, Vector3 } from 'three'
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { lampInsert, screw } from './bulb'
+import { crateModel } from './crate'
 import { cubeGeometry } from './magneticBalls'
-import { appleRings, crateBoards, glassProfile, mugHandle, profiles } from '../objects/catalogueSolids'
+import { appleRings, glassProfile, mugHandle, profiles } from '../objects/catalogueSolids'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 
@@ -72,15 +72,7 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
       ]
       return new LatheGeometry(profile, 96)
     }
-    case 'crate': {
-      const boards = crateBoards(dimensions).map(board => {
-        const { x, y, z } = board.center
-        return new RoundedBoxGeometry(board.width, board.height, board.depth, 1, height * 0.008).translate(x, y, z)
-      })
-      const mesh = mergeGeometries(boards)
-      for (const board of boards) board.dispose()
-      return mesh
-    }
+    case 'crate': return crateModel(width)
   }
 }
 

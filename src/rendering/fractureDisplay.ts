@@ -1,12 +1,11 @@
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { looseMagnets } from './magneticBalls'
-import { crateBoards } from '../objects/catalogueSolids'
 import { Vector3, BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, type MeshStandardMaterial } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import { flatten } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { curvedPiece } from './catalogueModels'
 import { TriangleBlocks } from './clipGeometry'
+import { plankPiece } from './crate'
 import { fragmentDisplayGeometry } from './fragmentGeometry'
 import { precutPieces } from './workpieceAssets'
 import { rigidDisplayGeometry } from './workpieceVisual'
@@ -59,25 +58,10 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
     const cells = base.fracturePattern.flatMap(flatten)
     if (base.geometry === 'disco' || base.geometry === 'dolls' || base.geometry === 'piggy' || base.geometry === 'geode') {
       template = precutPieces(base.geometry)
-    } else if (base.geometry !== 'crate' && builtPieces.includes(base.geometry)) {
-      template = cells.map(cell => curvedPiece(cell, capMaterial, base))
     } else if (base.geometry === 'crate') {
-      // Clip only the parent board. Cutting the entire crate adds coplanar
-      // caps on its inner walls and can capture faces from adjoining boards.
-      const boards = crateBoards(base.dimensions)
-      template = cells.map(cell => {
-        const board = boards.find(({ center, width, height, depth }) =>
-          Math.abs(center.x - cell.center.x) <= width / 2 &&
-          Math.abs(center.y - cell.center.y) <= height / 2 &&
-          Math.abs(center.z - cell.center.z) <= depth / 2)!
-        const { x, y, z } = board.center
-        const mesh = new RoundedBoxGeometry(board.width, board.height, board.depth, 1, base.dimensions.height * 0.008)
-        mesh.clearGroups()
-        mesh.translate(x, y, z)
-        const piece = fragmentDisplayGeometry(mesh, cell, base.dimensions, capMaterial, true)
-        mesh.dispose()
-        return piece
-      })
+      template = cells.map(cell => plankPiece(cell, capMaterial))
+    } else if (builtPieces.includes(base.geometry)) {
+      template = cells.map(cell => curvedPiece(cell, capMaterial, base))
     } else {
       const { model, blocks, screenStart } = cuttableModel(base)
       const groups = model.groups

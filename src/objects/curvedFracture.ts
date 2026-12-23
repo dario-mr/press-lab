@@ -7,7 +7,7 @@ import type { WorkpieceDefinition } from './workpieceDefinitions'
 type Size = WorkpieceDefinition['dimensions']
 type Face = { points: Vector3[]; skin: boolean }
 
-function randomSequence(seed: number) {
+export function randomSequence(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296

@@ -17,7 +17,6 @@ import laptopUrl from '../assets/models/macbook.glb?url'
 import concreteUrl from '../assets/models/concrete-block.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
 import rockNormalUrl from '../assets/textures/geode-normal.webp'
-import pineUrl from '../assets/textures/pine.jpg'
 import concreteBreakUrl from '../assets/textures/concrete-break.jpg'
 import brickUrl from '../assets/models/brick.glb?url'
 import canUrl from '../assets/models/cola-can.glb?url'
@@ -73,15 +72,9 @@ interface Asset {
 const assets = new Map<string, Asset>()
 const loading = new Map<string, Promise<Asset>>()
 
-let pineLoading: Promise<Texture> | undefined
 export let rockColor: Texture
 export let rockNormal: Texture
-export let pineTexture: Texture
 export let concreteBreakTexture: Texture
-
-export function hasWorkpieceAsset(id: string) {
-  return id === 'crate' || hasImportedModel(id)
-}
 
 export function hasImportedModel(id: string) {
   return id in sources
@@ -230,14 +223,6 @@ function createLoader() {
 }
 
 export function loadWorkpieceAsset(id: string) {
-  if (id === 'crate') {
-    return pineLoading ??= new TextureLoader().loadAsync(pineUrl).then(texture => {
-      texture.flipY = false
-      texture.anisotropy = 4
-      pineTexture = texture
-      return texture
-    })
-  }
   let pending = loading.get(id)
   if (!pending) {
     pending = Promise.all([

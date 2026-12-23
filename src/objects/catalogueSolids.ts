@@ -75,24 +75,6 @@ export function cartonSurface() {
   return { vertices, faces, braces: [...braces.values()].flat() }
 }
 
-// Individual boards form a hollow box. End boards fit between the long sides.
-export function crateBoards({ width, height, depth }: Size) {
-  const boards = []
-  const t = height * 0.085
-  for (const sign of [-1, 1]) {
-    for (let i = -1; i <= 1; i++) {
-      const y = i * (height - 2 * t) / 3
-      const h = (height - 2 * t) / 3 * 0.97
-      boards.push(
-        { width, height: h, depth: t, center: new Vector3(0, y, sign * (depth - t) / 2) },
-        { width: t, height: h, depth: depth - 2.08 * t, center: new Vector3(sign * (width - t) / 2, y, 0) },
-        { width, height: t, depth: depth / 3 * 0.98, center: new Vector3(0, sign * (height - t) / 2, i * depth / 3) },
-      )
-    }
-  }
-  return boards
-}
-
 // Bottle profile in fractions of the object's height and radius.
 type Ring = [height: number, radius: number, innerRadius: number]
 // Sample the studio section in centimetres. Both surfaces share heights so

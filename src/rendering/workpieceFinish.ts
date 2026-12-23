@@ -2,9 +2,10 @@ import { applyLampFinish } from './bulb'
 import { applyGeodeRind } from './geodeRind'
 import { applyMugGlaze } from './mugGlaze'
 import { cartonPrint } from './carton'
+import { pineFinish, pineFragment, pineVertex } from './crate'
 import type { MeshStandardMaterial } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { concreteBreakTexture, pineTexture } from './workpieceAssets'
+import { concreteBreakTexture } from './workpieceAssets'
 import { surfaceNoise } from './surfaceNoise'
 
 // Ink coverage from the right half of the print sheet, placed by its centre
@@ -109,30 +110,8 @@ const finishes: Record<string, string> = {
     float shade = 1.0 + (0.72 * juice + 0.67 * fibre + 0.54 * pulp) * (1.0 - 0.78 * rind);
     return vec4(shade, mix(relief, 0.004 * (1.0 - d), pip), -0.61 + 0.17 * fibre + 0.22 * rind - 0.1 * pip, pip);
   `,
-  crate: /* glsl */ `
-    // Sample one photographed plank per board, keeping the grain attached
-    // to the rest pose when boards split. Avoid the seams in the source.
-    bool lid = abs(p.y) >= 0.415;
-    bool side = !lid && abs(p.z) < 0.5 - 0.085 * finishDimensions.y / finishDimensions.z;
-    float along = side ? p.z : p.x;
-    float across = lid ? p.z * 3.0 : p.y * (3.0 / 0.83);
-    float row = floor(across + 0.5);
-    float face = lid ? sign(p.y) : side ? sign(p.x) * 2.0 : sign(p.z) * 3.0;
-    float seed = gritHash(vec3(row, face, 17.0));
-    float strip = mod(row + 3.0 * face + 16.0, 8.0);
-    // Continue the grain around the narrow edges instead of stretching
-    // the outermost texel through the full thickness of the plank.
-    float inset = 0.5 - abs(lid ? p.y : side ? p.x : p.z);
-    float v = (across - row) * 0.071 + inset * 0.17 * (row - across) * 2.0;
-    vec2 uv = vec2(0.5 + along * 0.54 + (seed - 0.5) * 0.42 + inset * 0.38,
-      0.112 + strip * 0.105 + v);
-    vec3 pine = texture2D(woodBoards, uv).rgb;
-    float wood = dot(pine, vec3(0.55, 0.35, 0.1));
-    float dist = length(vec2(abs(along) - (side ? 0.355 : 0.434), (across - row) * 0.2));
-    float nail = 1.0 - smoothstep(0.006, 0.011, dist);
-    float shade = 0.27 + wood * 1.91 + (seed - 0.5) * 0.12;
-    return vec4(shade * (1.0 - 0.78 * nail), 0.0014 * wood - 0.002 * nail, -0.46 * nail, 0.0);
-  `,
+  crate: pineFinish(false),
+  crateBreak: pineFinish(true),
   carton: /* glsl */ `
     p.y -= 0.5;
     vec3 extent = 0.5 * finishDimensions / finishScale;
@@ -236,7 +215,7 @@ const finishes: Record<string, string> = {
 }
 
 export function applyWorkpieceFinish(material: MeshStandardMaterial, definition: WorkpieceDefinition, fracture = false) {
-  const interiors: Record<string, string> = { melon: 'flesh', apple: 'appleCore', brick: 'clayCore', concrete: 'concreteCore' }
+  const interiors: Record<string, string> = { melon: 'flesh', apple: 'appleCore', brick: 'clayCore', concrete: 'concreteCore', crate: 'crateBreak' }
   const name = fracture ? interiors[definition.id] ?? 'fracture' : definition.id
   if (name === 'geode') return applyGeodeRind(material, definition.size?.factor ?? 1)
   if (name === 'bulb') return applyLampFinish(material, definition.dimensions)
@@ -253,10 +232,10 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
   if (!finish) return
   const { width, height, depth } = definition.dimensions
   const scale = definition.size?.factor ?? 1
+  const wood = definition.id === 'crate'
 
   material.customProgramCacheKey = () => name
   material.onBeforeCompile = (shader) => {
-    if (name === 'crate') shader.uniforms.woodBoards = { value: pineTexture }
     if (name === 'carton') shader.uniforms.cartonPrint = { value: cartonPrint() }
     if (name === 'concreteCore') shader.uniforms.concreteBreak = { value: concreteBreakTexture }
     shader.uniforms.finishDimensions = { value: [width, height, depth] }
@@ -265,15 +244,17 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
       attribute vec3 restPosition;
       varying vec3 vRest;
       ${name === 'egg' ? 'varying float vLining;' : ''}
+      ${wood ? pineVertex.declare : ''}
       ${shader.vertexShader}`.replace('#include <begin_vertex>', /* glsl */ `
         #include <begin_vertex>
         vRest = restPosition;
         ${name === 'egg' ? 'vLining = step(dot(normal, restPosition), 0.);' : ''}
+        ${wood ? pineVertex.assign : ''}
       `)
     shader.fragmentShader = /* glsl */ `
       varying vec3 vRest;
       ${name === 'egg' ? 'varying float vLining;' : ''}
-      ${name === 'crate' ? 'uniform sampler2D woodBoards;' : ''}
+      ${wood ? pineFragment : ''}
       ${name === 'carton' ? cartonPreamble : ''}
       ${name === 'concreteCore' ? 'uniform sampler2D concreteBreak;' : ''}
       uniform vec3 finishDimensions;

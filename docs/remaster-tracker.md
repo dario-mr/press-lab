@@ -1,6 +1,6 @@
 # Catalogue remaster tracker
 
-**Next up — Wooden crate, cardboard box and laptop.** Prepare all three game and Blender comparisons for review before integration. Follow the [remaster workflow](remastering-objects.md).
+**Next up — Cardboard box.** Audit the current model and prepare the Blender proposal. The laptop follows. Follow the [remaster workflow](remastering-objects.md).
 
 The queue covers 18 of 25 catalogue objects. The seven newer examples are poker chips, piggy bank, geode, nesting dolls, magnetic balls, disco ball and ice cube. See the [new object tracker](crushable-objects.md) for their sources. The priorities and proposed checks below are starting points for the audit.
 
@@ -16,7 +16,7 @@ Update the active row from **Queued** to **Auditing**, **Model review**, **Integ
 | 6 | Apple `apple` | Committed | Juicy wedges | Inspect skin pores, stem, core and seed chambers across cuts. |
 | 7 | Aluminium can `can` | Committed | Permanent buckling | Check seams, pull tab and printed artwork across deep folds. |
 | 8 | Plastic bottle `bottle` | Committed | Cap stays rigid as the body creases | Check thin walls, moulded ribs and transparent folds under load. |
-| 9 | Wooden crate `crate` | Queued | Individual boards split | Align grain with each plank and inspect fasteners, end grain and splinters. |
+| 9 | Wooden crate `crate` | Committed | Individual boards split | Align grain with each plank and inspect fasteners, end grain and splinters. |
 | 10 | Cardboard box `carton` | Queued | Creases remain after release | Inspect taped flaps, corrugation at edges and print distortion. |
 | 11 | Laptop `laptop` | Queued | Screen and keyboard deck respond separately | Check hinge travel, screen cracking and exposed components during collapse. |
 | 12 | Clay brick `brick` | Queued | Open cores and rigid fragments | Compare fired clay, chipped edges and gritty fracture faces. |
@@ -146,3 +146,26 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 - **Result.** Shape error is 0.16% standing and 2.6% on its side, asleep within two simulated seconds. The [regression test](../tests/cataloguePhysics.test.ts) covers both poses. Flat, point and cylinder strokes, centered and 0.065 off center, buckle at 89–97% of the original height and settle after release.
 - **Limitation.** A wedge 0.065 off center pushes the bottle aside without crushing it. The previous bottle also slid, then crumpled.
 - **Reproduction.** Export with `MODEL=bottle EXPORT=1` as above and rebake. Local measurements use `.previews/bottleSag.mjs`. Matched stills are in `.previews/bottle/old/` and `.previews/bottle/after-short/`.
+
+### 2026-12-23 — Wooden crate (`crate`) · Model review
+
+**Approved for integration on 2026-12-23.** Baseline `615c11f`. Open `.previews/crate/review.png` for matched game and Blender views, `details.png` for construction and breaks, and `cycle.png` for the original crush.
+
+- **Capture.** With `pnpm dev --port 5179`, run `node crateCapture.mjs crate stills` and `node crateFilm.mjs crate slow` inside `.previews/`. Chromium Metal, 1440 × 940 at device scale 1.5, default size, centered flat head on the bed, 0.60 m/s and 2,500 N, stills at 1× and film at ½×. Drop at (866, 660), since 636 lands behind the bed, then focus at (866, 630) and orbit up 12 px. The three-quarter view orbits a further 170 px left and 60 px down. `node ../crateBoard.mjs` from `.previews/crate/` composes the boards.
+- **Audit.** Keep the [separate boards](../src/objects/catalogueSolids.ts), overall 1.08 × 0.78 × 0.88 size, box colliders and the settling pile. The [finish](../src/rendering/workpieceFinish.ts) tints the brightness of a dark plank photo orange. It stretches face grain over the board ends, paints nails as dots and leaves breaks flat cream. Boards almost touch, nothing frames them, and they [split](../src/objects/contactFracture.ts) along straight saw-like cuts.
+- **References.** [ASTM D6880](https://cdn.standards.iteh.ai/samples/40093/b5f230ca32294d9fb36d7aa2e365333b/ASTM-D6880-05.pdf) lists nailed boxes with exterior end cleats as Style 4. [Mechanical Properties of Wood](https://www.gutenberg.org/files/12299/12299-h/12299-h.htm) describes splintering tension as a ragged break. No crate press footage was found, so no timing was inferred. Read from search summaries, not the full documents.
+- **Proposal.** A 54 × 39 × 44 cm pine crate at the current proportions: 18 boards 22 mm thick instead of about 33 mm, visible gaps, and four new vertical cleats over recessed ends. Nail heads are modelled. Growth rings are a solid field in each board's rest frame, so face grain, end grain and breaks line up.
+- **Source.** The [generator](../scripts/preview/crate.py) and [wood shader](../scripts/preview/crate.osl) are original, with no external assets. Run `SAMPLES=28 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/crate.py` from the repository root. Set `VIEWS` to render a subset or append `-- --export` to rebuild the runtime boards.
+- **Simulated and approximated.** Boards, cleats and larger splits become bodies with straight-sided colliders. Ragged ends are display geometry over those colliders. Loose slivers stay particles and nails stay fixed to a board. The staged pile does not prescribe where boards break.
+- **Acceptance after approval.** At normal zoom the gaps and cleats read clearly. Pause at the first split and after a second stroke: rings continue from face to end to break, and no break shows a flat cream cap. Thinner boards and four extra bodies must still rest level, collapse under all four heads and go quiet. Compare frame time with one and three crates, and audition the existing wood sounds before replacing any.
+
+### 2026-12-23 — Wooden crate (`crate`) · Crush review
+
+**Integrated after model approval. Crush approved on 2026-12-23.** Open `.previews/crate/comparison.png` for matched game views, `heads.png` for the point, wedge and cylinder, and `crush.mp4` for both crushes at ½× with the new crate's sound.
+
+- **Model.** Blender exports [board sizes, positions, nails and growth ring parameters](../src/assets/models/crate.json) for 18 boards and four cleats. The [display module](../src/rendering/crate.ts) builds the boards and ports the Blender wood shader. The game's lamps needed a darker, warmer multiplier to match the studio render. Inner faces are darkened while the crate is whole.
+- **Breaks.** [Boards](../src/objects/crate.ts) now only snap across or split along the grain, whatever angle the tool arrives at. Each piece keeps a box collider. Both sides of a break share one splinter pattern, so they fit together. Splinters and protruding nails are visual and can pass through neighbouring pieces or the bed.
+- **Behavior.** All four heads, centered and 0.065 off center, at 0 and 30 degrees of yaw, with a partial stroke, a second stroke and release. Every run kept its mass, slept after 67 ticks like the old crate, and stopped without late sounds. Piece counts are 34–46 against 30–58. The fastest upward speed rose from 0.81 to 1.77 m/s, but no piece rose above the intact crate.
+- **Sound.** The wood recordings are unchanged. Recorded half-speed runs measured −16.8 LUFS before and −18.8 after. The recordings were measured, not listened to.
+- **Cost.** Chromium Metal, 1440 × 940 at DPR 1. The p95 frame stayed near 16.8 ms. The worst frame, when the crate breaks, was 83 ms before and 83–100 after. With two crates breaking together it rose from 83 to 150 ms. A broken crate holds about 78,000 triangles against 6,400, including pieces hidden until a second break. Removing the plank photo and adding the boards and [thumbnail](../src/assets/thumbnails/crate.png) saves 3,913,372 bytes.
+- **Verification.** 348 unit tests, 21 browser tests and the production build passed. The [crate tests](../tests/crate.test.ts) cover overlap, grain-aligned breaks, matching splinters, rest, collapse and restore under every head.

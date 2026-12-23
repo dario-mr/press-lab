@@ -3,9 +3,10 @@ import { canDiameter, canHeight, canSurface } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
 import { cartonSize, cartonSurface } from './catalogueSolids'
 import {
-  chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, crateCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
+  chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
+import { crateCollider, crateSize } from './crate'
 import { discoCollider, discoSize } from './discoBall'
 import { magnetSize } from './magneticBalls'
 import { dollCollider, dollSize } from './dolls'
@@ -91,7 +92,6 @@ const spongeSize = Object.freeze({ width: 0.91, height: 0.2275, depth: 0.6083 })
 const tileSize = Object.freeze({ width: 0.96, height: 0.14, depth: 0.91 })
 
 const glassSize = Object.freeze({ width: 0.53, height: 1.29, depth: 0.53 })
-const crateSize = Object.freeze({ width: 1.08, height: 0.78, depth: 0.88 })
 const melonSize = Object.freeze({ width: 0.94, height: 0.94, depth: 0.94 })
 const shibaSize = Object.freeze({ width: 0.465, height: 1.25, depth: 1.176 })
 const eggSize = Object.freeze({ width: 0.52, height: 0.71, depth: 0.52 })
@@ -226,7 +226,7 @@ const definitions = Object.freeze({
     id: 'crate', name: 'Wooden crate', catalogueName: 'Crate',
     description: 'A pine crate whose boards split and collapse under load.',
     category: 'wood', dimensions: crateSize, mass: 3.2,
-    appearance: { color: '#ad703a', fractureColor: '#d7a563', metalness: 0, roughness: 0.8 },
+    appearance: { color: '#b98a55', fractureColor: '#dcb27a', metalness: 0, roughness: 0.74 },
     defaultPose: upright(crateSize.height / 2),
     ...pine,
     geometry: 'crate',

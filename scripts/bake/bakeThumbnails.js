@@ -5,10 +5,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { workpieceCatalogue } from '../../src/objects/workpieceDefinitions'
 import { createPlacementDraft } from '../../src/simulation/placementDraft'
 import { disposePreview, materialLayers, previewMesh } from '../../src/rendering/workpieceVisual'
-import { hasWorkpieceAsset, loadWorkpieceAsset, precutPieces } from '../../src/rendering/workpieceAssets'
+import { hasImportedModel, loadWorkpieceAsset, precutPieces } from '../../src/rendering/workpieceAssets'
 
 export async function bakeThumbnails() {
-  await Promise.all(workpieceCatalogue.filter(({ id }) => hasWorkpieceAsset(id)).map(({ id }) => loadWorkpieceAsset(id)))
+  await Promise.all(workpieceCatalogue.filter(({ id }) => hasImportedModel(id)).map(({ id }) => loadWorkpieceAsset(id)))
   const renderer = new WebGLRenderer({ alpha: true, antialias: true })
   // Transparent plastic needs something to reflect against the transparent canvas.
   const room = new RoomEnvironment()

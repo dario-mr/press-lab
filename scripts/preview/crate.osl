@@ -1,0 +1,95 @@
+// Solid pine. Growth rings are cylinders around a pith below each board, so
+// face grain, end grain and fresh breaks all sample the same field.
+float ring(point p, vector pith, vector knot, float seed, output float spot)
+{
+    point s = point(p[0] * 0.1, p[1] * 0.42, p[2] * 0.42) + seed * 7.3;
+    float y = p[1] - pith[0] + 0.42 * snoise(s);
+    float z = p[2] - pith[1] - pith[2] * p[0] + 0.42 * snoise(s + 31.7);
+    y += 0.02 * snoise(point(p[0] * 0.7, p[1] * 3, p[2] * 3) + seed);
+    float r = hypot(y, z);
+    vector d = vector((p[0] - knot[0]) * 0.72, p[1] - knot[1], 0);
+    spot = length(d) / max(knot[2], 0.001);
+    // Rings flow around a branch instead of passing through it.
+    if (knot[2] > 0)
+        r += 1.15 * knot[2] * exp(-spot * spot * 0.3);
+    return r * 6.6 + 1.1 * snoise(r * 1.4 + seed * 3.1);
+}
+
+shader pine(
+    vector P0 = 0, vector Size = 1, vector Pith = 0, vector Knot = 0,
+    vector Look = 0, vector Nails = 0, float Cut = 0,
+    output color Col = 0, output float Rough = 0.7, output float Height = 0)
+{
+    point p = point(P0[0], P0[1], P0[2]);
+    float seed = Look[2], spot;
+    float phase = ring(p, Pith, Knot, seed, spot);
+    float f = phase - floor(phase);
+    // Ragged ring edges keep wide flat-sawn bands from looking airbrushed.
+    f = clamp(f + 0.16 * (noise(point(p[0] * 0.8, p[1] * 26, p[2] * 26) + seed) - 0.5), 0, 1);
+    float late = smoothstep(0.38, 0.84, f) * (1 - smoothstep(0.93, 1.0, f));
+    late *= 0.62 + 0.38 * noise(floor(phase) * 3.7 + seed);
+
+    // Fibres are long on a face and shrink to pores across the grain.
+    point q = point(p[0] * 0.55, p[1] * 17, p[2] * 17) + seed * 11;
+    float fibre = noise(q) * 0.6 + noise(q * point(2.3, 2.6, 2.6)) * 0.4;
+    float broad = noise(point(p[0] * 0.22, p[1] * 0.8, p[2] * 0.8) + seed * 5);
+
+    color early = color(0.7, 0.43, 0.185);
+    color dark = color(0.35, 0.135, 0.036);
+    Col = mix(early, dark, late * 0.78);
+    Col *= 0.8 + 0.42 * fibre;
+    Col *= mix(color(0.84, 0.8, 0.76), color(1.1, 1.08, 1.04), broad);
+
+    if (Knot[2] > 0) {
+        float core = 1 - smoothstep(0.82, 1.0, spot);
+        float rim = smoothstep(0.76, 0.93, spot) * (1 - smoothstep(0.98, 1.2, spot));
+        float rings = 0.5 + 0.5 * sin(spot * 22 + 2 * snoise(p * 3));
+        Col = mix(Col, color(0.16, 0.055, 0.016) * (0.75 + 0.5 * rings), core * 0.9);
+        Col = mix(Col, color(0.045, 0.02, 0.01), rim * 0.75);
+        late = max(late, core * 0.7);
+    }
+
+    float saw = 0, check = 0;
+    if (Cut < 0.5) {
+        // Handling grime and a little silvering on the outside faces.
+        vector e = vector(Size[0] / 2 - abs(p[0]), Size[1] / 2 - abs(p[1]), 0);
+        float n = noise(point(p[0] * 1.3, p[1] * 4, seed));
+        float grime = 1 - smoothstep(0, 0.2 + 0.3 * n, min(e[0] * 0.6, e[1]));
+        Col = mix(Col, luminance(Col) * color(0.86, 0.84, 0.8), 0.04 + Look[1] * 0.24);
+        Col *= 1 - 0.4 * grime * (0.4 + n);
+        saw = 0.5 + 0.5 * sin(p[0] * 46 + 3 * snoise(p * 0.8 + seed));
+        saw *= smoothstep(0.45, 0.72, noise(point(p[0] * 0.5, p[1] * 0.9, seed * 9)));
+        // Iron stain bleeds along the grain from each nail.
+        if (Nails[0] > 0 || Nails[2] > 0) {
+            float a = abs(p[0]) - Nails[0];
+            if (Nails[2] > 0) {
+                a = p[0] - Nails[0] * sign(p[1]) + Nails[2] * 1.5;
+                a = mod(a, Nails[2]) - Nails[2] / 2;
+            }
+            float c = abs(p[1]) - Nails[1];
+            float halo = exp(-(a * a * 6 + c * c * 48));
+            Col = mix(Col, color(0.07, 0.042, 0.028), 0.8 * halo);
+        }
+        // Drying checks start at the board ends and follow the fibres.
+        float line = abs(p[1] - 0.6 * (cellnoise(seed) - 0.5) * Size[1]
+            - 0.05 * snoise(p[0] * 1.6 + seed));
+        float reach = 1 - smoothstep(0.4, 0.7 + 1.9 * cellnoise(seed + 3), e[0]);
+        check = reach * (1 - smoothstep(0.006, 0.02, line));
+        Rough = 0.66 + 0.15 * fibre;
+    } else if (Cut < 1.5) {
+        // Cross-cut end: rings read clearly and the pores drink in dirt.
+        float pores = noise(point(p[1] * 42, p[2] * 42, seed));
+        Col = mix(early, dark, late) * (0.52 + 0.32 * pores);
+        float ray = atan2(p[1] - Pith[0], p[2] - Pith[1]);
+        check = smoothstep(0.9, 0.96, noise(ray * 60 + seed)) * noise(p * 2.5);
+        Rough = 0.9;
+    } else {
+        // Fresh wood is paler, dry and stringy.
+        Col = mix(color(0.84, 0.6, 0.31), color(0.62, 0.32, 0.11), late * 0.8);
+        Col *= 0.66 + 0.6 * fibre;
+        Rough = 0.88;
+    }
+    Col *= Look[0];
+    Col = mix(Col, color(0.03, 0.017, 0.009), 0.85 * check);
+    Height = 0.35 * late + (Cut > 1.5 ? 1.5 : 0.6) * fibre + 0.1 * saw - 2 * check;
+}

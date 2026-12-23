@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PressSimulation } from '../simulation/PressSimulation'
-import { hasWorkpieceAsset, loadWorkpieceAsset } from '../rendering/workpieceAssets'
+import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAssets'
 import { sceneFormat, type SceneState } from '../simulation/sceneState'
 import { decodeScene, encodeScene } from '../simulation/sharedScene'
 
 const shareKey = '#scene='
 
 function loadAssets(ids: readonly string[]) {
-  return Promise.all(ids.filter(hasWorkpieceAsset).map(loadWorkpieceAsset))
+  return Promise.all(ids.filter(hasImportedModel).map(loadWorkpieceAsset))
 }
 
 function storage<T>(request: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {

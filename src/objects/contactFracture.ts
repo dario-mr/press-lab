@@ -2,9 +2,10 @@ import { Quaternion, Vector3 } from 'three'
 import { pressHeads, ramRadius, type PressHead } from '../simulation/pressHeads'
 import { brickSections, concreteCores, createCoredBrickFracture, joinSections } from './brickCores'
 import { bulbBase } from './bulb'
-import { crateBoards, laptopPattern } from './catalogueSolids'
+import { laptopPattern } from './catalogueSolids'
+import { cratePattern, plankSplit, weakenPlank } from './crate'
 import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
-import { applePattern, cutProfilePattern, handlePieces, melonPattern, splitSolid } from './curvedFracture'
+import { applePattern, cutProfilePattern, handlePieces, melonPattern, randomSequence, splitSolid } from './curvedFracture'
 import { ballGrid } from './magneticBalls'
 import { discoPattern } from './discoBall'
 import { dollPattern } from './dolls'
@@ -147,21 +148,11 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
         const fruit = geometry === 'sphere' ? melonPattern : applePattern
         return fruit(size, flat ? seed : undefined).flatMap(solids)
       }
-      case 'crate':
-        return crateBoards(size).flatMap((board, index) => {
-          // Split along the grain of each board under renewed compression.
-          const side = board.depth > board.width
-          const normal = new Vector3(side ? 0 : 0.08, 1, side ? 0.08 : 0)
-          if (board.height < board.depth && !side) normal.set(0.08, 0, 1)
-          normal.normalize()
-          return createCuboidFracture(board, seed + index * 31, flat && index % 3 !== 1 ? 2 : 1)
-            .flatMap(cell => solids({ ...cell, center: board.center.clone().add(cell.center) }))
-            .map(cell => {
-              if (cell.volume < 0.002) return cell
-              const children = splitSolid(cell, normal, normal.dot(cell.center))
-              return children ? { ...cell, children } : cell
-            })
-        })
+      case 'crate': {
+        const random = randomSequence(seed)
+        return cratePattern(random, flat).flatMap(cell => cut(cell, cell, plankSplit(point)))
+          .map(cell => weakenPlank(cell, random))
+      }
       case 'cored-brick': {
         const cores = definition.id === 'concrete' ? concreteCores : undefined
         if (flat) return createCoredBrickFracture(size, seed, cores).flatMap(solids)
