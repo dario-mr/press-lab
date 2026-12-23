@@ -1,0 +1,70 @@
+// Solid fired clay in the intact brick's rest frame (1 unit = 200 mm, Y up).
+// Skin, chips, bores and breaks sample one field. Depth is the distance
+// below the original skin, so the oxidised rim follows every outer face.
+// Angular grains: each is a random polyhedron, mostly small with a few large.
+float grains(point p, float keep, output float id)
+{
+    point base = floor(p);
+    float best = 9;
+    id = 0;
+    for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) for (int k = -1; k < 2; k++) {
+        point c = base + vector(i, j, k);
+        float pick = cellnoise(c + 71.5);
+        if (pick > keep) continue;
+        vector r = cellnoise(c + 0.5);
+        vector v = p - c - r;
+        float d = 0;
+        for (int n = 0; n < 5; n++) {
+            vector axis = normalize((vector)cellnoise(c + 13.7 * n + 5) - 0.5);
+            d = max(d, abs(dot(v, axis)) / (0.6 + 0.4 * cellnoise(c + 3.1 * n)));
+        }
+        d /= 0.1 + 0.42 * r[1] * r[1] * r[1];
+        if (d < best) { best = d; id = pick / keep; }
+    }
+    return 1 - smoothstep(0.8, 1.0, best);
+}
+
+shader clay(vector P0 = 0, float Depth = 0,
+    output color Col = 0, output float Rough = 0.9, output float Height = 0)
+{
+    point p = point(P0[0], P0[1], P0[2]);
+    float cloud = noise(p * 4.5 + 3), mid = noise(p * 19), fine = noise(p * 75), sand = noise(p * 260);
+    float fresh = smoothstep(0.0035, 0.008, Depth + 0.003 * (fine - 0.5));
+    float speck, pale = grains(p * 58, 0.42, speck);
+    float shard, iron = grains(p * 95 + 20, 0.22, shard);
+    float ignore, voids = grains(p * 80 + 40 + 0.35 * (vector)snoise(p * 160), 0.5, ignore);
+
+    // Extrusion runs along the bores. A wire slices the two bed faces.
+    float bed = smoothstep(0.226, 0.232, abs(p[1]));
+    float drag = noise(p * vector(85, 3.5, 85)) * 0.6 + noise(p * vector(210, 6, 210)) * 0.4;
+    float sweep = p[0] + 0.05 * snoise(p[2] * 2.5) + 0.1 * p[2] * p[2];
+    float wire = noise(point(sweep * 65, 3, p[2] * 5)) * 0.55 + noise(point(sweep * 170, 8, p[2] * 11)) * 0.45;
+    float tear = smoothstep(0.55, 0.75, noise(point(sweep * 90, 5, p[2] * 24)) * 0.6 + fine * 0.4) * smoothstep(0.35, 0.6, noise(p * 7 + 50));
+    float lines = mix(drag, wire, bed);
+
+    float crumb = noise(p * 130);
+    float pits = grains(p * 46 + 9 + 0.3 * (vector)snoise(p * 120), 0.3, ignore) * smoothstep(0.35, 0.6, noise(p * 10 + 60));
+    color skin = mix(color(0.215, 0.052, 0.034), color(0.37, 0.108, 0.066), smoothstep(0.25, 0.75, cloud * 0.5 + mid * 0.25 + crumb * 0.25));
+    skin *= 0.4 + 0.12 * lines + 0.36 * fine + 0.42 * crumb + 0.36 * sand;
+    // Kiln flashing darkens one end, with a softer patch along the face.
+    float flash = smoothstep(0.42, 0.86, noise(p * 2.6 + 11) + 0.62 * p[0] + 0.3 * (mid - 0.5) + 0.35 * (crumb - 0.5));
+    skin = mix(skin, color(0.105, 0.04, 0.036) * (0.75 + 0.5 * sand), 0.5 * flash);
+    // Fine facing sand clings to the drag marks.
+    float dusting = smoothstep(0.42, 0.72, noise(p * 6 + 31) * 0.5 + sand * 0.25 + crumb * 0.25);
+    skin = mix(skin, color(0.43, 0.215, 0.145), 0.36 * dusting);
+    skin = mix(skin, color(0.42, 0.24, 0.165), 0.45 * pale * step(speck, 0.3));
+    skin *= (1 - 0.3 * tear * bed) * (1 - 0.55 * pits) * (1 - 0.6 * iron * step(shard, 0.4));
+
+    float core = smoothstep(0.036, 0.085, Depth + 0.03 * (noise(p * 9) - 0.5) + 0.012 * (mid - 0.5));
+    color body = mix(color(0.42, 0.118, 0.066), color(0.205, 0.085, 0.063), 0.7 * core);
+    body *= 0.42 + 0.4 * fine + 0.42 * crumb + 0.42 * sand;
+    body = mix(body, mix(color(0.46, 0.27, 0.185), color(0.27, 0.062, 0.036), step(0.45, speck)), 0.7 * pale);
+    body = mix(body, color(0.045, 0.026, 0.024), 0.8 * iron);
+    body *= 1 - 0.68 * voids * (1 - pale);
+
+    Col = mix(skin, body, fresh);
+    Rough = mix(0.8 + 0.12 * sand, 0.95, fresh);
+    float outside = 0.0011 * lines * (1 + 1.6 * bed) + 0.0016 * sand + 0.0022 * crumb + 0.002 * fine - 0.003 * pits - 0.002 * tear * bed;
+    float inside = 0.0075 * abs(fine - 0.5) + 0.006 * abs(crumb - 0.5) + 0.003 * sand + 0.0025 * pale - 0.0045 * voids;
+    Height = mix(outside, inside, fresh);
+}

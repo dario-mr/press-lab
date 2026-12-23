@@ -1,4 +1,4 @@
-import { SRGBColorSpace, TextureLoader, type Texture, type Object3D, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
+import { RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture, type Object3D, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { stackParts } from '../objects/stackParts'
@@ -17,6 +17,10 @@ import laptopUrl from '../assets/models/macbook.glb?url'
 import concreteUrl from '../assets/models/concrete-block.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
 import rockNormalUrl from '../assets/textures/geode-normal.webp'
+import clayBreakUrl from '../assets/textures/clay-break.webp'
+import clayBreakNormalUrl from '../assets/textures/clay-break-normal.webp'
+import claySkinUrl from '../assets/textures/clay-skin.webp'
+import claySkinNormalUrl from '../assets/textures/clay-skin-normal.webp'
 import concreteBreakUrl from '../assets/textures/concrete-break.jpg'
 import brickUrl from '../assets/models/brick.glb?url'
 import canUrl from '../assets/models/cola-can.glb?url'
@@ -47,7 +51,7 @@ const sources: Readonly<Record<string, Source>> = {
   chips: { url: chipUrl },
   laptop: { url: laptopUrl },
   concrete: { url: concreteUrl },
-  brick: { url: brickUrl, transform: new Matrix4().makeRotationY(Math.PI / 2) },
+  brick: { url: brickUrl },
   can: { url: canUrl },
   bottle: { url: bottleUrl, capMaterial: 'Aqua closure' },
   sponge: { url: spongeUrl },
@@ -75,6 +79,7 @@ const loading = new Map<string, Promise<Asset>>()
 export let rockColor: Texture
 export let rockNormal: Texture
 export let concreteBreakTexture: Texture
+export let clayMaps: Record<'skinColor' | 'skinNormal' | 'breakColor' | 'breakNormal', Texture>
 
 export function hasImportedModel(id: string) {
   return id in sources
@@ -233,6 +238,16 @@ export function loadWorkpieceAsset(id: string) {
         color.anisotropy = normal.anisotropy = 4
         rockColor = color
         rockNormal = normal
+      }),
+      id === 'brick' && Promise.all([claySkinUrl, claySkinNormalUrl, clayBreakUrl, clayBreakNormalUrl].map(url =>
+        new TextureLoader().loadAsync(url))).then((maps) => {
+        for (const map of maps) {
+          map.wrapS = map.wrapT = RepeatWrapping
+          map.anisotropy = 4
+        }
+        const [skinColor, skinNormal, breakColor, breakNormal] = maps
+        skinColor.colorSpace = breakColor.colorSpace = SRGBColorSpace
+        clayMaps = { skinColor, skinNormal, breakColor, breakNormal }
       }),
       id === 'concrete' && new TextureLoader().loadAsync(concreteBreakUrl).then((texture) => {
         texture.colorSpace = SRGBColorSpace

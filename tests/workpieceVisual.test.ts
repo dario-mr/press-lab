@@ -1,9 +1,10 @@
 import { contactFracture } from '../src/objects/contactFracture'
-import { BoxGeometry, Matrix4, Triangle, Vector3, BufferGeometry, Float32BufferAttribute } from 'three'
+import { BoxGeometry, Matrix4, Triangle, Vector3, BufferGeometry, Float32BufferAttribute, type MeshStandardMaterial } from 'three'
 import { expect, it } from 'vitest'
 import { detailedSurface } from '../src/rendering/deformableDetail'
 import { fragmentDisplayGeometry } from '../src/rendering/fragmentGeometry'
 import { bindRubberToy, bindSurfaceDetail } from '../src/rendering/workpieceModels'
+import { fragmentMaterials } from '../src/rendering/workpieceVisual'
 import { fragmentHullScale } from '../src/objects/cuboidFracture'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { createPlacementDraft } from '../src/simulation/placementDraft'
@@ -178,4 +179,11 @@ it('keeps Shiba details aligned inside and outside the moving rubber skin', () =
   detail.update(transformed(positions))
   expected.forEach((value, i) => expect(points.array[i]).toBeCloseTo(value, 5))
   geometry.dispose()
+})
+
+it('starts broken faces without the selection glow', () => {
+  const { brick } = workpieceDefinitions
+  for (const material of fragmentMaterials(brick, brick.appearance!)) {
+    expect((material as MeshStandardMaterial).emissiveIntensity).toBe(0)
+  }
 })

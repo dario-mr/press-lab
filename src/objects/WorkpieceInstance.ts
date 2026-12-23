@@ -182,7 +182,11 @@ export class WorkpieceInstance {
   get physics() { return this.binding }
   get surface() { return this.renderSurface }
   get iceContact() { return this.definition.id === 'ice' ? this.impact : undefined }
-  get rindContact() { return !this.fragments && this.definition.id !== 'ice' ? this.impact : undefined }
+  get rindContact() {
+    const { definition } = this
+    const yields = definition.representation === 'rigid' && definition.material.fracture?.compressionBeforeSplit
+    return yields && !this.fragments ? this.impact : undefined
+  }
   get cracking() { return this.crackExtent }
   get fragments() { return this.rigidFragments }
 
@@ -263,6 +267,7 @@ export class WorkpieceInstance {
       physics.collider.setMass(definition.mass)
       physics.body.recomputeMassPropertiesFromColliders()
       this.currentDefinition = definition
+      this.cutDefinition = undefined
       if (this.rindContact) this.compressFruit(physics.collider)
       this.reposition(pose)
       return true
@@ -372,17 +377,24 @@ export class WorkpieceInstance {
     // A brief tap leaves no mark. Sustained compression opens seams and
     // permanently weakens the remaining section, even after unloading.
     const threshold = fracture.forceThreshold * (1 - 0.1 * this.crackExtent)
+    const settling = this.secondsAboveThreshold > 0
     this.secondsAboveThreshold = force >= threshold ? this.secondsAboveThreshold + dt : 0
     const previous = this.crackExtent
     const progress = this.secondsAboveThreshold / fracture.sustainedSeconds
     this.crackExtent = Math.min(1, Math.max(this.crackExtent, (progress - 0.15) / 0.85))
     // Keep the first crack anchored to the material through unloading and replay.
     if (definition.id === 'ice' && this.crackExtent > 0 && !this.impact) this.impact = contact?.()
-    if (progress < 1 && (!fracture.compressionBeforeSplit || this.crackExtent <= previous)) return
-
-    const impact = contact?.() ?? {
+    const touch = () => contact?.() ?? {
       head: 'flat', point: [0, 0, 0], rotation: new Quaternion().copy(physics.body.rotation()).invert().toArray(),
     } satisfies ToolContact
+    // A brick cracks where the load sets in, so the display can build its pieces before they come loose.
+    if (definition.id === 'brick' && progress > 0 && !settling) {
+      this.impact = touch()
+      this.cutDefinition = contactFracture(definition, this.impact)
+    }
+    if (progress < 1 && (!fracture.compressionBeforeSplit || this.crackExtent <= previous)) return
+
+    const impact = definition.id === 'brick' && this.impact || touch()
     if (progress < 1) {
       // The rind yields before rupture. Reduce the support height so
       // the ram can follow the indentation without losing the load.
@@ -390,7 +402,7 @@ export class WorkpieceInstance {
       this.compressFruit(physics.collider)
       return
     }
-    const cut = contactFracture(definition, impact)
+    const cut = this.cutDefinition ?? contactFracture(definition, impact)
     if (cut.representation !== 'rigid' || !cut.fracturePattern) throw new Error('Missing fracture geometry')
     const fragments = createFragments(this.world, physics.body, cut.fracturePattern, definition.material)
     this.impact = impact

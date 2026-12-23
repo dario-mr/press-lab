@@ -1,6 +1,6 @@
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { BackSide, type BufferGeometry, type Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
@@ -44,7 +44,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   const pattern = fractureDefinition.representation === 'rigid' ? fractureDefinition.fracturePattern : undefined
   const fragmentMaterial = useMemo(() => pattern ? fragmentMaterials(definition, appearance) : undefined,
     [pattern, definition, appearance])
-  // Build the batch once the physics step has resolved the contact geometry.
+  // Build the batch once the physics step has resolved the contact geometry. A brick's is known before it breaks.
   const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial),
     [fragmentMaterial, fractureDefinition])
   const lastDent = useRef<{ geometry: BufferGeometry, height: number } | undefined>(undefined)
@@ -56,11 +56,10 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
       dentFruit(geometry, contact, definition.dimensions.height / 2, height, definition.size?.factor ?? 1)
       lastDent.current = { geometry, height }
     }
-    if (workpiece.fragments && fractureDefinition === workpiece.fractureDefinition) display?.update(workpiece.fragments)
+    if (!display || fractureDefinition !== workpiece.fractureDefinition) return
+    if (workpiece.fragments) display.update(workpiece.fragments)
+    else if ('prepare' in display) display.prepare()
   })
-  const fragmentsShown = useRef(false)
-  const showingFragments = Boolean(fragments && display)
-  useLayoutEffect(() => { fragmentsShown.current = showingFragments }, [showingFragments])
   useEffect(() => () => geometry.dispose(), [geometry])
   useEffect(() => () => { for (const layer of materialLayers(material)) layer.dispose() }, [material])
   useEffect(() => () => { for (const layer of fragmentMaterial ?? []) layer.dispose() }, [fragmentMaterial])
@@ -71,18 +70,17 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     for (const layer of fragmentMaterial ?? []) layer.emissiveIntensity = selected ? 0.21 : 0
   }, [fragmentMaterial, selected])
 
-  if (fragments && display) return <primitive object={display.group} />
   const physics = workpiece.physics
-  if (physics?.kind !== 'rigid') return null
-
-  return (
-    <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'}
-      hold={() => workpiece.lifecycle === 'fractured' && !fragmentsShown.current} geometry={geometry}>
+  // Drawing the hidden pieces beside the whole object uploads them ahead of the break.
+  return <>
+    {display && <primitive object={display.group} />}
+    {!(fragments && display) && physics?.kind === 'rigid' && <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'}
+      hold={() => workpiece.lifecycle === 'fractured' && !(display && fractureDefinition === workpiece.fractureDefinition)} geometry={geometry}>
       <primitive attach="material" object={material} />
       {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={definition.id === 'crate' ? undefined : geometry} scale={1.028}>
         {definition.id === 'crate' && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
         <meshBasicMaterial color="#ffca52" side={BackSide} transparent={definition.id === 'glass'} toneMapped={false} />
       </mesh>}
-    </BodyMesh>
-  )
+    </BodyMesh>}
+  </>
 }

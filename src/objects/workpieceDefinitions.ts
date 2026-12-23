@@ -149,7 +149,7 @@ const definitions = Object.freeze({
     dimensions: brickSize,
     mass: 5.2,
     defaultPose: upright(brickSize.height / 2),
-    appearance: Object.freeze({ color: '#954d43', fractureColor: '#bc7865', metalness: 0, roughness: 0.91 }),
+    appearance: Object.freeze({ color: '#954d43', metalness: 0, roughness: 0.91 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run brick test' }), minGap: 0.025 }),
     geometry: 'cored-brick',
     collider: brickCollider,

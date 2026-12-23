@@ -71,7 +71,7 @@ export function createFragments(
         body.setAngularDamping(18)
       }
       created.push(body)
-      const clearance = hinged || intactDoll ? 1 : fragmentHullScale
+      const clearance = hinged || intactDoll ? 1 : material.fracture?.pieceScale ?? fragmentHullScale
       const hull = (part: FragmentGeometry) => new ConvexPolyhedron(
         Float32Array.from(part.vertices, coordinate => coordinate * clearance))
       const shape = geometry.disco === 'shell' ? discoShellCollider(geometry)

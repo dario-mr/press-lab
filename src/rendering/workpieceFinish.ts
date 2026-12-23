@@ -1,4 +1,5 @@
 import { applyLampFinish } from './bulb'
+import { applyClay } from './clay'
 import { applyGeodeRind } from './geodeRind'
 import { applyMugGlaze } from './mugGlaze'
 import { cartonFinish, cartonFragment, cartonPrint, cartonVertex } from './carton'
@@ -124,22 +125,6 @@ const finishes: Record<string, string> = {
     return vec4(0.68 + 0.26 * brush + 0.17 * temper + 0.2 * ground,
       0.00032 * brush, 0.20 * ground + 0.08 * brush, 0.0);
   `,
-  clayCore: /* glsl */ `
-    // Break up the fired clay at several scales in the original brick frame.
-    // Fade detail below pixel size so the grit stays quiet as shards move.
-    vec3 q = p * finishDimensions / finishScale;
-    float footprint = max(length(dFdx(q)), length(dFdy(q)));
-    float clay = grain(q * vec3(24.0, 61.0, 29.0)) - 0.5;
-    q += 0.008 * clay;
-    vec3 r = vec3(q.x + q.y, q.y - q.z, q.z - q.x);
-    float grit = (grain(r * 94.0) - 0.5) * (1.0 - smoothstep(0.004, 0.012, footprint));
-    float sand = (grain(q * 370.0) - 0.5) * (1.0 - smoothstep(0.0015, 0.005, footprint));
-    float dust = (grain(r * 585.0) - 0.5) * (1.0 - smoothstep(0.0007, 0.0025, footprint));
-    float pores = smoothstep(0.28, 0.55, -sand - 0.47 * grit + 0.32 * dust);
-    float shade = 0.68 + 0.09 * clay + 0.23 * grit + 0.39 * sand + 0.29 * dust - 0.16 * pores;
-    float relief = 0.0022 * grit + 0.0009 * sand + 0.00032 * dust - 0.00035 * pores;
-    return vec4(shade, relief, 0.04 * sand, 0.0);
-  `,
   concreteCore: /* glsl */ `
     // Photographed broken concrete (Poly Haven, CC0), a 1 m tile at the block's real scale,
     // projected along the break face's dominant rest-frame axis so the grit stays sharp.
@@ -163,8 +148,9 @@ const finishes: Record<string, string> = {
 }
 
 export function applyWorkpieceFinish(material: MeshStandardMaterial, definition: WorkpieceDefinition, fracture = false) {
-  const interiors: Record<string, string> = { melon: 'flesh', apple: 'appleCore', brick: 'clayCore', concrete: 'concreteCore', crate: 'crateBreak' }
+  const interiors: Record<string, string> = { melon: 'flesh', apple: 'appleCore', concrete: 'concreteCore', crate: 'crateBreak' }
   const name = fracture ? interiors[definition.id] ?? 'fracture' : definition.id
+  if (definition.id === 'brick') return applyClay(material, definition.size?.factor ?? 1, fracture)
   if (name === 'geode') return applyGeodeRind(material, definition.size?.factor ?? 1)
   if (name === 'bulb') return applyLampFinish(material, definition.dimensions)
   if (name === 'mug') return applyMugGlaze(material, definition.dimensions)

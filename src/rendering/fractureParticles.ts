@@ -17,8 +17,8 @@ interface Spray {
 
 const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
   brick: [
-    { kind: 'dust', count: 32, color: '#cf926c' },
-    { kind: 'chip', count: 42, color: '#b76440' },
+    { kind: 'dust', count: 32, color: '#b0705a' },
+    { kind: 'chip', count: 42, color: '#74301f' },
   ],
   tile: [
     { kind: 'dust', count: 18, color: '#ddd1bf' },

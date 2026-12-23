@@ -111,7 +111,8 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
     }
   }
 
-  let fractured = 0
+  // Pieces that broke, or whose coming crack is now known.
+  let changed = 0
   let singleLoad = 0
   for (const { piece, impulse, stress, support, shard, direct, collider } of loads.values()) {
     if (workpieces.size === 1) singleLoad += impulse / fixedStep
@@ -133,12 +134,13 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
         const rim = shard.geometry.parts[0].center
         if (tip.y <= rim.y && Math.hypot(tip.x, tip.z) < Math.hypot(rim.x, rim.z)) load = Math.max(load, controller.maxForce)
       }
-      if (piece.splitShard(shard, load, direct && controller.head !== 'flat')) fractured++
+      if (piece.splitShard(shard, load, direct && controller.head !== 'flat')) changed++
       continue
     }
+    const whole = piece.fractureDefinition
     piece.observeCompression(force, fixedStep, direct
       ? () => toolContact(trial, collider, piece.definition.size?.factor ?? 1) : undefined)
-    if (piece.fragments) fractured++
+    if (piece.fragments || piece.fractureDefinition !== whole) changed++
   }
-  return { singleLoad, fractured }
+  return { singleLoad, changed }
 }

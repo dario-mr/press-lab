@@ -54,7 +54,7 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
     layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
     const rock = definition.id === 'geode' && layer.name === 'Rock'
     const wood = definition.id === 'dolls' && layer.name === 'Linden'
-    if (!imported || rock || wood) applyWorkpieceFinish(layer, definition)
+    if (!imported || rock || wood || definition.id === 'brick') applyWorkpieceFinish(layer, definition)
   }
   return material
 }
@@ -67,12 +67,15 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
   if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')]
   if (definition.id === 'glass') return [bottleGlass(definition, 'wall'), bottleGlass(definition, 'edge')]
+  // The clay finish finds breaks by their depth below the skin.
+  if (definition.id === 'brick') return [breakMaterial(definition, appearance)]
   return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
 }
 
 function breakMaterial(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
   const broken = new MeshStandardMaterial({
-    color: appearance.fractureColor ?? appearance.color, metalness: 0, roughness: 0.93, emissive: '#ffc76d',
+    color: appearance.fractureColor ?? appearance.color, metalness: 0, roughness: 0.93,
+    emissive: '#ffc76d', emissiveIntensity: 0,
   })
   applyWorkpieceFinish(broken, definition, true)
   return broken

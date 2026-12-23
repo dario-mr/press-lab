@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import { createCuboidFracture } from '../src/objects/cuboidFracture'
 import { brickCoreSpans, brickSections } from '../src/objects/brickCores'
-import { contactFracture } from '../src/objects/contactFracture'
+import { contactFracture, type ToolContact } from '../src/objects/contactFracture'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 
@@ -91,6 +91,31 @@ function motion(body: RigidBody, origin: Vector3) {
     energy: (linear.dot(momentum) + angular.dot(spin)) / 2,
   }
 }
+
+it('fixes the crack where the load sets in, well before the brick breaks', () => {
+  const world = new World({ x: 0, y: 0, z: 0 })
+  try {
+    const workpiece = WorkpieceInstance.spawn(world, brick)
+    workpiece.activate()
+    const { forceThreshold, sustainedSeconds } = brick.material.fracture
+    const touch = (x: number) => (): ToolContact => ({ head: 'wedge', point: [x, 0.24, 0], rotation: [0, 0, 0, 1] })
+    expect(workpiece.fractureDefinition).toBe(brick)
+
+    workpiece.observeCompression(forceThreshold, fixedStep, touch(0.2))
+    const cut = workpiece.fractureDefinition
+    expect(workpiece.lifecycle).toBe('active')
+    expect(cut).toEqual(contactFracture(brick, touch(0.2)()))
+
+    // The contact drifts as the press squeezes. The prepared pieces must stay the ones that come loose.
+    for (let time = fixedStep; time < sustainedSeconds; time += fixedStep) workpiece.observeCompression(forceThreshold, fixedStep, touch(0.1))
+    expect(workpiece.lifecycle).toBe('fractured')
+    expect(workpiece.fractureDefinition).toBe(cut)
+
+    workpiece.dispose()
+  } finally {
+    world.free()
+  }
+})
 
 it('requires sustained force and transfers the moving brick’s mass and momentum to the fragments', () => {
   const world = new World({ x: 0, y: 0, z: 0 })

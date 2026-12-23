@@ -1,6 +1,6 @@
 # Catalogue remaster tracker
 
-**Next up — Cardboard box.** Integrated and awaiting crush review. The laptop follows. Follow the [remaster workflow](remastering-objects.md).
+**Next up — Laptop.** Audit the current model and prepare the Blender proposal. The concrete block follows. Follow the [remaster workflow](remastering-objects.md).
 
 The queue covers 18 of 25 catalogue objects. The seven newer examples are poker chips, piggy bank, geode, nesting dolls, magnetic balls, disco ball and ice cube. See the [new object tracker](crushable-objects.md) for their sources. The priorities and proposed checks below are starting points for the audit.
 
@@ -19,7 +19,7 @@ Update the active row from **Queued** to **Auditing**, **Model review**, **Integ
 | 9 | Wooden crate `crate` | Committed | Individual boards split | Align grain with each plank and inspect fasteners, end grain and splinters. |
 | 10 | Cardboard box `carton` | Committed | A box that dents and creases but never opens | Review the before and after views and the slow-motion crush. |
 | 11 | Laptop `laptop` | Queued | Screen and keyboard deck respond separately | Check hinge travel, screen cracking and exposed components during collapse. |
-| 12 | Clay brick `brick` | Queued | Open cores and rigid fragments | Compare fired clay, chipped edges and gritty fracture faces. |
+| 12 | Clay brick `brick` | Committed | Open cores and rigid fragments | Compare fired clay, chipped edges and gritty fracture faces. |
 | 13 | Concrete block `concrete` | Queued | Open cores and rough aggregate | Match aggregate scale across outer walls, cores and freshly broken faces. |
 | 14 | Ceramic tile `tile` | Queued | Thin plate snaps into shards | Check the glaze boundary and exposed backing on small shards. |
 | 15 | Sponge `sponge` | Queued | Slow recovery | Check pore scale and how pores close and reopen under compression. |
@@ -193,3 +193,33 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 - **What is approximated.** The crushed views bend the new model onto shapes saved from the game's own simulation, so they show reachable poses. Flaps and tape follow the cage and are visual. Nothing separates into its own body.
 - **Studio source.** Run `node scripts/preview/carton_poses.mjs`, then `SAMPLES=24 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/carton.py` from the repository root. Set `VIEWS` to render a subset. The [generator](../scripts/preview/carton.py), [shader](../scripts/preview/carton.osl) and [pose export](../scripts/preview/carton_poses.mjs) are original.
 - **Acceptance after approval.** At normal zoom the flaps, seam and board edge read at rest. Under each head, centred and offset, the box never opens. No gaps, flicker or inside-out board in the flattened pile. Compare the crush sound, rest, save, share and replay, and frame cost with one and several boxes.
+
+### 2026-12-23 — Clay brick (`brick`) · Model review
+
+**Approved on 2026-12-23.** Baseline `ee85036`. Open `.previews/brick/review.png` for the game beside the proposal and `details.png` for the inside and the other press heads. No runtime changes.
+
+- **Baseline.** Default size 1.08 × 0.48 × 0.63, mass 5.2, at the exact centre of the bed through a share link. 1440 × 940 at device scale 1.5, 0.60 m/s, 2,500 N, 1×. Double-click (866, 600) to focus, deselect, then orbit 95 px left and 60 px down. With `pnpm dev --port 5179`, run `node brickLinks.mjs` and `PORT=5179 node brickShots.mjs flat game-flat` in `.previews/`, then `node ../brickBoard.mjs` in `.previews/brick/`. Point, wedge and cylinder were captured the same way.
+- **Audit.** Keep the size, three bores, [colliders and cracks](../src/objects/brickCores.ts), rigid pieces and sounds. The old model was a CC BY Sketchfab download with knife-straight edges and dark wear painted on them. Broken faces are flat polygons in a paler pink than the skin, so the pile does not look like the same brick. The bores mostly stop reading once it breaks.
+- **References.** [BIA Technical Note 9](https://gobrick.com/media/file/9-manufacturing-of-brick.pdf) describes extruded brick with cores through the bed. [Gredmaier et al.](https://eprints.soton.ac.uk/186365/) describe dark reduced iron in the centre of fired bricks. Both were read through search summaries. No cored brick press footage was found. The 215 × 125 × 95 mm size is a design choice from the current proportions, chunkier than a standard brick.
+- **Proposal.** A red wire-cut brick with modelled chips, softened edges, sandy faces and faint kiln darkening. One solid clay field covers skin, chips, bores and breaks: a red rim follows every outer face around a slightly darker centre. Broken faces get real relief, and pieces beside a bore keep its curved wall.
+- **Simulated and approximated.** The pile uses the 80 pieces and resting poses saved from the game's flat-head crush. Relief, curved bore walls and thin edges are display geometry over the unchanged convex colliders, so they can overlap slightly. Loose grit stands for the existing chip and dust particles. The split along the bores is staged.
+- **Studio source.** Run `node scripts/preview/brick_poses.mjs`, then `SAMPLES=24 SCALE=70 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/brick.py` from the repository root. Set `VIEWS` to render a subset. The [generator](../scripts/preview/brick.py), [clay shader](../scripts/preview/brick.osl) and [pose export](../scripts/preview/brick_poses.mjs) are original, with no external assets.
+- **Acceptance after approval.** At normal zoom the brick reads red under the workshop lamps, and skin and breaks look like one material. Pause at the first split and after a second stroke under all four heads: no flat pink caps, and curved bore walls on neighbouring pieces. Grain stays fixed to each piece and quiet in motion. Piece counts, rest and sounds are unchanged. Compare the frame when it breaks with one and three bricks, since piece relief is built at runtime.
+
+### 2026-12-23 — Clay brick (`brick`) · Crush review
+
+**Integrated after model approval and committed.** Open `.previews/brick/comparison.png` and `heads.png` for matched game views before and after, `fixed.png` for the first integration beside this one, and `crush.mp4` for flat and wedge crushes at reduced speed with sound.
+
+- **Rejected first version.** The brick visibly shrank when it broke, and its noise-painted surface did not look like clay.
+- **Size.** Loose pieces were drawn at 94% like every other fractured object, and their relief removed more, so about 77% of the clay was left at the first split. Pieces are now drawn at full size and add up to 98–99% of the brick under every head. Their colliders are 98.5% of the piece (`pieceScale` in [materials](../src/objects/materials.ts)). In simulated crushes under the four heads this left pile heights close to before and everything came to rest, though a few pieces under the flat head scatter further.
+- **Model.** The [new model](../src/assets/models/brick.glb) has 8,787 triangles and replaces the Sketchfab download. Its [measurements](../src/assets/models/brick.json) also drive the breaks.
+- **Surface.** The [clay material](../src/rendering/clay.ts) projects photographed brick onto the rest frame, so it carries over when the brick breaks. Fired skin is darker and sandy. Fresh breaks are redder and matte, with sparse grog and a duller core.
+- **Textures.** [The generator](../scripts/preview/clay_textures.py) quilts seamless 250 mm tiles from brick faces, leaving out the mortar. Sources are CC0 maps from Poly Haven: [Red Brick 03](https://polyhaven.com/a/red_brick_03), [Red Brick](https://polyhaven.com/a/red_brick) and [Broken Brick Wall](https://polyhaven.com/a/broken_brick_wall). Set `SOURCES` to their folder to rebuild.
+- **Breaks.** The [display](../src/rendering/brick.ts) meshes each piece from one clay field, so chips, skin and curved bore walls carry over. Dust and chips match it.
+- **Hitch and flash.** The game used to freeze for about 0.1 s in the frame that broke a brick, with every broken face glowing pale yellow. The glow was the selection highlight at full strength for one frame, and affected most breakable objects. The freeze was the pieces being meshed. A brick now fixes its crack when the load sets in, at least 0.22 s before it breaks, and [workers](../src/rendering/brickWorker.ts) mesh the pieces in that time.
+- **Unchanged.** Intact size, mass and sounds. The crack pattern is the same for the same contact, but follows the contact when the load sets in instead of when the brick breaks.
+- **Checked in game.** All four heads, 0.7 times flat, 1.35 times cylinder, on its side under the wedge, placement, selection, a second stroke, saving and loading a broken brick, undo, and the frames across the first split.
+- **Tests.** [Brick tests](../tests/brick.test.ts) check that the pieces add up to the full brick, that every piece is closed, that later splits show exactly the loose pieces, and that prepared pieces stay hidden. [Fracture tests](../tests/brickFracture.test.ts) check that the crack is fixed early and kept. All 366 unit and 21 browser tests pass, the browser ones with two workers. With the default four, one or two sometimes fail, as in the original version.
+- **Cost.** Production build, 1440 × 940 at device scale 1. The worst frame through a break is 16.8 ms for one and for three bricks, in six runs each. It was 100–117 and 183–217 ms in the first integration, and 33 and 50 ms before the remaster. The model and textures are 1.53 MB, from 1.67 MB.
+- **Limitations.** Loading a scene with a broken brick, or crushing before the warm-up ends, still builds what is missing on the spot. Neighbouring pieces can overlap by a hair where they touch. The studio renders show the first design, not these textures.
+- **Export.** Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/brick.py -- --export`, then `pnpm bake`.

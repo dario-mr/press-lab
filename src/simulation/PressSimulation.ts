@@ -749,10 +749,10 @@ export class PressSimulation {
     this.updateReplay()
     this.steps++
     this.updateShellContacts()
-    const { singleLoad, fractured } = stepCompression(this.trial, this.events, this.substeps)
+    const { singleLoad, changed } = stepCompression(this.trial, this.events, this.substeps)
     this.debris.observe(this.workpieces.values(), this.press.command !== 'stop' || this.cycleActive)
     this.contactLoad = singleLoad
-    this.revision += fractured
+    this.revision += changed
     for (const workpiece of this.workpieces.values()) workpiece.updateBuckling()
     this.sounds.observeMotion(this.workpieces.values(), fixedStep)
 

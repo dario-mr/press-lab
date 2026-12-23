@@ -30,6 +30,8 @@ async function sandbox(page: Page) {
 
   async function drag(name: string, point: Point) {
     const tile = catalogue.getByRole('button', { name, exact: true })
+    // Each tile waits for its own model and textures.
+    await expect(tile).toBeEnabled()
     await tile.scrollIntoViewIfNeeded()
     const item = (await tile.boundingBox())!
     await page.mouse.move(item.x + item.width / 2, item.y + item.height / 2)

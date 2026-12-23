@@ -41,6 +41,8 @@ export interface RigidMaterial {
     readonly sustainedSeconds: number
     readonly compressionBeforeSplit?: number
     readonly fragmentFriction: number
+    /** Collision size of a loose piece. Defaults to `fragmentHullScale`. */
+    readonly pieceScale?: number
     readonly releaseRate?: number
     readonly upwardReleaseScale?: number
     readonly largePieceDamping?: number
@@ -95,7 +97,7 @@ export const rigidTestMaterial = rigid({ friction: 0.7 })
 export const firedClay = rigid({
   friction: 0.35,
   restitution: 0.02,
-  fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13, secondaryForce: 110, secondaryReleaseRate: 3 }),
+  fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13, pieceScale: 0.985, secondaryForce: 110, secondaryReleaseRate: 3 }),
 })
 
 export const foam = volumetric({
