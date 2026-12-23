@@ -81,6 +81,11 @@ export let rockNormal: Texture
 export let concreteBreakTexture: Texture
 export let clayMaps: Record<'skinColor' | 'skinNormal' | 'breakColor' | 'breakNormal', Texture>
 
+/** Whether the loaded model's vertex colours carry an alpha, which selects a different shader. */
+export function hasVertexAlpha(id: string) {
+  return assets.get(id)?.geometry.attributes.color?.itemSize === 4
+}
+
 export function hasImportedModel(id: string) {
   return id in sources
 }

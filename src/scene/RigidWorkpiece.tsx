@@ -1,13 +1,13 @@
 import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { BackSide, type BufferGeometry, type Mesh } from 'three'
+import type { BufferGeometry, Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
 import { IceMaterial } from '../rendering/ice'
 import { dentFruit } from '../rendering/fruitDent'
 import { fragmentBatches } from '../rendering/fractureDisplay'
-import { fragmentMaterials, materialLayers, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
+import { fragmentMaterials, materialLayers, outlines, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function BodyMesh({ body, active, hold, geometry, children }: {
   body: RigidBody
@@ -79,7 +79,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
       <primitive attach="material" object={material} />
       {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={definition.id === 'crate' ? undefined : geometry} scale={1.028}>
         {definition.id === 'crate' && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
-        <meshBasicMaterial color="#ffca52" side={BackSide} transparent={definition.id === 'glass'} toneMapped={false} />
+        <primitive attach="material" object={definition.id === 'glass' ? outlines.glass : outlines.rigid} />
       </mesh>}
     </BodyMesh>}
   </>

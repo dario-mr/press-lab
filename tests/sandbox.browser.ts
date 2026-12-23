@@ -164,6 +164,36 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720)
 })
 
+test('compiles every shader before it is needed', async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = Object.assign(window, { linked: 0, linkedAt: 0 })
+    const link = WebGL2RenderingContext.prototype.linkProgram
+    WebGL2RenderingContext.prototype.linkProgram = function (program) {
+      state.linked++
+      state.linkedAt = performance.now()
+      link.call(this, program)
+    }
+  })
+  const linked = () => page.evaluate(() => (window as unknown as { linked: number }).linked)
+  const { drop, clear } = await sandbox(page)
+  await page.waitForFunction(() => {
+    const { linked, linkedAt } = window as unknown as { linked: number; linkedAt: number }
+    return linked > 100 && performance.now() - linkedAt > 2000
+  }, undefined, { timeout: 30_000 })
+  const ready = await linked()
+  // The bottle refracts the others, which draws them with a second set of programs.
+  await drop('Bottle', [-0.7, 0, 0.3])
+  await drop('Brick', [0.6, 0, 0.4])
+  await drop('Geode', [0.5, 0, -0.5])
+  await page.keyboard.down('ArrowDown')
+  await page.waitForTimeout(4000)
+  await page.keyboard.up('ArrowDown')
+  await clear.click()
+  await expect(clear).toBeDisabled()
+  await page.waitForTimeout(500)
+  expect(await linked()).toBe(ready)
+})
+
 test('lifts a catalogue preview when only its edge overlaps another object', async ({ page }) => {
   const { drop, selection, project } = await sandbox(page)
   await drop('Brick', [0, 0, 0.4])

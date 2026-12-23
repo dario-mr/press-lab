@@ -1,0 +1,143 @@
+import {
+  BatchedMesh, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, HalfFloatType, InstancedMesh, Line, LineBasicMaterial,
+  Mesh, MeshBasicMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type MeshPhysicalMaterial, type Object3D, type Scene,
+  type WebGLRenderer,
+} from 'three'
+import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { prepareFractureModel } from './fractureDisplay'
+import type { ParticleDisplay } from './fractureParticles'
+import { hasImportedModel, hasVertexAlpha, loadWorkpieceAsset } from './workpieceAssets'
+import { fragmentMaterials, materialLayers, outlines, workpieceMaterial } from './workpieceVisual'
+
+// A zero-area triangle selects the same shader programs as a real shape without covering a pixel.
+function speck(vertexAlpha = false) {
+  const geometry = new BufferGeometry()
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['restPosition', 3]] as const) {
+    geometry.setAttribute(name, new BufferAttribute(new Float32Array(3 * size), size))
+  }
+  if (vertexAlpha) geometry.setAttribute('color', new BufferAttribute(new Float32Array(12), 4))
+  return geometry
+}
+
+const breakable = (definition: WorkpieceDefinition) =>
+  definition.representation === 'rigid' && !!definition.material.fracture && !!definition.appearance
+
+// One fragment batch per material of the piece.
+function fragmentStandIns(definition: WorkpieceDefinition) {
+  const geometry = speck(hasVertexAlpha(definition.id))
+  return fragmentMaterials(definition, definition.appearance!).map(material => {
+    const batch = new BatchedMesh(1, 3, 0, material)
+    batch.addInstance(batch.addGeometry(geometry))
+    batch.castShadow = batch.receiveShadow = true
+    return batch
+  })
+}
+
+// The whole piece, as placed and as the ghost that follows the pointer.
+function wholeStandIns(definition: WorkpieceDefinition) {
+  const geometry = speck(hasVertexAlpha(definition.id))
+  return [false, true].flatMap(ghost => materialLayers(workpieceMaterial(definition, ghost)))
+    .map(material => new Mesh(geometry, material))
+}
+
+function toolStandIns() {
+  // The same settings as the materials of TransformControls.
+  const gizmo = { depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false }
+  return [
+    ...Object.values(outlines).map(material => new Mesh(speck(), material)),
+    new Mesh(speck(), new MeshBasicMaterial({ ...gizmo, side: DoubleSide })),
+    new Line(speck(), new LineBasicMaterial(gizmo)),
+  ]
+}
+
+// Shadows need one program for each kind of mesh and side. The renderer looks for another only when
+// the kind changes from one mesh to the next, so the kinds alternate.
+function shadowStandIns() {
+  const front = new MeshBasicMaterial()
+  const double = new MeshBasicMaterial({ side: DoubleSide })
+  const batch = (material: Material) => {
+    const mesh = new BatchedMesh(1, 3, 0, material)
+    mesh.addInstance(mesh.addGeometry(speck()))
+    return mesh
+  }
+  const loose = new InstancedMesh(speck(), front, 1)
+  loose.setColorAt(0, new Color())
+  const casters = [batch(front), new Mesh(speck(), double), batch(double), new Mesh(speck(), front), loose]
+  for (const caster of casters) caster.castShadow = true
+  return casters
+}
+
+const nextTask = () => new Promise(resolve => setTimeout(resolve))
+
+/**
+ * Prepares what the first use of each catalogue piece would otherwise do mid-frame. Compiles the
+ * shader programs of whole pieces, ghosts, fragments, particle sprays and tools, including their
+ * shadow variants. The stand-in materials are never disposed, so the renderer keeps these programs
+ * even after every real piece using them is removed. Then prepares the models that fragments are
+ * cut from, one per task.
+ */
+export async function warmUp(
+  renderer: WebGLRenderer, scene: Scene, camera: Camera, particles: ParticleDisplay, cancelled: () => boolean,
+) {
+  // Glass, ice and PET refract an image of everything opaque, drawn without tone mapping by other programs.
+  const refracted = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
+
+  // Stay out of the scene while compiling, so no frame in between waits on an unfinished program.
+  async function compile(root: Object3D) {
+    const opaque = new Group()
+    root.traverse(object => {
+      if (!(object instanceof Mesh)) return
+      const seen = [object.material].flat().every((material: MeshPhysicalMaterial) => !material.transparent && !material.transmission)
+      // Listed without leaving its own parent.
+      if (seen) opaque.children.push(object)
+    })
+    const direct = renderer.compileAsync(root, camera, scene)
+    const { toneMapping } = renderer
+    const target = renderer.getRenderTarget()
+    renderer.toneMapping = NoToneMapping
+    renderer.setRenderTarget(refracted)
+    const behindGlass = renderer.compileAsync(opaque, camera, scene)
+    renderer.setRenderTarget(target)
+    renderer.toneMapping = toneMapping
+    await Promise.all([direct, behindGlass])
+  }
+
+  const tools = new Group().add(...toolStandIns())
+  particles.prepareWarmup()
+  await compile(tools)
+  await compile(particles.group)
+
+  const casters = new Group().add(...shadowStandIns())
+  const pieces: WorkpieceDefinition[] = []
+  // One piece at a time, so that anything needed sooner never waits behind a long queue.
+  for (const definition of workpieceCatalogue) {
+    const loaded = !hasImportedModel(definition.id) || await loadWorkpieceAsset(definition.id).then(() => true, () => false)
+    if (cancelled()) return
+    if (!loaded) continue
+    const standIns = new Group().add(...wholeStandIns(definition))
+    if (breakable(definition)) {
+      pieces.push(definition)
+      const fragments = fragmentStandIns(definition)
+      // The vortex that clears the scene draws each loose piece as its own mesh.
+      for (const { geometry, material } of fragments) standIns.add(new Mesh(geometry, material))
+      await compile(new Group().add(...fragments))
+      casters.add(...fragments)
+    }
+    await compile(standIns)
+    if (cancelled()) return
+  }
+  await compile(scene)
+  if (cancelled()) return
+  // Shadow depth programs compile only in a shadow pass.
+  scene.add(casters)
+  renderer.render(scene, camera)
+  scene.remove(casters)
+  for (const mesh of casters.children) if (mesh instanceof BatchedMesh || mesh instanceof InstancedMesh) mesh.dispose()
+  refracted.dispose()
+
+  for (const definition of pieces) {
+    await nextTask()
+    if (cancelled()) return
+    prepareFractureModel(definition)
+  }
+}

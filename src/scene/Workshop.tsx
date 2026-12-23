@@ -2,25 +2,19 @@ import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { PMREMGenerator, BufferAttribute, BackSide, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
+import { PMREMGenerator, BufferAttribute, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
 import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
 import { ParticleDisplay } from '../rendering/fractureParticles'
-import { warmUpFractures } from '../rendering/fractureWarmup'
+import { warmUp } from '../rendering/warmUp'
 import { BedFixture, HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
 import { homePosition, homeTarget, SandboxInteraction, type GizmoMode } from './SandboxInteraction'
 import { detailedSurface } from '../rendering/deformableDetail'
-import { materialLayers, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
-
-function expandSilhouette(shader: { vertexShader: string }) {
-  shader.vertexShader = shader.vertexShader.replace(
-    '#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.013;',
-  )
-}
+import { materialLayers, outlines, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function LightingAndFloor() {
   const { gl, scene, invalidate, size } = useThree()
@@ -98,7 +92,7 @@ function DeformableMesh({ surface, definition, selected }: {
       }}>
       <primitive attach="material" object={material} />
       {selected && <mesh geometry={geometry} raycast={() => null} frustumCulled={false} userData={{ outline: true }}>
-        <meshBasicMaterial color="#ffca52" side={BackSide} toneMapped={false} onBeforeCompile={expandSilhouette} />
+        <primitive attach="material" object={outlines.deformable} />
       </mesh>}
     </mesh>
   )
@@ -152,7 +146,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   useEffect(() => () => particles.dispose(), [particles])
   useEffect(() => {
     let cancelled = false
-    void warmUpFractures(gl, scene, camera, particles, () => cancelled)
+    void warmUp(gl, scene, camera, particles, () => cancelled)
     return () => { cancelled = true }
   }, [gl, scene, camera, particles])
   useFrame((_, delta) => {

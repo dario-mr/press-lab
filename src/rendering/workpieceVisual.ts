@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
+  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
 } from 'three'
 import type { WorkpieceAppearance, WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
@@ -9,6 +9,19 @@ import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { hasImportedModel, importedMaterials, rigidAssetGeometry } from './workpieceAssets'
+
+const outline = { color: '#ffca52', side: BackSide, toneMapped: false }
+/** Shared by every selected object. */
+export const outlines = {
+  rigid: new MeshBasicMaterial(outline),
+  glass: new MeshBasicMaterial({ ...outline, transparent: true }),
+  deformable: new MeshBasicMaterial(outline),
+}
+outlines.deformable.onBeforeCompile = shader => {
+  shader.vertexShader = shader.vertexShader.replace(
+    '#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.013;',
+  )
+}
 
 export function workpieceGeometry(
   positions: Float32Array, indices: Uint32Array | undefined, rest = positions,
