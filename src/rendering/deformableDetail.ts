@@ -131,7 +131,8 @@ export function detailedSurface(
     const detail = definition.id === 'shiba'
       ? bindRubberToy(geometry, rest, definition.dimensions.height)
       : bindSurfaceDetail(geometry, rest, indices, {
-          cap: geometry.userData.bottleCap, metal: definition.id === 'can', damage,
+          cap: geometry.userData.bottleCap, metal: definition.id === 'can',
+          blend: definition.id === 'can' || definition.id === 'bottle', damage,
         })
     detail.update(positions)
     return detail

@@ -120,16 +120,18 @@ export const springSteel = volumetric({
 }, 'mechanical')
 
 export const bottlePlastic = shell({
-  // Stiff, well-damped walls keep the bottle from sagging and swaying under its own weight.
-  edgeFrequency: 250,
+  // The moulded shell holds its shape standing or on its side. Like the can,
+  // it softens only once the press has folded it.
+  edgeFrequency: 600,
   edgeDampingRatio: 2.5,
-  bendFrequency: 100,
+  bendFrequency: 600,
   bendDampingRatio: 2.5,
-  neckReinforcement: Object.freeze({ start: 0.87, frequency: 400 }),
-  plasticity: Object.freeze({ yield: 0.09, creep: 5, limit: 0.24 }),
+  neckReinforcement: Object.freeze({ start: 0.86, frequency: 700 }),
+  plasticity: Object.freeze({ yield: 0.12, creep: 5, limit: 0.24 }),
+  buckling: Object.freeze({ strain: 0.06, edgeFrequency: 250, bendFrequency: 100, yield: 0.06 }),
   particleRadius: 0.008,
   friction: 0.8,
-  linearDamping: 1.5,
+  linearDamping: 2.5,
 })
 
 export const glazedCeramic = rigid({

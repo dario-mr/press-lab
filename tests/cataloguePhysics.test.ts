@@ -188,21 +188,28 @@ it.each([[0, 0], [0, 0.3], [-0.4, -0.2], [2.5, 1]])('keeps a light bulb placed a
   }
 })
 
-it('keeps the bottle in shape while it stands on the bed', () => {
-  const bottle = place('bottle')
+it.each([
+  { label: 'standing', angle: 0, limit: 0.004 },
+  { label: 'on its side', angle: Math.PI / 2, limit: 0.04 },
+])('keeps the bottle in shape $label on the bed', ({ angle, limit }) => {
+  const draft = simulation.beginCataloguePlacement('bottle')!
+  const orientation = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle)
+  const bottle = simulation.applyPlacement(draft, simulation.alignDraft(draft, { ...draft.initialPose, orientation }))!
+  for (let i = 0; i < 480; i++) simulation.advance(fixedStep)
   const { positions, restPositions } = bottle.surface!
-  const center = (values: Float32Array) => {
-    const sum = new Vector3()
-    for (let i = 0; i < values.length; i += 3) sum.add(new Vector3().fromArray(values, i))
-    return sum.divideScalar(values.length / 3)
-  }
-  const offset = center(positions).sub(center(restPositions))
+  // Compare spans between vertices, so rolling or sliding does not count as sagging.
+  const a = new Vector3()
+  const b = new Vector3()
+  const span = (values: Float32Array, i: number, j: number) => a.fromArray(values, i).distanceTo(b.fromArray(values, j))
   let deformation = 0
-  for (let i = 0; i < positions.length; i += 3) {
-    const moved = new Vector3().fromArray(positions, i).sub(offset)
-    deformation = Math.max(deformation, moved.distanceTo(new Vector3().fromArray(restPositions, i)))
+  for (let i = 0; i < positions.length; i += 9) {
+    for (let j = i + 9; j < positions.length; j += 9) {
+      deformation = Math.max(deformation, Math.abs(span(positions, i, j) - span(restPositions, i, j)))
+    }
   }
-  expect(deformation).toBeLessThan(0.03)
+  expect(deformation).toBeLessThan(limit * bottle.definition.dimensions.height)
+  expect(bottle.damage!.maxPlasticStrain).toBeLessThan(0.005)
+  expect(bottle.awake).toBe(false)
 })
 
 it('lowers the press manually past the clearance that protects a run', () => {

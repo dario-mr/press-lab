@@ -478,7 +478,7 @@ def bottle():
     neck, _ = material("Tamper ring", (0.013, 0.211, 0.339), 0.36)
 
     def closure(fold):
-        z = 4.62 if fold else 10.77
+        z = 3.72 if fold else 7.35
         start = set(bpy.context.scene.objects)
         # Neck, tamper band and thread finish move together.
         lathe(
@@ -534,6 +534,8 @@ def bottle():
             ob.location = (1.34 if fold else 0, 0, z)
 
     def section(a):
+        # A short, broad 500 ml body. Six shallow grip ribs leave the wall upright
+        # and the shoulder meets the unchanged neck finish.
         foot = (0.5 + 0.5 * cos(5 * a)) ** 1.55
         p = [
             (0, 0.39),
@@ -551,24 +553,25 @@ def bottle():
             (1.537, 0.803 - 0.032 * foot),
             (1.53, 0.877),
         ]
-        for i in range(10):
+        for i in range(6):
             for dz, r in [
                 (0.008, 1.529),
-                (0.085, 1.509),
-                (0.169, 1.424),
-                (0.206, 1.407),
-                (0.246, 1.424),
-                (0.324, 1.504),
+                (0.085, 1.514),
+                (0.169, 1.462),
+                (0.206, 1.452),
+                (0.246, 1.462),
+                (0.324, 1.511),
                 (0.4, 1.53),
                 (0.495, 1.542),
                 (0.64, 1.544),
                 (0.711, 1.537),
             ]:
-                h = 0.879 + i * 0.735 + dz
-                wave = 0.102 * sin(3 * a + 0.48 * i) * sin(pi * (h - 0.88) / 7.35)
-                p.append((r + 0.012 * sin(2 * a + 0.5 * i), h + wave))
+                h = 0.879 + i * 0.68 + dz * 0.925
+                wave = 0.05 * sin(3 * a + 0.48 * i) * sin(pi * (h - 0.88) / 4.08)
+                p.append((r, h + wave))
         p.extend(
-            [
+            (r, 4.97 + (h - 8.243) * 0.938)
+            for r, h in [
                 (1.511, 8.243),
                 (1.436, 8.314),
                 (1.429, 8.367),
@@ -586,21 +589,21 @@ def bottle():
                 (0.559, 10.63),
             ]
         )
-        return p
+        return [(r + 0.111 * max(0, r - 0.56), h) for r, h in p]
 
     def shell(fold):
-        ob = turn("Stretch blow moulding", section, pet, 60 if runtime else 160)
+        ob = turn("Stretch blow moulding", section, pet, 80 if runtime else 160)
         if fold:
             for v in ob.data.vertices:
                 x, y, h = v.co
                 a = atan2(y, x)
-                t = max(0, (h - 0.66) / 9.97)
+                t = max(0, (h - 0.66) / 6.55)
                 if t <= 0:
                     continue
                 roof = max(0, (t - 0.73) / 0.27)
                 envelope = min(1, t * 8, (1 - t) * 6)
                 phase = (
-                    t * 6.38 + 0.175 * cos(3 * a - 3 * t) + 0.18 * sin(2 * a + 6 * t)
+                    t * 4.2 + 0.175 * cos(3 * a - 3 * t) + 0.18 * sin(2 * a + 6 * t)
                 )
                 ridge = 2 * abs(2 * (phase % 1) - 1) - 1
                 width = 1 + envelope * (
@@ -614,7 +617,7 @@ def bottle():
                     shift + x * width * (1 - 0.19 * roof),
                     y * width,
                     0.66
-                    + t * 3.84
+                    + t * 2.94
                     - 0.58 * x * roof
                     + envelope
                     * (
@@ -637,11 +640,11 @@ def bottle():
     shell(False)
     if runtime:
         return export_shell("plastic-bottle.glb")
-    shot("studio", 730, 1200, (0, 0, 5.75), 14.45, 0.13)
-    shot("detail", 940, 780, (0, 0, 9.84), 5.18, 0.24)
+    shot("studio", 730, 1000, (0, 0, 4.05), 10.4, 0.13)
+    shot("detail", 940, 780, (0, 0, 6.42), 5.18, 0.24)
     hide_models()
     shell(True)
-    shot("broken", 1010, 920, (0, 0, 2.52), 7.28, 0.49)
+    shot("broken", 1010, 920, (0, 0, 2.1), 7.28, 0.49)
 
 
 if model == "bottle":

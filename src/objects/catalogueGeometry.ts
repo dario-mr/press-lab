@@ -87,15 +87,15 @@ function spongeSurface({ width, height, depth }: WorkpieceDefinition['dimensions
   return mesh
 }
 
-export const bottleHeight = 1.24
+export const bottleHeight = 1.08
 // Widest diameter of the simulated shell.
-export const bottleDiameter = 0.329
+export const bottleDiameter = 0.44
 export const bottleSegments = 18
 const bottleProfile = [
-  [0, 0.28], [0.045, 0.311], [0.135, 0.32], [0.23, 0.305],
-  [0.34, 0.317], [0.47, 0.302], [0.60, 0.312], [0.73, 0.302],
-  [0.85, 0.315], [0.97, 0.26], [1.08, 0.165], [1.15, 0.106],
-  [1.195, 0.106], [1.212, 0.118], [bottleHeight, 0.116],
+  [0, 0.28], [0.05, 0.312], [0.12, 0.322], [0.2, 0.312],
+  [0.3, 0.32], [0.41, 0.312], [0.51, 0.32], [0.6, 0.316],
+  [0.7, 0.322], [0.8, 0.276], [0.87, 0.17], [0.93, 0.112],
+  [0.99, 0.112], [1.01, 0.13], [bottleHeight, 0.128],
 ]
 
 export function bottleSurface() {
@@ -105,7 +105,7 @@ export function bottleSurface() {
   for (const [ring, [y, radius]] of bottleProfile.entries()) {
     for (let segment = 0; segment < segments; segment++) {
       const t = segment / segments * 2 * Math.PI
-      const imperfection = ring < 10 ? 0.006 * Math.sin(3 * t + 0.8 * ring) : 0
+      const imperfection = ring < 10 ? 0.004 * Math.sin(3 * t + 0.8 * ring) : 0
       const radialDistance = (radius + imperfection) * bottleDiameter / 0.652
       vertices.push(radialDistance * Math.cos(t), y, radialDistance * Math.sin(t))
       const a = ring * segments + segment

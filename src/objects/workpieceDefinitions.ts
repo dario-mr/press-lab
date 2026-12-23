@@ -190,7 +190,7 @@ const definitions = Object.freeze({
     mass: 0.61,
     defaultPose: upright(bottlePlastic.material.particleRadius + 0.008),
     appearance: Object.freeze({ color: '#528cce', metalness: 0.04, roughness: 0.29, doubleSided: true }),
-    press: Object.freeze({ cycle: Object.freeze({ label: 'Run bottle test' }), minGap: 0.44 }),
+    press: Object.freeze({ cycle: Object.freeze({ label: 'Run bottle test' }), minGap: 0.38 }),
     geometry: bottleSurface,
     ...bottlePlastic,
     selfContacts: true,

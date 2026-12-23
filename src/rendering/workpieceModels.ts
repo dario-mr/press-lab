@@ -98,7 +98,9 @@ function updateCageFrame(face: CageFace, points: ArrayLike<number>) {
 
 export function bindSurfaceDetail(
   geometry: BufferGeometry, vertices: ArrayLike<number>, faces: ArrayLike<number>,
-  { cap, metal, damage }: { cap?: BottleCapRange; metal?: boolean; damage?: Float32Array } = {},
+  { cap, metal, blend = metal, damage }: {
+    cap?: BottleCapRange; metal?: boolean; blend?: boolean; damage?: Float32Array
+  } = {},
 ) {
   const updateCap = cap && bindBottleCap(geometry, vertices, cap)
   const position = geometry.attributes.position
@@ -124,10 +126,10 @@ export function bindSurfaceDetail(
   }
 
   const tree = buildCageTree(cage.slice())
-  // The polished can makes even small jumps in the rotation of adjacent
-  // solver triangles visible. Blend frames within a fraction of the can width
+  // Polished metal and clear PET make even small jumps in the rotation of adjacent
+  // solver triangles visible. Blend frames within a fraction of the object width
   // in rest space, so the two sides of a deep fold never pick each other up.
-  const radiusSq = metal ? (tree.bounds.getSize(new Vector3()).x * 0.1) ** 2 : 0
+  const radiusSq = blend ? (tree.bounds.getSize(new Vector3()).x * 0.1) ** 2 : 0
   const candidates: CageFace[] = []
   const distances: number[] = []
   let nearestDistance = Infinity
