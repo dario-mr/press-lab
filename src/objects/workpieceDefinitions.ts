@@ -14,7 +14,7 @@ import { geodeCollider, geodeSize } from './geode'
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, mirrorShell, platedMagnet, pine, rind, firedClay, foam, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
 } from './materials'
 
@@ -56,7 +56,6 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly representation: 'volumetric'
     readonly geometry: { readonly latticeSpacing: number } & (
       | { readonly shape: 'sphere'; readonly radius: number; readonly detail: number }
-      | { readonly shape: 'rounded-box' }
       | { readonly shape: 'spring-cage' }
       | { readonly shape: 'shiba' }
     )
@@ -88,7 +87,6 @@ function upright(y: number): WorkpiecePose {
 const ballDiameter = 0.9
 const blockSize = Object.freeze({ width: 0.78, height: 0.72, depth: 0.78 })
 const brickSize = Object.freeze({ width: 1.08, height: 0.48, depth: 0.63 })
-const spongeSize = Object.freeze({ width: 0.91, height: 0.2275, depth: 0.6083 })
 const tileSize = Object.freeze({ width: 0.96, height: 0.1, depth: 0.96 })
 
 const glassSize = Object.freeze({ width: 0.53, height: 1.29, depth: 0.53 })
@@ -154,19 +152,6 @@ const definitions = Object.freeze({
     geometry: 'cored-brick',
     collider: brickCollider,
     ...firedClay,
-  }),
-  sponge: Object.freeze({
-    id: 'sponge',
-    name: 'Sponge',
-    description: 'Soft foam that compresses easily and slowly regains its shape.',
-    category: 'elastomers',
-    dimensions: spongeSize,
-    mass: 0.27,
-    defaultPose: upright(spongeSize.height / 2 + foam.material.particleRadius + 0.008),
-    appearance: Object.freeze({ color: '#e5ad35', metalness: 0, roughness: 0.94 }),
-    press: Object.freeze({ cycle: Object.freeze({ label: 'Run sponge test' }), minGap: 0.105 }),
-    geometry: Object.freeze({ shape: 'rounded-box', latticeSpacing: 0.115 }),
-    ...foam,
   }),
   spring: Object.freeze({
     id: 'spring',

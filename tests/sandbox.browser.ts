@@ -265,7 +265,7 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
   const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
   for (const [label, name] of [
     ['Can', 'Aluminium can'], ['Ball', 'Rubber sphere'], ['Brick', 'Clay brick'],
-    ['Sponge', 'Sponge'], ['Spring', 'Spring'], ['Bottle', 'Bottle'], ['Tile', 'Ceramic tile'],
+    ['Spring', 'Spring'], ['Bottle', 'Bottle'], ['Tile', 'Ceramic tile'],
     ['Glass', 'Glass bottle'], ['Crate', 'Wooden crate'], ['Box', 'Cardboard box'],
     ['Melon', 'Watermelon'], ['Egg', 'Egg'], ['Bulb', 'Light bulb'], ['Mug', 'Ceramic mug'],
     ['Apple', 'Apple'], ['Laptop', 'Laptop'], ['Block', 'Concrete block'], ['Shiba', 'Rubber Shiba'], ['Piggy bank', 'Piggy bank'], ['Geode', 'Geode'],
@@ -275,22 +275,6 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024)
     await drop(label, [0, 0, 0.45])
     await expect(selection.getByText(name, { exact: true })).toBeVisible()
-    if (name === 'Sponge') {
-      const greenPixels = await tile.locator('img').evaluate((img: HTMLImageElement) => {
-        const canvas = document.createElement('canvas')
-        canvas.width = img.naturalWidth
-        canvas.height = img.naturalHeight
-        const context = canvas.getContext('2d')!
-        context.drawImage(img, 0, 0)
-        const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
-        let count = 0
-        for (let i = 0; i < data.length; i += 4) {
-          if (data[i + 3] > 200 && data[i + 1] > data[i] * 1.15 && data[i + 1] > data[i + 2] * 1.12) count++
-        }
-        return count
-      })
-      expect(greenPixels).toBeGreaterThan(30)
-    }
     await expect(selection.getByRole('button', { name: 'Move' })).toBeEnabled()
     await expect(selection.getByRole('button', { name: 'Rotate' })).toBeEnabled()
     await selection.getByRole('button', { name: 'Delete' }).click()
@@ -317,13 +301,13 @@ test('a slow tile does not delay placing other models', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Tile', exact: true })).toBeEnabled()
 })
 
-test('marks only the sponge unavailable if its GLB fails to load', async ({ page }) => {
-  await page.route(/\/sponge(?:-[^/]+)?\.glb$/, (route) => route.abort())
+test('marks only the Shiba unavailable if its GLB fails to load', async ({ page }) => {
+  await page.route(/\/shiba(?:-[^/]+)?\.glb$/, (route) => route.abort())
   const { drop, selection } = await sandbox(page)
   const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
-  const sponge = catalogue.getByRole('button', { name: 'Sponge unavailable', exact: true })
-  await expect(sponge).toBeDisabled()
-  await expect(sponge.locator('img')).toHaveCount(0)
+  const shiba = catalogue.getByRole('button', { name: 'Shiba unavailable', exact: true })
+  await expect(shiba).toBeDisabled()
+  await expect(shiba.locator('img')).toHaveCount(0)
   await drop('Brick', [0, 0, 0.4])
   await expect(selection.getByText('Clay brick', { exact: true })).toBeVisible()
 })
@@ -498,7 +482,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(25)
+      expect(tiles).toHaveLength(24)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {

@@ -124,10 +124,9 @@ function surfaceShots(event: Heard): Shot[] {
       return event.material === 'can'
       ? [{ group: 'can-crush', gain: 0.9, rate: [0.85, 1.1] }]
       : [{ group: 'bottle-crunch', gain: 0.51, rate: [0.94, 1.18] }]
-    // A dry sponge is effectively silent while it compresses.
     case 'squish':
       if (event.material === 'shiba') return [{ group: 'rubber-squeak', gain: 0.38, rate: [1.08, 1.32] }]
-      return event.material === 'ball' ? [{ group: 'rubber-squeak', gain: 0.45, rate: [0.9, 1.2] }] : []
+      return [{ group: 'rubber-squeak', gain: 0.45, rate: [0.9, 1.2] }]
     case 'spring': return [{ group: 'spring-boing', gain: 0.35, rate: [0.8, 1.1] }]
     case 'place': {
       if (event.material === 'chips') return [{ group: 'poker-stack', gain: 0.78, cooldown: 0.1 }]
@@ -184,5 +183,4 @@ const impactShots: Record<WorkpieceId, Shot> = {
   ball: { group: 'ball-bounce', gain: 0.7, rate: [0.9, 1.1] },
   spring: { group: 'spring-boing', gain: 0.4, rate: [1.2, 1.5] },
   shiba: { group: 'ball-bounce', gain: 0.46, rate: [0.85, 1.04] },
-  sponge: { group: 'ball-bounce', gain: 0.2, rate: [0.55, 0.65] },
 }

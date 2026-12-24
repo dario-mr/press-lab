@@ -40,11 +40,11 @@ it('carries the spring geometry with its moving skin', () => {
   }
 })
 
-it('deforms a textured sponge mesh with the simulation surface and preserves its UVs', () => {
-  const definition = workpieceDefinitions.sponge
-  const { width, height, depth } = definition.dimensions
+it('deforms a textured mesh with the simulation surface and preserves its UVs', () => {
+  const definition = workpieceDefinitions.ball
+  const { height } = definition.dimensions
   const draft = createPlacementDraft(definition, definition.defaultPose)
-  const geometry = new BoxGeometry(width, height, depth, 3, 3, 3)
+  const geometry = new SphereGeometry(height / 2, 24, 12)
   try {
     const uvs = geometry.attributes.uv.array.slice()
     const detail = bindSurfaceDetail(geometry, draft.positions, draft.indices!)

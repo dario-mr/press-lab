@@ -47,7 +47,7 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
 
 it('offers the crushable objects in catalogue order', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice',
+    'can', 'ball', 'brick', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice',
   ])
 })
 
@@ -92,11 +92,6 @@ function expectRebound({ initial, loaded, recovered }: ReturnType<typeof runCycl
   expect(recovered).toBeGreaterThan(initial * 0.9)
   expect(recovered).toBeLessThan(initial * 1.07)
 }
-
-it('compresses and rebounds over consecutive sponge cycles', () => {
-  const sponge = place('sponge')
-  for (let cycle = 0; cycle < 2; cycle++) expectRebound(runCycle(sponge))
-})
 
 it('buckles the bottle, then recovers some length and keeps permanent strain', () => {
   const bottle = place('bottle')

@@ -194,7 +194,7 @@ it('lifts moved workpieces over overlapping supports while keeping their horizon
   expect(simulation.validateDraft(draft, bed)).toBe(true)
 })
 
-it.each(['brick', 'ball', 'can', 'sponge'] as const)('resizes a %s in place with matching physics and support', (id) => {
+it.each(['brick', 'ball', 'can'] as const)('resizes a %s in place with matching physics and support', (id) => {
   const instance = simulation.spawn(id, { x: 0, z: 0.35 })!
   run(120)
   const original = instance.definition
@@ -231,7 +231,7 @@ it('rejects a resize into another object and preserves the resized size when dup
   expect(simulation.workpieces.get(neighbor.id)).toBe(neighbor)
 })
 
-it.each(['brick', 'ball', 'can', 'sponge', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice'] as const)('places catalogue %s models at their default scale', (id) => {
+it.each(['brick', 'ball', 'can', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice'] as const)('places catalogue %s models at their default scale', (id) => {
   const scale = id === 'can' ? 0.65 : 0.75
   const reference = simulation.spawn(id)!
   const referenceHeight = occupiedBounds(reference).getSize(new Vector3()).y

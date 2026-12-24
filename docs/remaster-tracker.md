@@ -2,7 +2,7 @@
 
 **Next — Laptop.** Audit the current model and prepare its proposal. Follow the [remaster workflow](remastering-objects.md).
 
-The queue covers 18 of 25 catalogue objects. The seven newer examples are poker chips, piggy bank, geode, nesting dolls, magnetic balls, disco ball and ice cube. See the [new object tracker](crushable-objects.md) for their sources. The priorities and proposed checks below are starting points for the audit.
+The queue covers 17 of 24 catalogue objects. The seven newer examples are poker chips, piggy bank, geode, nesting dolls, magnetic balls, disco ball and ice cube. See the [new object tracker](crushable-objects.md) for their sources. The priorities and proposed checks below are starting points for the audit.
 
 Update the active row from **Queued** to **Auditing**, **Model review**, **Integrating**, **Crush review** and **Committed**. Use **Retained** if review confirms the existing object needs no changes. Move the next action above forward at each handoff. Keep detailed notes below the table.
 
@@ -22,10 +22,9 @@ Update the active row from **Queued** to **Auditing**, **Model review**, **Integ
 | 12 | Clay brick `brick` | Committed | Open cores and rigid fragments | Compare fired clay, chipped edges and gritty fracture faces. |
 | 13 | Concrete block `concrete` | Committed | Open cores and rough aggregate | Match aggregate scale across outer walls, cores and freshly broken faces. |
 | 14 | Ceramic tile `tile` | Committed | Thin plate snaps into shards | Check the glaze boundary and exposed backing on small shards. |
-| 15 | Sponge `sponge` | Queued | Slow recovery | Check pore scale and how pores close and reopen under compression. |
-| 16 | Rubber Shiba `shiba` | Queued | Springy recovery | Check the sculpt, surface finish and facial detail at maximum squash. |
-| 17 | Spring `spring` | Queued | Stores energy and rebounds | Inspect metal highlights, coil contact and clipping through release. |
-| 18 | Rubber sphere `ball` | Committed | Returns to a sphere | Check subtle surface texture, contact patch and stretch during recovery. |
+| 15 | Rubber Shiba `shiba` | Queued | Springy recovery | Check the sculpt, surface finish and facial detail at maximum squash. |
+| 16 | Spring `spring` | Queued | Stores energy and rebounds | Inspect metal highlights, coil contact and clipping through release. |
+| 17 | Rubber sphere `ball` | Committed | Returns to a sphere | Check subtle surface texture, contact patch and stretch during recovery. |
 
 ## Review notes
 
@@ -217,7 +216,7 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 - **Textures.** [The generator](../scripts/preview/clay_textures.py) quilts seamless 250 mm tiles from brick faces, leaving out the mortar. Sources are CC0 maps from Poly Haven: [Red Brick 03](https://polyhaven.com/a/red_brick_03), [Red Brick](https://polyhaven.com/a/red_brick) and [Broken Brick Wall](https://polyhaven.com/a/broken_brick_wall). Set `SOURCES` to their folder to rebuild.
 - **Breaks.** The [display](../src/rendering/pieces.ts) meshes each piece from one clay field, so chips, skin and curved bore walls carry over. Dust and chips match it.
 - **Hitch and flash.** The game used to freeze for about 0.1 s in the frame that broke a brick, with every broken face glowing pale yellow. The glow was the selection highlight at full strength for one frame, and affected most breakable objects. The freeze was the pieces being meshed. A brick now fixes its crack when the load sets in, at least 0.22 s before it breaks, and [workers](../src/rendering/pieceWorker.ts) mesh the pieces in that time.
-- **Shaders.** The [warm-up](../src/rendering/warmUp.ts) covered only break and particle shaders, so placing, selecting and clearing objects compiled more. It now covers all 25 objects, whole, dragged and broken, plus the outlines, gizmo and shadows. Placing, crushing, undoing and clearing each object, and using every press head and fixture, compile nothing further.
+- **Shaders.** The [warm-up](../src/rendering/warmUp.ts) covered only break and particle shaders, so placing, selecting and clearing objects compiled more. It now covers every object, whole, dragged and broken, plus the outlines, gizmo and shadows. Placing, crushing, undoing and clearing each object, and using every press head and fixture, compile nothing further.
 - **Unchanged.** Intact size, mass and sounds. The crack pattern is the same for the same contact, but follows the contact when the load sets in instead of when the brick breaks.
 - **Checked in game.** All four heads, 0.7 times flat, 1.35 times cylinder, on its side under the wedge, placement, selection, a second stroke, saving and loading a broken brick, undo, and the frames across the first split.
 - **Tests.** [Brick tests](../tests/masonry.test.ts) check that the pieces add up to the full brick, that every piece is closed, that later splits show exactly the loose pieces, and that prepared pieces stay hidden. [Fracture tests](../tests/brickFracture.test.ts) check that the crack is fixed early and kept. A [browser test](../tests/sandbox.browser.ts) fails if any shader compiles after the warm-up. All 366 unit and 22 browser tests pass, the browser ones with two workers. With the default four, one or two sometimes fail, as in the original version.

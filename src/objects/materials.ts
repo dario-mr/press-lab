@@ -105,16 +105,6 @@ export const firedClay = rigid({
   fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13, pieceScale: 0.985, secondaryForce: 110, secondaryReleaseRate: 3 }),
 })
 
-export const foam = volumetric({
-  edgeFrequency: 20,
-  edgeDampingRatio: 1.6,
-  youngModulus: 6200,
-  poissonRatio: 0.12,
-  elasticDampingRatio: 2,
-  particleRadius: 0.012,
-  linearDamping: 2.4,
-})
-
 export const springSteel = volumetric({
   // The coil's rate, not steel's: the cylinder stands in for the whole spring and must not bulge.
   edgeFrequency: 20,

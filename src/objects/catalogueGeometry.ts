@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, Vector3 } from 'three'
+import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
@@ -10,7 +10,7 @@ export function volumeSurface({ geometry, dimensions }: Extract<WorkpieceDefinit
     sphere.deleteAttribute('uv')
     return mergeVertices(sphere)
   }
-  return geometry.shape === 'spring-cage' ? springCageSurface(dimensions) : spongeSurface(dimensions)
+  return springCageSurface(dimensions)
 }
 
 // Closed cross sections in the GLB's coordinates, from curled tail to nose.
@@ -73,24 +73,6 @@ function subdivide(positions: number[], indices: number[]) {
     faces.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
   }
   return faces
-}
-
-function spongeSurface({ width, height, depth }: WorkpieceDefinition['dimensions']) {
-  const mesh = new BoxGeometry(width, height, depth, 8, 8, 8)
-  const radius = Math.min(width, height, depth) * 0.13
-  const corner = new Vector3(width / 2 - radius, height / 2 - radius, depth / 2 - radius)
-  const minimum = corner.clone().negate()
-  const position = mesh.attributes.position
-  const point = new Vector3()
-  const inside = new Vector3()
-  for (let i = 0; i < position.count; i++) {
-    point.fromBufferAttribute(position, i)
-    inside.copy(point).clamp(minimum, corner)
-    point.sub(inside).setLength(radius).add(inside)
-    position.setXYZ(i, point.x, point.y, point.z)
-  }
-  mesh.computeVertexNormals()
-  return mesh
 }
 
 export const bottleHeight = 1.08
