@@ -1,6 +1,6 @@
 # Catalogue remaster tracker
 
-**Next — Laptop.** Audit the current model and prepare its proposal. Follow the [remaster workflow](remastering-objects.md).
+**Next — Laptop.** Review the crush below, then commit it. Follow the [remaster workflow](remastering-objects.md).
 
 The queue covers 17 of 24 catalogue objects. The seven newer examples are poker chips, piggy bank, geode, nesting dolls, magnetic balls, disco ball and ice cube. See the [new object tracker](crushable-objects.md) for their sources. The priorities and proposed checks below are starting points for the audit.
 
@@ -18,7 +18,7 @@ Update the active row from **Queued** to **Auditing**, **Model review**, **Integ
 | 8 | Plastic bottle `bottle` | Committed | Cap stays rigid as the body creases | Check thin walls, moulded ribs and transparent folds under load. |
 | 9 | Wooden crate `crate` | Committed | Individual boards split | Align grain with each plank and inspect fasteners, end grain and splinters. |
 | 10 | Cardboard box `carton` | Committed | A box that dents and creases but never opens | Review the before and after views and the slow-motion crush. |
-| 11 | Laptop `laptop` | Queued | Screen and keyboard deck respond separately | Check hinge travel, screen cracking and exposed components during collapse. |
+| 11 | Laptop `laptop` | Crush review | Screen and keyboard deck respond separately | Check hinge travel, screen cracking and exposed components during collapse. |
 | 12 | Clay brick `brick` | Committed | Open cores and rigid fragments | Compare fired clay, chipped edges and gritty fracture faces. |
 | 13 | Concrete block `concrete` | Committed | Open cores and rough aggregate | Match aggregate scale across outer walls, cores and freshly broken faces. |
 | 14 | Ceramic tile `tile` | Committed | Thin plate snaps into shards | Check the glaze boundary and exposed backing on small shards. |
@@ -337,3 +337,23 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 - **Cost.** 1440 × 940 at device scale 1, two runs each, in the dev server. One apple stays at 16.8 ms in its worst frame with all four heads, from 50 ms before the remaster. The production build gave the same for the flat plate before the squeeze changed. Three breaking together drop one frame to 33 ms, from 67 ms. Objects touched together now work out their cracks [one per frame](../src/simulation/PressSimulation.ts). Blocking work at startup falls from about 1,150 to 770 ms. The model and flesh texture add 0.94 MB.
 - **Limitations.** Torn faces are coarser than in the render, to keep the break quick. The base is hollow only to look at: the apple still rests on a flat collider. An offset cylinder can push the apple aside without breaking it. The stalk never pushes back, and once folded flat it stays put.
 - **Export.** Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/apple.py -- --export`, then `pnpm bake`. For the study renders, run `node scripts/preview/apple_poses.mjs` first and leave out `-- --export`.
+
+### 2026-12-24 — Laptop (`laptop`) · Crush review
+
+**Integrated after model approval.** Baseline `7fdb48b`. Open `.previews/laptop/comparison.png` for matched game views, and `crush-flat.mp4` and `crush-point.mp4` for half-speed crushes side by side, before on the left. Their sound is from the new version. `review.png` and `details.png` show the approved renders.
+
+- **Why.** From the default camera the display washed out to white. The flat head cracked the display but left the keyboard half untouched, and cuts exposed a blank solid slab. The model was a 9.8 MB CC-BY MacBook with 112,625 triangles. It and its code paths are gone.
+- **Model.** An original graphite laptop with the Press Lab mark, modelled keys and a readable display. The [model](../src/assets/models/laptop.glb) holds the intact laptop, 12,900 triangles, and every broken piece, 95,088 in all. Its [pieces](../src/assets/models/laptop.json) list the collision hulls in the same order.
+- **Inside.** Four battery cells, a circuit board with heat pipes and cables, two fans and two speakers.
+- **Breaks.** Pieces are cut and bent in Blender, so nothing is cut during play. [Under the flat head](../src/objects/laptop.ts) the hinge yields, the display cracks and goes dead, its shell tears, then the case bursts over the parts. Narrow heads punch through the keyboard first, and the display cracks in one piece.
+- **Press travel.** The [flat head](../src/simulation/PressSimulation.ts) used to stop on the cracked display and never reached the case. It now goes down to the height of the inner parts.
+- **Moving and turning (first review).** The laptop jumped when it was picked up or turned. Both faults predate the remaster.
+  - *Dragging.* Held by its display, it leapt to the floor behind the bed, because the game followed the pointer past the bed. A dragged piece now stays on the bed or fixture while its own middle is [over it](../src/scene/SandboxInteraction.ts). This applies to every object.
+  - *Turning.* The game kept a plain box around the open laptop clear of the bed, so a tilt left it hanging up to 0.48 above. Eleven other objects, such as the melon, the glass bottle and the piggy bank, had the same fault. All rigid objects now use the [outline](../src/simulation/placement.ts) of their physics shape, which also stops a tilted object from being blocked by a press it does not touch.
+- **Sound and particles.** The hinge, the glass and the case each have their own sound, all from existing recordings. Glass sprays when the display cracks and sparks when the case bursts.
+- **Warm-up.** Nothing compiles after loading: a sweep through drag, drop, two crushes, undo and clear links no new shader. The [warm-up](../src/rendering/warmUp.ts) now also uploads the cracked display's texture, which first shows in the middle of a crush. Pieces of every laptop size share one set of meshes.
+- **Checked in game.** All four heads with two strokes, 0.5 times flat, 1.35 times cylinder, an offset flat head and cone, placement, selection, undo, redo, and saving, reloading and crushing a broken laptop again. In simulation, all four heads at six sizes and offsets open the case in the first stroke, lose no piece and fall silent.
+- **Tests.** The [laptop tests](../tests/laptop.test.ts) check that model and hulls share an order, that the stages follow each other in one centered or offset stroke, that the wreck comes to rest in silence, that only narrow heads split the case further. A [placement test](../tests/placement.test.ts) tilts every rigid object and measures the gap below it, and a [browser test](../tests/sandbox.browser.ts) drags the laptop by its display. The egg in the V-block sits where it did, but its test measured the corner of the box and now has the true depth. The old display-pivot and whole-panel tests are gone. All 427 unit and 23 browser tests pass, the browser ones with two workers.
+- **Cost.** 1440 × 940 at device scale 1, two runs each, in the dev server. The longest frame gap through a crush is 17 ms with the flat head, from 100 ms, and 33 ms with the cone, from 117 ms. Three laptops breaking together peak at 33 ms, from 250 ms. More pieces move afterwards, so the 95th percentile of main-thread work rises from about 3 to 5 ms for one laptop and from 4.5 to 9 ms for three. The model file is 3.9 MB, from 9.8 MB.
+- **Limitations.** The flat head hides the case burst until it rises. A second stroke in the same place changes little, because most pieces are already at their smallest. Up to nine pieces slide off the bed at full size or off centre, and more at larger sizes.
+- **Export.** Needs Blender 5.3.1 and `rsvg-convert`. Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/laptop.py -- --export`, then `pnpm bake`. Leave out `-- --export` for the study renders.

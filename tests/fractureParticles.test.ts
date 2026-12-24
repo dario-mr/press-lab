@@ -40,22 +40,21 @@ it.each([
   expect(advance(0)).toBe(0)
 })
 
-it('delays laptop glass and sparks until the display fails, then only emits local glass', () => {
+it('sprays laptop glass as the display cracks, then battery sparks as the case bursts', () => {
   const effects = new FractureParticles()
   const piece = simulation.spawn('laptop', { x: 0, z: 0 })!
   piece.observeCompression(1e5, 1)
   const advance = () => effects.advance(simulation.workpieces, simulation.plateY, fixedStep)
+  const kinds = () => new Set(effects.particles.map(p => p.kind))
   expect(advance()).toBe(0)
   simulation.move('lower')
   for (let i = 0; i < 700 && piece.fragments!.length === 2; i++) simulation.advance(fixedStep)
   expect(advance()).toBeGreaterThan(0)
-  expect(new Set(effects.particles.map(p => p.kind))).toEqual(new Set(['glass', 'spark']))
-  for (let i = 0; i < 140; i++) advance()
-  expect(advance()).toBe(0)
-  const shard = piece.fragments!.find(item => item.geometry.panel === 'screen' && item.geometry.children)!
-  expect(piece.splitShard(shard, 1e5)).toBe(true)
-  expect(advance()).toBe(2)
-  expect(effects.particles.every(p => p.kind === 'glass')).toBe(true)
+  expect(kinds()).toEqual(new Set(['glass']))
+  for (let i = 0; i < 700 && piece.fragments!.some(f => f.geometry.laptop === 'deck'); i++) simulation.advance(fixedStep)
+  for (let i = 0; i < 140; i++) effects.advance(new Map(), simulation.plateY, fixedStep)
+  expect(advance()).toBeGreaterThan(0)
+  expect(kinds()).toEqual(new Set(['glass', 'spark']))
   for (let i = 0; i < 140; i++) advance()
   expect(advance()).toBe(0)
 })

@@ -59,7 +59,8 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
       }
     }
     if (ghost) layer.setValues({ transparent: true, opacity: layer.opacity * 0.62, depthWrite: false })
-    layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
+    // A lit display keeps its own light.
+    if (!layer.emissiveMap) layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
     const rock = definition.id === 'geode' && layer.name === 'Rock'
     const wood = definition.id === 'dolls' && layer.name === 'Linden'
     if (!imported || rock || wood || isMasonry(definition)) applyWorkpieceFinish(layer, definition)

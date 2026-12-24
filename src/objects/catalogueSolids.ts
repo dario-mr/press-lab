@@ -1,6 +1,5 @@
 import { socketTop } from './bulb'
-import { Quaternion, Vector3 } from 'three'
-import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
+import { Vector3 } from 'three'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
 type Size = WorkpieceDefinition['dimensions']
@@ -152,42 +151,4 @@ export function mugHandle(size: Size, u: number, v: number, point: Vector3) {
     size.height * 0.027 + lift * (0.319 + radial) * size.depth,
     size.depth * tube * Math.sin(t),
   )
-}
-
-// The open MacBook has a 70-degree display. These dimensions and centres
-// are measured in the GLB frame, relative to its combined bounding box.
-export function laptopPanels({ width }: Size) {
-  const scale = width / 35.485
-  return [
-    { width, height: 1.425 * scale, depth: 24.751 * scale,
-      center: new Vector3(0, -11.177, 4.457).multiplyScalar(scale), rotation: new Quaternion() },
-    { width, height: 1.165 * scale, depth: 24.787 * scale,
-      center: new Vector3(0, 0.295, -12.13).multiplyScalar(scale),
-      rotation: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 69.85 * Math.PI / 180) },
-  ]
-}
-
-export function laptopPattern(size: Size, seed: number, cut: (panel: FragmentGeometry) => FragmentGeometry[], flat: boolean) {
-  return laptopPanels(size).map(({ center, rotation, ...panel }, index) => {
-    function place(cell: FragmentGeometry): FragmentGeometry {
-      const vertices = [...cell.vertices]
-      const point = new Vector3()
-      for (let i = 0; i < vertices.length; i += 3) {
-        point.fromArray(vertices, i).applyQuaternion(rotation).toArray(vertices, i)
-      }
-      return {
-        ...cell, vertices, panel: index === 0 ? 'deck' : 'screen',
-        center: new Vector3().copy(cell.center).applyQuaternion(rotation).add(center),
-        children: cell.children?.map(place),
-      }
-    }
-    // The hinge yields before either panel breaks. The metal deck tears
-    // into broad sections while the display can splinter further.
-    const [whole] = createCuboidFracture(panel, 1, 1)
-    const body = place(whole)
-    const children = flat
-      ? createCuboidFracture(panel, seed + index, index ? 12 : 3, [], index === 1).map(place)
-      : cut(body)
-    return { ...body, children }
-  })
 }

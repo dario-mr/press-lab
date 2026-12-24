@@ -2,7 +2,6 @@ import { Quaternion, Vector3 } from 'three'
 import { pressHeads, ramRadius, type PressHead } from '../simulation/pressHeads'
 import { brickSections, concreteCores, createCoredBrickFracture, joinSections } from './brickCores'
 import { bulbBase } from './bulb'
-import { laptopPattern } from './catalogueSolids'
 import { cratePattern, plankSplit, weakenPlank } from './crate'
 import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
 import { applePattern, cutProfilePattern, handlePieces, melonPattern, randomSequence, splitSolid } from './curvedFracture'
@@ -10,6 +9,7 @@ import { ballGrid } from './magneticBalls'
 import { discoPattern } from './discoBall'
 import { dollPattern } from './dolls'
 import { geodeHalves } from './geode'
+import { laptopPattern } from './laptop'
 import { bankCells } from './piggyBank'
 import { scaledWorkpiece, type WorkpieceDefinition } from './workpieceDefinitions'
 
@@ -181,7 +181,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
       case 'geode': return geodeHalves
       case 'piggy': return bankCells
       case 'chip': return []
-      case 'laptop': return laptopPattern(size, seed, solids, flat)
+      case 'laptop': return laptopPattern
       case 'sphere': case 'apple': {
         const fruit = geometry === 'sphere' ? melonPattern : applePattern
         return fruit(size, flat ? seed : undefined).flatMap(solids)
@@ -221,9 +221,6 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
     pattern = pattern.map(cell => crushMasonry(cell, definition.id === 'brick' ? 3 : 4))
   } else if (geometry === 'apple') {
     pattern = pattern.map(cell => ({ ...secondary(cell, 2), sliced: head === 'wedge' }))
-  } else if (geometry === 'laptop' && !flat) {
-    pattern = pattern.map(panel => panel.panel === 'screen'
-      ? { ...panel, children: panel.children?.map(child => secondary(child, 2)) } : panel)
   } else if (!flat && geometry === 'sphere') {
     pattern = pattern.map(cell => secondary(cell, 2))
   } else if (geometry === 'cuboid') {

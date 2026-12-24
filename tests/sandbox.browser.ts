@@ -624,6 +624,26 @@ test('keeps desktop panels inside the sidebar at laptop and desktop heights', as
   }
 })
 
+test('keeps a laptop on the bed when it is dragged by its display', async ({ page }) => {
+  const { canvas, selection, drop, project } = await sandbox(page)
+  await drop('Laptop', [0, 0, 0.25])
+  await page.waitForTimeout(800)
+  // The bed ends below this point, so the pointer looks past it at the floor.
+  const [x, y] = project([0, 0.6, -0.15])
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, y, { steps: 6 })
+  await expect(canvas).toHaveAttribute('data-placement', 'valid')
+  await page.mouse.up()
+  await expect(canvas).not.toHaveAttribute('data-placement')
+  await page.waitForTimeout(800)
+  // It is still there to be picked up, one step to the right.
+  await page.keyboard.press('Escape')
+  await expect(selection).toBeHidden()
+  await page.mouse.click(x + 40, y)
+  await expect(selection).toBeVisible()
+})
+
 test('turns a resting laptop using the horizontal rotation ring', async ({ page }) => {
   const { canvas, camera, selection, clear, drop, project } = await sandbox(page)
   await expect(page.getByRole('button', { name: 'Laptop', exact: true })).toBeEnabled()

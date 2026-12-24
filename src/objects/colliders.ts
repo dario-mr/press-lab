@@ -1,7 +1,7 @@
 import { Ball, Compound, ConvexPolyhedron, Cuboid, Cylinder, type Shape } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { brickSections, concreteCores } from './brickCores'
-import { glassProfile, laptopPanels, profiles } from './catalogueSolids'
+import { glassProfile, profiles } from './catalogueSolids'
 import { handlePieces } from './curvedFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
@@ -33,12 +33,6 @@ function sections(boxes: (Size & { center: Vector3 })[]) {
 
 export const brickCollider: Collider = size => sections(brickSections(size))
 export const concreteCollider: Collider = size => sections(brickSections(size, concreteCores))
-
-export const laptopCollider: Collider = size => {
-  const panels = laptopPanels(size)
-  return new Compound(panels.map(p => new Cuboid(p.width / 2, p.height / 2, p.depth / 2)),
-    panels.map(p => p.center), panels.map(p => p.rotation))
-}
 
 function profileHull(rings: typeof profiles.apple, { width, height, depth }: Size) {
   const vertices: number[] = []
@@ -100,4 +94,29 @@ export const glassCollider: Collider = size => {
     ]))))))
   const parts = [new Cylinder(half, width * glassProfile[0][1] / 2), profileHull(glassProfile.slice(2, shoulder + 1), size), ...walls]
   return new Compound(parts, parts.map((_, i) => ({ x: 0, y: i === 0 ? half - height / 2 : 0, z: 0 })), parts.map(() => identity))
+}
+
+const ring = (radius: number, y: number) => Array.from({ length: 32 }, (_, i) =>
+  new Vector3(Math.cos(i * Math.PI / 16) * radius, y, Math.sin(i * Math.PI / 16) * radius))
+
+/** Points on the outside of a solid that give its extent however it is turned. */
+export function outline(shape: Shape): Vector3[] {
+  if (shape instanceof Compound) {
+    return shape.shapes.flatMap((part, i) => {
+      const rotation = new Quaternion().copy(shape.rotations[i])
+      return outline(part).map(point => point.applyQuaternion(rotation).add(shape.positions[i]))
+    })
+  }
+  if (shape instanceof ConvexPolyhedron) {
+    return Array.from({ length: shape.vertices.length / 3 }, (_, i) => new Vector3().fromArray(shape.vertices, i * 3))
+  }
+  if (shape instanceof Cuboid) {
+    const { x, y, z } = shape.halfExtents
+    return [-x, x].flatMap(x => [-y, y].flatMap(y => [-z, z].map(z => new Vector3(x, y, z))))
+  }
+  if (shape instanceof Cylinder) return [-1, 1].flatMap(side => ring(shape.radius, side * shape.halfHeight))
+  if (shape instanceof Ball) {
+    return Array.from({ length: 17 }, (_, i) => ring(Math.sin(i * Math.PI / 16) * shape.radius, Math.cos(i * Math.PI / 16) * shape.radius)).flat()
+  }
+  throw new Error('This collider has no outline')
 }

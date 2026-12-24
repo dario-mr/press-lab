@@ -602,7 +602,7 @@ it.each(['egg', 'bulb', 'apple', 'mug', 'laptop', 'concrete'] as const)(
     if (id === 'laptop') {
       expect(piece.fragments).toHaveLength(2)
       simulation.move('lower')
-      for (let i = 0; i < 600 && piece.fragments!.length === 2; i++) simulation.advance(fixedStep)
+      for (let i = 0; i < 600; i++) simulation.advance(fixedStep)
       simulation.resetPress()
       for (let i = 0; i < 450; i++) simulation.advance(fixedStep)
     }
@@ -615,29 +615,6 @@ it.each(['egg', 'bulb', 'apple', 'mug', 'laptop', 'concrete'] as const)(
     simulation.remove(piece.id)
   },
 )
-
-it('pivots the laptop display under load before breaking it apart from the deck', () => {
-  const laptop = place('laptop')
-  simulation.move('lower')
-  for (let i = 0; i < 500 && !laptop.fragments; i++) simulation.advance(fixedStep)
-  expect(laptop.fragments).toHaveLength(2)
-  const [deck, lid] = laptop.fragments!
-  expect(deck.geometry.panel).toBe('deck')
-  expect(lid.geometry.panel).toBe('screen')
-  let travel = 0
-  for (let i = 0; i < 300 && laptop.fragments!.length === 2; i++) {
-    const base = new Quaternion().copy(deck.body.rotation())
-    travel = Math.max(travel, base.angleTo(new Quaternion().copy(lid.body.rotation())))
-    simulation.advance(fixedStep)
-  }
-  expect(travel).toBeGreaterThan(0.45)
-  expect(lid.body.isValid()).toBe(false)
-  expect(laptop.fragments).toContain(deck)
-  expect(laptop.fragments!.filter(shard => shard !== deck).every(shard => shard.geometry.panel === 'screen')).toBe(true)
-  expect(laptop.splitShard(deck, 100)).toBe(false)
-  expect(laptop.splitShard(deck, 1e5)).toBe(true)
-  expect(laptop.fragments!.filter(shard => shard.geometry.panel === 'deck')).toHaveLength(3)
-})
 
 it.each([0, 0.45])('settles an upright apple placed at x=%s and wakes it on contact', x => {
   const apple = simulation.spawn('apple', { x, z: 0 })!

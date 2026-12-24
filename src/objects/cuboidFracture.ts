@@ -12,7 +12,7 @@ export interface FragmentGeometry {
   readonly plank?: Plank
   /** Its faces so far come from a blade, so they are flat instead of torn. */
   readonly sliced?: boolean
-  readonly panel?: 'deck' | 'screen'
+  readonly laptop?: 'deck' | 'screen' | 'case' | 'key' | 'part'
   readonly center: Readonly<{ x: number; y: number; z: number }>
   readonly parts?: readonly FragmentGeometry[]
   readonly children?: readonly FragmentGeometry[]

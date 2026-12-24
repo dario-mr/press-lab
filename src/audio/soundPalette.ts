@@ -38,6 +38,9 @@ function surfaceShots(event: Heard): Shot[] {
         if (event.intensity < 0.16) return []
         return [{ group: 'glass-chip', gain: 0.34, rate: [0.92, 1.12], cooldown: 0.12 }]
       }
+      // Keys and shards rain down together. Let only the clear landings click.
+      if (event.material === 'laptop' && event.fragment) return event.intensity < 0.2 ? []
+        : [{ group: 'poker-clink', gain: 0.36, rate: [1.02, 1.36], cooldown: 0.09 }]
       // Many pieces land together. Keep the small wet splats behind the main split.
       if (['melon', 'apple'].includes(event.material) && event.fragment) {
         if (event.intensity < 0.2) return []
@@ -61,7 +64,10 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'glass-crunch', gain: 0.36, rate: [0.84, 1.08], cooldown: 0.14 },
       ]
       if (event.material === 'piggy') return [{ group: 'tile-break', gain: 0.34, duration: 0.06 }]
-      if (event.material === 'laptop' && !event.fragment) return []
+      if (event.material === 'laptop') return event.fragment ? [
+        { group: 'glass-crunch', gain: 0.72, rate: [0.94, 1.1], cooldown: 0.09 },
+        { group: 'tile-break', gain: 0.4, rate: [1.25, 1.45], duration: 0.075 },
+      ] : []
       if (event.material === 'mug' && event.fragment) return [
         { group: 'tile-break', gain: 0.31, rate: [1.01, 1.14], duration: 0.125, cooldown: 0.18 },
       ]
@@ -72,7 +78,7 @@ function surfaceShots(event: Heard): Shot[] {
       }
       if (['melon', 'apple'].includes(event.material)) return [{ group: 'melon-pulp', gain: 0.54, rate: [0.74, 0.94], cooldown: 0.14 }]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.6, duration: 0.11 }]
-      return [{ group: ['tile', 'glass', 'bulb', 'mug', 'laptop'].includes(event.material) ? 'tile-break' : 'brick-break',
+      return [{ group: ['tile', 'glass', 'bulb', 'mug'].includes(event.material) ? 'tile-break' : 'brick-break',
       gain: 0.6, rate: [1.25, 1.45], duration: 0.075 }]
     case 'fracture':
       if (event.material === 'ice') return [{ group: 'ice-break', gain: 0.92, rate: [0.94, 1.09] }]
@@ -102,7 +108,12 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'glass-shatter', gain: 0.68, rate: [1.29, 1.37], delay: 0.016 },
       ]
       if (event.material === 'mug') return [{ group: 'ceramic-smash', gain: 0.93, rate: [0.89, 0.95] }]
-      if (event.material === 'laptop') return [{ group: 'tile-break', gain: 0.85 }, { group: 'can-crush', gain: 0.4, delay: 0.06 }]
+      // The case tears, then its keys scatter.
+      if (event.material === 'laptop') return [
+        { group: 'can-crush', gain: 0.8, rate: [0.78, 0.88] },
+        { group: 'tile-break', gain: 0.5 },
+        { group: 'poker-scatter', gain: 0.5, rate: [1.08, 1.2], delay: 0.07 },
+      ]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.97, rate: [0.84, 1] }]
       if (event.material === 'apple') return [
         { group: 'melon-split', gain: 0.85, rate: [1.24, 1.38], duration: 0.38 },

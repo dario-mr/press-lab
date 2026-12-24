@@ -3,6 +3,7 @@ import { EventQueue, type World } from '@dimforge/rapier3d-compat'
 import { SimulationClock } from './SimulationClock'
 import { DebrisMonitor } from './DebrisMonitor'
 import { PressCycle } from './PressCycle'
+import { laptopFlatGap } from '../objects/laptop'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceDefinitions, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, occupiedBounds, type Placement } from './placement'
@@ -641,13 +642,15 @@ export class PressSimulation {
         if (definition.representation !== 'rigid' || !definition.material.fracture) continue
         const { min, max } = occupiedBounds(piece)
         // A narrow tool can reach a low surface inside the object's bounds,
-        // such as the laptop deck or the floor of a cup.
-        const reachesFloor = (definition.geometry === 'laptop' || definition.geometry === 'mug') && this.press.head !== 'flat'
+        // such as the floor of a cup. A laptop's display gives way to its low deck under any head.
+        const reachesFloor = definition.geometry === 'laptop' || (definition.geometry === 'mug' && this.press.head !== 'flat')
         // Shards of a thin plate lie flat, even if another stands on edge or fell to the floor.
         const flatShards = piece.fragments && definition.dimensions.height < closedGap * 1.5
         if ((!reachesFloor && !flatShards && (max.y > closedGap * 1.5 || min.y < -0.01)) || max.y < 0 || min.x > plateHalfWidth || max.x < -plateHalfWidth ||
             min.z > 1 || max.z < -1) continue
-        gap = Math.min(gap, definition.press?.minGap ?? closedGap)
+        const lowest = definition.geometry === 'laptop' && this.press.head === 'flat'
+          ? laptopFlatGap * (definition.size?.factor ?? 1) : definition.press?.minGap
+        gap = Math.min(gap, lowest ?? closedGap)
       }
       this.press.setTravelLimits(gap, this.press.maxGap)
     }

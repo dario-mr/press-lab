@@ -13,12 +13,12 @@ const tolerance = 1e-6
  */
 export function fragmentDisplayGeometry(
   model: BufferGeometry, fragment: FragmentGeometry, dimensions: WorkpieceDefinition['dimensions'], capMaterial: number,
-  interiorOnly = false, blocks?: TriangleBlocks,
+  blocks?: TriangleBlocks,
 ): BufferGeometry {
   if (fragment.parts) {
     const sections = fragment.parts.map(part => {
       const offset = new Vector3().copy(part.center).sub(fragment.center).multiplyScalar(fragmentHullScale)
-      return fragmentDisplayGeometry(model, part, dimensions, capMaterial, interiorOnly, blocks)
+      return fragmentDisplayGeometry(model, part, dimensions, capMaterial, blocks)
         .translate(offset.x, offset.y, offset.z)
     })
     const merged = mergeGeometries(sections)
@@ -38,7 +38,7 @@ export function fragmentDisplayGeometry(
   const planes: Plane[] = []
   const caps: Vector3[] = []
   const normals: Vector3[] = []
-  for (let i = interiorOnly ? fragment.exteriorIndexCount : 0; i < indices.length; i += 3) {
+  for (let i = 0; i < indices.length; i += 3) {
     const triangle = new Triangle(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]])
     const plane = triangle.getPlane(new Plane())
     const { normal, constant } = plane
@@ -52,9 +52,7 @@ export function fragmentDisplayGeometry(
     normals.push(normal, normal, normal)
   }
 
-  // Imported skins can extend beyond the collision profile. Only the interior
-  // planes constrain their surface, even where the panels meet at the hinge.
-  const bounds = interiorOnly ? undefined : new Box3().setFromPoints(points).expandByScalar(tolerance)
+  const bounds = new Box3().setFromPoints(points).expandByScalar(tolerance)
   const clipped = clipGeometry(model, planes, bounds, blocks)
   const surfaceCount = clipped.attributes.position.count
   const count = surfaceCount + caps.length
@@ -75,12 +73,11 @@ export function fragmentDisplayGeometry(
   // Move into the body frame. Match collision clearance so adjacent shards remain
   // distinguishable even when a flat plate pins them in their original arrangement.
   // Normals keep their direction under both, so only positions change.
-  const scale = fragment.panel && !planes.length ? 1 : fragmentHullScale
   const positions = geometry.attributes.position.array
   for (let i = 0; i < positions.length; i += 3) {
-    positions[i] = (positions[i] - center.x) * scale
-    positions[i + 1] = (positions[i + 1] - center.y) * scale
-    positions[i + 2] = (positions[i + 2] - center.z) * scale
+    positions[i] = (positions[i] - center.x) * fragmentHullScale
+    positions[i + 1] = (positions[i + 1] - center.y) * fragmentHullScale
+    positions[i + 2] = (positions[i + 2] - center.z) * fragmentHullScale
   }
   return geometry
 }

@@ -142,7 +142,7 @@ export const splitSolid: Split<FragmentGeometry> = (cell, normal, distance) => {
   // Skip grazing cuts and non-convex sections that cannot form a closed cap.
   if (!(Math.min(a.volume, b.volume) > Math.max(0.000002, cell.volume * 0.035)
     && Math.abs(a.volume + b.volume - cell.volume) < cell.volume * 1e-5)) return
-  return [{ ...a, panel: cell.panel }, { ...b, panel: cell.panel }]
+  return [a, b]
 }
 
 // Start with a solid rind. Scattered seeds produce both skin pieces and

@@ -1,4 +1,6 @@
+import { Cylinder } from '@dimforge/rapier3d-compat'
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
+import { outline } from '../objects/colliders'
 import { fragmentHullScale } from '../objects/cuboidFracture'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
@@ -8,6 +10,20 @@ export type Placement = { stackOn: number } | { x: number; z: number }
 
 const clearance = 0.024
 const step = 0.025
+
+const outlines = new WeakMap<WorkpieceDefinition, readonly Vector3[]>()
+
+/** The outside of an intact rigid object, about its own origin. */
+export function rigidOutline(definition: Extract<WorkpieceDefinition, { representation: 'rigid' }>) {
+  const known = outlines.get(definition)
+  if (known) return known
+  const { geometry, dimensions } = definition
+  // The boxes of a chip stop short of its round rim, and an apple's stalk stands clear of its collider.
+  const points = outline(geometry === 'chip' ? new Cylinder(dimensions.height / 2, dimensions.width / 2) : definition.collider(dimensions))
+  if (geometry === 'apple') points.push(new Vector3(0, dimensions.height / 2, 0))
+  outlines.set(definition, points)
+  return points
+}
 
 export function occupiedBounds(workpiece: WorkpieceInstance) {
   const box = new Box3()
@@ -26,18 +42,11 @@ export function occupiedBounds(workpiece: WorkpieceInstance) {
   } else if (workpiece.surface) {
     box.setFromArray(workpiece.surface.positions)
   } else {
-    const pose = workpiece.pose
-    if (!pose) return box
-    const { width, height, depth } = workpiece.definition.dimensions
+    const { pose, definition } = workpiece
+    if (!pose || definition.representation !== 'rigid') return box
     const rotation = new Quaternion().copy(pose.orientation)
     const point = new Vector3()
-    for (const x of [-width / 2, width / 2]) {
-      for (const y of [-height / 2, height / 2]) {
-        for (const z of [-depth / 2, depth / 2]) {
-          box.expandByPoint(point.set(x, y, z).applyQuaternion(rotation).add(pose.position))
-        }
-      }
-    }
+    for (const corner of rigidOutline(definition)) box.expandByPoint(point.copy(corner).applyQuaternion(rotation).add(pose.position))
   }
   return box
 }

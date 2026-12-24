@@ -107,7 +107,8 @@ export class SoundMonitor {
         if (count > (previous ?? 0)) {
           const position = positionOf(workpiece)
           if (id === 'laptop' && count === 2) this.emit({ kind: 'buckle', material: id, intensity: 0.66, position })
-          else if (!previous || (id === 'laptop' && previous === 2)) {
+          // The case holds most of a laptop's parts, and its burst is the main break. The glass only cracks.
+          else if (!previous || (id === 'laptop' && count - previous > 30)) {
             this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4), position })
           } else this.emit({ kind: 'crack', material: id, intensity: 0.55, fragment: true, position })
           this.fragmentCounts.set(workpiece, count)

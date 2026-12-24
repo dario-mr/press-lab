@@ -10,11 +10,12 @@ import { dollSize, outerPieceCount, splinters } from '../objects/dolls'
 import dollsUrl from '../assets/models/dolls.glb?url'
 import { geodeChunks, geodeSize } from '../objects/geode'
 import geodeUrl from '../assets/models/geode.glb?url'
+import { laptopPattern, laptopPieces, laptopSize } from '../objects/laptop'
 import { bankCells, bankSize } from '../objects/piggyBank'
 import bankUrl from '../assets/models/piggy-bank.glb?url'
 import chipUrl from '../assets/models/chip.glb?url'
 import appleUrl from '../assets/models/apple.glb?url'
-import laptopUrl from '../assets/models/macbook.glb?url'
+import laptopUrl from '../assets/models/laptop.glb?url'
 import concreteUrl from '../assets/models/concrete.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
 import rockNormalUrl from '../assets/textures/geode-normal.webp'
@@ -150,7 +151,7 @@ function precutAsset(
   return { geometry, materials, pieces, size: new Vector3(width, height, depth) }
 }
 
-export function precutPieces(id: 'disco' | 'dolls' | 'geode' | 'piggy') {
+export function precutPieces(id: 'disco' | 'dolls' | 'geode' | 'laptop' | 'piggy') {
   return getAsset(id).pieces!
 }
 
@@ -160,12 +161,13 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
   if (url === discoUrl) return precutAsset(scene, discoPieces, discoSize, () => true)
   if (url === dollsUrl) return precutAsset(scene, splinters, dollSize, (_, index) => index < outerPieceCount)
   if (url === bankUrl) return precutAsset(scene, bankCells, bankSize, name => name !== 'Break')
+  // The two intact halves; everything after them is a torn or inner part.
+  if (url === laptopUrl) return precutAsset(scene, laptopPieces, laptopSize, (_, index) => laptopPattern.includes(laptopPieces[index]))
   if (url === geodeUrl) return precutAsset(scene, geodeChunks, geodeSize, name => name === 'Rock')
   const parts: BufferGeometry[] = []
   const materials: MeshStandardMaterial[] = []
   let cap: BottleCapRange | undefined
   let vertexCount = 0
-  let screenStart: number | undefined
   scene.traverse((object) => {
     if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return
     const part = object.geometry.clone().applyMatrix4(object.matrixWorld)
@@ -173,24 +175,6 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
     // Tangents would not follow the deforming surface; normal maps fall back to derivatives.
     part.deleteAttribute('tangent')
     if (!part.hasAttribute('normal')) part.computeVertexNormals()
-    if (url === laptopUrl) {
-      // Each GLB assembly becomes a consecutive range of material groups.
-      if (object.parent?.parent?.name === 'VCQqxpxkUlzqcJI_62') screenStart ??= parts.length
-      // Only the aluminium normal map uses a second UV set. Keep the
-      // attribute layout identical across the keyboard and lid meshes.
-      for (const name of Object.keys(part.attributes)) {
-        if (!['position', 'normal', 'uv', 'uv1'].includes(name)) part.deleteAttribute(name)
-      }
-      if (!part.hasAttribute('uv1')) part.setAttribute('uv1', part.attributes.uv)
-      // The app controls emissive colour for selection. Keep the display
-      // image visible through the diffuse map even when unselected.
-      if (object.material.emissiveMap) {
-        object.material.map = object.material.emissiveMap
-        object.material.emissiveMap = null
-        object.material.color.set(0xffffff)
-        object.material.metalness = 0
-      }
-    }
     const count = part.attributes.position.count
     if (object.material.name === capMaterial) cap = { start: vertexCount, count }
     vertexCount += count
@@ -201,10 +185,6 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
   const geometry = parts.length === 1 ? parts[0] : mergeGeometries(parts, true)
   if (parts.length > 1) for (const part of parts) part.dispose()
   if (!geometry) throw new Error('The model has no compatible mesh.')
-  if (url === laptopUrl) {
-    if (!screenStart) throw new Error('Missing MacBook display assembly')
-    geometry.userData.screenStart = screenStart
-  }
   if (cap) geometry.userData.bottleCap = cap
   geometry.computeBoundingBox()
   const size = geometry.boundingBox!.getSize(new Vector3())

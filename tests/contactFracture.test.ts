@@ -123,7 +123,7 @@ it.each(['brick', 'concrete'] as const)('keeps the connected webs of a %s togeth
   }
 })
 
-it.each(['point', 'wedge', 'cylinder'] as const)('lets the %s hit the laptop deck without first crushing the display', head => {
+it.each(['point', 'wedge', 'cylinder'] as const)('lets the %s tear the laptop deck, which cracks the display in one piece', head => {
   const sim = new PressSimulation('empty')
   try {
     sim.setHead(head)
@@ -131,8 +131,11 @@ it.each(['point', 'wedge', 'cylinder'] as const)('lets the %s hit the laptop dec
     for (let i = 0; i < 120; i++) sim.advance(fixedStep)
     sim.move('lower')
     for (let i = 0; i < 900 && (laptop.fragments?.length ?? 0) <= 2; i++) sim.advance(fixedStep)
-    expect(laptop.fragments!.filter(f => f.geometry.panel === 'deck').length).toBeGreaterThan(1)
-    expect(laptop.fragments!.filter(f => f.geometry.panel === 'screen')).toHaveLength(1)
+    const kinds = (kind: string) => laptop.fragments!.filter(f => f.geometry.laptop === kind)
+    expect(kinds('deck')).toHaveLength(0)
+    expect(kinds('case').length).toBeGreaterThan(5)
+    // The shell keeps its parts to shed while it stays whole.
+    expect(kinds('screen').filter(f => f.geometry.children)).toHaveLength(1)
   } finally {
     sim.dispose()
   }

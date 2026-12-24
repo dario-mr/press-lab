@@ -35,13 +35,4 @@ it('preserves material ranges and vertex data when skipping and copying blocks a
       expect(actual.attributes[name].array).toEqual(attribute.array)
     }
   }
-
-  // A whole laptop panel selects a subset of the cached model's groups.
-  mesh.groups = mesh.groups.slice(1)
-  const panel = clipGeometry(mesh, [], undefined, blocks)
-  expect(panel.groups).toEqual([
-    { start: 0, count: count - 123, materialIndex: 2 },
-    { start: count - 123, count: 6, materialIndex: 7 },
-  ])
-  expect(panel.attributes.position.array).toEqual(mesh.attributes.position.array.slice(117 * 3))
 })

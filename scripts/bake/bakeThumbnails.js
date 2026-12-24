@@ -48,7 +48,7 @@ export async function bakeThumbnails() {
             part.dispose()
           }
         }
-        for (const material of materialLayers(mesh.material)) material.emissiveIntensity = 0
+        for (const material of materialLayers(mesh.material)) if (!material.emissiveMap) material.emissiveIntensity = 0
         // With no workshop behind the bottle, tint the transparent cutout
         // instead of refracting the empty thumbnail canvas.
         if (definition.id === 'bottle') {
@@ -64,7 +64,7 @@ export async function bakeThumbnails() {
         // See more of the painted glaze and avoid a direct reflection of the rim light.
         scene.environment = ['bottle', 'glass', 'laptop', 'magnets', 'disco', 'ice'].includes(definition.id) ? studio.texture : null
         const softLight = definition.id === 'ice'
-        rim.intensity = softLight || definition.id === 'tile' ? 0.35 : 2
+        rim.intensity = softLight || ['tile', 'laptop'].includes(definition.id) ? 0.35 : 2
         // Masonry, the ball and the apple are tuned for the brighter workshop lamps.
         key.intensity = softLight ? 1.6 : isMasonry(definition) || ['ball', 'apple'].includes(definition.id) ? 7 : 3.2
         const direction = definition.id === 'chips' ? new Vector3(0.75, 1.1, 1).normalize()

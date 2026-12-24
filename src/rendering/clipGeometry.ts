@@ -203,10 +203,7 @@ export function clipGeometry(source: BufferGeometry, planes: readonly Plane[], b
   function clipRange(start: number, count: number) {
     const first = outputs[0].count
     const end = start + count
-    if (!planes.length && !bounds) {
-      // Intact laptop panels only select material groups.
-      copyRange(start, count)
-    } else if (blocks?.geometry === geometry) {
+    if (blocks?.geometry === geometry) {
       blocks.visit(start, end, bounds, planes, clipTriangle, copyRange)
     } else {
       for (let i = start; i < end; i += 3) clipTriangle(i)

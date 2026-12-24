@@ -3,7 +3,7 @@ import { canDiameter, canHeight, canSurface } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
 import { cartonSize, cartonSurface } from './catalogueSolids'
 import {
-  chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, glassCollider, laptopCollider, mugCollider, profileCollider,
+  chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, glassCollider, mugCollider, profileCollider,
   type Collider,
 } from './colliders'
 import { crateCollider, crateSize } from './crate'
@@ -11,6 +11,7 @@ import { discoCollider, discoSize } from './discoBall'
 import { magnetSize } from './magneticBalls'
 import { dollCollider, dollSize } from './dolls'
 import { geodeCollider, geodeSize } from './geode'
+import { laptopCollider, laptopSize } from './laptop'
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
@@ -100,7 +101,6 @@ const eggClearance = (eggSize.width * Math.sin(eggTilt) - eggSize.height * Math.
 const bulbSize = Object.freeze({ width: 0.54, height: 0.9, depth: 0.54 })
 const mugSize = Object.freeze({ width: 0.99, height: 0.84, depth: 0.75 })
 const appleSize = Object.freeze({ width: 0.76, height: 0.78, depth: 0.76 })
-const laptopSize = Object.freeze({ width: 1.38, height: 0.925, depth: 1.309 })
 const concreteSize = Object.freeze({ width: 1.12, height: 0.56, depth: 0.56 })
 const chipSize = Object.freeze({ width: 0.78, height: 0.066, depth: 0.78 })
 const iceSize = Object.freeze({ width: 0.84, height: 0.84, depth: 0.84 })
@@ -289,9 +289,9 @@ const definitions = Object.freeze({
   }),
   laptop: Object.freeze({
     id: 'laptop', name: 'Laptop', catalogueName: 'Laptop',
-    description: 'An open laptop with a glass display and aluminium keyboard deck.',
+    description: 'An open laptop with a glass display, and batteries, a circuit board and fans under its keys.',
     category: 'electronics', dimensions: laptopSize, mass: 2.7,
-    appearance: { color: '#8f9daa', fractureColor: '#242635', metalness: 0.55, roughness: 0.29 },
+    appearance: { color: '#7d8188', metalness: 0.95, roughness: 0.36 },
     defaultPose: upright(laptopSize.height / 2),
     ...electronics,
     geometry: 'laptop',

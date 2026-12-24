@@ -5,7 +5,7 @@ import { rigidDisplayGeometry } from './workpieceVisual'
 
 // Every crush cuts a new pattern from the same display model, so keep the model,
 // with plain float attributes and triangle bounds, for each piece and size.
-const models = new Map<string, { model: BufferGeometry; blocks: TriangleBlocks; screenStart?: number }>()
+const models = new Map<string, { model: BufferGeometry; blocks: TriangleBlocks }>()
 
 export function cuttableModel(definition: WorkpieceDefinition) {
   const { width, height, depth } = definition.dimensions
@@ -23,7 +23,7 @@ export function cuttableModel(definition: WorkpieceDefinition) {
     for (let i = 0; i < count * itemSize; i++) values[i] = attribute.getComponent(Math.floor(i / itemSize), i % itemSize)
     model.setAttribute(name, new BufferAttribute(values, itemSize))
   }
-  prepared = { model, blocks: new TriangleBlocks(model), screenStart: geometry.userData.screenStart }
+  prepared = { model, blocks: new TriangleBlocks(model) }
   if (model !== geometry) geometry.dispose()
   models.set(key, prepared)
   return prepared

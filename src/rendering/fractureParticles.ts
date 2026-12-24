@@ -152,16 +152,18 @@ export class FractureParticles {
       if (!palette || !current || previous === current) continue
       this.seen.set(piece, current)
       const laptop = piece.definition.id === 'laptop'
-      const firstBreak = !previous || (laptop && previous.length === 2)
       const sources = current.filter(shard => !shard.geometry.bulbBase && shard.geometry.dollScale === undefined && !previous?.includes(shard)
-        && (!laptop || (current.length > 2 && shard.geometry.panel === 'screen')))
-      if (!sources.length) continue
+        && current.length > (laptop ? 2 : 0))
+      // A laptop's hinge gives first. Its glass sprays as the display cracks, and its battery sparks as the case bursts.
+      const firstBreak = laptop ? previous?.length === 2 || sources.some(shard => shard.geometry.laptop === 'part') : !previous
       for (const spray of palette) {
         if (!firstBreak && spray.kind === 'spark') continue
+        const from = laptop ? sources.filter(shard => shard.geometry.laptop === (spray.kind === 'spark' ? 'part' : 'screen')) : sources
+        if (!from.length) continue
         const range = ranges[spray.kind]
-        const count = firstBreak ? spray.count : Math.min(7, sources.length)
+        const count = firstBreak ? spray.count : Math.min(7, from.length)
         for (let i = 0; i < count && particles.length < capacity; i++) {
-          const body = sources[i % sources.length].body
+          const body = from[i % from.length].body
           const dust = spray.kind === 'dust'
           // Juice follows the opening seams. Smaller drops travel furthest.
           const melon = piece.definition.id === 'melon'

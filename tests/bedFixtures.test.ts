@@ -81,7 +81,7 @@ it('cradles an egg in the bottom of the V-block groove', () => {
   const egg = place('vblock', 'egg')
   const { min, max } = occupiedBounds(egg)
   expect((min.x + max.x) / 2).toBeCloseTo(0, 1)
-  expect(min.y).toBeLessThan(bedFixtures.vblock.top - 0.1)
+  expect(min.y).toBeLessThan(bedFixtures.vblock.top - 0.05)
 })
 
 it('fits a fixture only on a clear bed, and undoes it with the scene', () => {

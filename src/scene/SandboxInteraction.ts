@@ -474,19 +474,23 @@ export class SandboxInteraction {
     }
     const hit = this.hitWorkpiece(drag.draft.source?.id)
     const rig = this.hitPress()
+    const grab = drag.kind === 'move' ? drag.grab : undefined
+    // Whether a surface lies under the pointer or, for a piece held above its base, under the middle of the piece.
+    const over = (surface: number, halfX: number, halfZ: number, held?: Grab) => {
+      const point = this.onPlane(surface + (held?.heightAboveBase ?? 0))
+      return point && Math.abs(point.x + (held?.offsetX ?? 0)) <= halfX && Math.abs(point.z + (held?.offsetZ ?? 0)) <= halfZ
+        ? point : undefined
+    }
     // Aim at a fixture's top where the ray crosses it, so pieces land on it where the pointer is.
     const [fixture] = this.simulation.bed
-    const raised = fixture && this.onPlane(fixture.max.y)
-    const bedHeight = raised && Math.abs(raised.x) <= fixture.max.x && Math.abs(raised.z) <= fixture.max.z ? fixture.max.y : 0
-    const bed = this.onPlane(bedHeight)
-    const bedDistance = bed && Math.abs(bed.x) <= plateHalfWidth && Math.abs(bed.z) <= 1
-      ? this.ray.ray.origin.distanceTo(bed) : Infinity
+    const bedHeight = fixture && over(fixture.max.y, fixture.max.x, fixture.max.z, grab) ? fixture.max.y : 0
+    const bed = over(bedHeight, plateHalfWidth, 1)
+    const bedDistance = bed ? this.ray.ray.origin.distanceTo(bed) : Infinity
     const floor = this.onPlane(floorY)
     const distance = Math.min(bedDistance, floor ? this.ray.ray.origin.distanceTo(floor) : Infinity)
     const supportHit = hit && hit.hit.distance < Math.min(distance, rig?.distance ?? Infinity) ? hit : undefined
     const support = supportHit && this.simulation.workpieces.get(supportHit.id)
-    const height = support ? boundsFor(support).max.y : bedDistance !== Infinity ? bedHeight : floorY
-    const grab = drag.kind === 'move' ? drag.grab : undefined
+    const height = support ? boundsFor(support).max.y : over(bedHeight, plateHalfWidth, 1, grab) ? bedHeight : floorY
     const point = supportHit?.hit.point ?? this.onPlane(height + (grab?.heightAboveBase ?? 0))
     const obstructed = !support && rig && rig.distance < distance - 0.025
     if (!point) {

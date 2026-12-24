@@ -1,6 +1,7 @@
-import { init, World } from '@dimforge/rapier3d-compat'
+import { Cuboid, init, World } from '@dimforge/rapier3d-compat'
 import { Box3, Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { alignPlacement } from '../src/simulation/alignment'
 import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -367,4 +368,22 @@ it('turns by a signed decimal angle, records undo and rejects a blocked turn', (
   const bottom = boundsFor(upper).min.y
   expect(simulation.rotateBy(upper.id, 'x', 90)).toBe(true)
   expect(boundsFor(upper).min.y).toBeCloseTo(bottom)
+})
+
+it.each(Object.values(workpieceDefinitions).flatMap(definition =>
+  definition.representation === 'rigid' ? [[definition.id, definition] as const] : []))('tilts the %s without holding it above the bed', (id, { collider }) => {
+  for (const degrees of [-45, 75, 135]) {
+    simulation.resetExperiment()
+    const piece = simulation.spawn(id, { x: 0, z: 0 })!
+    run(120)
+    expect(simulation.rotateBy(piece.id, 'x', degrees)).toBe(true)
+    // Measure from the real solid to the bed, or to the stack below a chip.
+    const { position, orientation } = piece.pose!
+    const support = Math.max(0, ...[...simulation.workpieces.values()].filter(other => other !== piece).map(other => boundsFor(other).max.y))
+    const contact = collider(piece.definition.dimensions).contactShape(position, orientation,
+      new Cuboid(5, 0.5, 5), { x: 0, y: support - 0.5, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, 2)
+    // An apple keeps its soft stalk clear too.
+    expect(contact!.distance, `${degrees} degrees`).toBeLessThan(id === 'apple' ? 0.12 : 0.02)
+    expect(contact!.distance, `${degrees} degrees`).toBeGreaterThan(-0.005)
+  }
 })

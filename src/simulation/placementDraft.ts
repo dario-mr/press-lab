@@ -1,9 +1,9 @@
-import { Box3, BoxGeometry, Quaternion, Vector3 } from 'three'
+import { Box3, Quaternion, Vector3 } from 'three'
 import { volumeSurface } from '../objects/catalogueGeometry'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
 import { fixtureBounds, type BedFixture } from './bedFixtures'
-import { occupiedBounds } from './placement'
+import { occupiedBounds, rigidOutline } from './placement'
 import { pressHeads, type PressHead } from './pressHeads'
 import { floorY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 
@@ -25,10 +25,10 @@ function authoredSurface(definition: WorkpieceDefinition) {
     const { vertices, faces } = definition.geometry()
     return { positions: Float32Array.from(vertices), indices: Uint32Array.from(faces) }
   }
-  const { width, height, depth } = definition.dimensions
-  const mesh = definition.representation === 'rigid'
-    ? new BoxGeometry(width, height, depth)
-    : volumeSurface(definition)
+  if (definition.representation === 'rigid') {
+    return { positions: Float32Array.from(rigidOutline(definition).flatMap(point => point.toArray())) }
+  }
+  const mesh = volumeSurface(definition)
   try {
     const index = mesh.getIndex()
     return {
@@ -57,7 +57,9 @@ export function createPlacementDraft(
 export function createResizeDraft(source: WorkpieceInstance, pose: WorkpiecePose, items: Iterable<WorkpieceInstance>, bed: readonly Box3[]): PlacementDraft {
   const definition = source.definition
   const surface = authoredSurface(definition)
-  const resizeCenter = new Box3().setFromArray(surface.positions).getCenter(new Vector3())
+  // Rigid models are already centered on their origin.
+  const resizeCenter = new Vector3()
+  if (definition.representation !== 'rigid') new Box3().setFromArray(surface.positions).getCenter(resizeCenter)
   for (let i = 0; i < surface.positions.length; i += 3) {
     surface.positions[i] -= resizeCenter.x
     surface.positions[i + 1] -= resizeCenter.y

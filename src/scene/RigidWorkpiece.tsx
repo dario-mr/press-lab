@@ -77,7 +77,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     display?.dispose()
   }, [display])
   useEffect(() => {
-    for (const layer of fragmentMaterial ?? []) layer.emissiveIntensity = selected ? 0.21 : 0
+    for (const layer of fragmentMaterial ?? []) if (!layer.emissiveMap) layer.emissiveIntensity = selected ? 0.21 : 0
   }, [fragmentMaterial, selected])
 
   const physics = workpiece.physics

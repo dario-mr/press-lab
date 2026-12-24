@@ -4,7 +4,7 @@ import type { Collider, World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
-import { createFragments, type RigidFragment } from './fracturePhysics'
+import { createFragments, hingeLid, type RigidFragment } from './fracturePhysics'
 import { meshesAhead, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
 
@@ -350,7 +350,7 @@ export class WorkpieceInstance {
   splitShard(shard: RigidFragment, force: number, directPunch = false, seconds = Infinity) {
     const { fractureDefinition: definition, rigidFragments } = this
     const { children } = shard.geometry
-    if (!rigidFragments || !children || definition.representation !== 'rigid') return false
+    if (!rigidFragments?.includes(shard) || !children || definition.representation !== 'rigid') return false
     const scale = definition.size?.factor ?? 1
     let threshold = definition.material.fracture?.secondaryForce
     // A nested doll has less wall area carrying the same ram load.
@@ -362,14 +362,16 @@ export class WorkpieceInstance {
     if (definition.geometry === 'laptop') {
       const [deck, lid] = definition.fracturePattern!
       if (shard.geometry === deck) {
-        if (!directPunch && rigidFragments.some(part => part.geometry === lid)) return false
-        threshold = 1050
-      } else if (shard.geometry === lid) {
-        // The hinge takes up travel unless a punch has already broken the deck.
+        if (!directPunch && rigidFragments.some(({ geometry }) => geometry === lid || geometry === lid.children![0])) return false
+        threshold = directPunch ? 600 : 200
+      } else if (shard.geometry.laptop === 'screen') {
+        // The hinge takes up travel unless a punch has already broken the deck. Its glass
+        // cracks on the way, and the shell tears at the end stop.
         const base = rigidFragments.find(part => part.geometry === deck)
-        if (base && new Quaternion().copy(base.body.rotation()).angleTo(new Quaternion().copy(shard.body.rotation())) < 0.51) return false
+        const travel = shard.geometry === lid ? 0.24 : 0.51
+        if (base && new Quaternion().copy(base.body.rotation()).angleTo(new Quaternion().copy(shard.body.rotation())) < travel) return false
         threshold = 210
-      }
+      } else if (!directPunch) return false // A plate flattens the torn case. Only a narrow tool tears it further.
     }
     // Small ceramic shards hold out longer.
     if (threshold && definition.id === 'tile') threshold *= Math.sqrt(Math.max(1, 0.004 * scale ** 3 / shard.geometry.volume))
@@ -379,6 +381,12 @@ export class WorkpieceInstance {
     const parts = createFragments(this.world, shard.body, children, definition.material, shard.geometry)
     this.world.removeRigidBody(shard.body)
     this.rigidFragments = rigidFragments.flatMap(item => item === shard ? parts : [item])
+    if (definition.geometry === 'laptop') {
+      const [deck, lid] = definition.fracturePattern!.map(cell => rigidFragments.find(part => part.geometry === cell))
+      // Tearing the board out from under the display cracks it and cuts its power.
+      if (shard === deck && lid) this.splitShard(lid, Infinity)
+      else if (shard === lid && deck) hingeLid(this.world, deck, parts[0])
+    }
     return true
   }
 

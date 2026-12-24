@@ -1,6 +1,6 @@
 import {
   BatchedMesh, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, HalfFloatType, InstancedMesh, Line, LineBasicMaterial,
-  Mesh, MeshBasicMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type MeshPhysicalMaterial, type Object3D, type Scene,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type MeshPhysicalMaterial, type Object3D, type Scene,
   type WebGLRenderer,
 } from 'three'
 import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -119,6 +119,10 @@ export async function warmUp(
     if (breakable(definition)) {
       pieces.push(definition)
       const fragments = fragmentStandIns(definition)
+      // The cracked display first shows in the middle of a crush.
+      for (const { material } of fragments) {
+        if (material instanceof MeshStandardMaterial && material.emissiveMap) renderer.initTexture(material.emissiveMap)
+      }
       // The vortex that clears the scene draws each loose piece as its own mesh.
       for (const { geometry, material } of fragments) standIns.add(new Mesh(geometry, material))
       await compile(new Group().add(...fragments))

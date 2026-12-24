@@ -5,12 +5,27 @@ import {
 import { Quaternion, Vector3 } from 'three'
 import { discoShellCollider } from './discoBall'
 import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
+import { laptopBurst } from './laptop'
 import type { RigidMaterial } from './materials'
 
 export interface RigidFragment {
   readonly geometry: FragmentGeometry
   readonly body: RigidBody
   readonly collider: Collider
+}
+
+/** Both bodies retain the original coordinate axes. Their vertices already include the inclination of the open lid. */
+export function hingeLid(world: World, deck: RigidFragment, lid: RigidFragment) {
+  lid.collider.setFriction(0.06)
+  deck.collider.setFriction(0.85)
+  const pivot = new Vector3().copy(deck.geometry.center)
+  pivot.z += Math.min(...deck.geometry.vertices.filter((_, i) => i % 3 === 2))
+  const hinge = world.createImpulseJoint(JointData.revolute(
+    pivot.clone().sub(deck.geometry.center), pivot.clone().sub(lid.geometry.center), { x: 1, y: 0, z: 0 },
+  ), deck.body, lid.body, true) as RevoluteImpulseJoint
+  hinge.setContactsEnabled(false)
+  hinge.setLimits(-0.55, 0.08)
+  hinge.configureMotorVelocity(0, 3)
 }
 
 export function createFragments(
@@ -27,7 +42,7 @@ export function createFragments(
   // Compound collision proxies can have a different centre from the hollow wall.
   const centerOfMass = pattern.reduce((sum, cell) => sum.addScaledVector(cell.center, cell.volume), new Vector3())
     .divideScalar(volume).applyQuaternion(rotation).add(origin)
-  const hinged = !parentCell && pattern[0]?.panel === 'deck'
+  const hinged = !parentCell && pattern[0]?.laptop === 'deck'
   const shell = pattern.some(cell => cell.dollScale !== undefined)
   const release = parentCell ? material.fracture?.secondaryReleaseRate ?? material.fracture?.releaseRate
     : material.fracture?.releaseRate
@@ -39,6 +54,7 @@ export function createFragments(
       const offset = position.clone().sub(centerOfMass)
       const velocity = new Vector3().crossVectors(angular, offset).add(linear)
 
+      const spin = angular.clone()
       const intactDoll = geometry.dollScale !== undefined
       if (geometry.disco === 'mirror') {
         // The backing caves in while the released glass slides out along the bed.
@@ -47,6 +63,18 @@ export function createFragments(
       } else if (intactDoll) {
         // The inner doll falls out of the seat without the shell's outward kick.
         velocity.copy(linear)
+      } else if (geometry.laptop) {
+        // The cracked display stays on its hinge.
+        if (!hinged && !(geometry.laptop === 'screen' && geometry.children)) {
+          const [out, rise, turn] = laptopBurst[geometry.laptop]
+          const { x, z } = geometry.center
+          const scatter = [997, 1511, 2203].map(n => Math.sin(n * (x + 2.3 * z)))
+          velocity.addScaledVector(offset, out)
+          velocity.x += out * 0.15 * scatter[0]
+          velocity.y += rise * (1 + scatter[1]) / 2
+          velocity.z += out * 0.15 * scatter[2]
+          spin.add(new Vector3().fromArray(scatter).multiplyScalar(turn))
+        }
       } else if (!hinged && !geometry.magnet && !geometry.bulbBase) {
         // Smaller shells have less time to clear the next face. Keep the
         // release speed proportional to the square root of the radius.
@@ -57,7 +85,7 @@ export function createFragments(
       }
       const body = world.createRigidBody(RigidBodyDesc.dynamic()
         .setTranslation(position.x, position.y, position.z).setRotation(rotation)
-        .setLinvel(velocity.x, velocity.y, velocity.z).setAngvel(angular).setCcdEnabled(true))
+        .setLinvel(velocity.x, velocity.y, velocity.z).setAngvel(spin).setCcdEnabled(true))
       if (geometry.children && material.fracture?.largePieceDamping) {
         body.setAngularDamping(material.fracture.largePieceDamping)
         body.setAdditionalSolverIterations(4)
@@ -102,21 +130,7 @@ export function createFragments(
       joint.setContactsEnabled(false)
       joint.setLimits(-1.55, 1.55)
     }
-    if (hinged) {
-      // Both bodies retain the original coordinate axes. Their vertices
-      // already include the inclination of the open lid.
-      const [deck, lid] = fragments
-      lid.collider.setFriction(0.06)
-      deck.collider.setFriction(0.85)
-      const pivot = new Vector3().copy(deck.geometry.center)
-      pivot.z += Math.min(...deck.geometry.vertices.filter((_, i) => i % 3 === 2))
-      const hinge = world.createImpulseJoint(JointData.revolute(
-        pivot.clone().sub(deck.geometry.center), pivot.clone().sub(lid.geometry.center), { x: 1, y: 0, z: 0 },
-      ), deck.body, lid.body, true) as RevoluteImpulseJoint
-      hinge.setContactsEnabled(false)
-      hinge.setLimits(-0.55, 0.08)
-      hinge.configureMotorVelocity(0, 3)
-    }
+    if (hinged) hingeLid(world, fragments[0], fragments[1])
     return fragments
   } catch (error) {
     for (const body of created) world.removeRigidBody(body)

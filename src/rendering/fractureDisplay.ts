@@ -15,7 +15,7 @@ import { precutPieces } from './workpieceAssets'
 const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
 
 // Shapes whose pieces are built from their fracture cells instead of cut from the display model.
-const builtPieces = ['disco', 'magnets', 'dolls', 'geode', 'piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
+const builtPieces = ['disco', 'magnets', 'dolls', 'geode', 'piggy', 'laptop', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
 
 /** Prepares the model that the piece's fractures are cut from, ahead of its first crush. */
 export function prepareFractureModel(definition: WorkpieceDefinition) {
@@ -31,32 +31,23 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   let template = templates.get(base)
   if (!template) {
     const cells = base.fracturePattern.flatMap(flatten)
-    if (base.geometry === 'disco' || base.geometry === 'dolls' || base.geometry === 'piggy' || base.geometry === 'geode') {
+    if (base.geometry === 'disco' || base.geometry === 'dolls' || base.geometry === 'piggy' || base.geometry === 'geode'
+      || base.geometry === 'laptop') {
       template = precutPieces(base.geometry)
     } else if (base.geometry === 'crate') {
       template = cells.map(cell => plankPiece(cell, capMaterial))
     } else if (builtPieces.includes(base.geometry)) {
       template = cells.map(cell => curvedPiece(cell, capMaterial, base))
     } else {
-      const { model, blocks, screenStart } = cuttableModel(base)
-      const groups = model.groups
-      try {
-        // At the hinge the two panels overlap. Cut only the assembly that
-        // belongs to this fragment, preserving the GLB's material indices.
-        const deck = groups.slice(0, screenStart)
-        const screen = groups.slice(screenStart)
-        template = cells.map(cell => {
-          if (cell.panel) model.groups = cell.panel === 'deck' ? deck : screen
-          return fragmentDisplayGeometry(model, cell, base.dimensions, capMaterial, !!cell.panel, blocks)
-        })
-      } finally {
-        model.groups = groups
-      }
+      const { model, blocks } = cuttableModel(base)
+      template = cells.map(cell => fragmentDisplayGeometry(model, cell, base.dimensions, capMaterial, blocks))
     }
     templates.set(base, template)
   }
   const scale = definition.size?.factor ?? 1
-  const pieces = scale === 1 ? template : template.map(source => {
+  // No finish reads the laptop's rest frame, so its many parts can share one size.
+  const matrixScale = base.geometry === 'laptop' ? scale : 1
+  const pieces = scale === matrixScale ? template : template.map(source => {
     const piece = source.clone().scale(scale, scale, scale)
     const rest = piece.attributes.restPosition.array
     for (let i = 0; i < rest.length; i++) rest[i] *= scale
@@ -66,7 +57,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   const grouped = base.geometry === 'disco' || base.geometry === 'geode' || base.geometry === 'dolls'
   const rendered = grouped ? cells.filter(cell => !cell.children) : cells
   const indices = new Map(rendered.map((cell, i) => [cell, i]))
-  return { pieces, indices, cells, grouped }
+  return { pieces, indices, cells, grouped, matrixScale }
 }
 
 // Each material gets one multi-draw batch. Keep parent and child cuts resident
@@ -76,7 +67,7 @@ export function fragmentBatches(definition: WorkpieceDefinition, materials: Mesh
   if (meshesAhead(definition)) return pieceBatch(definition, materials)
   const display = fracturePieces(definition, materials.length - 1)
   if (!display) return
-  const { pieces, indices, cells, grouped } = display
+  const { pieces, indices, cells, grouped, matrixScale } = display
   const group = new Group()
   const slots = pieces.map(() => [] as { batch: BatchedMesh; id: number }[])
   materials.forEach((material, layer) => {
@@ -104,6 +95,7 @@ export function fragmentBatches(definition: WorkpieceDefinition, materials: Mesh
   })
 
   const transform = new Object3D()
+  transform.scale.setScalar(matrixScale)
   let previous: readonly RigidFragment[] = []
   const sleeping = new WeakSet<RigidFragment>()
   // A geode group displays all its descendants. Nested dolls show only
