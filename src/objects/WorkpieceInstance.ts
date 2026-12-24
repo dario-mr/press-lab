@@ -1,10 +1,11 @@
+import { holdsStalk, pushStalk, type StalkDirection } from './appleStalk'
 import { foldDamage } from './foldDamage'
 import type { Collider, World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
 import { createFragments, type RigidFragment } from './fracturePhysics'
-import { isMasonry, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
+import { meshesAhead, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
 
 export interface DeformableSurface {
@@ -85,6 +86,8 @@ export class WorkpieceInstance {
   private rigidFragments?: readonly RigidFragment[]
   private secondsAboveThreshold = 0
   private crackExtent = 0
+  /** Ticks since the apple broke. */
+  private brokenFor = 0
   private shellBuckled = false
   private placedOrientation?: WorkpiecePose['orientation']
 
@@ -130,7 +133,7 @@ export class WorkpieceInstance {
       handles: this.handles, rest: this.surface?.restPositions,
       spawnPose: copyPose(this.spawnPose), placement: copyPose(this.placement),
       impact: this.impact, buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
-      yolk: this.yolk && { ...this.yolk },
+      yolk: this.yolk && { ...this.yolk }, stalk: this.stalk, brokenFor: this.brokenFor,
       fragments: this.rigidFragments?.map(shard => ({
         body: shard.body.handle, collider: shard.collider.handle, index: cells!.indexOf(shard.geometry),
         loadedFor: this.shardSeconds.get(shard) || undefined,
@@ -147,6 +150,8 @@ export class WorkpieceInstance {
     instance.crackExtent = state.cracking
     instance.secondsAboveThreshold = state.loadedFor
     instance.yolk = state.yolk
+    instance.stalk = state.stalk
+    instance.brokenFor = state.brokenFor
     instance.impact = state.impact
     if (state.fragments) {
       if (!state.impact) throw new Error('Missing fracture contact')
@@ -176,6 +181,8 @@ export class WorkpieceInstance {
   restoredFragments?: readonly RigidFragment[]
   // Where a broken egg's yolk settled, so it survives undo and saved scenes.
   yolk?: { x: number; y: number; z: number; flattening: number }
+  /** Where the apple's stalk points once something has bent it. */
+  stalk?: StalkDirection
 
   get lastPlacement() { return this.placement }
   get damaged() {
@@ -395,15 +402,15 @@ export class WorkpieceInstance {
     const touch = () => contact?.() ?? {
       head: 'flat', point: [0, 0, 0], rotation: new Quaternion().copy(physics.body.rotation()).invert().toArray(),
     } satisfies ToolContact
-    // Masonry cracks where the load sets in, so the display can build its pieces before they come loose.
-    const masonry = isMasonry(definition)
-    if (masonry && progress > 0 && !settling) {
+    const ahead = meshesAhead(definition)
+    if (ahead && progress > 0 && !settling) {
       this.impact = touch()
-      this.cutDefinition = contactFracture(definition, this.impact)
+      this.cutDefinition = undefined
     }
+    if (definition.id === 'apple' && this.impact && contact) this.followHead(contact())
     if (progress < 1 && (!fracture.compressionBeforeSplit || this.crackExtent <= previous)) return
 
-    const impact = masonry && this.impact || touch()
+    const impact = ahead && this.impact || touch()
     if (progress < 1) {
       // The rind yields before rupture. Reduce the support height so
       // the ram can follow the indentation without losing the load.
@@ -420,6 +427,36 @@ export class WorkpieceInstance {
     this.binding = undefined
     this.rigidFragments = fragments
     this.state = 'fractured'
+  }
+
+  /** Works out the coming crack of an object that the press has started to load. */
+  crackAhead() {
+    if (this.cutDefinition || !this.impact || this.rigidFragments || !meshesAhead(this.definition)) return false
+    this.cutDefinition = contactFracture(this.definition, this.impact)
+    return true
+  }
+
+  // The apple is so light that the head sinks in further than its collider gives. Remember how far.
+  private followHead(contact: ToolContact | undefined) {
+    const { impact } = this
+    if (!contact?.tip || !impact) return
+    const axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion().fromArray(impact.rotation))
+    const depth = (at: ToolContact) => axis.dot(new Vector3().fromArray(at.tip ?? at.point))
+    if (!impact.tip || depth(contact) < depth(impact)) this.impact = { ...impact, tip: contact.tip }
+  }
+
+  /** How much of its squeeze the broken apple still holds. Its pieces spring back within moments. */
+  get squeezed() { return this.rigidFragments ? Math.max(0, 1 - this.brokenFor / 18) ** 2 : 1 }
+
+  /** Bends the apple's stalk out of the way of the press and of other objects, and lets its pieces spring back. */
+  updateApple() {
+    const { definition, rigidFragments: pieces } = this
+    if (definition.id !== 'apple' || this.state === 'spawned') return
+    if (pieces) this.brokenFor++
+    const size = definition.dimensions
+    const piece = pieces?.find(({ geometry }) => holdsStalk(geometry, size))
+    const body = pieces ? piece?.body : this.binding?.kind === 'rigid' ? this.binding.body : undefined
+    if (body) this.stalk = pushStalk(this.world, body, pieces, piece?.geometry, size, this.stalk)
   }
 
   activate() {

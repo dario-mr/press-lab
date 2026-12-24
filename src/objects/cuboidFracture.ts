@@ -10,6 +10,8 @@ export interface FragmentGeometry {
   readonly disco?: 'eye' | 'shell' | 'plastic' | 'mirror'
   readonly coin?: boolean
   readonly plank?: Plank
+  /** Its faces so far come from a blade, so they are flat instead of torn. */
+  readonly sliced?: boolean
   readonly panel?: 'deck' | 'screen'
   readonly center: Readonly<{ x: number; y: number; z: number }>
   readonly parts?: readonly FragmentGeometry[]

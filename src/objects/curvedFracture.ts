@@ -1,4 +1,4 @@
-import { IcosahedronGeometry, Vector3 } from 'three'
+import { IcosahedronGeometry, Plane, Triangle, Vector3 } from 'three'
 import { appleRings, glassProfile, mugHandle, profiles } from './catalogueSolids'
 import type { Split } from './contactFracture'
 import type { FragmentGeometry } from './cuboidFracture'
@@ -15,7 +15,7 @@ export function randomSequence(seed: number) {
 }
 
 // Clip a convex polygon and optionally collect the perimeter of a new cut.
-function clip(points: Vector3[], normal: Vector3, distance: number, rim?: Vector3[]) {
+export function clip(points: Vector3[], normal: Vector3, distance: number, rim?: Vector3[]) {
   const result: Vector3[] = []
   for (let i = 0; i < points.length; i++) {
     const a = points[i]
@@ -26,9 +26,18 @@ function clip(points: Vector3[], normal: Vector3, distance: number, rim?: Vector
     if ((da <= 0) === (db <= 0)) continue
     const intersection = a.clone().lerp(b, da / (da - db))
     result.push(intersection)
-    if (rim && !rim.some(p => p.distanceToSquared(intersection) < 1e-14)) rim.push(intersection)
+    if (rim && !includes(rim, intersection)) rim.push(intersection)
   }
   return result
+}
+
+// Neighbouring faces cross the cut one after the other, so look at the latest points first.
+function includes(points: Vector3[], { x, y, z }: Vector3) {
+  for (let i = points.length - 1; i >= 0; i--) {
+    const p = points[i]
+    if ((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 < 1e-14) return true
+  }
+  return false
 }
 
 function average(points: Vector3[]) {
@@ -38,7 +47,16 @@ function average(points: Vector3[]) {
 function cutSolid(faces: Face[], normal: Vector3, distance: number) {
   const rim: Vector3[] = []
   const result: Face[] = []
+  const { x, y, z } = normal
   for (const face of faces) {
+    // Most faces are not cut.
+    let inside = 0
+    for (const point of face.points) if (x * point.x + y * point.y + z * point.z - distance <= 0) inside++
+    if (!inside) continue
+    if (inside === face.points.length) {
+      result.push(face)
+      continue
+    }
     const points = clip(face.points, normal, distance, rim)
     if (points.length >= 3) result.push({ points, skin: face.skin })
   }
@@ -66,27 +84,37 @@ function cutSolid(faces: Face[], normal: Vector3, distance: number) {
 function fragment(faces: Face[]): FragmentGeometry {
   const outer: number[] = []
   const cuts: number[] = []
-  const points: Vector3[] = []
-  const center = new Vector3()
+  const vertices: number[] = []
   let volume = 0
-  for (const face of faces) {
-    const offset = points.length
-    points.push(...face.points)
-    const a = face.points[0]
-    for (let i = 1; i < face.points.length - 1; i++) {
-      const b = face.points[i]
-      const c = face.points[i + 1]
-      if (new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).lengthSq() < 1e-24) continue
-      const tetra = a.dot(new Vector3().crossVectors(b, c)) / 6
+  let x = 0
+  let y = 0
+  let z = 0
+  for (const { points, skin } of faces) {
+    const offset = vertices.length / 3
+    for (const point of points) vertices.push(point.x, point.y, point.z)
+    const a = points[0]
+    for (let i = 1; i < points.length - 1; i++) {
+      const b = points[i]
+      const c = points[i + 1]
+      const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z
+      const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z
+      if ((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2 < 1e-24) continue
+      const tetra = (a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)) / 6
       volume += tetra
-      center.addScaledVector(a.clone().add(b).add(c), tetra / 4)
-      const indices = face.skin ? outer : cuts
+      x += (a.x + b.x + c.x) * (tetra / 4)
+      y += (a.y + b.y + c.y) * (tetra / 4)
+      z += (a.z + b.z + c.z) * (tetra / 4)
+      const indices = skin ? outer : cuts
       indices.push(offset, offset + i, offset + i + 1)
     }
   }
-  center.divideScalar(volume)
-  return { center, volume, indices: outer.concat(cuts), exteriorIndexCount: outer.length,
-    vertices: points.flatMap(point => point.clone().sub(center).toArray()) }
+  const center = new Vector3(x, y, z).divideScalar(volume)
+  for (let i = 0; i < vertices.length; i += 3) {
+    vertices[i] -= center.x
+    vertices[i + 1] -= center.y
+    vertices[i + 2] -= center.z
+  }
+  return { center, volume, indices: outer.concat(cuts), exteriorIndexCount: outer.length, vertices }
 }
 
 // Reuse the solid clipper on the original triangulation. Keep skin and
@@ -94,9 +122,17 @@ function fragment(faces: Face[]): FragmentGeometry {
 export const splitSolid: Split<FragmentGeometry> = (cell, normal, distance) => {
   const { vertices, indices, center } = cell
   const points: Vector3[] = []
-  for (let i = 0; i < vertices.length; i += 3) points.push(new Vector3().fromArray(vertices, i).add(center))
-  const depths = points.map(p => normal.dot(p) - distance)
-  if (Math.min(...depths) > -0.003 || Math.max(...depths) < 0.003) return
+  for (let i = 0; i < vertices.length; i += 3) {
+    points.push(new Vector3(vertices[i] + center.x, vertices[i + 1] + center.y, vertices[i + 2] + center.z))
+  }
+  let nearest = Infinity
+  let farthest = -Infinity
+  for (const point of points) {
+    const depth = normal.dot(point) - distance
+    nearest = Math.min(nearest, depth)
+    farthest = Math.max(farthest, depth)
+  }
+  if (nearest > -0.003 || farthest < 0.003) return
   const faces: Face[] = []
   for (let i = 0; i < indices.length; i += 3) {
     faces.push({ points: [points[indices[i]], points[indices[i + 1]], points[indices[i + 2]]], skin: i < cell.exteriorIndexCount })
@@ -306,4 +342,21 @@ export function handlePieces(size: Size) {
     faces.push({ points: a.reverse(), skin: false })
     return fragment(faces)
   })
+}
+
+/** The planes of a piece's cut faces, in the intact object's frame. */
+export function cutPlanes({ vertices, indices, exteriorIndexCount, center }: FragmentGeometry) {
+  const points: Vector3[] = []
+  for (let i = 0; i < vertices.length; i += 3) points.push(new Vector3().fromArray(vertices, i).add(center))
+  const planes: Plane[] = []
+  const triangle = new Triangle()
+  for (let i = exteriorIndexCount; i < indices.length; i += 3) {
+    triangle.set(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]])
+    if (triangle.getArea() < 5e-7) continue
+    const plane = triangle.getPlane(new Plane())
+    if (planes.some(other => other.normal.distanceTo(plane.normal) < 1e-4 && Math.abs(other.constant - plane.constant) < 1e-4)) continue
+    // A cut through the concave shoulder or stem well can leave a reversed sliver. The piece is never in front of a real cut.
+    if (points.every(point => plane.distanceToPoint(point) < 1e-5)) planes.push(plane)
+  }
+  return planes
 }

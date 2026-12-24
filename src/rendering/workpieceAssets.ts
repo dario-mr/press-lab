@@ -13,10 +13,12 @@ import geodeUrl from '../assets/models/geode.glb?url'
 import { bankCells, bankSize } from '../objects/piggyBank'
 import bankUrl from '../assets/models/piggy-bank.glb?url'
 import chipUrl from '../assets/models/chip.glb?url'
+import appleUrl from '../assets/models/apple.glb?url'
 import laptopUrl from '../assets/models/macbook.glb?url'
 import concreteUrl from '../assets/models/concrete.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
 import rockNormalUrl from '../assets/textures/geode-normal.webp'
+import appleFleshUrl from '../assets/textures/apple-flesh.webp'
 import clayBreakUrl from '../assets/textures/clay-break.webp'
 import clayBreakNormalUrl from '../assets/textures/clay-break-normal.webp'
 import claySkinUrl from '../assets/textures/clay-skin.webp'
@@ -52,6 +54,7 @@ const sources: Readonly<Record<string, Source>> = {
   geode: { url: geodeUrl },
   piggy: { url: bankUrl },
   chips: { url: chipUrl },
+  apple: { url: appleUrl },
   laptop: { url: laptopUrl },
   concrete: { url: concreteUrl },
   ball: { url: ballUrl },
@@ -76,10 +79,11 @@ const loading = new Map<string, Promise<Asset>>()
 
 export let rockColor: Texture
 export let rockNormal: Texture
-/** The unbroken surface and fresh breaks of each masonry material. */
+/** The unbroken surface and fresh breaks of each masonry material, and the apple's flesh. */
 export type MasonryMaps = Partial<Record<'skinColor' | 'skinNormal' | 'breakColor' | 'breakNormal', Texture>>
 export const masonryMaps: Record<string, MasonryMaps> = {}
 const masonryUrls: Readonly<Record<string, Readonly<Partial<Record<keyof MasonryMaps, string>>>>> = {
+  apple: { breakNormal: appleFleshUrl },
   brick: { skinColor: claySkinUrl, skinNormal: claySkinNormalUrl, breakColor: clayBreakUrl, breakNormal: clayBreakNormalUrl },
   concrete: {
     skinColor: concreteSkinUrl, skinNormal: concreteSkinNormalUrl, breakColor: concreteBreakUrl, breakNormal: concreteBreakNormalUrl,

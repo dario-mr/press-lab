@@ -1,3 +1,4 @@
+import { applyAppleFlesh } from './appleFlesh'
 import { applyLampFinish } from './bulb'
 import { applyClay } from './clay'
 import { applyConcrete } from './concrete'
@@ -34,39 +35,6 @@ const finishes: Record<string, string> = {
     float scar = smoothstep(0.994, 0.999, abs(latitude) + 0.002 * fleck);
     return vec4(1.0 + 0.58 * cloud + 0.59 * fleck + 0.35 * pores,
       0.00025 * pores + 0.00031 * fleck - 0.002 * scar, 0.12 * pores, scar);
-  `,
-  apple: /* glsl */ `
-    float pore = grain(p * 112.0);
-    float stripe = grain(p * vec3(24.0, 3.0, 24.0));
-    float blush = grain(p * 4.5) + 0.45 * (stripe - 0.5);
-    float gold = smoothstep(0.70, 1.02, blush + 0.16 * abs(p.y));
-    pigment = mix(vec3(0.16, 0.001, 0.004), vec3(0.51, 0.008, 0.005), blush);
-    pigment = mix(pigment, vec3(0.79, 0.2, 0.016), gold);
-    pigment = mix(pigment, vec3(0.88, 0.53, 0.22), 0.78 * smoothstep(0.80, 0.94, pore));
-    if (p.y > 0.302 && length(p.xz + vec2(0.038, 0.0)) < 0.018 + 0.30 * (p.y - 0.302)) {
-      pigment = vec3(0.105, 0.041, 0.012) * (0.6 + pore);
-      return vec4(1.0, 0.00034 * pore, 0.29, 0.0);
-    }
-    return vec4(0.89 + 0.16 * pore, 0.00014 * pore, 0.04 * stripe, 0.0);
-  `,
-  appleCore: /* glsl */ `
-    // Isotropic flesh in the intact fruit's frame, independent of cut triangulation.
-    float pulp = grain(p * 130.0) - 0.5;
-    float heart = length((p + vec3(0.0, 0.06, 0.0)) / vec3(0.145, 0.3, 0.145));
-    float core = 1.0 - smoothstep(0.78, 1.15, heart + 0.21 * grain(p * 17.0));
-    pigment = mix(vec3(0.56, 0.44, 0.24), vec3(0.34, 0.205, 0.078), core);
-    float pip = 0.0;
-    for (int i = 0; i < 5; i++) {
-      float a = float(i) * 1.256637;
-      vec2 axis = vec2(cos(a), sin(a));
-      vec2 q = vec2(dot(p.xz, axis) - 0.072, dot(p.xz, vec2(-axis.y, axis.x)));
-      float y = (p.y + 0.06 + 0.02 * sin(3.0 * a)) / 0.065;
-      float radius = clamp(1.0 - 0.38 * y, 0.45, 1.45);
-      float d = length(vec3(q / (vec2(0.032, 0.048) * radius), y));
-      pigment *= 0.72 + 0.28 * smoothstep(1.05, 1.55, d);
-      pip = max(pip, 1.0 - smoothstep(0.85, 1.0, d));
-    }
-    return vec4(1.0 + 0.22 * pulp, 0.00028 * pulp + 0.0006 * pip, -0.39 - 0.18 * pip, pip);
   `,
   flesh: /* glsl */ `
     // Evaluate the fruit in its original volume, including secondary cuts.
@@ -127,17 +95,17 @@ const finishes: Record<string, string> = {
 }
 
 export function applyWorkpieceFinish(material: MeshStandardMaterial, definition: WorkpieceDefinition, fracture = false) {
-  const interiors: Record<string, string> = { melon: 'flesh', apple: 'appleCore', crate: 'crateBreak' }
+  const interiors: Record<string, string> = { melon: 'flesh', crate: 'crateBreak' }
   const name = fracture ? interiors[definition.id] ?? 'fracture' : definition.id
   if (definition.id === 'brick') return applyClay(material, definition.size?.factor ?? 1, fracture)
   if (definition.id === 'concrete') return applyConcrete(material, definition.size?.factor ?? 1, fracture)
   if (definition.id === 'tile') return applyGlaze(material, definition.size?.factor ?? 1, fracture)
+  if (definition.id === 'apple') return applyAppleFlesh(material, definition)
   if (name === 'geode') return applyGeodeRind(material, definition.size?.factor ?? 1)
   if (name === 'bulb') return applyLampFinish(material, definition.dimensions)
   if (name === 'mug') return applyMugGlaze(material, definition.dimensions)
   if (fracture && definition.id === 'mug') return
   const accents: Record<string, string> = {
-    appleCore: 'vec3(0.078, 0.025, 0.009)',
     flesh: 'vec3(0.012, 0.004, 0.002)',
     melon: 'vec3(0.12, 0.045, 0.009)',
   }

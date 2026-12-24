@@ -17,6 +17,8 @@ import { scaledWorkpiece, type WorkpieceDefinition } from './workpieceDefinition
 export interface ToolContact {
   head: PressHead
   point: [number, number, number]
+  /** Lowest point of the tool, where it is not the middle of the contact. */
+  tip?: [number, number, number]
   rotation: [number, number, number, number]
 }
 
@@ -218,7 +220,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
   if (geometry === 'cored-brick') {
     pattern = pattern.map(cell => crushMasonry(cell, definition.id === 'brick' ? 3 : 4))
   } else if (geometry === 'apple') {
-    pattern = pattern.map(cell => secondary(cell, 2))
+    pattern = pattern.map(cell => ({ ...secondary(cell, 2), sliced: head === 'wedge' }))
   } else if (geometry === 'laptop' && !flat) {
     pattern = pattern.map(panel => panel.panel === 'screen'
       ? { ...panel, children: panel.children?.map(child => secondary(child, 2)) } : panel)

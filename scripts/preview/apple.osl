@@ -1,0 +1,160 @@
+// Apple flesh in the whole fruit's rest frame (1 unit = the fruit's width, Y up).
+// Seed chambers are hollows traced along the view ray below the cut, so a flat cap
+// shows depth without extra geometry.
+#define TURN 0.25
+#define SECTOR 1.2566371
+
+float wave(point p, float k, float shift) { return clamp(noise("perlin", p * k + shift) * 0.85 + 0.5, 0, 1); }
+
+// Unlike smoothstep, also runs downwards.
+float fade(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+
+// Juice cells: distance to the border between neighbours, and a tilt and tone for each.
+float cells(point p, output vector tilt, output float tone)
+{
+    point base = floor(p);
+    float a = 9, b = 9;
+    for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) for (int k = -1; k < 2; k++) {
+        point c = base + vector(i, j, k);
+        float d = distance(p, c + (vector)cellnoise(c));
+        if (d < a) { b = a; a = d; tilt = (vector)cellnoise(c + 0.5) - 0.5; tone = cellnoise(c + 7.5); }
+        else if (d < b) b = d;
+    }
+    return b - a;
+}
+
+// Chamber wall (negative inside) and seed, both in the nearest of five sectors.
+void chamber(point p, output float wall, output float pip, output vector at)
+{
+    float a = atan2(p[2], p[0]) - TURN;
+    float sector = floor(a / SECTOR + 0.5);
+    float turn = a - sector * SECTOR;
+    float r = hypot(p[0], p[2]);
+    float x = r * cos(turn), z = r * sin(turn), y = p[1] + 0.012;
+    float id = mod(sector + 5, 5);
+    float vary = cellnoise(id + 3.5) - 0.5;
+    float along = y / 0.112;
+    // Widest a little below the middle, tapering to both ends.
+    float reach = (0.054 + 0.006 * vary) * (1 - 0.18 * along);
+    float q = pow((x - 0.017 - reach) / reach, 2) + along * along;
+    float half = 0.028 * sqrt(max(0, 1 - q)) * (1.12 - 2.6 * x) + 0.003 * (wave(p, 19, 5) - 0.5);
+    wall = max(abs(z) - half, (sqrt(q) - 1) * 0.045);
+    // Teardrop, attached by its point at the stem end and lying against one wall.
+    float side = id > 1.5 && id < 3.5 ? -1 : 1;
+    vector s = vector(x - 0.047 - 0.14 * (y - 0.01), y - 0.012 - 0.02 * vary, z - 0.0085 * side);
+    float t = s[1] / 0.05;
+    float girth = max(0.12, 1 - 0.42 * t - 0.12 * t * t);
+    pip = (length(vector(s[0] / (0.027 * girth), t, s[2] / (0.0155 * girth))) - 1) * 0.012;
+    at = vector(s[0], s[1], id);
+}
+
+float solid(point p) { float w, s; vector v; chamber(p, w, s, v); return max(w, -s); }
+
+shader flesh(string Depth = "", float Torn = 0,
+    output color Col = 0, output float Rough = 0.4, output float Height = 0, output normal Nrm = N)
+{
+    point p = transform("object", P);
+    normal n = normalize(transform("object", N));
+    vector view = -normalize(transform("object", I));  // Cycles points I at the camera.
+    float r = hypot(p[0], p[2]), a = atan2(p[2], p[0]);
+    float lobe = cos(5 * a + p[1]);
+
+    // Distance to the peel, from the profile that shapes the fruit.
+    float shoulder = 0.0092 * sin(M_PI * min(1, 2 * r)) * fade(0.17, 0.27, p[1]);
+    float inset = 0.13 * max(0, 0.32 - 2 * r) * fade(0.27, 0.31, p[1]);
+    float into = texture(Depth, hypot(p[0] + inset, p[2]) / (1 + 0.014 * lobe) / 0.52, (p[1] - shoulder * lobe + 0.53) / 1.06, "wrap", "clamp")
+        + 0.0016 * (wave(p, 60, 4) - 0.5);
+
+    float cloud = wave(p, 5, 3), mid = wave(p, 17, 8), fine = wave(p, 75, 0), pulp = wave(p, 210, 0);
+    // Strands run from the core to the peel.
+    float strand = wave(point(cos(a) * 9, p[1] * 11, sin(a) * 9) + 0.8 * r, 3.1, 0);
+    vector tilt;
+    float tone;
+    float gap = cells(p * 250 + 0.35 * wave(p, 90, 2), tilt, tone);
+    float glint = step(0.90, tone);
+
+    color body = mix(color(0.91, 0.80, 0.44), color(0.94, 0.87, 0.57), fade(0.2, 0.8, 0.75 * cloud + 0.25 * mid));
+    body *= 0.95 + 0.08 * strand;
+    // Air between the cells scatters white, juice between them reads darker and yellower.
+    body *= mix(color(0.92, 0.89, 0.76), color(1.01, 1.01, 1.03), fade(0.0, 0.30, gap)) * (0.965 + 0.05 * tone) * mix(color(0.95, 0.93, 0.85), color(1.03), fine);
+
+    // Greener under the peel.
+    body = mix(body, color(0.70, 0.68, 0.27), 0.62 * fade(0.05, 0.006, into + 0.012 * (mid - 0.5)));
+
+    // The core line: ten vascular strands around the ovary, joined at stem and calyx.
+    float t = clamp((p[1] + 0.40) / 0.67, 0, 1);
+    float edge = 0.225 * pow(sin(M_PI * pow(t, 1.12)), 0.72) * (1 + 0.07 * cos(5 * (a - TURN)));
+    float off = r - edge + 0.016 * (mid - 0.5) + 0.003 * (fine - 0.5);
+    float core = fade(0.012, -0.03, off);
+    body = mix(body, body * color(0.93, 0.945, 0.70), core);
+    float bundle = 0.62 + 0.38 * pow(abs(cos(5 * (a - TURN))), 6);
+    float line = exp(-pow(off / 0.0038, 2)) * bundle * fade(0.15, 0.6, wave(p, 13, 31));
+    body = mix(body, color(0.46, 0.48, 0.10), 0.8 * line);
+
+    // Fibrous axis: green below the stalk, brown in the calyx tube.
+    float axis = r + 0.007 * (fine - 0.5) + 0.006 * (mid - 0.5);
+    float above = fade(0.075, 0.13, p[1]), below = fade(-0.115, -0.19, p[1]);
+    float flare = 0.013 + 0.055 * fade(0.13, 0.31, p[1]);
+    body = mix(body, color(0.56, 0.52, 0.12), 0.72 * above * fade(flare + 0.022, flare * 0.3, axis));
+    body = mix(body, color(0.30, 0.17, 0.045), 0.8 * fade(0.23, 0.30, p[1]) * fade(0.03, 0.008, axis));
+    float tube = 0.004 + 0.014 * fade(-0.30, -0.41, p[1]);
+    body = mix(body, color(0.58, 0.50, 0.15), 0.75 * below * fade(tube + 0.034, tube, axis));
+    body = mix(body, color(0.26, 0.15, 0.05), 0.6 * fade(-0.24, -0.36, p[1]) * fade(tube + 0.006, tube - 0.006, axis));
+
+    float wall, pip;
+    vector at;
+    chamber(p, wall, pip, at);
+    // Parchment around each chamber.
+    body = mix(body, color(0.55, 0.52, 0.13), 0.85 * fade(0.014, 0.001, wall + 0.004 * (fine - 0.5)));
+
+    // Peel seen edge on, stained slightly inwards.
+    body = mix(body, color(0.72, 0.36, 0.16), 0.5 * fade(0.0105, 0.0035, into));
+    body = mix(body, color(0.23, 0.012, 0.010), fade(0.0052, 0.0034, into));
+
+    Col = body;
+    Rough = 0.40 - 0.22 * glint - 0.05 * core + 0.12 * (fine - 0.5);
+    float grain = 0.0011 * (fine - 0.5) + 0.0006 * (pulp - 0.5) + 0.0006 * fade(0, 0.35, gap) + 0.004 * (mid - 0.5);
+    // Broken cells mirror the lamps one by one.
+    Nrm = normalize(N + (0.16 + 0.5 * glint) * (normal)transform("object", "common", tilt) / 7.6);
+    Height = grain + Torn * (0.010 * abs(wave(p, 33, 17) - 0.5) + 0.0045 * abs(fine - 0.5) + 0.0016 * pulp) - 0.0018 * fade(0.01, 0, wall);
+
+    if (max(wall, -pip) < 0) {
+        // Trace the hollow.
+        float d = 0;
+        point q = p;
+        for (int i = 0; i < 80; i++) {
+            float step = min(-wall, pip);
+            if (step < 0.0002 || d > 0.2) break;
+            d += max(0.55 * step, 0.0002);
+            q = p + view * d;
+            chamber(q, wall, pip, at);
+        }
+        float e = 0.002;
+        float here = solid(q);
+        vector slope = vector(solid(q + vector(e, 0, 0)) - here, solid(q + vector(0, e, 0)) - here, solid(q + vector(0, 0, e)) - here);
+        vector facing = -normalize(slope);
+        float below2 = max(0, -dot((vector)(q - p), (vector)n));
+        float shade = mix(0.2, 1, exp(-below2 * 55));
+        if (pip < -wall) {
+            float streak = wave(point(at[0] * 5, at[1], at[2]), 45, 0);
+            Col = mix(color(0.050, 0.0135, 0.0055), color(0.105, 0.032, 0.011), streak) * mix(0.7, 1, shade);
+            Col = mix(Col, color(0.30, 0.17, 0.07), fade(0.036, 0.047, at[1]));
+            Rough = 0.27;
+        } else {
+            float rib = wave(point(q[1] * 2.5 + q[0], q[1] * 9 - 30 * hypot(q[0], q[2]), at[2]), 5, 0);
+            Col = mix(color(0.40, 0.36, 0.09), color(0.53, 0.48, 0.16), rib) * shade;
+            Rough = 0.38;
+        }
+        Nrm = normalize(transform("object", "common", (normal)facing));
+        Height = 0;
+    } else if (pip < 0 && wall < 0) {
+        // Seeds stay whole when the flesh around them breaks.
+        float e = 0.002;
+        vector out = vector(solid(p + vector(e, 0, 0)), solid(p + vector(0, e, 0)), solid(p + vector(0, 0, e))) - solid(p);
+        float bulge = fade(-0.012, 0, pip);
+        Nrm = normalize(transform("object", "common", (normal)((vector)n - 1.3 * bulge * normalize(out))));
+        Col = mix(color(0.050, 0.0135, 0.0055), color(0.105, 0.032, 0.011), wave(point(at[0] * 5, at[1], at[2]), 45, 0));
+        Rough = 0.27;
+        Height = 0;
+    }
+}

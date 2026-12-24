@@ -92,7 +92,7 @@ function motion(body: RigidBody, origin: Vector3) {
   }
 }
 
-it.each(['brick', 'concrete', 'tile'] as const)('fixes the crack where the load sets in, well before the %s breaks', id => {
+it.each(['brick', 'concrete', 'tile', 'apple'] as const)('fixes the crack where the load sets in, well before the %s breaks', id => {
   const definition = workpieceDefinitions[id]
   const world = new World({ x: 0, y: 0, z: 0 })
   try {
@@ -103,6 +103,8 @@ it.each(['brick', 'concrete', 'tile'] as const)('fixes the crack where the load 
     expect(workpiece.fractureDefinition).toBe(definition)
 
     workpiece.observeCompression(forceThreshold, fixedStep, touch(0.2))
+    expect(workpiece.crackAhead()).toBe(true)
+    expect(workpiece.crackAhead()).toBe(false)
     const cut = workpiece.fractureDefinition
     expect(workpiece.lifecycle).toBe('active')
     expect(cut).toEqual(contactFracture(definition, touch(0.2)()))

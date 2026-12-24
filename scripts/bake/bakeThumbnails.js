@@ -65,8 +65,8 @@ export async function bakeThumbnails() {
         scene.environment = ['bottle', 'glass', 'laptop', 'magnets', 'disco', 'ice'].includes(definition.id) ? studio.texture : null
         const softLight = definition.id === 'ice'
         rim.intensity = softLight || definition.id === 'tile' ? 0.35 : 2
-        // Masonry and the ball are tuned for the brighter workshop lamps.
-        key.intensity = softLight ? 1.6 : isMasonry(definition) || definition.id === 'ball' ? 7 : 3.2
+        // Masonry, the ball and the apple are tuned for the brighter workshop lamps.
+        key.intensity = softLight ? 1.6 : isMasonry(definition) || ['ball', 'apple'].includes(definition.id) ? 7 : 3.2
         const direction = definition.id === 'chips' ? new Vector3(0.75, 1.1, 1).normalize()
           : definition.id === 'magnets' ? new Vector3(0.68, 0.64, 1).normalize()
           : definition.id === 'disco' ? new Vector3(0.28, 0.32, 1).normalize()

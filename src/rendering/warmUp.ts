@@ -1,5 +1,5 @@
 import {
-  BatchedMesh, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, HalfFloatType, InstancedMesh, Line, LineBasicMaterial,
+  BatchedMesh, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, HalfFloatType, InstancedMesh, Line, LineBasicMaterial,
   Mesh, MeshBasicMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type MeshPhysicalMaterial, type Object3D, type Scene,
   type WebGLRenderer,
 } from 'three'
@@ -50,11 +50,12 @@ function toolStandIns() {
   ]
 }
 
-// Shadows need one program for each kind of mesh and side. The renderer looks for another only when
-// the kind changes from one mesh to the next, so the kinds alternate.
+// Shadows need one program for each kind of mesh and side, with and without a colour map. The renderer
+// looks for another only when the kind changes from one mesh to the next, so the kinds alternate.
 function shadowStandIns() {
+  const map = new DataTexture(new Uint8Array(4), 1, 1)
   const front = new MeshBasicMaterial()
-  const double = new MeshBasicMaterial({ side: DoubleSide })
+  const materials = [front, new MeshBasicMaterial({ side: DoubleSide }), new MeshBasicMaterial({ map }), new MeshBasicMaterial({ map, side: DoubleSide })]
   const batch = (material: Material) => {
     const mesh = new BatchedMesh(1, 3, 0, material)
     mesh.addInstance(mesh.addGeometry(speck()))
@@ -62,7 +63,7 @@ function shadowStandIns() {
   }
   const loose = new InstancedMesh(speck(), front, 1)
   loose.setColorAt(0, new Color())
-  const casters = [batch(front), new Mesh(speck(), double), batch(double), new Mesh(speck(), front), loose]
+  const casters = [...materials.flatMap(material => [batch(material), new Mesh(speck(), material)]), loose]
   for (const caster of casters) caster.castShadow = true
   return casters
 }

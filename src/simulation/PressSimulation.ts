@@ -769,7 +769,12 @@ export class PressSimulation {
     this.debris.observe(this.workpieces.values(), this.press.command !== 'stop' || this.cycleActive)
     this.contactLoad = singleLoad
     this.revision += changed
-    for (const workpiece of this.workpieces.values()) workpiece.updateBuckling()
+    // One crack a frame, or objects touched together would stall it.
+    if (this.steps % 2 && [...this.workpieces.values()].some(workpiece => workpiece.crackAhead())) this.revision++
+    for (const workpiece of this.workpieces.values()) {
+      workpiece.updateBuckling()
+      if (this.press.command !== 'stop' || workpiece.awake) workpiece.updateApple()
+    }
     this.sounds.observeMotion(this.workpieces.values(), fixedStep)
 
     this.stroke.step(this.press)

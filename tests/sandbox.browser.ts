@@ -185,6 +185,8 @@ test('compiles every shader before it is needed', async ({ page }) => {
   await drop('Bottle', [-0.7, 0, 0.3])
   await drop('Brick', [0.6, 0, 0.4])
   await drop('Geode', [0.5, 0, -0.5])
+  // Its peel has a colour map, which shadows of the whole apple use beside loose pieces.
+  await drop('Apple', [-0.4, 0, -0.5])
   await page.keyboard.down('ArrowDown')
   await page.waitForTimeout(4000)
   await page.keyboard.up('ArrowDown')

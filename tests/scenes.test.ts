@@ -142,7 +142,7 @@ it('keeps a crushed can until there is room for a fresh one', () => {
 
 it.each(['melon', 'apple'] as const)('restores a dented %s before the first split', id => {
   const fruit = sim.spawn(id, { x: 0, z: 0 })!
-  fruit.observeCompression(600, 0.22, () => ({
+  fruit.observeCompression(600, 0.2, () => ({
     head: 'wedge', point: [0.04, 0.46, 0], rotation: [0, 0, 0, 1],
   }))
   const height = fruit.height!

@@ -60,7 +60,8 @@ function toolContact({ world, controller, plate }: Trial, collider: Collider, sc
   else point.copy(tip)
   const inverse = new Quaternion().copy(body.rotation()).invert()
   point.sub(body.translation()).applyQuaternion(inverse).divideScalar(scale)
-  return { head, point: point.toArray(), rotation: inverse.multiply(tool).toArray() }
+  tip.sub(body.translation()).applyQuaternion(inverse).divideScalar(scale)
+  return { head, point: point.toArray(), tip: tip.toArray(), rotation: inverse.multiply(tool).toArray() }
 }
 
 /** Resolve one fixed tick before replacing any fractured bodies in the world. */
@@ -111,7 +112,6 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
     }
   }
 
-  // Pieces that broke, or whose coming crack is now known.
   let changed = 0
   let singleLoad = 0
   for (const { piece, impulse, stress, support, shard, direct, collider } of loads.values()) {
@@ -139,10 +139,9 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
         direct && (controller.head === 'wedge' || controller.head === 'point') ? Infinity : fixedStep)) changed++
       continue
     }
-    const whole = piece.fractureDefinition
     piece.observeCompression(force, fixedStep, direct
       ? () => toolContact(trial, collider, piece.definition.size?.factor ?? 1) : undefined)
-    if (piece.fragments || piece.fractureDefinition !== whole) changed++
+    if (piece.fragments) changed++
   }
   return { singleLoad, changed }
 }

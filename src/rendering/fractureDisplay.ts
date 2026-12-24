@@ -2,14 +2,13 @@ import { looseMagnets } from './magneticBalls'
 import { Vector3, BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, type MeshStandardMaterial } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import { flatten } from '../objects/cuboidFracture'
-import { isMasonry, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { masonryBatch, prepareMasonry } from './masonry'
+import { meshesAhead, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { curvedPiece } from './catalogueModels'
-import { TriangleBlocks } from './clipGeometry'
 import { plankPiece } from './crate'
+import { cuttableModel } from './cuttableModel'
 import { fragmentDisplayGeometry } from './fragmentGeometry'
+import { pieceBatch, preparePieces } from './pieces'
 import { precutPieces } from './workpieceAssets'
-import { rigidDisplayGeometry } from './workpieceVisual'
 
 // Cut each pattern once. Every instance owns its GPU buffers, even when
 // the same template is reused at a different scale.
@@ -18,36 +17,10 @@ const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
 // Shapes whose pieces are built from their fracture cells instead of cut from the display model.
 const builtPieces = ['disco', 'magnets', 'dolls', 'geode', 'piggy', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
 
-// Every crush cuts a new pattern from the same display model, so keep the model,
-// with plain float attributes and triangle bounds, for each piece and size.
-const models = new Map<string, { model: BufferGeometry; blocks: TriangleBlocks; screenStart?: number }>()
-
-function cuttableModel(definition: WorkpieceDefinition) {
-  const { width, height, depth } = definition.dimensions
-  const key = `${definition.id} ${width} ${height} ${depth}`
-  let prepared = models.get(key)
-  if (prepared) return prepared
-  const geometry = rigidDisplayGeometry(definition)
-  const model = geometry.index ? geometry.toNonIndexed() : geometry
-  // The fragment builds restPosition from its clipped positions, including caps.
-  model.deleteAttribute('restPosition')
-  for (const [name, attribute] of Object.entries(model.attributes)) {
-    if (attribute instanceof BufferAttribute && !attribute.normalized && attribute.array instanceof Float32Array) continue
-    const { count, itemSize } = attribute
-    const values = new Float32Array(count * itemSize)
-    for (let i = 0; i < count * itemSize; i++) values[i] = attribute.getComponent(Math.floor(i / itemSize), i % itemSize)
-    model.setAttribute(name, new BufferAttribute(values, itemSize))
-  }
-  prepared = { model, blocks: new TriangleBlocks(model), screenStart: geometry.userData.screenStart }
-  if (model !== geometry) geometry.dispose()
-  models.set(key, prepared)
-  return prepared
-}
-
 /** Prepares the model that the piece's fractures are cut from, ahead of its first crush. */
 export function prepareFractureModel(definition: WorkpieceDefinition) {
   if (definition.representation !== 'rigid' || !definition.material.fracture) return
-  if (isMasonry(definition)) prepareMasonry(definition)
+  if (meshesAhead(definition)) preparePieces(definition)
   else if (!builtPieces.includes(definition.geometry)) cuttableModel(definition)
 }
 
@@ -74,7 +47,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
         const screen = groups.slice(screenStart)
         template = cells.map(cell => {
           if (cell.panel) model.groups = cell.panel === 'deck' ? deck : screen
-          return fragmentDisplayGeometry(model, cell, base.dimensions, capMaterial, !!cell.panel || base.geometry === 'apple', blocks)
+          return fragmentDisplayGeometry(model, cell, base.dimensions, capMaterial, !!cell.panel, blocks)
         })
       } finally {
         model.groups = groups
@@ -100,7 +73,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
 // so secondary fractures only switch visibility and update rigid transforms.
 export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[]) {
   if (definition.id === 'magnets') return looseMagnets(definition.dimensions.width, materials[0])
-  if (isMasonry(definition)) return masonryBatch(definition, materials[0])
+  if (meshesAhead(definition)) return pieceBatch(definition, materials)
   const display = fracturePieces(definition, materials.length - 1)
   if (!display) return
   const { pieces, indices, cells, grouped } = display

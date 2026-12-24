@@ -1,0 +1,45 @@
+import { BufferAttribute, BufferGeometry, type TypedArray } from 'three'
+import type { FragmentGeometry } from '../objects/cuboidFracture'
+import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { appleBlades, applePiece } from './apple'
+import type { TriangleBlocks } from './clipGeometry'
+import { meshPiece as meshMasonry, type MasonryId } from './masonryPiece'
+
+export type PieceId = MasonryId | 'apple'
+/** One piece, and the half of a wedge cut that it comes from. */
+export interface PieceRequest { cell: FragmentGeometry; half?: FragmentGeometry }
+type Size = WorkpieceDefinition['dimensions']
+interface CutModel { model: BufferGeometry; blocks: TriangleBlocks; dimensions: Size }
+
+/** One detailed piece in its body frame. The apple's are cut from its display model. */
+export function meshPiece(id: PieceId, { cell, half }: PieceRequest, cutFrom?: CutModel) {
+  if (id === 'apple') {
+    const { model, blocks, dimensions } = cutFrom!
+    return applePiece(model, blocks, cell, dimensions, 2, half ? appleBlades(half) : [])
+  }
+  const { positions, normals, rest, indices } = meshMasonry(cell, id)
+  const piece = new BufferGeometry()
+  piece.setAttribute('position', new BufferAttribute(positions, 3))
+  piece.setAttribute('normal', new BufferAttribute(normals, 3))
+  piece.setAttribute('restPosition', new BufferAttribute(rest, 3))
+  piece.setIndex(new BufferAttribute(indices, 1))
+  return piece
+}
+
+/** Plain arrays, to pass a geometry to or from a worker. */
+export function pack({ attributes, groups, index }: BufferGeometry) {
+  return {
+    attributes: Object.entries(attributes).map(([name, { array, itemSize }]) => ({ name, array, itemSize })),
+    groups, index: index?.array,
+  }
+}
+
+export type PackedModel = { model: ReturnType<typeof pack>; dimensions: Size }
+
+export function unpack({ attributes, groups, index }: ReturnType<typeof pack>) {
+  const geometry = new BufferGeometry()
+  for (const { name, array, itemSize } of attributes) geometry.setAttribute(name, new BufferAttribute(array as TypedArray, itemSize))
+  if (index) geometry.setIndex(new BufferAttribute(index as TypedArray, 1))
+  geometry.groups = groups
+  return geometry
+}

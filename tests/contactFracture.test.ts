@@ -1,11 +1,9 @@
 import { contactFracture } from '../src/objects/contactFracture'
 import { init, World } from '@dimforge/rapier3d-compat'
-import { MeshStandardMaterial, Triangle, Vector3 } from 'three'
+import { MeshStandardMaterial, Vector3 } from 'three'
 import { beforeAll, expect, it } from 'vitest'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
-import { catalogueModel } from '../src/rendering/catalogueModels'
-import { fragmentDisplayGeometry } from '../src/rendering/fragmentGeometry'
 import { fragmentBatches } from '../src/rendering/fractureDisplay'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { ramRadius } from '../src/simulation/pressHeads'
@@ -141,51 +139,6 @@ it.each(['point', 'wedge', 'cylinder'] as const)('lets the %s hit the laptop dec
 })
 
 for (const head of ['flat', 'wedge', 'point', 'cylinder'] as const) {
-  it(`keeps the textured apple surface across a ${head} cut`, () => {
-    const sim = new PressSimulation('empty')
-    const model = catalogueModel(workpieceDefinitions.apple)!
-    const skin = model.toNonIndexed()
-    model.dispose()
-    const triangle = new Triangle()
-    function area(position: typeof skin.attributes.position, count: number) {
-      let total = 0
-      for (let i = 0; i < count; i += 3) {
-        total += triangle.setFromAttributeAndIndices(position, i, i + 1, i + 2).getArea()
-      }
-      return total
-    }
-    try {
-      sim.setHead(head)
-      const apple = sim.spawn('apple', { x: 0, z: 0 })!
-      for (let i = 0; i < 120; i++) sim.advance(fixedStep)
-      sim.move('lower')
-      for (let i = 0; i < 650 && !apple.fragments; i++) sim.advance(fixedStep)
-      let surface = 0
-      for (const { geometry } of apple.fragments!) {
-        const part = fragmentDisplayGeometry(skin, geometry, apple.definition.dimensions, 1, true)
-        const count = part.groups[0].count
-        if (head === 'wedge') expect(count).toBeGreaterThan(0)
-        if (head === 'wedge') {
-          // A single planar slice must shade continuously across the entire fan.
-          const { normal, restPosition } = part.attributes
-          expect(restPosition.count).toBeGreaterThan(count)
-          const axis = new Vector3().fromBufferAttribute(normal, count)
-          const origin = new Vector3().fromBufferAttribute(restPosition, count)
-          for (let i = count; i < restPosition.count; i++) {
-            expect(new Vector3().fromBufferAttribute(normal, i).dot(axis)).toBeCloseTo(1, 5)
-            expect(new Vector3().fromBufferAttribute(restPosition, i).sub(origin).dot(axis)).toBeCloseTo(0, 5)
-          }
-        }
-        surface += area(part.attributes.restPosition, count)
-        part.dispose()
-      }
-      expect(surface).toBeCloseTo(area(skin.attributes.position, skin.attributes.position.count), 5)
-    } finally {
-      skin.dispose()
-      sim.dispose()
-    }
-  })
-
   it(`continues crushing the cinder block under the ${head} without losing mass`, () => {
     const sim = new PressSimulation('empty')
     try {

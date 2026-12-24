@@ -1,0 +1,254 @@
+import { BatchedMesh, BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Object3D, Quaternion, Sphere, type MeshStandardMaterial } from 'three'
+import type { StalkDirection } from '../objects/appleStalk'
+import { contactFracture } from '../objects/contactFracture'
+import { flatten, fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
+import type { RigidFragment } from '../objects/fracturePhysics'
+import { workpieceDefinitions, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { cuttableModel } from './cuttableModel'
+import { bendStalk, type Squeeze } from './fruitDent'
+import { meshPiece, pack, unpack, type PackedModel, type PieceId, type PieceRequest } from './pieceMesh'
+
+const pieces = new WeakMap<FragmentGeometry, BufferGeometry>()
+
+/** One detailed piece in its body frame. */
+export function meshedPiece(id: PieceId, request: PieceRequest) {
+  let piece = pieces.get(request.cell)
+  if (!piece) {
+    piece = meshPiece(id, request, id === 'apple' ? appleModel() : undefined)
+    pieces.set(request.cell, piece)
+  }
+  return piece
+}
+
+function appleModel() {
+  const { apple } = workpieceDefinitions
+  return { ...cuttableModel(apple), dimensions: apple.dimensions }
+}
+
+/** The bare cell, shown for the few frames until its rough piece arrives from the worker. */
+export function plainPiece({ parts, ...cell }: FragmentGeometry, id?: PieceId) {
+  const positions: number[] = []
+  const rest: number[] = []
+  for (const { center, vertices, indices } of parts ?? [cell]) for (const i of indices) {
+    const point = [vertices[i * 3] + center.x, vertices[i * 3 + 1] + center.y, vertices[i * 3 + 2] + center.z]
+    rest.push(...point)
+    positions.push(point[0] - cell.center.x, point[1] - cell.center.y, point[2] - cell.center.z)
+  }
+  const piece = new BufferGeometry()
+  piece.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  piece.setAttribute('restPosition', new Float32BufferAttribute(rest, 3))
+  piece.computeVertexNormals()
+  if (id === 'apple') {
+    // Somewhere on the cheek, until the real peel arrives.
+    piece.setAttribute('uv', new BufferAttribute(new Float32Array(rest.length / 3 * 2).fill(0.5), 2))
+    piece.addGroup(0, cell.exteriorIndexCount, 0)
+    piece.addGroup(cell.exteriorIndexCount, cell.indices.length - cell.exteriorIndexCount, 2)
+    return piece
+  }
+  piece.setIndex(Array.from({ length: rest.length / 3 }, (_, i) => i))
+  return piece
+}
+
+// Vertices and indices that hold most breaks without growing.
+const capacity = { masonry: [120_000, 720_000], 0: [100_000, 0], 1: [5_000, 0], 2: [170_000, 0] } as Record<number | 'masonry', [number, number]>
+
+// The part of a piece drawn with one material. Batches copy these views into their own buffers.
+function layerOf(piece: BufferGeometry, layer: number) {
+  if (!piece.groups.length) return piece
+  const group = piece.groups.find(({ materialIndex, count }) => materialIndex === layer && count)
+  if (!group) return
+  const part = new BufferGeometry()
+  for (const [name, { array, itemSize }] of Object.entries(piece.attributes)) {
+    part.setAttribute(name, new BufferAttribute(array.subarray(group.start * itemSize, (group.start + group.count) * itemSize), itemSize))
+  }
+  return part
+}
+
+let workers: Worker[] | undefined
+let requested = 0
+let modelSent = false
+const waiting = new Map<number, FragmentGeometry>()
+
+function startWorker() {
+  const worker = new Worker(new URL('./pieceWorker.ts', import.meta.url), { type: 'module' })
+  worker.onmessage = ({ data }: MessageEvent<{ id: number; mesh: ReturnType<typeof pack> }>) => {
+    const cell = waiting.get(data.id)!
+    waiting.delete(data.id)
+    if (!pieces.has(cell)) pieces.set(cell, unpack(data.mesh))
+  }
+  return worker
+}
+
+const requestsOf = (top: FragmentGeometry): PieceRequest[] => flatten(top).map(cell => ({ cell, half: top.sliced ? top : undefined }))
+
+/**
+ * Meshes pieces in the background. Later splits
+ * have their own worker, so several objects breaking together do not wait for each other's.
+ */
+function requestPieces(id: PieceId, requests: readonly PieceRequest[], split: 0 | 1) {
+  // Tests run without workers.
+  if (typeof Worker === 'undefined') return
+  workers ??= [startWorker(), startWorker()]
+  if (id === 'apple' && !modelSent) {
+    modelSent = true
+    const { model, dimensions } = appleModel()
+    for (const worker of workers) worker.postMessage({ model: pack(model), dimensions } satisfies PackedModel)
+  }
+  const missing = requests.filter(({ cell }) => !pieces.has(cell))
+  missing.forEach(({ cell }, i) => waiting.set(requested + i, cell))
+  // The parts of a later split are requested by themselves.
+  const alone = (cell: FragmentGeometry) => ({ ...cell, children: undefined })
+  workers[split].postMessage({
+    id, first: requested, requests: missing.map(({ cell, half }) => ({ cell: alone(cell), half: half && alone(half) })),
+  })
+  requested += missing.length
+}
+
+/** Samples the material and meshes one break in the workers, so the first real one runs compiled code. */
+export function preparePieces(definition: WorkpieceDefinition) {
+  for (const head of ['point', 'wedge', 'cylinder', 'flat'] as const) {
+    const cut = contactFracture(definition, { head, point: [0, definition.dimensions.height / 2, 0], rotation: [0, 0, 0, 1] })
+    if (head !== 'flat' || cut.representation !== 'rigid' || !cut.fracturePattern) continue
+    const requests = cut.fracturePattern.map(requestsOf)
+    requestPieces(definition.id as PieceId, requests.map(([top]) => top), 0)
+    requestPieces(definition.id as PieceId, requests.flatMap(([, ...later]) => later), 1)
+  }
+}
+
+/**
+ * Shows the pieces of one broken object, with one batch for each material. They are meshed in the
+ * background while the press squeezes the whole object. A piece that is needed sooner shows as its
+ * bare cell.
+ */
+export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStandardMaterial[]) {
+  if (definition.representation !== 'rigid' || !definition.fracturePattern) return
+  const base = definition.size?.definition ?? definition
+  if (base.representation !== 'rigid' || !base.fracturePattern) return
+  const scale = definition.size?.factor ?? 1
+  const id = definition.id as PieceId
+  // Placement scales the cells, while the material is sampled at the original size.
+  const cells = definition.fracturePattern.flatMap(flatten)
+  const indices = new Map(cells.map((cell, i) => [cell, i]))
+  const sources = base.fracturePattern.flatMap(requestsOf)
+  const first = new Set(base.fracturePattern)
+  const queues = [true, false].map(top => sources.flatMap(({ cell }, i) => first.has(cell) === top ? [i] : []))
+  const request = (split: 0 | 1) => requestPieces(id, queues[split].map(i => sources[i]), split)
+  const group = new Group()
+  const batches = materials.map((material, layer) => {
+    const batch = new BatchedMesh(cells.length, ...capacity[id === 'apple' ? layer : 'masonry'], material)
+    batch.castShadow = batch.receiveShadow = true
+    batch.frustumCulled = false
+    batch.sortObjects = false
+    // Measuring every piece would stall the frame that shows them.
+    batch.perObjectFrustumCulled = false
+    batch.boundingSphere = new Sphere()
+    // Drawn empty, it would compile a shader of its own.
+    batch.visible = false
+    group.add(batch)
+    return batch
+  })
+  const shapes: BufferGeometry[] = []
+  const stalks: (StalkDirection | undefined)[] = []
+  const slots: { batch: BatchedMesh; id: number }[][] = []
+  const plain = new Set<number>()
+  const matrix = new Matrix4()
+
+  function slot(index: number) {
+    const shown = slots[index]
+    const source = sources[index]
+    const late = typeof Worker !== 'undefined' && !pieces.has(source.cell)
+    if (shown && (late || !plain.has(index))) return shown
+    let piece = late ? plainPiece(source.cell, id) : meshedPiece(id, source)
+    if (scale !== 1) {
+      piece = piece.clone()
+      piece.scale(scale, scale, scale)
+      const rest = piece.attributes.restPosition.array
+      for (let i = 0; i < rest.length; i++) rest[i] *= scale
+    }
+    shapes[index] = piece
+    stalks[index] = undefined
+    if (late) plain.add(index)
+    else plain.delete(index)
+    // The detailed piece takes the place of the bare cell.
+    const visible = shown?.[0].batch.getVisibleAt(shown[0].id) ?? false
+    if (visible) shown[0].batch.getMatrixAt(shown[0].id, matrix)
+    for (const { batch, id } of shown ?? []) batch.deleteInstance(id)
+    return slots[index] = batches.flatMap((batch, layer) => {
+      const part = layerOf(piece, layer)
+      if (!part) return []
+      const { position } = part.attributes
+      if (batch.unusedVertexCount < position.count || batch.unusedIndexCount < (part.index?.count ?? 0)) {
+        batch.setGeometrySize(batch.geometry.attributes.position.count * 2, (batch.geometry.index?.count ?? 0) * 2)
+      }
+      const instance = batch.addInstance(batch.addGeometry(part))
+      batch.setVisibleAt(instance, visible)
+      if (visible) batch.setMatrixAt(instance, matrix)
+      batch.visible = true
+      return [{ batch, id: instance }]
+    })
+  }
+
+  const transform = new Object3D()
+  const turn = new Matrix4()
+  const stretch = new Matrix4()
+  let previous: readonly RigidFragment[] = []
+  const sleeping = new WeakSet<RigidFragment>()
+  request(0)
+  let complete = false
+  /** Moves meshed pieces to the batch, a few per frame, so they are uploaded before they show. */
+  function prepare() {
+    // Copying these to the worker can wait for the next frame.
+    if (!complete) request(1)
+    complete = true
+    const deadline = performance.now() + 2
+    for (const queue of queues) {
+      while (queue.length && pieces.has(sources[queue[0]].cell) && performance.now() < deadline) slot(queue.shift()!)
+    }
+  }
+  // The stalk bends with the rest of its piece standing still, so only its vertices are replaced.
+  function bend(index: number, direction: StalkDirection) {
+    const stalk = slots[index].find(({ batch }) => batch === batches[1])
+    if (!stalk || stalks[index] === direction) return
+    stalks[index] = direction
+    const part = layerOf(shapes[index], 1)!.clone()
+    const { x, y, z } = cells[index].center
+    bendStalk(part, definition.dimensions, direction, part.attributes.normal.clone())
+    part.translate(-x, -y, -z).scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
+    stalk.batch.setGeometryAt(stalk.batch.getGeometryIdAt(stalk.id), part)
+  }
+  // Moves a piece to where the squeezed fruit had it.
+  function press({ center: { x, y, z } }: FragmentGeometry, share: number, { rotation, wide, tall, shift }: Squeeze) {
+    turn.makeRotationFromQuaternion(new Quaternion().fromArray(rotation))
+    matrix.makeTranslation(x, y, z).premultiply(stretch.copy(turn).transpose())
+      .premultiply(stretch.makeScale(1 + (wide - 1) * share, 1 + (tall - 1) * share, 1 + (wide - 1) * share).setPosition(0, shift * share, 0))
+      .premultiply(turn).premultiply(stretch.makeTranslation(-x, -y, -z))
+    transform.matrix.multiply(matrix)
+  }
+  function update(fragments: readonly RigidFragment[], stalk?: StalkDirection, squeezed = 0, squeeze?: Squeeze) {
+    const show = (fragment: RigidFragment, visible: boolean) => {
+      for (const { batch, id } of slot(indices.get(fragment.geometry)!)) batch.setVisibleAt(id, visible)
+    }
+    if (previous !== fragments) {
+      for (const old of previous) show(old, false)
+      for (const fragment of fragments) show(fragment, true)
+      previous = fragments
+    }
+    // Sleeping pieces are skipped below, but still need their rough faces.
+    for (const index of plain) slot(index)
+    if (stalk && id === 'apple') for (const { geometry } of fragments) bend(indices.get(geometry)!, stalk)
+    for (const fragment of fragments) {
+      const { body } = fragment
+      if (body.isSleeping()) {
+        if (sleeping.has(fragment)) continue
+        sleeping.add(fragment)
+      } else sleeping.delete(fragment)
+      transform.position.copy(body.translation())
+      transform.quaternion.copy(body.rotation())
+      transform.updateMatrix()
+      if (squeezed && squeeze) press(fragment.geometry, squeezed, squeeze)
+      for (const { batch, id } of slot(indices.get(fragment.geometry)!)) batch.setMatrixAt(id, transform.matrix)
+    }
+    prepare()
+  }
+  return { group, update, prepare, dispose: () => { for (const batch of batches) batch.dispose() } }
+}

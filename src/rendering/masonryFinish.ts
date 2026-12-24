@@ -1,8 +1,7 @@
-import type { MeshStandardMaterial } from 'three'
-import type { MasonryMaps } from './workpieceAssets'
+import type { MeshStandardMaterial, Texture } from 'three'
 
 interface Finish {
-  readonly maps: MasonryMaps
+  readonly maps: Readonly<Record<string, Texture | undefined>>
   /** Tells shaders with different code apart. */
   readonly key: string
   readonly scale: number
@@ -24,7 +23,7 @@ const varyings = /* glsl */ `
   varying mat3 vMasonryToView;
 `
 
-/** Projects tiling maps onto brick or concrete in its rest frame, so the surface carries over when it breaks. */
+/** Projects tiling maps onto brick, concrete or fruit in its rest frame, so the surface carries over when it breaks. */
 export function applyMasonry(material: MeshStandardMaterial, { maps, key, scale, declare, depth, shade, roughness }: Finish) {
   material.customProgramCacheKey = () => key
   material.onBeforeCompile = shader => {

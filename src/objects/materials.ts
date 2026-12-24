@@ -211,7 +211,7 @@ export const rind = rigid({
 
 export const appleSkin = rigid({
   friction: 0.58,
-  fracture: { forceThreshold: 360, sustainedSeconds: 0.25, compressionBeforeSplit: 0.06, fragmentFriction: 0.42, releaseRate: 1.3, secondaryForce: 23 },
+  fracture: { forceThreshold: 360, sustainedSeconds: 0.22, compressionBeforeSplit: 0.12, fragmentFriction: 0.42, releaseRate: 1.3, secondaryForce: 23 },
 })
 
 export const electronics = rigid({

@@ -2,10 +2,12 @@ import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { BufferGeometry, Mesh } from 'three'
+import type { StalkDirection } from '../objects/appleStalk'
+import type { ToolContact } from '../objects/contactFracture'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
 import { IceMaterial } from '../rendering/ice'
-import { dentFruit } from '../rendering/fruitDent'
+import { dentFruit, shapeApple, type Squeeze } from '../rendering/fruitDent'
 import { fragmentBatches } from '../rendering/fractureDisplay'
 import { fragmentMaterials, materialLayers, outlines, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
@@ -47,18 +49,26 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   // Build the batch once the physics step has resolved the contact geometry. A brick's is known before it breaks.
   const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial),
     [fragmentMaterial, fractureDefinition])
-  const lastDent = useRef<{ geometry: BufferGeometry, height: number } | undefined>(undefined)
+  const lastDent = useRef<{ geometry?: BufferGeometry, height: number, contact?: ToolContact, stalk?: StalkDirection, squeeze?: Squeeze }>(undefined)
   useFrame(() => {
     if (material instanceof IceMaterial) material.fracture(workpiece.cracking, workpiece.iceContact)
     const contact = workpiece.rindContact
     const height = workpiece.height
-    if (contact && height && (lastDent.current?.geometry !== geometry || lastDent.current.height !== height)) {
+    const { stalk } = workpiece
+    const shown = lastDent.current?.geometry === geometry ? lastDent.current : { height: definition.dimensions.height, contact: undefined, stalk: undefined }
+    if (height && definition.id === 'apple' && (contact !== shown.contact || stalk !== shown.stalk || height !== shown.height)) {
+      const squeeze = shapeApple(geometry, definition, height, contact, stalk)
+      lastDent.current = { geometry, height, contact, stalk, squeeze }
+    } else if (contact && height && height !== shown.height && definition.id !== 'apple') {
       dentFruit(geometry, contact, definition.dimensions.height / 2, height, definition.size?.factor ?? 1)
       lastDent.current = { geometry, height }
     }
     if (!display || fractureDefinition !== workpiece.fractureDefinition) return
-    if (workpiece.fragments) display.update(workpiece.fragments)
-    else if ('prepare' in display) display.prepare()
+    const { fragments } = workpiece
+    if (!('prepare' in display)) {
+      if (fragments) display.update(fragments)
+    } else if (fragments) display.update(fragments, stalk, workpiece.squeezed, lastDent.current?.squeeze)
+    else display.prepare()
   })
   useEffect(() => () => geometry.dispose(), [geometry])
   useEffect(() => () => { for (const layer of materialLayers(material)) layer.dispose() }, [material])

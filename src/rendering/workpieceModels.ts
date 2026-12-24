@@ -1,5 +1,6 @@
 import { foldDamage } from '../objects/foldDamage'
 import { Box3, type BufferGeometry, Matrix4, Quaternion, Triangle, Vector3, Vector4 } from 'three'
+import { findSeams, joinSeams } from './seams'
 import { bottleSegments } from '../objects/catalogueGeometry'
 
 export interface BottleCapRange {
@@ -254,7 +255,7 @@ export function bindSurfaceDetail(
 // squares). Precompute its weights so a moving fold cannot switch the face
 // driving a vertex, and seams and overlapping parts deform together.
 export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, radius: number) {
-  const { position, normal } = geometry.attributes
+  const { position } = geometry.attributes
   const point = new Vector3()
   const normalMatrix = new Matrix4()
   const offsets = Array.from({ length: rest.length / 3 }, () => new Vector4())
@@ -287,16 +288,7 @@ export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, radi
     ends[i] = weights.length
   }
 
-  // A texture seam splits smooth vertices. Average their normals, or the seam shows as a crease.
-  const twins = new Map<string, number[]>()
-  for (let i = 0; normal && i < position.count; i++) {
-    const key = [position, normal].flatMap(attribute =>
-      [0, 1, 2].map(axis => Math.round(attribute.getComponent(i, axis) * 1e4))).join()
-    const group = twins.get(key)
-    if (group) group.push(i)
-    else twins.set(key, [i])
-  }
-  const seams = [...twins.values()].filter(group => group.length > 1)
+  const seams = findSeams(geometry)
 
   return {
     geometry,
@@ -314,16 +306,7 @@ export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, radi
       }
       position.needsUpdate = true
       geometry.computeVertexNormals()
-      for (const group of seams) {
-        point.set(0, 0, 0)
-        for (const i of group) {
-          point.x += normal.getX(i)
-          point.y += normal.getY(i)
-          point.z += normal.getZ(i)
-        }
-        point.normalize()
-        for (const i of group) normal.setXYZ(i, point.x, point.y, point.z)
-      }
+      joinSeams(geometry, seams)
       geometry.boundingBox = geometry.boundingSphere = null
     },
   }

@@ -1,12 +1,14 @@
 import { MeshStandardMaterial, Vector3, type BatchedMesh, type BufferAttribute, type BufferGeometry } from 'three'
 import { expect, it } from 'vitest'
 import { contactFracture, type ToolContact } from '../src/objects/contactFracture'
-import { createCuboidFracture, flatten } from '../src/objects/cuboidFracture'
+import { createCuboidFracture, flatten, type FragmentGeometry } from '../src/objects/cuboidFracture'
 import type { RigidFragment } from '../src/objects/fracturePhysics'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
-import { masonryBatch, masonryPiece, plainPiece } from '../src/rendering/masonry'
+import type { PieceId } from '../src/rendering/pieceMesh'
+import { meshedPiece, pieceBatch, plainPiece } from '../src/rendering/pieces'
 
 const { brick, concrete, tile } = workpieceDefinitions
+const masonryPiece = (cell: FragmentGeometry, id: PieceId) => meshedPiece(id, { cell })
 const upright: ToolContact['rotation'] = [0, 0, 0, 1]
 const onSide: ToolContact['rotation'] = [Math.SQRT1_2, 0, 0, Math.SQRT1_2]
 
@@ -117,7 +119,7 @@ it('stands in for a piece that is not meshed yet with its bare cell', () => {
 
 it('shows exactly the loose pieces, including later splits that are not meshed yet', () => {
   const { cut, pattern } = broken({ head: 'wedge', point: [0, 0.312, 0], rotation: upright }, scaledWorkpiece(brick, 1.3))
-  const batch = masonryBatch(cut, new MeshStandardMaterial())!
+  const batch = pieceBatch(cut, [new MeshStandardMaterial()])!
   const mesh = batch.group.children[0] as BatchedMesh
   const loose = (cells: typeof pattern) => cells.map(geometry => ({
     geometry, body: { isSleeping: () => false, translation: () => geometry.center, rotation: () => ({ x: 0, y: 0, z: 0, w: 1 }) },

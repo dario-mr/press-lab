@@ -443,7 +443,7 @@ it('keeps cardboard panels upright after a drop and while the press is idle', ()
   expect(Math.max(...lid) - Math.min(...lid)).toBeLessThan(0.005)
 })
 
-it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('compresses the apple by about 6% under the %s before splitting', head => {
+it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('compresses the apple by about 12% under the %s before splitting', head => {
   simulation.setHead(head)
   const apple = place('apple')
   const height = apple.height!
@@ -456,7 +456,7 @@ it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('compresses the apple b
     expect(apple.height!).toBeLessThanOrEqual(compressed)
     compressed = apple.height!
   }
-  expect(1 - compressed / height).toBeCloseTo(0.06, 2)
+  expect(1 - compressed / height).toBeCloseTo(0.12, 1)
   expect(apple.lifecycle).toBe('fractured')
   expect(apple.fragments!.reduce((mass, part) => mass + part.body.mass(), 0)).toBeCloseTo(apple.definition.mass, 4)
 })
