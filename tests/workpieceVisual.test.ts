@@ -1,5 +1,5 @@
 import { contactFracture } from '../src/objects/contactFracture'
-import { BoxGeometry, Matrix4, Triangle, Vector3, BufferGeometry, Float32BufferAttribute, type MeshStandardMaterial } from 'three'
+import { BoxGeometry, Matrix4, SphereGeometry, Triangle, Vector3, BufferGeometry, Float32BufferAttribute, type MeshStandardMaterial } from 'three'
 import { expect, it } from 'vitest'
 import { detailedSurface } from '../src/rendering/deformableDetail'
 import { fragmentDisplayGeometry } from '../src/rendering/fragmentGeometry'
@@ -175,9 +175,27 @@ it('keeps Shiba details aligned inside and outside the moving rubber skin', () =
   const points = new Float32BufferAttribute([0, 0, 0, 0.15, 0.59, 0.28, 0.02, 0.25, 0.58], 3)
   geometry.setAttribute('position', points)
   const expected = transformed(points.array)
-  const detail = bindRubberToy(geometry, positions, definition.dimensions.height)
+  const detail = bindRubberToy(geometry, positions, definition.dimensions.height * 0.19)
   detail.update(transformed(positions))
   expected.forEach((value, i) => expect(points.array[i]).toBeCloseTo(value, 5))
+  geometry.dispose()
+})
+
+it('shades the squashed ball smoothly across its texture seam', () => {
+  const definition = workpieceDefinitions.ball
+  const { positions } = createPlacementDraft(definition, definition.defaultPose)
+  const geometry = new SphereGeometry(definition.dimensions.width / 2, 24, 16)
+  const { position, normal } = geometry.attributes
+  bindRubberToy(geometry, positions, definition.dimensions.height * 0.17)
+    .update(positions.map((value, i) => i % 3 === 1 ? value * 0.6 : value))
+  // The first and last vertex of each ring meet at the seam.
+  for (let ring = 1; ring < 16; ring++) {
+    const [first, last] = [ring * 25, ring * 25 + 24]
+    for (let axis = 0; axis < 3; axis++) {
+      expect(position.getComponent(last, axis)).toBeCloseTo(position.getComponent(first, axis), 5)
+      expect(normal.getComponent(last, axis)).toBeCloseTo(normal.getComponent(first, axis), 5)
+    }
+  }
   geometry.dispose()
 })
 

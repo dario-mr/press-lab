@@ -53,6 +53,7 @@ function volumetricBody(
   material.youngModulus = config.youngModulus
   material.poissonRatio = config.poissonRatio
   material.elasticDampingRatio = config.elasticDampingRatio
+  if (config.solverPasses) descriptor.additionalPgsIterations = config.solverPasses
   return descriptor.setSkinCollision(true)
     .setCellModel(SoftBodyCellModel.NeoHookean)
     .setCanSleep(true)

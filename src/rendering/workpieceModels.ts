@@ -253,8 +253,8 @@ export function bindSurfaceDetail(
 // Fit a local affine transform to the nearby cage vertices (weighted least
 // squares). Precompute its weights so a moving fold cannot switch the face
 // driving a vertex, and seams and overlapping parts deform together.
-export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, height: number) {
-  const position = geometry.attributes.position
+export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, radius: number) {
+  const { position, normal } = geometry.attributes
   const point = new Vector3()
   const normalMatrix = new Matrix4()
   const offsets = Array.from({ length: rest.length / 3 }, () => new Vector4())
@@ -262,7 +262,6 @@ export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, heig
   const weights: number[] = []
   const indices: number[] = []
   const ends = new Uint32Array(position.count)
-  const radius = height * 0.19
   for (let i = 0; i < position.count; i++) {
     point.fromBufferAttribute(position, i)
     normalMatrix.elements.fill(0)
@@ -288,6 +287,17 @@ export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, heig
     ends[i] = weights.length
   }
 
+  // A texture seam splits smooth vertices. Average their normals, or the seam shows as a crease.
+  const twins = new Map<string, number[]>()
+  for (let i = 0; normal && i < position.count; i++) {
+    const key = [position, normal].flatMap(attribute =>
+      [0, 1, 2].map(axis => Math.round(attribute.getComponent(i, axis) * 1e4))).join()
+    const group = twins.get(key)
+    if (group) group.push(i)
+    else twins.set(key, [i])
+  }
+  const seams = [...twins.values()].filter(group => group.length > 1)
+
   return {
     geometry,
     update(points: Float32Array) {
@@ -304,6 +314,16 @@ export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, heig
       }
       position.needsUpdate = true
       geometry.computeVertexNormals()
+      for (const group of seams) {
+        point.set(0, 0, 0)
+        for (const i of group) {
+          point.x += normal.getX(i)
+          point.y += normal.getY(i)
+          point.z += normal.getZ(i)
+        }
+        point.normalize()
+        for (const i of group) normal.setXYZ(i, point.x, point.y, point.z)
+      }
       geometry.boundingBox = geometry.boundingSphere = null
     },
   }

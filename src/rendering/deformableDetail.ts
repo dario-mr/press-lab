@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, SphereGeometry, Vector3 } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, Vector3 } from 'three'
 import { springCage, springCageVertices, springCoil } from '../objects/catalogueGeometry'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { hasImportedModel, importedGeometry } from './workpieceAssets'
@@ -108,16 +108,6 @@ export function detailedSurface(
   definition: WorkpieceDefinition, positions: Float32Array, indices: Uint32Array | undefined, rest: Float32Array,
   damage?: Float32Array,
 ): DetailedSurface | undefined {
-  if (definition.representation === 'volumetric' && definition.geometry.shape === 'sphere') {
-    // Smooth display mesh over the lightweight contact skin. New placement
-    // previews have no indexed solver surface yet and are already at rest.
-    const geometry = new SphereGeometry(definition.geometry.radius, 64, 40)
-    geometry.setAttribute('restPosition', geometry.attributes.position.clone())
-    if (!indices) return { geometry, update() {} }
-    const detail = bindSurfaceDetail(geometry, rest, indices)
-    detail.update(positions)
-    return detail
-  }
   if (definition.id === 'carton' && indices) {
     const detail = cartonModel(rest, indices, damage)
     detail.update(positions)
@@ -128,8 +118,9 @@ export function detailedSurface(
     // Fit the model to the simulated surface, which is what the skin is bound to.
     const bounds = new Box3().setFromArray(rest)
     const geometry = importedGeometry(definition.id, bounds)
-    const detail = definition.id === 'shiba'
-      ? bindRubberToy(geometry, rest, definition.dimensions.height)
+    const blendRadius = { shiba: 0.19, ball: 0.17 }[definition.id as string]
+    const detail = blendRadius
+      ? bindRubberToy(geometry, rest, definition.dimensions.height * blendRadius)
       : bindSurfaceDetail(geometry, rest, indices, {
           cap: geometry.userData.bottleCap, metal: definition.id === 'can',
           blend: definition.id === 'can' || definition.id === 'bottle', damage,

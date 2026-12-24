@@ -109,15 +109,6 @@ const finishes: Record<string, string> = {
     float spots = smoothstep(0.81, 0.96, grain(p * 66.) + 0.08 * pores);
     return vec4(0.82 + 0.18 * grain(p * 5.) + 0.06 * pores - 0.68 * spots, 0.00017 * pores, 0.04 * pores, 0.);
   `,
-  ball: /* glsl */ `
-    float pebbles = grain(p * 155.0);
-    float seam = band(p.y + 0.013 * sin(angle * 2.0), 0.006);
-    float valve = distance(p.xz, vec2(0.20, 0.22));
-    float recess = band(valve, 0.045) * smoothstep(0.32, 0.38, p.y);
-    float lip = band(valve - 0.047, 0.008) * smoothstep(0.32, 0.38, p.y);
-    return vec4(0.88 + 0.19 * pebbles - 0.52 * recess, 0.0007 * pebbles + 0.0019 * seam
-       + 0.0015 * lip - 0.003 * recess, 0.08 * pebbles, 0.0);
-  `,
   spring: /* glsl */ `
     float brush = grain(vec3(p.x * 46.0, p.y * 340.0, p.z * 46.0));
     float temper = grain(p * 15.0);

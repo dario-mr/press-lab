@@ -25,7 +25,7 @@ Update the active row from **Queued** to **Auditing**, **Model review**, **Integ
 | 15 | Sponge `sponge` | Queued | Slow recovery | Check pore scale and how pores close and reopen under compression. |
 | 16 | Rubber Shiba `shiba` | Queued | Springy recovery | Check the sculpt, surface finish and facial detail at maximum squash. |
 | 17 | Spring `spring` | Queued | Stores energy and rebounds | Inspect metal highlights, coil contact and clipping through release. |
-| 18 | Rubber sphere `ball` | Queued | Returns to a sphere | Check subtle surface texture, contact patch and stretch during recovery. |
+| 18 | Rubber sphere `ball` | Committed | Returns to a sphere | Check subtle surface texture, contact patch and stretch during recovery. |
 
 ## Review notes
 
@@ -254,3 +254,32 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 - **Cost.** Dev server, 1440 × 940 at device scale 1, three runs each. The worst frame through a break is 16.8 ms for one block, from 33 ms, and 17–33 ms for three, from 67–83 ms. Three blocks were pressed at 3,000 N, because 2,500 N does not break them. The model and textures are 0.71 MB, from 4.72 MB.
 - **Limitations.** Of 339 final pieces under four centred heads, 6 have pinholes along feathered edges, and a few of those edges end in ragged points. Neither stands out at normal zoom. Neighbouring pieces can overlap by a hair where they touch. The flat head hides the break until it rises.
 - **Export.** Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/concrete.py -- --export`, then `pnpm bake`.
+
+### 2026-12-24 — Rubber sphere (`ball`) · Model review
+
+**Approved on 2026-12-24, with the lettering and the rubber change.** Baseline `31709bb`. Open `.previews/ball/review.png` for the game beside the proposal and `details.png` for the other press heads and the inside. No runtime changes.
+
+- **Baseline.** Default size 0.675 across, mass 2.5, at the exact centre of the bed through a share link. Chromium Metal at 1440 × 940 and device scale 1.5, 0.60 m/s, 2,500 N, 1× playback. In `.previews/`, run `node ballServe.mjs <repository root> 5243 node ballShots.mjs <head> game-<head>`. The links come from `ball_poses.mjs` below.
+- **Audit.** Keep the size, red colour, parting line, springy recovery and sounds. The [finish](../src/rendering/workpieceFinish.ts) draws an inflation valve on a ball described as solid. Under the workshop lamps the red washes out to coral. The [display skin](../src/rendering/deformableDetail.ts) follows single faces of the 162-vertex contact mesh, so the squashed ball looks lumpy and its highlights break along those faces.
+- **Physics.** At full force the ball loses 11% of its volume under the flat head, while solid rubber keeps nearly all of it. Under the centred cone it slips off the bed.
+- **References.** [Tests on solid rubber spheres](https://www.jstage.jst.go.jp/article/jsmea1993/36/2/36_2_197/_article/-char/en) measured contact radius, sideways growth and profiles up to 5,000 N. Only the abstract was read. Parker [polishes its precision balls](https://ph.parker.com/cn/en/precision-molded-balls) after moulding and stops at 2 inches. The visible parting line and 100 mm size are design choices. No press footage was viewed.
+- **Proposal.** A solid moulded ball in deeper, more matte red with fine grain, faint chalky bloom, light scuffs and a leaning parting line. The valve goes. A raised mark, SOLID RUBBER 100 MM 60 SHORE A, shows how far the skin stretches. The mark, size and hardness are invented.
+- **Simulated and approximated.** The squashed shapes come from headless crushes with a trial [rubber](../src/objects/materials.ts): Poisson ratio 0.48 from 0.43 and Young's modulus 23,000 from 24,000. Volume loss falls to 6% and the ball stays under the centred cone. Integration settled on other values, see the crush review. It regains 97% of its height in 58 ticks under the flat head, from 55. A ratio of 0.49 bulged unevenly. The smooth skin repeats the Shiba's `bindRubberToy` in Blender. Grain, mark and parting line are surface relief, not geometry.
+- **Studio source.** Run `node scripts/preview/ball_poses.mjs`, then `SAMPLES=36 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/ball.py` from the repository root. Set `VIEWS` to render a subset. The [generator](../scripts/preview/ball.py) is original work with no external media.
+- **Acceptance after approval.** At normal zoom the ball reads as deep red rubber under the workshop lamps, not coral plastic. Highlights stay smooth under all four heads and the mark stretches and returns without sliding. The skin does not show through the heads or bed. Stacks, off-centre strokes, resizing and the frame cost of several balls hold up.
+- **Integration.** Bake relief and roughness to sphere maps, bind with `bindRubberToy`, change the rubber values and replace the old finish and thumbnail.
+
+### 2026-12-24 — Rubber sphere (`ball`) · Crush review
+
+**Integrated after model approval. Accepted on 2026-12-24, including the off-centre cone limit below.** Open `.previews/ball/comparison.png` for matched game views before and after, and `crush-wedge.mp4`, `crush-point.mp4` and `crush-flat.mp4` for half-speed crushes side by side. Their sound is from the new version.
+
+- **Model.** The [new model](../src/assets/models/ball.glb) is 0.69 MB with its colour, roughness and relief maps. Add `-- --export` to the studio command to rebuild it. The procedural finish and valve are gone.
+- **Skin.** The ball now uses the Shiba's smooth `bindRubberToy` [skin](../src/rendering/workpieceModels.ts). It joins shading across texture seams, which also removes faint creases on the Shiba's ears, back and tail. The Shiba [thumbnail](../src/assets/thumbnails/shiba.png) was rebuilt for that.
+- **Rubber.** Poisson ratio 0.47 from 0.43 and Young's modulus 16,000 from 24,000, with 10 extra [solver passes](../src/objects/materials.ts). Volume loss under the flat head is 3%, from 11%. The squashed ball stands at 59% of its height, against about 52% in the approved trial.
+- **Shaking under the wedge.** Found in review and present before the remaster. The solver stopped short of settling, so the surface flipped back and forth every tick. The extra passes cut the shake from 14–47 to 1–9 thousandths of a unit across 12 placements.
+- **Cone passing through.** Also present before. The tip slipped between contact points spaced wider than itself. The contact mesh now has 362 points, from 162, and the tip rests in a dent. Across 12 placements the cone pierced or lost the ball in all 12 before and pierces it in 2 now.
+- **Unchanged.** Size, mass, sounds, rolling and bounce height. A ball between two bricks still leaves both whole at 900 N, but the lower brick now cracks at 950 N, from 1,000 N.
+- **Checked in game.** All four heads, back and underside, 0.7 and 1.35 times size, and an off-centre cylinder stroke, after which the ball rolled out from under the head. A second stroke on the ball, undo and saving a squashed ball were not checked in game.
+- **Tests.** [Physics tests](../tests/cataloguePhysics.test.ts) check that the ball keeps its volume and place under the flat head and cone, holds still under the wedge and dents around the centred cone. All fail with the old rubber. A [visual test](../tests/workpieceVisual.test.ts) checks shading across the seam. All 383 unit and 22 browser tests pass.
+- **Cost.** Dev server, 1440 × 940, three runs each. The 95th percentile frame through a stroke is 16.8 ms for one and three balls, before and after. The simulation keeps full speed with three balls. A 492-point contact mesh held the cone slightly better but ran three balls at 66% speed.
+- **Limitations.** The cone still sinks into the default ball at some off-centre placements, 2 of 12 simulated. At 0.7 times size it pierced 3 of 4 and threw out the fourth. The other heads lost no ball at 0.7, 1 or 1.35 times size. Small balls still shake a little under the wedge. The ball takes one to seven seconds to rest after release.

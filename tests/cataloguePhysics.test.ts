@@ -2,7 +2,7 @@ import { dentFruit } from '../src/rendering/fruitDent'
 import { rigidDisplayGeometry } from '../src/rendering/workpieceVisual'
 import { cartonModel } from '../src/rendering/carton'
 import { init } from '@dimforge/rapier3d-compat'
-import { Box3, type BufferAttribute, Quaternion, Vector3 } from 'three'
+import { Box3, type BufferAttribute, Quaternion, Ray, Vector3 } from 'three'
 import { measureShell } from '../scripts/shell-diagnostics.mjs'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
@@ -11,7 +11,7 @@ import { workpieceCatalogue, workpieceDefinitions, type WorkpieceId } from '../s
 import { boundsFor } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { pressSettings } from '../src/simulation/PressController'
-import { fixedStep } from '../src/simulation/rig.mjs'
+import { fixedStep, plateHalfHeight } from '../src/simulation/rig.mjs'
 
 let simulation: PressSimulation
 
@@ -463,6 +463,66 @@ it.each(['glass', 'melon'] as const)('breaks %s pieces again under continued pre
   expect(fragments.length).toBeLessThanOrEqual(primary.length * 4)
   expect(fragments.reduce((sum, item) => sum + item.body.mass(), 0)).toBeCloseTo(piece.definition.mass, 4)
   expect(fragments.every(item => Number.isFinite(item.body.translation().y))).toBe(true)
+})
+
+it.each(['flat', 'point'] as const)('keeps the ball full and in place under the %s head', (head) => {
+  simulation.setHead(head)
+  simulation.setSpeed(pressSettings.speed.initial)
+  const ball = place('ball')
+  const { positions, indices } = ball.surface!
+  const volume = () => {
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
+    let sum = 0
+    for (let i = 0; i < indices.length; i += 3) {
+      a.fromArray(positions, indices[i] * 3)
+      sum += a.dot(b.fromArray(positions, indices[i + 1] * 3).cross(c.fromArray(positions, indices[i + 2] * 3))) / 6
+    }
+    return sum
+  }
+  const full = volume()
+  const height = ball.height!
+  simulation.move('lower')
+  for (let tick = 0; tick < 700; tick++) simulation.advance(fixedStep)
+  expect(ball.height!).toBeLessThan(height * 0.7)
+  expect(volume()).toBeGreaterThan(full * 0.9)
+  expect(Math.hypot(ball.pose!.position.x, ball.pose!.position.z)).toBeLessThan(0.1)
+})
+
+it('holds the squashed ball still under the wedge', () => {
+  simulation.setHead('wedge')
+  simulation.setSpeed(pressSettings.speed.initial)
+  const ball = place('ball')
+  simulation.move('lower')
+  for (let tick = 0; tick < 400; tick++) simulation.advance(fixedStep)
+  expect(ball.height!).toBeLessThan(0.45)
+  const frames = Array.from({ length: 200 }, () => {
+    simulation.advance(fixedStep)
+    return ball.surface!.positions.slice()
+  })
+  // A point that flips back and forth every tick reads as shaking.
+  const shake = Math.max(...frames.slice(2).map((now, i) => Math.max(...now.map((value, axis) =>
+    Math.abs(value - 2 * frames[i + 1][axis] + frames[i][axis])))))
+  expect(shake).toBeLessThan(0.015)
+})
+
+it('dents the ball around the cone instead of letting its tip through', () => {
+  simulation.setHead('point')
+  simulation.setSpeed(pressSettings.speed.initial)
+  const ball = place('ball')
+  simulation.move('lower')
+  for (let tick = 0; tick < 700; tick++) simulation.advance(fixedStep)
+  const { positions, indices } = ball.surface!
+  const down = new Ray(new Vector3(0, 2, 0), new Vector3(0, -1, 0))
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
+  let top = 0
+  for (let i = 0; i < indices.length; i += 3) {
+    const hit = down.intersectTriangle(a.fromArray(positions, indices[i] * 3),
+      b.fromArray(positions, indices[i + 1] * 3), c.fromArray(positions, indices[i + 2] * 3), false, new Vector3())
+    if (hit) top = Math.max(top, hit.y)
+  }
+  const tip = simulation.plateY - plateHalfHeight
+  expect(tip).toBeLessThan(ball.height!)
+  expect(top).toBeLessThan(tip + 0.02)
 })
 
 it('squashes the rubber Shiba and recovers its shape after a manual stroke', () => {

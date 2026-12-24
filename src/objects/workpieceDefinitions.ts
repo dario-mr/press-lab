@@ -136,8 +136,8 @@ const definitions = Object.freeze({
     defaultPose: upright(0.49),
     appearance: Object.freeze({ color: '#bb4237', metalness: 0.025, roughness: 0.48 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run ball test' }) }),
-    // A 162-vertex contact skin lets stacks settle to sleep without coarsening the lattice.
-    geometry: Object.freeze({ shape: 'sphere', radius: ballDiameter / 2, detail: 3, latticeSpacing: 0.30 }),
+    // Contact points closer together than the cone is wide, or its tip slips between them.
+    geometry: Object.freeze({ shape: 'sphere', radius: ballDiameter / 2, detail: 5, latticeSpacing: 0.36 }),
     ...rubber,
   }),
   brick: Object.freeze({

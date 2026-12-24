@@ -65,14 +65,14 @@ export async function bakeThumbnails() {
         scene.environment = ['bottle', 'glass', 'laptop', 'magnets', 'disco', 'ice'].includes(definition.id) ? studio.texture : null
         const softLight = definition.id === 'tile' || definition.id === 'ice'
         rim.intensity = softLight ? 0.35 : 2
-        // Masonry is tuned for the brighter workshop lamps.
-        key.intensity = softLight ? 1.6 : definition.geometry === 'cored-brick' ? 7 : 3.2
+        // Masonry and the ball are tuned for the brighter workshop lamps.
+        key.intensity = softLight ? 1.6 : definition.geometry === 'cored-brick' || definition.id === 'ball' ? 7 : 3.2
         const direction = definition.id === 'chips' ? new Vector3(0.75, 1.1, 1).normalize()
           : definition.id === 'magnets' ? new Vector3(0.68, 0.64, 1).normalize()
           : definition.id === 'disco' ? new Vector3(0.28, 0.32, 1).normalize()
           : definition.id === 'dolls' ? new Vector3(0.13, 0.14, 1).normalize()
           : definition.id === 'piggy' ? new Vector3(0, 0.32, 1).normalize()
-          : definition.id === 'can' ? new Vector3(0.06, 0.33, 1).normalize()
+          : definition.id === 'can' || definition.id === 'ball' ? new Vector3(0.06, 0.33, 1).normalize()
           : definition.id === 'mug' ? new Vector3(0, 0.31, 1).normalize()
           : softLight ? new Vector3(0.35, 1, 0.72).normalize() : view
         camera.position.copy(center).addScaledVector(direction, radius * 3.75)

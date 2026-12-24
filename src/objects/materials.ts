@@ -8,6 +8,8 @@ export interface VolumetricMaterial {
   readonly elasticDampingRatio: number
   readonly particleRadius: number
   readonly linearDamping?: number
+  /** Extra solver passes, so a deep squash holds still instead of shaking. */
+  readonly solverPasses?: number
 }
 
 export interface ShellMaterial {
@@ -69,10 +71,11 @@ function rigid<T extends RigidMaterial>(material: T) {
 export const rubber = volumetric({
   edgeFrequency: 22,
   edgeDampingRatio: 1,
-  youngModulus: 24_000,
-  poissonRatio: 0.43,
+  youngModulus: 16_000,
+  poissonRatio: 0.47,
   elasticDampingRatio: 1,
-  particleRadius: 0.012,
+  particleRadius: 0.016,
+  solverPasses: 10,
 })
 
 export const aluminium = shell({
@@ -240,5 +243,11 @@ export const stoneware = rigid({
 })
 
 export const softRubber = volumetric({
-  ...rubber.material, edgeFrequency: 14, youngModulus: 14_000, poissonRatio: 0.4, linearDamping: 6,
+  edgeFrequency: 14,
+  edgeDampingRatio: 1,
+  youngModulus: 14_000,
+  poissonRatio: 0.4,
+  elasticDampingRatio: 1,
+  particleRadius: 0.012,
+  linearDamping: 6,
 })

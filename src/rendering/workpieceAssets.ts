@@ -25,6 +25,7 @@ import concreteBreakUrl from '../assets/textures/concrete-break.webp'
 import concreteBreakNormalUrl from '../assets/textures/concrete-break-normal.webp'
 import concreteSkinUrl from '../assets/textures/concrete-skin.webp'
 import concreteSkinNormalUrl from '../assets/textures/concrete-skin-normal.webp'
+import ballUrl from '../assets/models/ball.glb?url'
 import brickUrl from '../assets/models/brick.glb?url'
 import canUrl from '../assets/models/cola-can.glb?url'
 import bottleUrl from '../assets/models/plastic-bottle.glb?url'
@@ -54,6 +55,7 @@ const sources: Readonly<Record<string, Source>> = {
   chips: { url: chipUrl },
   laptop: { url: laptopUrl },
   concrete: { url: concreteUrl },
+  ball: { url: ballUrl },
   brick: { url: brickUrl },
   can: { url: canUrl },
   bottle: { url: bottleUrl, capMaterial: 'Aqua closure' },

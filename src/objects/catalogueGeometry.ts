@@ -1,9 +1,15 @@
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, Vector3 } from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
 export function volumeSurface({ geometry, dimensions }: Extract<WorkpieceDefinition, { representation: 'volumetric' }>) {
   if (geometry.shape === 'shiba') return shibaSurface(dimensions)
-  if (geometry.shape === 'sphere') return new IcosahedronGeometry(geometry.radius, geometry.detail)
+  if (geometry.shape === 'sphere') {
+    const sphere = new IcosahedronGeometry(geometry.radius, geometry.detail)
+    sphere.deleteAttribute('normal')
+    sphere.deleteAttribute('uv')
+    return mergeVertices(sphere)
+  }
   return geometry.shape === 'spring-cage' ? springCageSurface(dimensions) : spongeSurface(dimensions)
 }
 
