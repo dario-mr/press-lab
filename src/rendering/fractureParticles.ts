@@ -351,6 +351,19 @@ export class ParticleDisplay {
     return active > 0
   }
 
+  /** Copies of the spilled eggs, for the vacuum to take and dispose of. */
+  spills() {
+    const group = new Group()
+    for (const mesh of [this.whites, this.yolks]) {
+      if (!mesh.visible) continue
+      const copy = mesh.clone()
+      copy.geometry = mesh.geometry.clone()
+      copy.material = mesh.material.clone()
+      group.add(copy)
+    }
+    return group
+  }
+
   dispose() {
     for (const mesh of Object.values(this.batches)) {
       mesh.dispose()

@@ -133,16 +133,16 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   const workpieces = useRef<Group>(null)
   const press = useRef<Group>(null)
   const orbit = useRef<ComponentRef<typeof OrbitControls>>(null)
+  const particles = useMemo(() => new ParticleDisplay(), [simulation])
   const controller = useMemo(() => new SandboxInteraction(
-    simulation, camera as PerspectiveCamera, gl.domElement, previews, workpieces, press, orbit, select, refresh, invalidate,
-  ), [simulation, camera, gl, select, refresh, invalidate])
+    simulation, camera as PerspectiveCamera, gl.domElement, previews, workpieces, particles, press, orbit, select, refresh, invalidate,
+  ), [simulation, camera, gl, particles, select, refresh, invalidate])
   useLayoutEffect(() => { controller.snapping = snapping }, [controller, snapping])
   useImperativeHandle(interaction, () => controller, [controller])
   useEffect(() => controller.connect(), [controller])
   const [, updateMeshTopology] = useReducer((current: number) => current + 1, 0)
   const lastRefresh = useRef(0)
   const stepping = useRef(false)
-  const particles = useMemo(() => new ParticleDisplay(), [simulation])
   useEffect(() => () => particles.dispose(), [particles])
   useEffect(() => {
     let cancelled = false

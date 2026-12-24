@@ -1,6 +1,8 @@
 import { init } from '@dimforge/rapier3d-compat'
-import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
-import { FractureParticles } from '../src/rendering/fractureParticles'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { PerspectiveCamera, type Mesh } from 'three'
+import { FractureParticles, ParticleDisplay } from '../src/rendering/fractureParticles'
+import { VacuumVortex } from '../src/rendering/vacuumVortex'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 
@@ -100,4 +102,20 @@ it('keeps an egg yolk where it settled, across later frames and a restored scene
   piece.restoredFragments = piece.fragments
   expect(restored.advance(simulation.workpieces, simulation.plateY, fixedStep)).toBe(0)
   expect(restored.particles.map(p => [p.kind, p.position])).toEqual([['yolk', yolk.position]])
+})
+
+it('gives the vacuum a spilled yolk and white, and keeps its own', () => {
+  const display = new ParticleDisplay()
+  display.prepareWarmup()
+  const camera = new PerspectiveCamera()
+  expect(display.spills().children).toHaveLength(0)
+  simulation.spawn('egg', { x: 0, z: 0 })!.observeCompression(1e5, 1)
+  for (let i = 0; i < 400; i++) display.update(simulation.workpieces, simulation.plateY, camera, fixedStep)
+  const dispose = vi.spyOn((display.group.children[0] as Mesh).geometry, 'dispose')
+  const vortex = new VacuumVortex()
+  expect(vortex.start(display.spills())).toBeGreaterThan(0)
+  expect(vortex.group.children).toHaveLength(3) // white, yolk and hose
+  vortex.cancel()
+  expect(dispose).not.toHaveBeenCalled()
+  display.dispose()
 })

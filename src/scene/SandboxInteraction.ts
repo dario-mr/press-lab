@@ -13,6 +13,7 @@ import { alignPlacement } from '../simulation/alignment'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, supportedBottom, type PlacementDraft } from '../simulation/placementDraft'
 import { floorY, plateHalfWidth } from '../simulation/rig.mjs'
+import type { ParticleDisplay } from '../rendering/fractureParticles'
 import { VacuumVortex, vortexMouth } from '../rendering/vacuumVortex'
 import { disposePreview, materialLayers, previewMesh } from '../rendering/workpieceVisual'
 
@@ -71,6 +72,7 @@ export class SandboxInteraction {
     private readonly canvas: HTMLCanvasElement,
     private readonly previews: RefObject<Group | null>,
     private readonly workpieces: RefObject<Group | null>,
+    private readonly particles: ParticleDisplay,
     private readonly press: RefObject<Group | null>,
     private readonly orbit: RefObject<{ enabled: boolean; target: Vector3; update(): void } | null>,
     private readonly onSelect: (ids: number[]) => void,
@@ -136,7 +138,7 @@ export class SandboxInteraction {
     if (this.simulation.replaying) return
     const source = this.workpieces.current
     // Copy the pieces before the simulation lets them go.
-    const seconds = source ? this.vortex.start(source) : 0
+    const seconds = source ? this.vortex.start(source, this.particles.spills()) : 0
     this.simulation.clear()
     if (seconds) soundEngine.vacuum(seconds, vortexMouth)
     this.invalidate()

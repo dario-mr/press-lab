@@ -74,12 +74,15 @@ function copyPieces(source: Object3D, group: Group, resources: { dispose(): void
       }
       for (let id = 0; id < child.instanceCount; id++) {
         if (!child.getVisibleAt(id)) continue
-        const { vertexStart, vertexCount } = child.getGeometryRangeAt(child.getGeometryIdAt(id))!
+        const { vertexStart, vertexCount, indexStart, indexCount } = child.getGeometryRangeAt(child.getGeometryIdAt(id))!
+        const { attributes, index } = child.geometry as BufferGeometry
         const geometry = new BufferGeometry()
-        for (const [name, { array, itemSize, normalized }] of Object.entries((child.geometry as BufferGeometry).attributes)) {
+        for (const [name, { array, itemSize, normalized }] of Object.entries(attributes)) {
           const view = array.subarray(vertexStart * itemSize, (vertexStart + vertexCount) * itemSize)
           geometry.setAttribute(name, new BufferAttribute(view, itemSize, normalized))
         }
+        // A batch's indices count from its first vertex, not the shard's.
+        if (index) geometry.setIndex(new BufferAttribute(index.array.slice(indexStart, indexStart + indexCount).map(i => i - vertexStart), 1))
         const copy = new Mesh(geometry, child.material)
         child.getMatrixAt(id, new Matrix4()).premultiply(child.matrixWorld)
           .decompose(copy.position, copy.quaternion, copy.scale)
@@ -124,10 +127,10 @@ export class VacuumVortex {
   private end = 0
   private scene?: unknown
 
-  /** Copy what is drawn under `source`. Returns how long the clean-up takes, or 0 with nothing to do. */
-  start(source: Object3D) {
+  /** Copy what is drawn under each source. Returns how long the clean-up takes, or 0 with nothing to do. */
+  start(...sources: Object3D[]) {
     this.cancel()
-    const pieces = copyPieces(source, this.group, this.resources)
+    const pieces = sources.flatMap(source => copyPieces(source, this.group, this.resources))
     if (!pieces.length) return 0
     this.debris = pieces.map(({ pivot, instance }, index) => {
       const start = pivot.position.clone()

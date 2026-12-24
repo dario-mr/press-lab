@@ -42,6 +42,21 @@ it('flies copies of whole pieces and shards into the hose, then clears them away
   expect(dispose).toHaveBeenCalled()
 })
 
+it('keeps the triangles of shards from an indexed batch', () => {
+  const batch = new BatchedMesh(2, 48, 72, new MeshStandardMaterial())
+  const shards = [new BoxGeometry(1, 1, 1), new BoxGeometry(1, 2, 3)]
+  shards.forEach((shard, i) => {
+    batch.setMatrixAt(batch.addInstance(batch.addGeometry(shard)), new Matrix4().makeTranslation(3 * i, 0, 0))
+  })
+  const vortex = new VacuumVortex()
+  vortex.start(new Group().add(new Group().add(batch)))
+  shards.forEach((shard, i) => {
+    const { geometry } = vortex.group.children[i].children[0] as Mesh<BoxGeometry>
+    expect([...geometry.index!.array]).toEqual([...shard.index!.array])
+    expect([...geometry.attributes.position.array]).toEqual([...shard.attributes.position.array])
+  })
+})
+
 it('stops as soon as the bench is replaced, and ignores an empty scene', () => {
   const vortex = new VacuumVortex()
   expect(vortex.start(new Group())).toBe(0)
