@@ -29,7 +29,8 @@ it.each([0, 90])('cuts an offset tile along the world wedge at %i degrees and re
     if (yaw) expect(sim.rotateBy(tile.id, 'y', yaw)).toBe(true)
     sim.move('lower')
     for (let i = 0; i < 900 && !tile.fragments; i++) sim.advance(fixedStep)
-    expect(tile.fragments).toHaveLength(2)
+    // More than two halves: the plate shatters beside the edge.
+    expect(tile.fragments!.length).toBeGreaterThan(4)
     const impact = tile.saveState().impact!
     expect(impact.head).toBe('wedge')
     const axis = yaw ? 'z' : 'x'

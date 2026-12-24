@@ -300,7 +300,7 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
 test('a slow tile does not delay placing other models', async ({ page }) => {
   let release!: () => void
   const delayed = new Promise<void>((resolve) => { release = resolve })
-  await page.route(/\/ceramic-tile(?:-[^/]+)?\.glb$/, async (route) => {
+  await page.route(/\/tile(?:-[^/]+)?\.glb$/, async (route) => {
     await delayed
     await route.continue()
   })

@@ -21,8 +21,9 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'chip', count: 42, color: '#74301f' },
   ],
   tile: [
-    { kind: 'dust', count: 18, color: '#ddd1bf' },
-    { kind: 'chip', count: 30, color: '#ecdfc5' },
+    { kind: 'dust', count: 18, color: '#d9b9a2' },
+    { kind: 'chip', count: 22, color: '#b5714f' },
+    { kind: 'chip', count: 8, color: '#e6e1d3' },
   ],
   crate: [
     { kind: 'dust', count: 12, color: '#cda373' },

@@ -25,23 +25,22 @@ import concreteBreakUrl from '../assets/textures/concrete-break.webp'
 import concreteBreakNormalUrl from '../assets/textures/concrete-break-normal.webp'
 import concreteSkinUrl from '../assets/textures/concrete-skin.webp'
 import concreteSkinNormalUrl from '../assets/textures/concrete-skin-normal.webp'
+import tileBreakUrl from '../assets/textures/tile-break.webp'
+import tileBreakNormalUrl from '../assets/textures/tile-break-normal.webp'
+import tileSkinUrl from '../assets/textures/tile-skin.webp'
 import ballUrl from '../assets/models/ball.glb?url'
 import brickUrl from '../assets/models/brick.glb?url'
 import canUrl from '../assets/models/cola-can.glb?url'
 import bottleUrl from '../assets/models/plastic-bottle.glb?url'
 import shibaUrl from '../assets/models/shiba.glb?url'
 import spongeUrl from '../assets/models/sponge.glb?url'
-import tileUrl from '../assets/models/ceramic-tile.glb?url'
+import tileUrl from '../assets/models/tile.glb?url'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { clipGeometry } from './clipGeometry'
 import type { BottleCapRange } from './workpieceModels'
 
 interface Source {
   readonly url: string
-  /** Turns the model's scene into the workpiece frame: Y up, long side along X. */
-  readonly transform?: Matrix4
-  /** Discards everything below this height, in the transformed model's units. */
-  readonly keepAbove?: number
   /** Material of the bottle cap, which stays rigid while the shell deforms. */
   readonly capMaterial?: string
 }
@@ -61,13 +60,7 @@ const sources: Readonly<Record<string, Source>> = {
   bottle: { url: bottleUrl, capMaterial: 'Aqua closure' },
   sponge: { url: spongeUrl },
   shiba: { url: shibaUrl },
-  tile: {
-    url: tileUrl,
-    // The model is a stove tile standing on its edge: the painted face points along +Z.
-    transform: new Matrix4().set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1),
-    // Keep the glazed plate and drop the deep hollow flange behind it.
-    keepAbove: 27,
-  },
+  tile: { url: tileUrl },
 }
 
 interface Asset {
@@ -84,11 +77,14 @@ const loading = new Map<string, Promise<Asset>>()
 export let rockColor: Texture
 export let rockNormal: Texture
 /** The unbroken surface and fresh breaks of each masonry material. */
-export type MasonryMaps = Record<'skinColor' | 'skinNormal' | 'breakColor' | 'breakNormal', Texture>
+export type MasonryMaps = Partial<Record<'skinColor' | 'skinNormal' | 'breakColor' | 'breakNormal', Texture>>
 export const masonryMaps: Record<string, MasonryMaps> = {}
-const masonryUrls: Readonly<Record<string, readonly string[]>> = {
-  brick: [claySkinUrl, claySkinNormalUrl, clayBreakUrl, clayBreakNormalUrl],
-  concrete: [concreteSkinUrl, concreteSkinNormalUrl, concreteBreakUrl, concreteBreakNormalUrl],
+const masonryUrls: Readonly<Record<string, Readonly<Partial<Record<keyof MasonryMaps, string>>>>> = {
+  brick: { skinColor: claySkinUrl, skinNormal: claySkinNormalUrl, breakColor: clayBreakUrl, breakNormal: clayBreakNormalUrl },
+  concrete: {
+    skinColor: concreteSkinUrl, skinNormal: concreteSkinNormalUrl, breakColor: concreteBreakUrl, breakNormal: concreteBreakNormalUrl,
+  },
+  tile: { skinColor: tileSkinUrl, breakColor: tileBreakUrl, breakNormal: tileBreakNormalUrl },
 }
 
 /** Whether the loaded model's vertex colours carry an alpha, which selects a different shader. */
@@ -156,7 +152,7 @@ export function precutPieces(id: 'disco' | 'dolls' | 'geode' | 'piggy') {
   return getAsset(id).pieces!
 }
 
-async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMaterial }: Source): Promise<Asset> {
+async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Promise<Asset> {
   const { scene } = await loader.loadAsync(url)
   scene.updateMatrixWorld(true)
   if (url === discoUrl) return precutAsset(scene, discoPieces, discoSize, () => true)
@@ -170,17 +166,11 @@ async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMat
   let screenStart: number | undefined
   scene.traverse((object) => {
     if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return
-    let part = object.geometry.clone().applyMatrix4(object.matrixWorld)
+    const part = object.geometry.clone().applyMatrix4(object.matrixWorld)
     object.geometry.dispose()
-    if (transform) part.applyMatrix4(transform)
     // Tangents would not follow the deforming surface; normal maps fall back to derivatives.
     part.deleteAttribute('tangent')
     if (!part.hasAttribute('normal')) part.computeVertexNormals()
-    if (keepAbove !== undefined) {
-      const kept = clipGeometry(part, [new Plane(new Vector3(0, -1, 0), keepAbove)])
-      part.dispose()
-      part = kept
-    }
     if (url === laptopUrl) {
       // Each GLB assembly becomes a consecutive range of material groups.
       if (object.parent?.parent?.name === 'VCQqxpxkUlzqcJI_62') screenStart ??= parts.length
@@ -222,8 +212,8 @@ async function loadAsset(loader: GLTFLoader, { url, transform, keepAbove, capMat
 
 function createLoader() {
   const loader = new GLTFLoader()
-  // The tile and Shiba use Sketchfab's legacy diffuse/gloss material, which three.js no longer reads.
-  // Keep its diffuse image and represent the glaze with the metallic-roughness model.
+  // The Shiba uses Sketchfab's legacy diffuse/gloss material, which three.js no longer reads.
+  // Keep its diffuse image and represent the finish with the metallic-roughness model.
   loader.register((parser) => ({
     name: 'KHR_materials_pbrSpecularGlossiness',
     async beforeRoot() {
@@ -254,16 +244,13 @@ export function loadWorkpieceAsset(id: string) {
         rockColor = color
         rockNormal = normal
       }),
-      id in masonryUrls && Promise.all(masonryUrls[id].map(url =>
-        new TextureLoader().loadAsync(url))).then((maps) => {
-        for (const map of maps) {
-          map.wrapS = map.wrapT = RepeatWrapping
-          map.anisotropy = 4
-        }
-        const [skinColor, skinNormal, breakColor, breakNormal] = maps
-        skinColor.colorSpace = breakColor.colorSpace = SRGBColorSpace
-        masonryMaps[id] = { skinColor, skinNormal, breakColor, breakNormal }
-      }),
+      id in masonryUrls && Promise.all(Object.entries(masonryUrls[id]).map(async ([name, url]) => {
+        const map = await new TextureLoader().loadAsync(url)
+        map.wrapS = map.wrapT = RepeatWrapping
+        map.anisotropy = 4
+        if (name.endsWith('Color')) map.colorSpace = SRGBColorSpace
+        return [name, map]
+      })).then(maps => { masonryMaps[id] = Object.fromEntries(maps) }),
     ]).then(([asset]) => {
       assets.set(id, asset)
       return asset

@@ -89,7 +89,7 @@ const ballDiameter = 0.9
 const blockSize = Object.freeze({ width: 0.78, height: 0.72, depth: 0.78 })
 const brickSize = Object.freeze({ width: 1.08, height: 0.48, depth: 0.63 })
 const spongeSize = Object.freeze({ width: 0.91, height: 0.2275, depth: 0.6083 })
-const tileSize = Object.freeze({ width: 0.96, height: 0.14, depth: 0.91 })
+const tileSize = Object.freeze({ width: 0.96, height: 0.1, depth: 0.96 })
 
 const glassSize = Object.freeze({ width: 0.53, height: 1.29, depth: 0.53 })
 const melonSize = Object.freeze({ width: 0.94, height: 0.94, depth: 0.94 })
@@ -200,12 +200,12 @@ const definitions = Object.freeze({
     id: 'tile',
     name: 'Ceramic tile',
     catalogueName: 'Tile',
-    description: 'A thin glazed tile that snaps into sharp shards under load.',
+    description: 'A thin hand-painted tile that snaps into sharp shards under load.',
     category: 'masonry',
     dimensions: tileSize,
-    mass: 2.45,
+    mass: 1.85,
     defaultPose: upright(tileSize.height / 2),
-    appearance: Object.freeze({ color: '#69a49d', fractureColor: '#e0cfac', metalness: 0.03, roughness: 0.29 }),
+    appearance: Object.freeze({ color: '#3b62ad', fractureColor: '#b5714f', metalness: 0, roughness: 0.2 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run tile test' }), minGap: 0.025 }),
     geometry: 'cuboid',
     collider: boxCollider,
@@ -422,6 +422,8 @@ export type WorkpieceId = keyof typeof definitions
 export const workpieceDefinitions = definitions satisfies {
   [Id in WorkpieceId]: WorkpieceDefinition & { id: Id }
 }
+/** Shapes cut from one solid field, whose display pieces are meshed before they come loose. */
+export const isMasonry = ({ id }: Pick<WorkpieceDefinition, 'id'>) => id === 'brick' || id === 'concrete' || id === 'tile'
 export const defaultWorkpiece = workpieceDefinitions.ball
 // The catalogue places a stack. Saved scenes, duplication and replay operate on individual chips.
 const stackCount = 11

@@ -1,5 +1,6 @@
 import brick from '../assets/models/brick.json'
 import block from '../assets/models/concrete.json'
+import tile from '../assets/models/tile.json'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
 
 function lattice(i: number, j: number, k: number) {
@@ -57,13 +58,15 @@ interface Solid {
   readonly skin: (x: number, y: number, z: number) => number
   /** Relief shared by both sides of a crack, so fresh pieces fit together. */
   readonly torn: (x: number, y: number, z: number) => number
+  /** How far a brittle surface layer breaks back from a crack on both sides. */
+  readonly flaked?: (x: number, y: number, z: number) => number
   /** Collision sections stop flat beside a hollow. How far a face there reaches past them to the real wall. */
   readonly beyond: (axis: number, sign: number, distance: number) => number
   /** Where along X a face across Z borders a hollow. Elsewhere it joins a web. */
   readonly hollow: (x: number) => boolean
 }
 
-const solids: Record<'brick' | 'concrete', Solid> = {
+const solids: Record<'brick' | 'concrete' | 'tile', Solid> = {
   brick: {
     half: brick.half,
     step: 0.02,
@@ -102,19 +105,39 @@ const solids: Record<'brick' | 'concrete', Solid> = {
       || axis === 2 && Math.abs(distance + block.wall) < 1e-5 ? 0.035 : 0,
     hollow: x => block.cores.some(([left, right]) => x > left && x < right),
   },
+  tile: {
+    half: tile.half,
+    step: 0.01,
+    crumble: 0.007,
+    skin(x, y, z) {
+      const [w, h] = tile.half
+      const a = Math.abs(x) - w + tile.round, b = Math.abs(z) - w + tile.round
+      const side = Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - tile.round + tile.slope * (h - y)
+      const slab = both(both(side, y - h, tile.pillow), -h - y, 0.008)
+      // Grooves in the back hold the mortar.
+      const strip = Math.abs(z / 0.137 - Math.floor(z / 0.137) - 0.5) * 0.137 - 0.046
+      const groove = Math.max(y + h - 0.013, Math.abs(x) - 0.4, Math.abs(z) - 0.411, strip)
+      return chipped(both(slab, -groove, 0.007), tile.chips, x, y, z)
+    },
+    torn: (x, y, z) => 0.0065 * noise(x, y, z, 8, 21) + 0.004 * noise(x, y, z, 22, 4) + 0.0026 * Math.abs(noise(x, y, z, 40, 33)) - 0.001,
+    flaked: (x, y, z) => 0.013 * Math.max(0, noise(x, y, z, 17, 6) + 0.25) * Math.min(1, Math.max(0, (y - 0.037) / 0.011)),
+    beyond: () => 0,
+    hollow: () => false,
+  },
 }
 export type MasonryId = keyof typeof solids
 
-function sampled({ half, step, skin, torn }: Solid) {
+function sampled({ half, step, skin, torn, flaked }: Solid) {
   const origin = half.map(h => -h - 2.37 * step)
   const nodes = half.map(h => Math.ceil(2 * h / step) + 6)
   const stride = [nodes[1] * nodes[2], nodes[2], 1]
   const count = nodes[0] * stride[0]
-  const field = { origin, nodes, stride, skin: new Float32Array(count), relief: new Float32Array(count) }
+  const field = { origin, nodes, stride, skin: new Float32Array(count), relief: new Float32Array(count), flakes: flaked && new Float32Array(count) }
   for (let i = 0, at = 0; i < nodes[0]; i++) for (let j = 0; j < nodes[1]; j++) for (let k = 0; k < nodes[2]; k++, at++) {
     const x = origin[0] + i * step, y = origin[1] + j * step, z = origin[2] + k * step
     field.skin[at] = skin(x, y, z)
     field.relief[at] = torn(x, y, z)
+    if (flaked) field.flakes![at] = flaked(x, y, z)
   }
   return field
 }
@@ -185,7 +208,7 @@ function cracks({ center, vertices, indices }: FragmentGeometry, { half, step, b
 export function meshPiece(cell: FragmentGeometry, id: MasonryId) {
   const shape = solids[id]
   const { step, crumble, hollow } = shape
-  const { skin, relief, origin, nodes, stride } = fields[id] ??= sampled(shape)
+  const { skin, relief, flakes, origin, nodes, stride } = fields[id] ??= sampled(shape)
   const parts = (cell.parts ?? [cell]).map(part => cracks(part, shape))
   // Relief pushes a crack out by up to 0.024, and the net needs a clear node around it.
   const reach = 0.024 + 1.5 * step
@@ -227,6 +250,7 @@ export function meshPiece(cell: FragmentGeometry, id: MasonryId) {
           part[k] = torn < other - crumble ? other : other < torn - crumble ? torn : meet(other, torn, crumble)
         }
       }
+      if (flakes) for (let k = first; k <= last; k++) part[k] += flakes[source + k]
       for (let k = first; k <= last; k++) if (part[k] < inside[k]) inside[k] = part[k]
     }
     // Clear nodes all round keep every piece closed.

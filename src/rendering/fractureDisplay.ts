@@ -2,7 +2,7 @@ import { looseMagnets } from './magneticBalls'
 import { Vector3, BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, type MeshStandardMaterial } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import { flatten } from '../objects/cuboidFracture'
-import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { isMasonry, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { masonryBatch, prepareMasonry } from './masonry'
 import { curvedPiece } from './catalogueModels'
 import { TriangleBlocks } from './clipGeometry'
@@ -47,7 +47,7 @@ function cuttableModel(definition: WorkpieceDefinition) {
 /** Prepares the model that the piece's fractures are cut from, ahead of its first crush. */
 export function prepareFractureModel(definition: WorkpieceDefinition) {
   if (definition.representation !== 'rigid' || !definition.material.fracture) return
-  if (definition.geometry === 'cored-brick') prepareMasonry(definition)
+  if (isMasonry(definition)) prepareMasonry(definition)
   else if (!builtPieces.includes(definition.geometry)) cuttableModel(definition)
 }
 
@@ -100,7 +100,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
 // so secondary fractures only switch visibility and update rigid transforms.
 export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[]) {
   if (definition.id === 'magnets') return looseMagnets(definition.dimensions.width, materials[0])
-  if (definition.geometry === 'cored-brick') return masonryBatch(definition, materials[0])
+  if (isMasonry(definition)) return masonryBatch(definition, materials[0])
   const display = fracturePieces(definition, materials.length - 1)
   if (!display) return
   const { pieces, indices, cells, grouped } = display

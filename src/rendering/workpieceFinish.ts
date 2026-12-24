@@ -2,6 +2,7 @@ import { applyLampFinish } from './bulb'
 import { applyClay } from './clay'
 import { applyConcrete } from './concrete'
 import { applyGeodeRind } from './geodeRind'
+import { applyGlaze } from './glaze'
 import { applyMugGlaze } from './mugGlaze'
 import { cartonFinish, cartonFragment, cartonPrint, cartonVertex } from './carton'
 import { pineFinish, pineFragment, pineVertex } from './crate'
@@ -130,6 +131,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
   const name = fracture ? interiors[definition.id] ?? 'fracture' : definition.id
   if (definition.id === 'brick') return applyClay(material, definition.size?.factor ?? 1, fracture)
   if (definition.id === 'concrete') return applyConcrete(material, definition.size?.factor ?? 1, fracture)
+  if (definition.id === 'tile') return applyGlaze(material, definition.size?.factor ?? 1, fracture)
   if (name === 'geode') return applyGeodeRind(material, definition.size?.factor ?? 1)
   if (name === 'bulb') return applyLampFinish(material, definition.dimensions)
   if (name === 'mug') return applyMugGlaze(material, definition.dimensions)

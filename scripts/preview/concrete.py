@@ -10,22 +10,19 @@ field in src/rendering/masonryPiece.ts.
 
 import json
 import os
-import subprocess
 import sys
 from math import pi
 from pathlib import Path
 from random import Random
 
-import bpy
 import numpy as np
-import OpenImageIO as oiio
 from mathutils import Euler, Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ.setdefault("MODEL", "concrete")
-from masonry import both, chipped, clear, cracked, debris, export_model, noise, pose, rest_material, rested, surface
-from studio import cam, mesh, out, scene, shot
+from masonry import bake, both, chipped, clear, cracked, debris, export_model, noise, pose, rest_material, rested, surface
+from studio import scene, shot
 
 views = os.getenv("VIEWS", "studio angle corner split pile grit").split()
 HALF = np.array([0.56, 0.28, 0.28])
@@ -115,60 +112,11 @@ def reach(n, k):
     return k
 
 
-def bake():
-    """Render one flat tile of the shader, 1 unit wide, for each side of a crack."""
-    nodes.remove(relief)
-    glow = nodes.new("ShaderNodeEmission")
-    link.new(glow.outputs[0], next(n for n in nodes if n.type == "OUTPUT_MATERIAL").inputs["Surface"])
-    for ob in list(scene.objects):
-        if ob != cam:
-            bpy.data.objects.remove(ob, do_unlink=True)
-    cam.data.type, cam.data.ortho_scale = "ORTHO", 1
-    cam.location, cam.rotation_euler = (0.5, 0.5, 5), (0, 0, 0)
-    # Wider than the view, which starts at the origin.
-    corners = [(x, y, 0.137) for x, y in ((-0.1, -0.1), (1.1, -0.1), (1.1, 1.1), (-0.1, 1.1))]
-    tile = mesh("Tile", corners, [(0, 1, 2, 3)], cast)
-    tile.data.attributes.new("P0", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.ravel(corners))
-    depth = tile.data.attributes.new("Depth", "FLOAT", "POINT")
-    size = scene.render.resolution_x = scene.render.resolution_y = 1024
-    scene.render.resolution_percentage = 100
-    scene.cycles.samples, scene.cycles.use_denoising = 16, False
-    scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "Raw", "None", 0
-    scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
-
-    def render(output):
-        link.new(script.outputs[output], glow.inputs["Color"])
-        scene.render.filepath = str(out / "tile.exr")
-        bpy.ops.render.render(write_still=True)
-        return oiio.ImageBuf(scene.render.filepath).get_pixels(oiio.FLOAT)[..., :3]
-
-    def write(name, a, quality, *flags):
-        png = str(out / f"{name}.png")
-        image = oiio.ImageOutput.create(png)
-        image.open(png, oiio.ImageSpec(size, size, 3, oiio.UINT8))
-        image.write_image((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
-        image.close()
-        subprocess.run(["cwebp", "-quiet", "-m", "6", "-q", str(quality), *flags, png, "-o", str(ASSETS / "textures" / f"{name}.webp")], check=True)
-
-    for name, below in (("skin", -1.0), ("break", 1.0)):
-        depth.data.foreach_set("value", [below] * 4)
-        tile.data.update()
-        color, height = render("Col"), render("Height")[..., 0]
-        # Rows run down the image, v runs up.
-        across = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * size / 2
-        up = (np.roll(height, 1, 0) - np.roll(height, -1, 0)) * size / 2
-        near = sum(np.roll(height, (i, j), (0, 1)) for i in range(-9, 10, 3) for j in range(-9, 10, 3)) / 49
-        open_to_light = 0.5 + (height - near) / 0.008
-        write(f"concrete-{name}", np.where(color <= 0.0031308, color * 12.92, 1.055 * np.maximum(color, 0) ** (1 / 2.4) - 0.055), 84, "-sharp_yuv")
-        # Slopes up to 2, and in blue how far a point stands above its surroundings.
-        write(f"concrete-{name}-normal", np.stack([across / 4 + 0.5, up / 4 + 0.5, open_to_light], -1), 86)
-
-
-ASSETS = Path(__file__).resolve().parents[2] / "src/assets"
 if "--export" in sys.argv:
     shape = dict(cores=CORES.round(5).tolist(), wall=WALL, taper=TAPER, round=ROUND, ease=EASE, lip=LIP, recess=RECESS, flange=FLANGE)
     export_model("concrete", "Concrete cast", surface(block, -HALF, HALF, 0.005, skin, cast, "Block"), 12000, HALF, CHIPS, shape)
-    bake()
+    nodes.remove(relief)
+    bake("concrete", cast, {"skin": -1.0, "break": 1.0}, lambda x, y: (x, y, 0.137))
     sys.exit()
 
 if {"studio", "angle", "corner"} & set(views):

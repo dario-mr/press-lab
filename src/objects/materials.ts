@@ -49,6 +49,8 @@ export interface RigidMaterial {
     readonly upwardReleaseScale?: number
     readonly largePieceDamping?: number
     readonly secondaryForce?: number
+    /** How long a loose piece must carry its breaking load before it splits again. Defaults to one tick. */
+    readonly secondarySeconds?: number
     readonly secondaryReleaseRate?: number
   }
 }
@@ -142,7 +144,7 @@ export const bottlePlastic = shell({
 export const glazedCeramic = rigid({
   friction: 0.48,
   restitution: 0.025,
-  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.125, fragmentFriction: 0.28, releaseRate: 6.5, secondaryForce: 55 }),
+  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.04, fragmentFriction: 0.28, pieceScale: 0.985, releaseRate: 3.5, secondaryForce: 55, secondarySeconds: 0.4 }),
 })
 
 export const cardboard = shell({

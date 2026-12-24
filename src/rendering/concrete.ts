@@ -16,10 +16,6 @@ export function applyConcrete(material: MeshStandardMaterial, scale: number, bro
     maps: masonryMaps.concrete, key: broken ? 'concreteBreak' : 'concrete', scale,
     declare: /* glsl */ `
       ${surfaceNoise}
-      float eased(float a, float b, float k) {
-        float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);
-        return mix(b, a, h) + k * h * (1.0 - h);
-      }
       // Distance into the nearer core.
       float coreDepth(vec3 q) {
         vec2 side = q.x < ${float(web)} ? vec2(${float(center[0])}, ${float(reach[0])}) : vec2(${float(center[1])}, ${float(reach[1])});
@@ -34,15 +30,8 @@ export function applyConcrete(material: MeshStandardMaterial, scale: number, bro
         float notch = min(into, (${float(flange)} + 0.5 * into - abs(q.z)) * 0.9);
         return -eased(eased(box, coreDepth(q), ${float(lip)}), notch, ${float(lip)});
       }
-      // The original surface's own normal keeps its edge against a fresh break crisp.
-      vec3 skinDirection(vec3 q) {
-        vec2 e = vec2(0.002, 0.0);
-        return -normalize(vec3(
-          concreteDepth(q + e.xyy) - concreteDepth(q - e.xyy),
-          concreteDepth(q + e.yxy) - concreteDepth(q - e.yxy),
-          concreteDepth(q + e.yyx) - concreteDepth(q - e.yyx)) + 1e-6);
-      }
     `,
+    depth: 'concreteDepth',
     shade: /* glsl */ `
       // A tile is 348 mm wide.
       float depth = concreteDepth(vMasonry);

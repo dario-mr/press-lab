@@ -1,0 +1,44 @@
+// Tin-glazed earthenware in the intact tile's rest frame (Y up, top at 0.05).
+// The glaze is a real layer with a thickness, so breaks and chips expose it by depth.
+// Repeats after one unit, so --export can bake a seamless tile.
+float wave(point p, float k, float shift) { return pnoise(p * k + shift, point(k)); }
+
+shader tile(vector P0 = 0, float Depth = 0, string Art = "",
+    output color Col = 0, output float Rough = 0.9, output float Height = 0, output float Gloss = 0)
+{
+    point p = point(P0[0], P0[1], P0[2]);
+    float broad = wave(p, 5, 3), mid = wave(p, 24, 8), fine = wave(p, 95, 0), sand = wave(p, 300, 0);
+
+    // Dipped glaze ends in an uneven line partway down the sides and thins out towards it.
+    float line = -0.006 + 0.022 * (wave(p, 9, 40) - 0.5) + 0.012 * (wave(p, 38, 17) - 0.5);
+    float above = p[1] - line;
+    float thick = 0.005 * (0.85 + 0.3 * mid) * smoothstep(0, 0.012, above);
+    float glazed = smoothstep(-0.0006, 0.0006, thick - Depth) * step(0, above);
+
+    // Clay: pinkish buff, open and gritty inside, smoother and dustier where it was moulded.
+    float inside = smoothstep(0.003, 0.008, Depth);
+    color clay = color(0.49, 0.245, 0.15) * (0.72 + 0.22 * broad + 0.2 * mid + 0.16 * fine + 0.14 * sand);
+    clay = mix(clay, color(0.62, 0.42, 0.29), 0.5 * smoothstep(0.74, 0.82, wave(p, 120, 70)));
+    clay = mix(clay, color(0.2, 0.085, 0.05), 0.6 * smoothstep(0.76, 0.84, wave(p, 85, 30)));
+    color bare = mix(clay, color(0.6, 0.36, 0.23), 0.35 + 0.2 * mid);
+    clay = mix(bare, clay, inside);
+    // A pale skin where glaze and body fused.
+    clay = mix(clay, color(0.68, 0.47, 0.33), 0.55 * step(0, above) * (1 - smoothstep(0, 0.0045, Depth - thick)));
+
+    color paint = texture(Art, clamp(p[0] / 0.96 + 0.5, 0.001, 0.999), clamp(p[2] / 0.96 + 0.5, 0.001, 0.999));
+    paint = pow(paint, 2.2);  // The file is sRGB
+    color white = color(0.76, 0.735, 0.66);
+    float down = 1 - smoothstep(0.022, 0.04, p[1]);
+    paint = mix(paint, white * (0.94 + 0.1 * mid), 0.92 * down);
+    // Thin glaze over the worn edges and its lower limit lets the clay through.
+    paint = mix(paint, color(0.62, 0.42, 0.29), 0.5 * (1 - smoothstep(0.001, 0.007, above)));
+    color cut = white * 0.95;
+    color glaze = mix(paint, cut, smoothstep(0.0016, 0.003, Depth));
+
+    Col = mix(clay, glaze, glazed);
+    Rough = mix(0.92, 0.13 + 0.07 * mid + 0.15 * smoothstep(0.0016, 0.003, Depth), glazed);
+    Gloss = mix(0.15, 0.55, glazed);
+    float pits = smoothstep(0.7, 0.8, wave(p, 110, 51));
+    float grit = 0.0011 * fine + 0.0005 * sand - 0.0016 * pits;
+    Height = mix(grit * mix(0.5, 1, inside), 0.0011 * wave(p, 13, 5) + 0.0002 * mid, glazed);
+}

@@ -1,4 +1,4 @@
-import { BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, Sphere, type MeshStandardMaterial } from 'three'
+import { BatchedMesh, BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, Object3D, Sphere, type MeshStandardMaterial } from 'three'
 import { contactFracture } from '../objects/contactFracture'
 import { flatten, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
@@ -22,6 +22,23 @@ export function masonryPiece(cell: FragmentGeometry, id: MasonryId) {
   return pieces.get(cell) ?? keepPiece(cell, meshPiece(cell, id))
 }
 
+/** The bare cell, shown for the few frames until its rough piece arrives from the worker. */
+export function plainPiece({ parts, ...cell }: FragmentGeometry) {
+  const positions: number[] = []
+  const rest: number[] = []
+  for (const { center, vertices, indices } of parts ?? [cell]) for (const i of indices) {
+    const point = [vertices[i * 3] + center.x, vertices[i * 3 + 1] + center.y, vertices[i * 3 + 2] + center.z]
+    rest.push(...point)
+    positions.push(point[0] - cell.center.x, point[1] - cell.center.y, point[2] - cell.center.z)
+  }
+  const piece = new BufferGeometry()
+  piece.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  piece.setAttribute('restPosition', new Float32BufferAttribute(rest, 3))
+  piece.computeVertexNormals()
+  piece.setIndex(Array.from({ length: rest.length / 3 }, (_, i) => i))
+  return piece
+}
+
 let workers: { first: Worker; later: Worker } | undefined
 let requested = 0
 const waiting = new Map<number, FragmentGeometry>()
@@ -37,7 +54,7 @@ function startWorker() {
 }
 
 /**
- * Meshes pieces in the background. Any that are needed sooner are meshed on demand. Later splits
+ * Meshes pieces in the background. Later splits
  * have their own worker, so several objects breaking together do not wait for each other's.
  */
 function requestPieces(id: MasonryId, cells: readonly FragmentGeometry[], split: 'first' | 'later') {
@@ -63,7 +80,7 @@ export function prepareMasonry(definition: WorkpieceDefinition) {
 
 /**
  * Shows the pieces of one broken brick or block. They are meshed in the background while the press
- * squeezes the whole object, or on demand if it breaks first.
+ * squeezes the whole object. A piece that is needed sooner shows as its bare cell.
  */
 export function masonryBatch(definition: WorkpieceDefinition, material: MeshStandardMaterial) {
   if (definition.representation !== 'rigid' || !definition.fracturePattern) return
@@ -87,11 +104,13 @@ export function masonryBatch(definition: WorkpieceDefinition, material: MeshStan
   // Drawn empty, it would compile a shader of its own.
   batch.visible = false
   const slots: (number | undefined)[] = []
+  const plain = new Set<number>()
 
   function slot(index: number) {
     let shown = slots[index]
-    if (shown !== undefined) return shown
-    let piece = masonryPiece(sources[index], id)
+    const late = typeof Worker !== 'undefined' && !pieces.has(sources[index])
+    if (shown !== undefined && (late || !plain.has(index))) return shown
+    let piece = late ? plainPiece(sources[index]) : masonryPiece(sources[index], id)
     if (scale !== 1) {
       piece = piece.clone()
       piece.scale(scale, scale, scale)
@@ -102,7 +121,14 @@ export function masonryBatch(definition: WorkpieceDefinition, material: MeshStan
       const { position } = batch.geometry.attributes
       batch.setGeometrySize(position.count * 2, batch.geometry.index!.count * 2)
     }
-    shown = slots[index] = batch.addInstance(batch.addGeometry(piece))
+    const geometry = batch.addGeometry(piece)
+    if (late) plain.add(index)
+    else plain.delete(index)
+    if (shown !== undefined) {
+      batch.setGeometryIdAt(shown, geometry)
+      return shown
+    }
+    shown = slots[index] = batch.addInstance(geometry)
     batch.setVisibleAt(shown, false)
     batch.visible = true
     return shown
@@ -127,6 +153,8 @@ export function masonryBatch(definition: WorkpieceDefinition, material: MeshStan
       for (const fragment of fragments) batch.setVisibleAt(shown(fragment), true)
       previous = fragments
     }
+    // Sleeping pieces are skipped below, but still need their rough faces.
+    for (const index of plain) slot(index)
     for (const fragment of fragments) {
       const { body } = fragment
       if (body.isSleeping()) {

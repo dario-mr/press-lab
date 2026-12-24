@@ -38,6 +38,7 @@ export class PressSimulation {
   private trial: ReturnType<typeof createTrial>
   private readonly events: EventQueue
   private experiment = false
+  private rigidContacts?: { world: World; stiff: boolean }
   private shellContacts?: { world: World; mode: 'idle' | 'single' | 'crowded' }
   private draft?: PlacementDraft
   private revision = 0
@@ -642,7 +643,9 @@ export class PressSimulation {
         // A narrow tool can reach a low surface inside the object's bounds,
         // such as the laptop deck or the floor of a cup.
         const reachesFloor = (definition.geometry === 'laptop' || definition.geometry === 'mug') && this.press.head !== 'flat'
-        if ((!reachesFloor && (max.y > closedGap * 1.5 || min.y < -0.01)) || max.y < 0 || min.x > plateHalfWidth || max.x < -plateHalfWidth ||
+        // Shards of a thin plate lie flat, even if another stands on edge or fell to the floor.
+        const flatShards = piece.fragments && definition.dimensions.height < closedGap * 1.5
+        if ((!reachesFloor && !flatShards && (max.y > closedGap * 1.5 || min.y < -0.01)) || max.y < 0 || min.x > plateHalfWidth || max.x < -plateHalfWidth ||
             min.z > 1 || max.z < -1) continue
         gap = Math.min(gap, definition.press?.minGap ?? closedGap)
       }
@@ -745,9 +748,22 @@ export class PressSimulation {
     this.shellContacts = { world, mode }
   }
 
+  // Contacts give in proportion to a body's weight. A thin plate is too light for the ram: loaded
+  // plates sink into each other instead of breaking.
+  private updateRigidContacts() {
+    const { world } = this.trial
+    const stiff = [...this.workpieces.values()].some(({ definition }) => definition.id === 'tile')
+    if (this.rigidContacts?.world === world && this.rigidContacts.stiff === stiff) return
+    world.integrationParameters.contact_natural_frequency = stiff ? 120 : 30
+    // Soft bodies multiply the same frequency. Keep theirs.
+    world.integrationParameters.softBodiesContactStiffening = stiff ? 1 : 4
+    this.rigidContacts = { world, stiff }
+  }
+
   private step() {
     this.updateReplay()
     this.steps++
+    this.updateRigidContacts()
     this.updateShellContacts()
     const { singleLoad, changed } = stepCompression(this.trial, this.events, this.substeps)
     this.debris.observe(this.workpieces.values(), this.press.command !== 'stop' || this.cycleActive)

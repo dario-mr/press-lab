@@ -25,14 +25,6 @@ export function applyClay(material: MeshStandardMaterial, scale: number, broken:
         float h = clamp(0.5 + 0.5 * (box - hole) / ${float(lip)}, 0.0, 1.0);
         return -mix(hole, box, h) - ${float(lip)} * h * (1.0 - h);
       }
-      // The original surface's own normal keeps its edge against a fresh break crisp.
-      vec3 skinDirection(vec3 q) {
-        vec2 e = vec2(0.002, 0.0);
-        return -normalize(vec3(
-          clayDepth(q + e.xyy) - clayDepth(q - e.xyy),
-          clayDepth(q + e.yxy) - clayDepth(q - e.yxy),
-          clayDepth(q + e.yyx) - clayDepth(q - e.yyx)) + 1e-6);
-      }
       // One angular grain per lattice cell: coverage and a random kind.
       vec2 grog(vec3 p, float soft) {
         p = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6) * p;
@@ -45,6 +37,7 @@ export function applyClay(material: MeshStandardMaterial, scale: number, broken:
         return vec2(1.0 - smoothstep(size - soft, size + soft, d), gritHash(cell + 7.0));
       }
     `,
+    depth: 'clayDepth',
     shade: /* glsl */ `
       // A tile is 250 mm wide.
       float depth = clayDepth(vMasonry);

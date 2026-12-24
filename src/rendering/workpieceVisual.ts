@@ -1,7 +1,7 @@
 import {
   BackSide, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
 } from 'three'
-import type { WorkpieceAppearance, WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { isMasonry, type WorkpieceAppearance, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
 import { bottleGlass } from './bottleGlass'
 import { IceMaterial } from './ice'
@@ -62,7 +62,7 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
     layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
     const rock = definition.id === 'geode' && layer.name === 'Rock'
     const wood = definition.id === 'dolls' && layer.name === 'Linden'
-    if (!imported || rock || wood || definition.geometry === 'cored-brick') applyWorkpieceFinish(layer, definition)
+    if (!imported || rock || wood || isMasonry(definition)) applyWorkpieceFinish(layer, definition)
   }
   return material
 }
@@ -76,7 +76,7 @@ export function fragmentMaterials(definition: WorkpieceDefinition, appearance: W
   if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')]
   if (definition.id === 'glass') return [bottleGlass(definition, 'wall'), bottleGlass(definition, 'edge')]
   // Masonry finishes find breaks by their depth below the skin.
-  if (definition.geometry === 'cored-brick') return [breakMaterial(definition, appearance)]
+  if (isMasonry(definition)) return [breakMaterial(definition, appearance)]
   return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
 }
 

@@ -7,11 +7,15 @@ interface Finish {
   readonly key: string
   readonly scale: number
   readonly declare: string
+  /** GLSL function in declare giving the depth below the unbroken surface. */
+  readonly depth: string
   /**
    * Sets diffuseColor, the outer normal `facing`, the slope of its texture `outer` and of the break's `inner`,
    * and `fresh`, the share of break. Starts from meshNormal and vMasonry, both in the unbroken object's frame.
    */
   readonly shade: string
+  /** GLSL roughness, if it varies. May use variables from shade. */
+  readonly roughness?: string
 }
 
 const varyings = /* glsl */ `
@@ -21,7 +25,7 @@ const varyings = /* glsl */ `
 `
 
 /** Projects tiling maps onto brick or concrete in its rest frame, so the surface carries over when it breaks. */
-export function applyMasonry(material: MeshStandardMaterial, { maps, key, scale, declare, shade }: Finish) {
+export function applyMasonry(material: MeshStandardMaterial, { maps, key, scale, declare, depth, shade, roughness }: Finish) {
   material.customProgramCacheKey = () => key
   material.onBeforeCompile = shader => {
     for (const [name, value] of Object.entries(maps)) shader.uniforms[name] = { value }
@@ -61,10 +65,25 @@ export function applyMasonry(material: MeshStandardMaterial, { maps, key, scale,
             + vec3(c.xy * 2.0 - 1.0, 0.0) * w.z,
           2.0 * (a.b * w.x + b.b * w.y + c.b * w.z));
       }
+      float eased(float a, float b, float k) {
+        float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);
+        return mix(b, a, h) + k * h * (1.0 - h);
+      }
       ${declare}
+      // The original surface's own normal keeps its edge against a fresh break crisp.
+      vec3 skinDirection(vec3 q) {
+        vec2 e = vec2(0.002, 0.0);
+        return -normalize(vec3(
+          ${depth}(q + e.xyy) - ${depth}(q - e.xyy),
+          ${depth}(q + e.yxy) - ${depth}(q - e.yxy),
+          ${depth}(q + e.yyx) - ${depth}(q - e.yyx)) + 1e-6);
+      }
     ` + shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
       vec3 meshNormal = normalize(vMasonryNormal);
       ${shade}
+    `).replace('#include <roughnessmap_fragment>', /* glsl */ `
+      #include <roughnessmap_fragment>
+      ${roughness ? `roughnessFactor = ${roughness};` : ''}
     `).replace('#include <normal_fragment_maps>', /* glsl */ `
       vec3 masonryNormal = normalize(mix(facing, meshNormal, fresh));
       vec3 slope = mix(outer, inner, fresh);

@@ -99,6 +99,42 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
     return children ? { ...cell, children: children.map(child => secondary(child, depth - 1)) } : cell
   }
 
+  // The longest of a shard's widths in twelve directions across the plate.
+  function longestSide({ vertices: v }: FragmentGeometry) {
+    let length = 0
+    let angle = 0
+    for (let step = 0; step < 12; step++) {
+      const cos = Math.cos(step * Math.PI / 12)
+      const sin = Math.sin(step * Math.PI / 12)
+      let min = Infinity
+      let max = -Infinity
+      for (let i = 0; i < v.length; i += 3) {
+        const along = v[i] * cos + v[i + 2] * sin
+        min = Math.min(min, along)
+        max = Math.max(max, along)
+      }
+      if (max - min > length) [length, angle] = [max - min, step * Math.PI / 12]
+    }
+    return { length, angle }
+  }
+
+  // A plate snaps across its longest side, through its thickness, down to stubby bits.
+  function snap(cell: FragmentGeometry): FragmentGeometry {
+    if (cell.volume < 0.0016) return cell
+    const { x, z } = cell.center
+    const { length, angle } = longestSide(cell)
+    const turned = angle + 0.5 * Math.sin(x * 37 + z * 53)
+    const normal = new Vector3(Math.cos(turned), 0.15 * Math.sin(x * 61 - z * 29), Math.sin(turned)).normalize()
+    const children = splitSolid(cell, normal, normal.dot(cell.center) + 0.1 * length * Math.sin(x * 43 + z * 71))
+    return children ? { ...cell, children: children.map(snap) } : cell
+  }
+
+  // A narrow tool shatters the plate finely beside it and leaves larger shards further out.
+  function shatter(cell: FragmentGeometry): FragmentGeometry[] {
+    return cell.children && longestSide(cell).length > 0.4 + point.distanceTo(cell.center)
+      ? cell.children.flatMap(shatter) : [cell]
+  }
+
   // Once overloaded, a hollow section loses its web joints and shears
   // diagonally across the walls. Further splits require renewed load.
   function crushMasonry(cell: FragmentGeometry, depth: number): FragmentGeometry {
@@ -166,7 +202,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
           return planes.reduce((mask, plane) => mask * 2 + Number(outside(plane)), 0)
         })
       }
-      case 'cuboid': return createCuboidFracture(size, seed, flat ? 24 : 1, [], flat).flatMap(solids)
+      case 'cuboid': return createCuboidFracture(size, seed, flat ? 24 : 1).flatMap(solids)
     }
   }
 
@@ -186,8 +222,11 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
   } else if (geometry === 'laptop' && !flat) {
     pattern = pattern.map(panel => panel.panel === 'screen'
       ? { ...panel, children: panel.children?.map(child => secondary(child, 2)) } : panel)
-  } else if (!flat && (geometry === 'sphere' || geometry === 'cuboid')) {
-    pattern = pattern.map(cell => secondary(cell, geometry === 'sphere' ? 2 : 1))
+  } else if (!flat && geometry === 'sphere') {
+    pattern = pattern.map(cell => secondary(cell, 2))
+  } else if (geometry === 'cuboid') {
+    pattern = pattern.map(snap)
+    if (!flat) pattern = pattern.flatMap(shatter)
   }
   return scaledWorkpiece({ ...base, fracturePattern: pattern }, scale)
 }

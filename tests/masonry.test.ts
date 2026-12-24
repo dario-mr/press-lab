@@ -1,12 +1,12 @@
-import { MeshStandardMaterial, type BatchedMesh, type BufferGeometry } from 'three'
+import { MeshStandardMaterial, Vector3, type BatchedMesh, type BufferAttribute, type BufferGeometry } from 'three'
 import { expect, it } from 'vitest'
 import { contactFracture, type ToolContact } from '../src/objects/contactFracture'
 import { createCuboidFracture, flatten } from '../src/objects/cuboidFracture'
 import type { RigidFragment } from '../src/objects/fracturePhysics'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
-import { masonryBatch, masonryPiece } from '../src/rendering/masonry'
+import { masonryBatch, masonryPiece, plainPiece } from '../src/rendering/masonry'
 
-const { brick, concrete } = workpieceDefinitions
+const { brick, concrete, tile } = workpieceDefinitions
 const upright: ToolContact['rotation'] = [0, 0, 0, 1]
 const onSide: ToolContact['rotation'] = [Math.SQRT1_2, 0, 0, Math.SQRT1_2]
 
@@ -45,7 +45,7 @@ const contacts = ({ height, depth }: { height: number, depth: number }) => [
   { head: 'wedge', point: [0.1, 0, depth / 2], rotation: onSide },
 ] satisfies ToolContact[]
 
-it.each([brick, concrete].flatMap(definition => contacts(definition.dimensions).map(contact => [definition.id, contact.head, contact.point, contact] as const)))(
+it.each([brick, concrete, tile].flatMap(definition => contacts(definition.dimensions).map(contact => [definition.id, contact.head, contact.point, contact] as const)))(
   'gives every piece of a %s a closed surface close to its collision shape, %s at %j', (id, _head, _point, contact) => {
     for (const cell of broken(contact, workpieceDefinitions[id]).cells) {
       const piece = masonryPiece(cell, id)
@@ -53,14 +53,14 @@ it.each([brick, concrete].flatMap(definition => contacts(definition.dimensions).
       const ratio = volume(piece) / cell.volume
       expect(ratio).toBeGreaterThan(0)
       // Crumbs are smaller than the grid can follow closely.
-      if (cell.volume < 0.002) continue
+      if (cell.volume < (id === 'tile' ? 0.0004 : 0.002)) continue
       expect(ratio).toBeGreaterThan(0.5)
       // The block's walls are thicker towards the top than their collision shapes.
       expect(ratio).toBeLessThan(id === 'brick' ? 1.25 : 1.55)
     }
   })
 
-it.each([brick, concrete].flatMap(({ id }) => (['flat', 'point', 'wedge', 'cylinder'] as const).map(head => [id, head] as const)))(
+it.each([brick, concrete, tile].flatMap(({ id }) => (['flat', 'point', 'wedge', 'cylinder'] as const).map(head => [id, head] as const)))(
   'keeps the %s its full size when a %s head breaks it', (id, head) => {
     const definition = workpieceDefinitions[id]
     const { pattern } = broken({ head, point: [0, definition.dimensions.height / 2, 0], rotation: upright }, definition)
@@ -86,6 +86,33 @@ it('leaves the cores of a block open to their tapered walls', () => {
   expect(inner(-0.24, -0.16)).toBeGreaterThan(0.2)
   expect(inner(0.16, 0.24)).toBeLessThan(inner(-0.24, -0.16))
   expect(inner(0.16, 0.24)).toBeGreaterThan(0.185)
+})
+
+it('breaks the glaze back from a crack on both sides, over whole clay', () => {
+  const { pattern } = broken({ head: 'wedge', point: [0, 0.05, 0], rotation: upright }, tile)
+  // How close the shards on either side come to the crack at a height, on average along it.
+  const gap = (low: number, high: number) => [-1, 1].reduce((sum, side) => {
+    const nearest = new Map<number, number>()
+    for (const { restPosition: rest } of pattern.filter(cell => cell.center.x * side > 0).map(cell => masonryPiece(cell, 'tile').attributes)) for (let i = 0; i < rest.count; i++) {
+      if (rest.getY(i) < low || rest.getY(i) > high || Math.abs(rest.getZ(i)) > 0.4) continue
+      const row = Math.round(rest.getZ(i) / 0.02)
+      nearest.set(row, Math.min(nearest.get(row) ?? Infinity, Math.abs(rest.getX(i))))
+    }
+    return sum + [...nearest.values()].reduce((a, b) => a + b) / nearest.size
+  }, 0)
+  expect(gap(0.049, 0.06)).toBeGreaterThan(gap(-0.01, 0.02) + 0.003)
+})
+
+it('stands in for a piece that is not meshed yet with its bare cell', () => {
+  for (const definition of [brick, tile]) for (const cell of broken({ head: 'flat', point: [0, 0.05, 0], rotation: upright }, definition).pattern) {
+    const { position, restPosition, normal } = plainPiece(cell).attributes
+    const at = (attribute: typeof position, i: number) => new Vector3().fromBufferAttribute(attribute as BufferAttribute, i)
+    let volume = 0
+    for (let i = 0; i < position.count; i += 3) volume += at(position, i).dot(at(position, i + 1).cross(at(position, i + 2))) / 6
+    expect(volume).toBeCloseTo(cell.volume, 4)
+    expect(normal.count).toBe(position.count)
+    expect(at(restPosition, 0).sub(at(position, 0)).distanceTo(new Vector3().copy(cell.center))).toBeLessThan(1e-6)
+  }
 })
 
 it('shows exactly the loose pieces, including later splits that are not meshed yet', () => {

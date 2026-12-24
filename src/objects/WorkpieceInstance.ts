@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
 import { createFragments, type RigidFragment } from './fracturePhysics'
-import type { WorkpieceDefinition, WorkpiecePose } from './workpieceDefinitions'
+import { isMasonry, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
 
 export interface DeformableSurface {
@@ -81,6 +81,7 @@ export class WorkpieceInstance {
   private cutDefinition?: WorkpieceDefinition
   get fractureDefinition() { return this.cutDefinition ?? this.definition }
 
+  private readonly shardSeconds = new WeakMap<RigidFragment, number>()
   private rigidFragments?: readonly RigidFragment[]
   private secondsAboveThreshold = 0
   private crackExtent = 0
@@ -130,8 +131,9 @@ export class WorkpieceInstance {
       spawnPose: copyPose(this.spawnPose), placement: copyPose(this.placement),
       impact: this.impact, buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
       yolk: this.yolk && { ...this.yolk },
-      fragments: this.rigidFragments?.map(({ body, collider, geometry }) => ({
-        body: body.handle, collider: collider.handle, index: cells!.indexOf(geometry),
+      fragments: this.rigidFragments?.map(shard => ({
+        body: shard.body.handle, collider: shard.collider.handle, index: cells!.indexOf(shard.geometry),
+        loadedFor: this.shardSeconds.get(shard) || undefined,
       })),
     }
   }
@@ -151,9 +153,11 @@ export class WorkpieceInstance {
       const cut = contactFracture(definition, state.impact)
       instance.cutDefinition = cut
       const cells = cut.representation === 'rigid' && cut.fracturePattern?.flatMap(flatten)
-      instance.rigidFragments = state.fragments.map(({ body, collider, index }) => {
+      instance.rigidFragments = state.fragments.map(({ body, collider, index, loadedFor }) => {
         if (!cells || !cells[index]) throw new Error('Unknown fragment in scene')
-        return { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry: cells[index] }
+        const shard = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry: cells[index] }
+        if (loadedFor) instance.shardSeconds.set(shard, loadedFor)
+        return shard
       })
       instance.restoredFragments = instance.rigidFragments
     }
@@ -336,7 +340,7 @@ export class WorkpieceInstance {
     }
   }
 
-  splitShard(shard: RigidFragment, force: number, directPunch = false) {
+  splitShard(shard: RigidFragment, force: number, directPunch = false, seconds = Infinity) {
     const { fractureDefinition: definition, rigidFragments } = this
     const { children } = shard.geometry
     if (!rigidFragments || !children || definition.representation !== 'rigid') return false
@@ -360,7 +364,11 @@ export class WorkpieceInstance {
         threshold = 210
       }
     }
-    if (!threshold || force < threshold * scale ** 2) return false
+    // Small ceramic shards hold out longer.
+    if (threshold && definition.id === 'tile') threshold *= Math.sqrt(Math.max(1, 0.004 * scale ** 3 / shard.geometry.volume))
+    const loaded = threshold && force >= threshold * scale ** 2 ? (this.shardSeconds.get(shard) ?? 0) + seconds : 0
+    this.shardSeconds.set(shard, loaded)
+    if (!loaded || loaded < (definition.material.fracture?.secondarySeconds ?? 0)) return false
     const parts = createFragments(this.world, shard.body, children, definition.material, shard.geometry)
     this.world.removeRigidBody(shard.body)
     this.rigidFragments = rigidFragments.flatMap(item => item === shard ? parts : [item])
@@ -388,7 +396,7 @@ export class WorkpieceInstance {
       head: 'flat', point: [0, 0, 0], rotation: new Quaternion().copy(physics.body.rotation()).invert().toArray(),
     } satisfies ToolContact
     // Masonry cracks where the load sets in, so the display can build its pieces before they come loose.
-    const masonry = definition.geometry === 'cored-brick'
+    const masonry = isMasonry(definition)
     if (masonry && progress > 0 && !settling) {
       this.impact = touch()
       this.cutDefinition = contactFracture(definition, this.impact)

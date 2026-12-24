@@ -134,7 +134,9 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
         const rim = shard.geometry.parts[0].center
         if (tip.y <= rim.y && Math.hypot(tip.x, tip.z) < Math.hypot(rim.x, rim.z)) load = Math.max(load, controller.maxForce)
       }
-      if (piece.splitShard(shard, load, direct && controller.head !== 'flat')) changed++
+      if (piece.splitShard(shard, load, direct && controller.head !== 'flat',
+        // An edge or tip splits what it touches at once. Blunt heads crush by holding on.
+        direct && (controller.head === 'wedge' || controller.head === 'point') ? Infinity : fixedStep)) changed++
       continue
     }
     const whole = piece.fractureDefinition

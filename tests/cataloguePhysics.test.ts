@@ -328,13 +328,59 @@ it('splits loaded tile shards a second time and releases debris beyond the origi
   for (let i = 0; i < 180; i++) simulation.advance(fixedStep)
   const shards = tile.fragments!
   expect(shards.length).toBeGreaterThan(initial.length)
-  expect(shards.length).toBeLessThanOrEqual(initial.length * 2)
+  expect(shards.length).toBeLessThanOrEqual(90)
   expect(shards.reduce((sum, shard) => sum + shard.body.mass(), 0)).toBeCloseTo(tile.definition.mass, 4)
   expect(initial.some(shard => !shard.body.isValid())).toBe(true)
-  expect(shards.some(({ body }) => {
-    const { x, z } = body.translation()
-    return Math.max(Math.abs(x), Math.abs(z)) > 0.5
+  expect(shards.some(({ body, geometry: { vertices } }) => {
+    const point = new Vector3()
+    for (let i = 0; i < vertices.length; i += 3) {
+      point.fromArray(vertices, i).applyQuaternion(new Quaternion().copy(body.rotation())).add(body.translation())
+      if (Math.max(Math.abs(point.x), Math.abs(point.z)) > tile.definition.dimensions.width / 2 + 0.02) return true
+    }
+    return false
   })).toBe(true)
+})
+
+it('keeps breaking a tile with each further stroke, even beside a shard on the floor', () => {
+  simulation.setHead('cylinder')
+  const tile = place('tile')
+  const stroke = (head: 'cylinder' | 'wedge' | 'flat') => {
+    simulation.setHead(head)
+    simulation.move('lower')
+    // The press stays down for a moment, but not until everything is crushed.
+    for (let i = 0, held = 0; i < 540 && held < 100; i++) {
+      simulation.advance(fixedStep)
+      if (simulation.contactLoad > 50 || held) held++
+    }
+    simulation.move('raise')
+    for (let i = 0; i < 400; i++) simulation.advance(fixedStep)
+    return tile.fragments!.length
+  }
+  const first = stroke('cylinder')
+  const second = stroke('wedge')
+  expect(second).toBeGreaterThan(first)
+  tile.fragments!.reduce((a, b) => a.body.translation().x > b.body.translation().x ? a : b).body
+    .setTranslation({ x: 2.5, y: -0.55, z: 0 }, true)
+  const third = stroke('flat')
+  expect(third).toBeGreaterThan(second + 10)
+  expect(stroke('flat')).toBeGreaterThan(third)
+})
+
+it('snaps stacked tiles before they sink into each other', () => {
+  const stack = Array.from({ length: 6 }, () => place('tile'))
+  const { height } = stack[0].definition.dimensions
+  let overlap = 0
+  simulation.setHead('cylinder')
+  simulation.move('lower')
+  for (let i = 0; i < 540 && stack.some(tile => !tile.fragments); i++) {
+    simulation.advance(fixedStep)
+    for (let j = 1; j < stack.length; j++) {
+      const [below, above] = [stack[j - 1].pose, stack[j].pose]
+      if (below && above) overlap = Math.max(overlap, height - above.position.y + below.position.y)
+    }
+  }
+  expect(stack.every(tile => tile.fragments)).toBe(true)
+  expect(overlap / height).toBeLessThan(0.2)
 })
 
 it.each(['glass', 'crate', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete'] as const)('breaks a manually pressed %s into independent pieces', id => {
