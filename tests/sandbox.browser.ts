@@ -144,6 +144,13 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   await expect(raise).toHaveAttribute('data-active', 'true')
   await page.keyboard.up('ArrowUp')
   await expect(raise).toHaveAttribute('data-active', 'false')
+  // W and S do the same, even if Caps Lock changes while one is held.
+  for (const [down, up, button] of [['s', 's', lower], ['w', 'w', raise], ['S', 'S', lower], ['W', 'w', raise]] as const) {
+    await page.keyboard.down(down)
+    await expect(button).toHaveAttribute('data-active', 'true')
+    await page.keyboard.up(up)
+    await expect(button).toHaveAttribute('data-active', 'false')
+  }
   // Arrow keys drive the press even on a focused slider, and never move the slider.
   const travelSpeed = page.getByRole('slider', { name: 'Ram speed', exact: true })
   await travelSpeed.focus()

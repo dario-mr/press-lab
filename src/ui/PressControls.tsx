@@ -91,11 +91,13 @@ export function PressControls({ simulation, readings, refresh }: Props) {
   const raiseButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const keys: Record<string, [Direction, typeof lowerButton]> = {
-      ArrowDown: ['lower', lowerButton], ArrowUp: ['raise', raiseButton],
+      arrowdown: ['lower', lowerButton], arrowup: ['raise', raiseButton],
       s: ['lower', lowerButton], w: ['raise', raiseButton],
     }
+    // Caps Lock sends capitals, and can change between a press and its release.
     function onKeyDown(event: KeyboardEvent) {
-      const binding = keys[event.key]
+      const key = event.key.toLowerCase()
+      const binding = keys[key]
       const target = event.target
       if (document.querySelector('dialog[open]') || !binding || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
       // Text fields use the arrow keys themselves.
@@ -103,10 +105,11 @@ export function PressControls({ simulation, readings, refresh }: Props) {
       const [direction, button] = binding
       if (!button.current || button.current.disabled) return
       event.preventDefault()
-      if (!event.repeat) startHold(direction, button.current, event.key)
+      if (!event.repeat) startHold(direction, button.current, key)
     }
     function onKeyUp(event: KeyboardEvent) {
-      if (keys[event.key]) endHold(undefined, event.key)
+      const key = event.key.toLowerCase()
+      if (keys[key]) endHold(undefined, key)
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
