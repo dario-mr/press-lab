@@ -1,6 +1,6 @@
 import {
   BatchedMesh, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, HalfFloatType, InstancedMesh, Line, LineBasicMaterial,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type MeshPhysicalMaterial, type Object3D, type Scene,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type Object3D, type Scene,
   type WebGLRenderer,
 } from 'three'
 import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -81,27 +81,20 @@ const nextTask = () => new Promise(resolve => setTimeout(resolve))
 export async function warmUp(
   renderer: WebGLRenderer, scene: Scene, camera: Camera, particles: ParticleDisplay, cancelled: () => boolean,
 ) {
-  // Glass, ice and PET refract an image of everything opaque, drawn without tone mapping by other programs.
-  const refracted = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
+  // Glass, ice and PET refract an image of the scene and the bed reflects one, drawn without tone mapping by other programs.
+  const offscreen = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
 
   // Stay out of the scene while compiling, so no frame in between waits on an unfinished program.
   async function compile(root: Object3D) {
-    const opaque = new Group()
-    root.traverse(object => {
-      if (!(object instanceof Mesh)) return
-      const seen = [object.material].flat().every((material: MeshPhysicalMaterial) => !material.transparent && !material.transmission)
-      // Listed without leaving its own parent.
-      if (seen) opaque.children.push(object)
-    })
     const direct = renderer.compileAsync(root, camera, scene)
     const { toneMapping } = renderer
     const target = renderer.getRenderTarget()
     renderer.toneMapping = NoToneMapping
-    renderer.setRenderTarget(refracted)
-    const behindGlass = renderer.compileAsync(opaque, camera, scene)
+    renderer.setRenderTarget(offscreen)
+    const images = renderer.compileAsync(root, camera, scene)
     renderer.setRenderTarget(target)
     renderer.toneMapping = toneMapping
-    await Promise.all([direct, behindGlass])
+    await Promise.all([direct, images])
   }
 
   const tools = new Group().add(...toolStandIns())
@@ -149,7 +142,7 @@ export async function warmUp(
   renderer.render(scene, camera)
   scene.remove(casters)
   for (const mesh of casters.children) if (mesh instanceof BatchedMesh || mesh instanceof InstancedMesh) mesh.dispose()
-  refracted.dispose()
+  offscreen.dispose()
 
   for (const definition of pieces) {
     await nextTask()

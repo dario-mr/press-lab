@@ -2,6 +2,7 @@ import { RoundedBox } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
 import { ExtrudeGeometry, Path, Shape, type Group, type Mesh, type MeshStandardMaterial } from 'three'
+import { bedReflection } from '../rendering/bedMirror'
 import { surfaceNoise } from '../rendering/surfaceNoise'
 import { bedFixtures, spikePositions } from '../simulation/bedFixtures'
 import { pressHeads, ramRadius } from '../simulation/pressHeads'
@@ -55,6 +56,12 @@ const brushSteel: MeshStandardMaterial['onBeforeCompile'] = (shader) => {
 }
 const metal = { color: '#9aaab0', metalness: 0.8, roughness: 0.32 }
 const steel = { ...metal, onBeforeCompile: brushSteel }
+const bedHalfHeight = 0.1
+const reflectObjects = bedReflection(bedHalfHeight)
+const bedSteel: typeof steel = { ...metal, onBeforeCompile: (shader, renderer) => {
+  brushSteel(shader, renderer)
+  reflectObjects(shader, renderer)
+} }
 const screwMetal = { ...metal, metalness: 0.9, roughness: 0.24, envMapIntensity: 1.8 }
 const chrome = { color: '#c4d2d7', metalness: 0.94, roughness: 0.16 }
 const black = { color: '#252d30', metalness: 0.26, roughness: 0.57 }
@@ -124,7 +131,7 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
     <group>
       <Block {...plinth} finish={black} />
       <Block {...base} />
-      <Block size={[plateHalfWidth * 2, 0.2, plateDepth]} at={[0, -0.1, 0]} finish={steel} radius={0.018} />
+      <Block size={[plateHalfWidth * 2, bedHalfHeight * 2, plateDepth]} at={[0, -bedHalfHeight, 0]} finish={bedSteel} radius={0.018} />
 
       {[-1, 1].map((side) => (
         <group key={side} position={[side * columnX, 0, 0]}>

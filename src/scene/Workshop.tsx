@@ -1,13 +1,14 @@
 import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { PMREMGenerator, BufferAttribute, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
+import { BufferAttribute, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
 import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
+import { reflectInBed } from '../rendering/bedMirror'
+import { hallReflections } from '../rendering/hallReflections'
 import { ParticleDisplay } from '../rendering/fractureParticles'
 import { warmUp } from '../rendering/warmUp'
 import { BedFixture, HydraulicPress } from './HydraulicPress'
@@ -20,17 +21,13 @@ function LightingAndFloor() {
   const { gl, scene, invalidate, size } = useThree()
   const resolution = size.width < 720 ? 1024 : 2048
   useEffect(() => {
-    const room = new RoomEnvironment()
-    const generator = new PMREMGenerator(gl)
-    const studio = generator.fromScene(room, 0.04)
-    generator.dispose()
-    room.dispose()
-    scene.environment = studio.texture
-    scene.environmentIntensity = 0.65
+    const hall = hallReflections(gl)
+    scene.environment = hall.texture
+    scene.environmentIntensity = 1.15
     invalidate()
     return () => {
       scene.environment = null
-      studio.dispose()
+      hall.dispose()
     }
   }, [gl, scene, invalidate])
 
@@ -38,13 +35,13 @@ function LightingAndFloor() {
     <>
       <color attach="background" args={['#283539']} />
       <fog attach="fog" args={['#283539', 9, 100]} />
-      <hemisphereLight args={['#e4f1ff', '#82735c', 1.25]} />
-      <directionalLight position={[3, 7, 5]} color="#fff4e3" intensity={3.2} castShadow
+      <hemisphereLight args={['#e4f1ff', '#82735c', 0.2]} />
+      <directionalLight position={[3, 7, 5]} color="#fff4e3" intensity={5} castShadow
         shadow-mapSize={[resolution, resolution]}
         shadow-camera-left={-3.5} shadow-camera-right={3.5}
         shadow-camera-top={3.5} shadow-camera-bottom={-3.5}
         shadow-normalBias={0.006} shadow-bias={-0.00002} shadow-camera-far={18} />
-      <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={2.25} />
+      <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={0.6} />
       <WorkshopInterior />
     </>
   )
@@ -132,6 +129,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   const previews = useRef<Group>(null)
   const workpieces = useRef<Group>(null)
   const press = useRef<Group>(null)
+  const objects = useRef<Group>(null)
   const orbit = useRef<ComponentRef<typeof OrbitControls>>(null)
   const particles = useMemo(() => new ParticleDisplay(), [simulation])
   const controller = useMemo(() => new SandboxInteraction(
@@ -171,6 +169,11 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
     controller.updateCamera()
     controller.updatePivot()
   }, -2)
+  // A positive priority takes over drawing, after every other update.
+  useFrame(() => {
+    if (objects.current) reflectInBed(gl, scene, camera, objects.current)
+    gl.render(scene, camera)
+  }, 1)
   const selectedId = selectedIds.at(-1)
   const selected = selectedId === undefined ? undefined : simulation.workpieces.get(selectedId)
   const gizmoMode = mode === 'scale' && !selected?.canResize ? 'translate' : mode
@@ -178,29 +181,32 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   return (
     <>
       <LightingAndFloor />
-      <primitive object={particles.group} />
       <OrbitControls ref={orbit} makeDefault target={homeTarget} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09}
         onChange={() => controller.limitCamera()} />
-      <group ref={press}><HydraulicPress simulation={simulation} /></group>
-      {/* Outside the press group: pieces are dropped onto a fixture, not blocked by it. */}
-      <BedFixture simulation={simulation} />
-      <group ref={workpieces}>
-        {Array.from(simulation.workpieces.values(), (workpiece) => {
-          const { surface, definition: { appearance } } = workpiece
-          if (!appearance) return null
-          const highlighted = selectedIds.includes(workpiece.id)
-          return (
-            <group key={workpiece.id} userData={{ workpieceId: workpiece.id, material: workpiece.definition.id }}>
-              {surface
-                ? <DeformableMesh key={surface.id} surface={surface} definition={workpiece.definition} selected={highlighted} />
-                : <RigidWorkpiece workpiece={workpiece} appearance={appearance} selected={highlighted} />}
-            </group>
-          )
-        })}
+      {/* Everything the steel bed reflects. */}
+      <group ref={objects}>
+        <primitive object={particles.group} />
+        <group ref={press}><HydraulicPress simulation={simulation} /></group>
+        {/* Outside the press group: pieces are dropped onto a fixture, not blocked by it. */}
+        <BedFixture simulation={simulation} />
+        <group ref={workpieces}>
+          {Array.from(simulation.workpieces.values(), (workpiece) => {
+            const { surface, definition: { appearance } } = workpiece
+            if (!appearance) return null
+            const highlighted = selectedIds.includes(workpiece.id)
+            return (
+              <group key={workpiece.id} userData={{ workpieceId: workpiece.id, material: workpiece.definition.id }}>
+                {surface
+                  ? <DeformableMesh key={surface.id} surface={surface} definition={workpiece.definition} selected={highlighted} />
+                  : <RigidWorkpiece workpiece={workpiece} appearance={appearance} selected={highlighted} />}
+              </group>
+            )
+          })}
+        </group>
+        <group ref={previews} />
+        <primitive object={controller.vortex.group} />
       </group>
-      <group ref={previews} />
-      <primitive object={controller.vortex.group} />
       <primitive object={controller.guides} />
       <primitive object={controller.pivot} />
       {gizmoVisible && <Gizmo interaction={controller} mode={gizmoMode} snapping={snapping} />}

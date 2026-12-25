@@ -55,10 +55,6 @@ export function bottleGlass(definition: WorkpieceDefinition, part: 'whole' | 'wa
           totalDiffuse *= 1.0 - base * (0.32 * (1.0-smoothstep(0.42,0.48,radius)) + 0.45 * band(radius-0.44,0.062));
           totalSpecular += vec3(0.028,0.091,0.056) * base * band(radius-0.393,0.025) * (0.25 + wave);
         ` : ''}
-        // Long overhead fixtures reflected in the moulded wall.
-        vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
-        float strip = band(ray.z - 0.38, 0.082) * band(ray.y - 0.24, 0.66);
-        totalSpecular += vec3(0.69,0.92,0.87) * strip * (ray.x < 0.0 ? 0.45 : 0.18);
         ${edge ? `
           float glint = smoothstep(0.56,0.92,wave);
           totalSpecular += vec3(0.44,0.88,0.77) * (0.028 + 0.92 * glint + 0.47 * grazing);

@@ -1,0 +1,42 @@
+import { Group, Light, LinearMipmapLinearFilter, type Camera, type Material, type MeshStandardMaterial, type Object3D, type Scene, type WebGLRenderer } from 'three'
+import { Reflector } from 'three/addons/objects/Reflector.js'
+
+// Only its camera and image are used. The bed draws the result with its own steel.
+const mirror = new Reflector(undefined, { textureWidth: 512, textureHeight: 512, multisample: 0 })
+mirror.rotation.x = -Math.PI / 2
+mirror.updateMatrixWorld()
+const image = mirror.getRenderTarget().texture
+image.generateMipmaps = true
+image.minFilter = LinearMipmapLinearFilter
+
+/** Draws the mirror image of one group of the scene, seen in the top of the bed. */
+export function reflectInBed(renderer: WebGLRenderer, scene: Scene, camera: Camera, reflected: Object3D) {
+  const { background } = scene
+  const hidden = scene.children.filter(child => child.visible && child !== reflected && !(child instanceof Light))
+  // Left clear, so the steel still reflects the hall between the objects.
+  scene.background = null
+  for (const child of hidden) child.visible = false
+  mirror.onBeforeRender(renderer, scene, camera, mirror.geometry, mirror.material as Material, new Group())
+  for (const child of hidden) child.visible = true
+  scene.background = background
+}
+
+/** Replaces the hall with the mirrored objects where they stand in front of it. Expects the bed's half height. */
+export const bedReflection = (top: number): MeshStandardMaterial['onBeforeCompile'] => shader => {
+  shader.uniforms.bedImage = { value: image }
+  shader.vertexShader = 'varying vec4 bedClip; varying float bedTop;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+    #include <project_vertex>
+    bedClip = gl_Position;
+    bedTop = position.y;
+  `)
+  shader.fragmentShader = 'uniform sampler2D bedImage; varying vec4 bedClip; varying float bedTop;\n' + shader.fragmentShader.replace('#include <lights_fragment_end>', `
+    #include <lights_fragment_end>
+    // A point on the mirror plane sits at the same place in both views, flipped sideways.
+    vec2 bedUv = vec2(-bedClip.x, bedClip.y) / bedClip.w * 0.5 + 0.5;
+    vec4 seen = vec4(0.0);
+    for (int i = -3; i <= 3; i++) seen += textureLod(bedImage, bedUv + vec2(0.0, 0.006 * float(i)), 2.0) / 7.0;
+    seen *= step(${(top - 0.0005).toFixed(4)}, bedTop);
+    reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - seen.a) + seen.rgb
+      * EnvironmentBRDF(geometryNormal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness);
+  `)
+}
