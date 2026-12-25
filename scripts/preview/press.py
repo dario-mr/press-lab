@@ -9,7 +9,7 @@ Views: front corner crown platen foot tools. Pass a subset in VIEWS.
 SAMPLES=64 SCALE=100 /Applications/Blender.app/Contents/MacOS/Blender -b \
   --factory-startup --python-exit-code 1 -P scripts/preview/press.py
 Append -- --export to write src/assets/models/press.glb: a lighter mesh, with the paint, wear,
-and lettering baked into textures. ATLAS=1024 makes a quick rough one.
+and small lettering baked into textures. ATLAS=1024 makes a quick rough one.
 """
 
 import os
@@ -324,15 +324,15 @@ def rivet(x, z, y, place=Matrix()):
     drum("Rivet", 0.007, 0, 0.004, place @ on_front(x, z, y), zinc, 0.002, 12, decal=True)
 
 
-def letters(text, size, place, mat, align="CENTER", space=1.0):
+def letters(text, size, place, mat, align="CENTER", space=1.0, decal=True):
     data = bpy.data.curves.new("Lettering", "FONT")
     data.body, data.size, data.align_x, data.align_y, data.space_character = text, size, align, "CENTER", space
-    data.extrude = 0.0004
+    data.extrude, data.resolution_u = (0.0004, 12) if decal else (0, 4)  # a mesh for the game needs no sides
     data.font = bpy.data.fonts.load("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf", check_existing=True)
     ob = link("Lettering", data)
     ob.matrix_world = place
     bpy.context.view_layer.update()
-    return keep(baked(ob), mat, decal=True)
+    return keep(baked(ob), mat, decal=decal)
 
 
 def on_front(x, z, y):
@@ -392,8 +392,12 @@ def crown():
     for y in (-1, 1):
         box("Spacer", (0.3, 0.036, 0.3), (COLUMN, y * 0.262, 2.54), dark, 0.004, density=0.6)
     box("Cross web", (0.05, 0.56, 0.32), (0.4, 0, 2.74), yellow, 0.005, density=0.6)
-    letters("PRESS LAB", 0.21, on_front(-0.27, 2.71, -0.3406), ink, space=1.04)
-    letters("HYDRAULIC PRESS  20 t", 0.066, on_front(-0.27, 2.585, -0.3406), ink, space=1.12)
+
+
+def lettering():
+    """The crown's lettering stays a mesh: the frame's texture is too coarse to keep it sharp up close."""
+    letters("PRESS LAB", 0.21, on_front(-0.27, 2.71, -0.341), ink, space=1.04, decal=False)
+    letters("HYDRAULIC PRESS", 0.066, on_front(-0.27, 2.585, -0.341), ink, space=1.12, decal=False)
 
 
 # --- The rest of the frame ---------------------------------------------------------------
@@ -602,11 +606,11 @@ def move(name, x, y, z):
 
 def turned():
     """The other half of the frame: the first, turned round the ram."""
-    for name in ("half", "half decals"):
-        for ob in parts[name]:
+    for name in ("half", "half decals", "lettering"):
+        for ob in list(parts[name]):
             twin = link(ob.name, ob.data)
             twin.matrix_world = BACK
-            parts.setdefault("twin", []).append(twin)
+            parts.setdefault("lettering" if name == "lettering" else "twin", []).append(twin)
 
 
 def stroke(height):
@@ -1030,7 +1034,7 @@ def export():
     stroke(height)
     for name, obs in parts.items():
         for ob in obs:
-            ob.hide_render = name.endswith("decals") or name in ("fittings", "weldment", "flat", "needle", "glass", "point", "wedge", "cylinder", "vblock", "ring", "spikes")
+            ob.hide_render = name.endswith("decals") or name in ("lettering", "fittings", "weldment", "flat", "needle", "glass", "point", "wedge", "cylinder", "vblock", "ring", "spikes")
     bpy.context.view_layer.update()
     peel = orange_peel()
     # The half is used twice, so it is baked without the gauge, hoses and rule that only one side has,
@@ -1060,13 +1064,13 @@ def export():
     mats = {"Ground steel": textured("Steel", *sheet), "Tool steel": textured("Tools", *sheet, tint=0.86), "Charcoal enamel": Nodes("Black enamel", 0.45).done((0.034, 0.043, 0.049)),
             "Hard chrome": Nodes("Piston", 0.16, 0.94).done((0.552, 0.645, 0.68))}
     needle = Nodes("Needle", 0.5).done((0.014, 0.014, 0.014))
-    for ob in parts["needle"]:
+    for ob in parts["needle"] + parts["lettering"]:
         ob.data.materials[0] = needle
     stroke(0)
     bpy.context.view_layer.update()
     slab = steel_part("bed", parts["bed"], mats, [half, machine])  # before those two become one
     nodes = [
-        join("frame", twin, machine, *parts["glass"], half),
+        join("frame", twin, machine, *parts["glass"], *parts["lettering"], half),
         slab,
         join("flat", arm, steel_part("Platen", parts["flat"], mats)),
         *(steel_part(name, parts[name], mats) for name in ("point", "wedge", "cylinder", "vblock", "ring", "spikes")),
@@ -1089,6 +1093,7 @@ def export():
 # --- Build -------------------------------------------------------------------------------
 
 model("half", column, crown)
+model("lettering", lettering)
 model("frame", cylinder, base)
 model("fittings", hydraulics, gauge, markings)
 model("bed", bed)
