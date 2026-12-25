@@ -34,7 +34,6 @@ function LightingAndFloor() {
   return (
     <>
       <color attach="background" args={['#283539']} />
-      <fog attach="fog" args={['#283539', 9, 100]} />
       <hemisphereLight args={['#e4f1ff', '#82735c', 0.2]} />
       <directionalLight position={[3, 7, 5]} color="#fff4e3" intensity={5} castShadow
         shadow-mapSize={[resolution, resolution]}
@@ -42,7 +41,7 @@ function LightingAndFloor() {
         shadow-camera-top={3.5} shadow-camera-bottom={-3.5}
         shadow-normalBias={0.006} shadow-bias={-0.00002} shadow-camera-far={18} />
       <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={0.6} />
-      <WorkshopInterior />
+      <Suspense><WorkshopInterior /></Suspense>
     </>
   )
 }

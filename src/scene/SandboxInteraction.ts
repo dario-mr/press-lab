@@ -40,6 +40,7 @@ export const homeTarget: [number, number, number] = [0, 1.02, 0]
 // Panning limits, so the orbit centre stays around the press.
 const targetMin = new Vector3(-8, 0, -8)
 const targetMax = new Vector3(8, 5, 8)
+const maxCameraY = 12
 const up = new Vector3(0, 1, 0)
 const threshold = 4
 
@@ -159,8 +160,10 @@ export class SandboxInteraction {
   limitCamera() {
     const target = this.orbit.current?.target
     if (!target) return
-    this.camera.position.sub(target)
+    const offset = this.camera.position.sub(target)
     target.clamp(targetMin, targetMax)
+    // Stay below the lamps that hang from the roof.
+    if (offset.y > maxCameraY - target.y) offset.multiplyScalar((maxCameraY - target.y) / offset.y)
     this.camera.position.add(target)
   }
 

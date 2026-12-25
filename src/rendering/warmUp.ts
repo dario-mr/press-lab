@@ -7,6 +7,7 @@ import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpie
 import { prepareFractureModel } from './fractureDisplay'
 import type { ParticleDisplay } from './fractureParticles'
 import { hasImportedModel, hasVertexAlpha, loadWorkpieceAsset } from './workpieceAssets'
+import { loadHall } from './hallModel'
 import { loadPress } from './pressModel'
 import { loadHose } from './vacuumVortex'
 import { fragmentMaterials, materialLayers, outlines, workpieceMaterial } from './workpieceVisual'
@@ -137,6 +138,7 @@ export async function warmUp(
     await compile(standIns)
     if (cancelled()) return
   }
+  await loadHall().catch(() => undefined)
   await compile(scene)
   const vacuum = await hose
   if (cancelled()) return
