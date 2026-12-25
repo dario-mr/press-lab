@@ -1,10 +1,10 @@
 import { dentFruit } from '../src/rendering/fruitDent'
 import { rigidDisplayGeometry } from '../src/rendering/workpieceVisual'
 import { cartonModel } from '../src/rendering/carton'
-import { init } from '@dimforge/rapier3d-compat'
+import { init, SoftBodyDesc } from '@dimforge/rapier3d-compat'
 import { Box3, type BufferAttribute, Quaternion, Ray, Vector3 } from 'three'
 import { measureShell } from '../scripts/shell-diagnostics.mjs'
-import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { bottleSegments, springCage, springCageVertices } from '../src/objects/catalogueGeometry'
 import { scaledWorkpiece, workpieceCatalogue, workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
@@ -92,6 +92,23 @@ function expectRebound({ initial, loaded, recovered }: ReturnType<typeof runCycl
   expect(recovered).toBeGreaterThan(initial * 0.9)
   expect(recovered).toBeLessThan(initial * 1.07)
 }
+
+it('stiffens the edges of the bottle neck and no others', () => {
+  const stiffen = vi.spyOn(SoftBodyDesc.prototype, 'setEdgeSoftness')
+  const { definition, physics, surface } = place('bottle')
+  const [stiffened, softness] = stiffen.mock.calls.at(-1)!
+  stiffen.mockRestore()
+  if (physics?.kind !== 'deformable' || definition.representation !== 'thin-shell') throw new Error('Expected a shell')
+  const { restPositions } = surface!
+  const heights = restPositions.filter((_, i) => i % 3 === 1)
+  const neck = Math.min(...heights) + definition.material.neckReinforcement!.start * definition.dimensions.height
+  const edges = physics.body.edges()
+  const expected = Array.from({ length: edges.length / 2 }, (_, i) => i)
+    .filter(i => !physics.body.isEdgeBend(i) && heights[edges[i * 2]] >= neck && heights[edges[i * 2 + 1]] >= neck)
+  expect(expected.length).toBeGreaterThan(0)
+  expect([...stiffened].sort((a, b) => a - b)).toEqual(expected)
+  expect(softness).toHaveLength(expected.length)
+})
 
 it('buckles the bottle, then recovers some length and keeps permanent strain', () => {
   const bottle = place('bottle')

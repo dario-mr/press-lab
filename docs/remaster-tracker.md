@@ -388,3 +388,7 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 - **Cost.** 1440 × 940 at device scale 1, two runs each, in the dev server, before the two fixes. The 95th percentile frame through a stroke is 16.8 ms for one dog and 50 ms for three, the same as the old model. The extra passes add about 17% to a tick, measured at the default size, and apply to small dogs only.
 - **Limitations.** The plate hides most of the face at full stroke. Narrow heads can tip the dog over, and it does not get up again. Off centre, the cone can push it off the bed.
 - **Export.** Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/shiba.py -- --export`, then `pnpm bake`. For the study renders, run `node scripts/preview/shiba_flat.mjs` first and leave out `-- --export`. Set `VIEWS` to render a subset, including `mid` and `flat` for the squashed poses.
+
+### 2026-12-25 — Plastic bottle · Neck stiffness
+
+The bottle's stiffer neck was applied to the wrong edges, because the engine expects positions in the edge list and got particle numbers. The [neck](../src/objects/workpiecePhysics.ts) now holds its shape as intended. Under load it distorts less with every head (flat 0.131 to 0.121, cylinder 0.162 to 0.145, wedge 0.114 to 0.082, cone 0.063 to 0.055), and the worst self-crossing after release falls from 22 to 6 in automatic runs. No retuning was needed. A [test](../tests/cataloguePhysics.test.ts) checks the reinforced edges. Matched game views are in `.previews/spring/bottle.png`.

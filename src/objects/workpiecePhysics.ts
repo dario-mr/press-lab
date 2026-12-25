@@ -99,13 +99,14 @@ function shellBody(
   const { vertices, faces, braces = [] } = definition.geometry()
   const { structural, bending } = shellEdges(faces, vertices.length / 3)
   const config = definition.material
+  // Positions in the edge list, which is what the engine expects.
   const neckEdges: number[] = []
   if (config.neckReinforcement) {
     const neckStart = config.neckReinforcement.start * definition.dimensions.height
     for (let i = 0; i < structural.length; i += 2) {
       const a = structural[i]
       const b = structural[i + 1]
-      if (vertices[a * 3 + 1] >= neckStart && vertices[b * 3 + 1] >= neckStart) neckEdges.push(a, b)
+      if (vertices[a * 3 + 1] >= neckStart && vertices[b * 3 + 1] >= neckStart) neckEdges.push(i / 2)
     }
   }
   orientVertices(vertices, pose.orientation)
@@ -134,7 +135,7 @@ function shellBody(
     .setSelfContacts(definition.selfContacts)
   if (config.neckReinforcement) {
     const softness = { naturalFrequency: config.neckReinforcement.frequency, dampingRatio: config.edgeDampingRatio }
-    descriptor.setEdgeSoftness(neckEdges, Array.from({ length: neckEdges.length / 2 }, () => softness))
+    descriptor.setEdgeSoftness(neckEdges, neckEdges.map(() => softness))
   }
   return descriptor
 }
