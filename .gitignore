@@ -3,6 +3,7 @@
 node_modules/
 dist/
 .previews/
+__pycache__/
 
 playwright-report/
 test-results/

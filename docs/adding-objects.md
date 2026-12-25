@@ -1,20 +1,22 @@
-# Adding an object to Press Lab
-
-For an existing catalogue object, use the [remaster workflow](remastering-objects.md) and [remaster tracker](remaster-tracker.md). The [material checks](remastering-objects.md#3-build-materials-that-survive-the-crush) also apply to new objects.
+# Adding or reworking a Press Lab object
 
 > Follow the Press Lab object workflow to add **[object]**. Use the tracker description, show me Blender renders first, then integrate the approved design with physics and recorded sound effects.
 
 For an uninterrupted run, ask for **end-to-end integration**. Inspect the renders during development and include them with the final result. When a preview is requested before integration, stop after step 2 for feedback.
 
+To rework an existing object, work on one at a time and keep its catalogue ID. First capture the game at rest, first contact, maximum compression and after release, and note the camera, size, press head, offset and playback speed so the comparison is repeatable. Decide what should stay, then choose the smallest useful change: refine the finish, rebuild a part or replace the asset. Remove the assets, code and tests it replaces.
+
 ## 1. Define the crush
 
 Read the [tracker](crushable-objects.md) and pick a similar existing object. Describe what should happen at rest, on first contact, under increasing pressure and after release. Decide which parts can move independently, what the inside looks like, and what should make sound. Turn those observations into test cases.
 
-Gather reference views and real dimensions. Keep proportions consistent as you choose a size for the press bed. Record the creator, source URL, license and edits for external model assets. Check that the license permits edits and redistribution of the files in this public repository.
+Gather reference views and real dimensions. Keep proportions consistent as you choose a size for the press bed. Record the creator, source URL, license and edits inside each external model or texture file, or in its generator. Prefer CC0. Check that the license permits edits and redistribution of the files in this public repository.
 
 ## 2. Make and review the model
 
-Use Blender for repeatable geometry, bevels, materials and cleanup. For complex shapes, consider a licensed model or scan. Keep the editable source or generator. Show a normal view, face or profile, and close-up. Check the silhouette, surface detail, seams and exposed interiors. Refine the renders before exporting.
+Use Blender for repeatable geometry, bevels, materials and cleanup. For complex shapes, consider a licensed model or scan. Keep the editable source or generator. Show a normal view, face or profile, and close-up. Add a cutaway or a representative broken face: design the inside with the outside. Check the silhouette, surface detail, seams and exposed interiors. Refine the renders before exporting.
+
+Show the renders beside the current game view at a similar angle and scale, and label them as studio renders. Say what will be simulated and what will only be drawn. **Pause for approval before replacing runtime assets or changing game behavior**, unless the user asked for end-to-end work.
 
 The [poker chip generator](../scripts/preview/poker_chips.py) is a working example. From the repository root on macOS, these commands regenerate its studio renders in the ignored `.previews/poker-chips/` directory and game asset respectively. Use a separate script and output paths for a new object.
 
@@ -33,18 +35,60 @@ For nested objects, see the [doll generator](../scripts/preview/matryoshka.py). 
 ## 3. Integrate the visible model and physics
 
 - Export a lightweight GLB to `src/assets/models/`. Use Y up, long side along X, metallic-roughness materials and baked artwork without studio lighting. Register it in [workpieceAssets.ts](../src/rendering/workpieceAssets.ts). This loader merges meshes, so preserve part boundaries or load a reusable part separately.
-- Define dimensions, mass, pose, material, appearance and catalogue label in [workpieceDefinitions.ts](../src/objects/workpieceDefinitions.ts). Choose rigid bodies for loose parts, thin shells for folding, or volumetric bodies for compression. Check [colliders.ts](../src/objects/colliders.ts) and [workpiecePhysics.ts](../src/objects/workpiecePhysics.ts). For brittle objects, also design the fracture pattern and newly exposed surfaces.
+- Define dimensions, mass, pose, material, appearance and catalogue label in [workpieceDefinitions.ts](../src/objects/workpieceDefinitions.ts). Choose rigid bodies for loose parts, thin shells for folding, volumetric bodies for compression, or a wire for a coil. Check [colliders.ts](../src/objects/colliders.ts) and [workpiecePhysics.ts](../src/objects/workpiecePhysics.ts). For brittle objects, also design the fracture pattern and newly exposed surfaces.
 - For a stack, reuse [stackParts.ts](../src/objects/stackParts.ts) so the thumbnail, placement ghost and physical layout agree. Create one body per loose piece. Keep the drop as one undoable edit. Restore individual pieces without expanding them again.
 - Run `pnpm bake` and inspect the thumbnail. Check the diff for incidental changes to other thumbnails. Compare the model in the workshop at normal zoom and close up. Check contact alignment, shadows, texture stretching and the underside.
 
-## 4. Add recorded sound
+### Physics problems seen before
+
+| Symptom | Cause and fix |
+| --- | --- |
+| A soft body trembles under a head, or a small one slips through the plate | The solver stops short of settling. Add `solverPasses` in [materials.ts](../src/objects/materials.ts). |
+| A narrow head passes through a soft body | Its tip fits between the contact points. Use a finer contact mesh, then measure three copies: too fine a mesh slows the simulation. |
+| Light objects sink into each other or the bed under load | Contacts give in proportion to an object's weight. Raise the mass or break the object sooner. |
+| A flat-footed object rocks or creeps | Give it one level support face before raising the damping, as the [piggy bank](../src/objects/piggyBank.ts) does. Keep the fragment hulls independent. |
+| Broken pieces look smaller than the whole | Draw them at full size and shrink only their colliders with `pieceScale`. |
+| The frame that breaks an object freezes | Fix the crack when the load sets in and cut the pieces in [workers](../src/rendering/pieceWorker.ts), or cut them in Blender. |
+| The first crush after loading stutters | A shader compiled during play. Add the material to the [warm-up](../src/rendering/warmUp.ts). |
+
+## 4. Build materials that survive the crush
+
+| Symptom | What to try | How to check |
+| --- | --- | --- |
+| Stone, wood or fruit looks uniformly noisy | Start with real surface references. Combine broad colour variation, medium features such as pits or fibres, and fine grain. Use procedural detail selectively. | At normal zoom the material should still be identifiable. Zoom in to check repetition, speckle and scale. |
+| The approved render looks right but the game version looks like painted noise | Don't rewrite the Blender shader as runtime noise. Bake its colour and relief into seamless tiles, as for the [concrete block](../scripts/preview/concrete.py), or use photographs, as for the [clay brick](../scripts/preview/clay_textures.py). Keep runtime noise for broad, faint variation. | Put the game view beside the approved render at the same angle. Check the tiles for border lines and visible repeats. |
+| A textured surface looks painted flat | Use aligned colour and normal maps. Use sRGB for base colour and linear data for normals, roughness and occlusion. Keep studio highlights out of the colour map. | Rotate the object under workshop lights. Relief should respond to the light and highlights should move. |
+| Seams, stretched grain or patterns that slide during fracture | Use UVs for labels and directional artwork. For irregular stone, blend projections from three axes in the intact object's coordinate frame. Preserve rest positions and rotate the lighting frame with each piece. | Compare intact, resized, rotated and separated pieces. Check the thumbnail and placement ghost too. |
+| Broken pieces reveal blank caps | Carry material layers through every cut. Give fresh breaks their own roughness, colour and relief. | Stop after the first split, then crush further and inspect secondary faces. |
+| Transparent materials disappear against the bed | Check thickness, edge highlights, internal detail and the contrast of fresh breaks. | Compare normal and close views against both the bright bed and dark workshop walls. |
+| Colours look paler in the game than in the render | The workshop lamps wash them out. Deepen the paint in the exported model. | Measure both on screen in the same view. |
+
+The [geode rind](../src/rendering/geodeRind.ts) combines [Rock 06](https://polyhaven.com/a/rock_06) relief and weathering with [Rock 05](https://polyhaven.com/a/rock_05) mineral detail. The [ice material](../src/rendering/ice.ts) shows how to distinguish intact skin, spreading cracks and fresh breaks. Cosmetic cracks can diverge from physical cuts. Inspect the transition frame by frame.
+
+## 5. Add recorded sound
 
 Prefer real CC0 recordings with public, account-free downloads. Verify the license on each sound page, test the direct download signed out and audition the clips. Keep the audio local and omit credits for CC0 sounds.
 
 Put numbered MP3 variants in `src/assets/audio/`, such as `poker-clink-1.mp3`. [SoundEngine.ts](../src/audio/SoundEngine.ts) groups them by removing the numeric suffix, picks a random clip and skips leading silence. Map events to groups in [soundPalette.ts](../src/audio/soundPalette.ts). Tune gain, playback rate and cooldown against the motor. Use [soundEvents.ts](../src/simulation/soundEvents.ts) for new physics triggers. Check that a burst plays once and a resting pile stays quiet.
 
-## 5. Verify and record the result
+- Cut short single impacts. A recording with several bounces chirps when retriggered, and one strong note makes a clip sound metallic.
+- Limit pitch variation, space out repeats and suppress weak contacts.
+- Match pitch to size. A recording of a much larger object can work when sped up: the [spring](../src/audio/soundPalette.ts) uses bed springs at about 1.7 times speed.
+- Check that sounds for being pressed stay quiet when the object falls.
+- Listen at normal speed and in slow motion, with the motor running. Measurements don't replace listening.
 
-- Test a centered and offset press, different heads, release and slow-motion replay. Check for early motion, tunneling, overlapping parts, endless jitter and repeated sounds. Verify selection, duplication, deletion, undo, redo, saved scenes and shared links.
+## 6. Verify and record the result
+
+- Test a centered and offset press, all four heads, different sizes, release and slow-motion replay. Pause after the first damage, release, then press again. Measure drift, tilt and time to rest after placing, dragging and rotating. Check for early motion, tunneling, overlapping parts, endless jitter and repeated sounds. Verify selection, duplication, deletion, undo, redo, saved scenes and shared links.
 - Add physics, audio and browser coverage. Update catalogue expectations and any object count in the README. Run `pnpm test`, `pnpm build` and relevant Playwright tests, such as `pnpm exec playwright test tests/sandbox.browser.ts`.
-- Check loading cost, GLB size and frame time with one object and several copies. Capture the actual game and listen to a press cycle. Link the source and model in the tracker. Keep review captures outside version control. Record remaining limitations and distinguish tested changes from a published release.
+- Check loading cost, GLB size and frame time with one object and several copies. Capture the actual game and listen to a press cycle. Link the source and model in the tracker. Keep review captures under `.previews/<id>/`, outside version control. Add remaining limitations below and distinguish tested changes from a published release.
+- Show matched before and after **game** views and a slow-motion crush with sound. Commit each approved object separately when authorized.
+
+## Known limitations
+
+- **Ball.** The cone sinks into it at some off-centre placements, more often at small sizes. Small balls shake a little under the wedge.
+- **Shiba.** Narrow heads can tip it over, and it doesn't get up again.
+- **Spring.** A hard or long press with the cylinder can drive the crown inside and tip the spring over or leave the crown hooked. From about 1.5 times size, the cone and cylinder pass down the middle without pressing.
+- **Plastic bottle.** An off-centre wedge can push it aside without crushing it.
+- **Tile and laptop.** The flat head hides the break until it rises. A second stroke with a narrow head in the same place does little, because the first pushed the pieces aside. Some pieces slide off the bed at larger sizes.
+- **Egg.** The white is a flat effect that can overlap loose shell and doesn't flow around obstacles.

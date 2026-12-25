@@ -1,4 +1,4 @@
-"""Studio studies in cm. Set MODEL to egg, bulb or mug. See remaster tracker."""
+"""Studio studies in cm. Set MODEL to egg, bulb or mug. Run mug_mark.mjs before the mug."""
 
 import sys
 from math import cos, pi, sin

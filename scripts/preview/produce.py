@@ -1,4 +1,8 @@
-"""Aluminium can and PET bottle studies. Set MODEL to can or bottle."""
+"""Aluminium can and PET bottle studies. Set MODEL to can or bottle.
+
+Run cola.mjs before the can. EXPORT=1 writes the game model to .previews/<MODEL>/ instead:
+copy it into src/assets/models/, then run pnpm bake.
+"""
 
 import os
 import sys
