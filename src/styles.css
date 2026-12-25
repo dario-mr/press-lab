@@ -299,11 +299,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 }
 .press-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px 40px 144px;
+  grid-template-columns: minmax(0, 1fr) 40px auto 40px 144px;
   align-items: center;
   gap: 7px;
 }
 .press-actions > button, .press-buttons button { min-height: 36px; }
+.press-separator { align-self: stretch; width: 1px; margin-inline: 4px; background: #ffffff38; }
 .playback-speed {
   margin-left: 7px;
   display: grid;
@@ -513,7 +514,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   .intro { padding-inline: 0; }
   .brand { gap: 6px; font-size: 18px; }
   .scene-tools { gap: 4px; }
-  .press-actions { grid-template-columns: minmax(0, 1fr) 36px 36px 100px; gap: 4px; }
+  .press-actions { grid-template-columns: minmax(0, 1fr) 36px auto 36px 100px; gap: 4px; }
   .playback-speed { margin-left: 3px; }
   .press-buttons { gap: 4px; }
   .press-buttons button { padding-inline: 2px; gap: 2px; font-size: 12px; }

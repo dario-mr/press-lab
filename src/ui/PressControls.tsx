@@ -171,6 +171,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             <path d="M5 4h14M12 20V9M6 14l6-6 6 6" />
           </svg>
         </button>
+        <span className="press-separator" aria-hidden="true" />
         <button className="secondary-button" type="button" disabled={!readings?.replaying && !readings?.canReplay}
           aria-label={readings?.replaying ? 'Stop replay' : 'Replay last crush'}
           title={readings?.replaying ? 'Stop replay' : 'Replay the last crush in slow motion'} onClick={() => {
