@@ -1,8 +1,10 @@
 import { useFrame } from '@react-three/fiber'
 import { use, useRef } from 'react'
 import { MathUtils, type Group, type Mesh } from 'three'
+import { platenHeight } from '../rendering/plateShade'
 import { loadPress } from '../rendering/pressModel'
 import { pressHeadIds, ramRadius } from '../simulation/pressHeads'
+import { pressSettings } from '../simulation/PressController'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { openPlateY, plateHalfHeight } from '../simulation/rig.mjs'
 
@@ -19,8 +21,15 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
   const force = useRef(0)
 
   useFrame(({ invalidate }, delta) => {
-    const y = simulation.plateY
-    const { head, headDepth, thrust } = simulation.press
+    const { head, headDepth, thrust, command, minGap } = simulation.press
+    // Pump ripple travels through the loaded rod and its head. Leave the bed,
+    // colliders and camera still, and stop at the mechanical travel limit.
+    const loaded = command === 'lower' && simulation.plateY > minGap + plateHalfHeight + 0.002
+    const load = loaded ? Math.min(thrust, force.current) / pressSettings.force.max : 0
+    const phase = simulation.elapsedSeconds * 2 * Math.PI * 12
+    const ripple = load ? load * (Math.sin(phase) + 0.22 * Math.sin(2 * phase)) : 0
+    const y = simulation.plateY + 0.0016 * ripple
+    platenHeight.value = head === 'flat' ? y - plateHalfHeight : 0
     if (moving.current) moving.current.position.y = y
     for (const id of pressHeadIds) press[id].visible = id === head
     if (rod.current) {
@@ -30,7 +39,7 @@ export function HydraulicPress({ simulation }: { simulation: PressSimulation }) 
     }
     // The needle has a little weight, and keeps moving after the solver has come to rest.
     force.current = Math.abs(thrust - force.current) < 1 ? thrust : MathUtils.damp(force.current, thrust, 14, delta)
-    press.needle.rotation.z = needleAngle(force.current)
+    press.needle.rotation.z = needleAngle(force.current + 12 * ripple)
     if (force.current !== thrust) invalidate()
   })
 

@@ -97,7 +97,6 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
   if (name === 'geode') return applyGeodeRind(material, definition.size?.factor ?? 1)
   if (name === 'bulb') return applyLampFinish(material, definition.dimensions)
   if (name === 'mug') return applyMugGlaze(material, definition.dimensions)
-  if (fracture && definition.id === 'mug') return
   const accents: Record<string, string> = {
     flesh: 'vec3(0.012, 0.004, 0.002)',
     melon: 'vec3(0.12, 0.045, 0.009)',

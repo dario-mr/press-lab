@@ -1,6 +1,6 @@
-import { ConvexPolyhedron } from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
 import geode from '../assets/models/geode.json'
+import { CollisionHull } from './CollisionHull'
 import type { Collider } from './colliders'
 import type { FragmentGeometry } from './cuboidFracture'
 
@@ -32,4 +32,4 @@ const hull = geodeChunks.flatMap(({ center, vertices }) => {
   return vertices.map((value, i) => value + offset[i % 3])
 })
 export const geodeCollider: Collider = size =>
-  new ConvexPolyhedron(Float32Array.from(hull, value => value * size.width / width))
+  new CollisionHull(Float32Array.from(hull, value => value * size.width / width))

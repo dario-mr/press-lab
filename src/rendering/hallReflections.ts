@@ -23,6 +23,14 @@ export function hallReflections(renderer: WebGLRenderer, even = false) {
   // The press around the object: its bright bed underneath and a column on each side.
   panel('#aab6ba', 0.75, [2, 2], [0, -0.45, 0], [0, 10, 0])
   for (const x of [-1.2, 1.2]) panel('#bd862e', 0.45, [0.5, 2.4], [x, 0.75, 0], [0, 0.75, 0])
+  // Bright edges of the guide rails against the dark frame break up the
+  // otherwise uniform band around the piston and other curved metal.
+  if (!even) {
+    for (const side of [-1, 1]) {
+      panel('#25282c', 0.6, [0.42, 2.4], [side * 0.78, 0.45, 0.87])
+      panel('#deefff', side < 0 ? 2.4 : 1.2, [0.16, 2.4], [side * 0.62, 0.45, 0.93])
+    }
+  }
   for (const x of [-5, 0, 5]) panel('#fff1dc', 9, [0.6, 17], [x, 7.6, 0], [x, 0, 0.001])
   panel('#c6d9e8', even ? 2 : 3.6, [14, 4], [-11.5, 4, 0])
   panel('#c6d9e8', 2, [18, 3], [0, 4.6, -11.5])

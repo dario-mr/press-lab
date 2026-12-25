@@ -1,6 +1,7 @@
-import { ConvexPolyhedron, Compound, Cuboid } from '@dimforge/rapier3d-compat'
+import { Compound, Cuboid } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import disco from '../assets/models/disco.json'
+import { CollisionHull } from './CollisionHull'
 import type { Collider } from './colliders'
 import type { FragmentGeometry } from './cuboidFracture'
 
@@ -31,7 +32,7 @@ function shellHull(center: Vector3) {
 const foot = new Vector3(0, -height / 2 + .009, 0)
 const sole = new Vector3(.052, .009, .052)
 
-function supportedShell(body: ConvexPolyhedron[], offsets: Vector3[], center: Vector3, scale: number) {
+function supportedShell(body: CollisionHull[], offsets: Vector3[], center: Vector3, scale: number) {
   const size = sole.clone().multiplyScalar(scale)
   return new Compound([...body, new Cuboid(size.x, size.y, size.z)],
     [...offsets, foot.clone().multiplyScalar(scale).sub(center)], Array.from({ length: body.length + 1 }, () => new Quaternion()))
@@ -41,7 +42,7 @@ export function discoShellCollider(geometry: FragmentGeometry) {
   const parts = geometry.parts ?? [geometry]
   const center = new Vector3().copy(geometry.center)
   return supportedShell(
-    parts.map(part => new ConvexPolyhedron(Float32Array.from(part.vertices))),
+    parts.map(part => new CollisionHull(Float32Array.from(part.vertices))),
     parts.map(part => new Vector3().copy(part.center).sub(center)),
     center, geometry.footScale!,
   )
@@ -68,6 +69,6 @@ const intact = shellHull(new Vector3())
 intact.push(-.03, height / 2, 0, .03, height / 2, 0)
 export const discoCollider: Collider = size => {
   const scale = size.width / width
-  const hull = new ConvexPolyhedron(Float32Array.from(intact, value => value * scale))
+  const hull = new CollisionHull(Float32Array.from(intact, value => value * scale))
   return supportedShell([hull], [new Vector3()], new Vector3(), scale)
 }

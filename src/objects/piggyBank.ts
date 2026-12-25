@@ -1,5 +1,5 @@
-import { ConvexPolyhedron } from '@dimforge/rapier3d-compat'
 import bank from '../assets/models/piggy-bank.json'
+import { CollisionHull } from './CollisionHull'
 import type { Collider } from './colliders'
 import type { FragmentGeometry } from './cuboidFracture'
 
@@ -31,5 +31,5 @@ for (const x of [-0.2136, 0.2136]) {
 
 export const bankCollider: Collider = size => {
   const scale = size.width / width
-  return new ConvexPolyhedron(Float32Array.from(hull, value => value * scale))
+  return new CollisionHull(Float32Array.from(hull, value => value * scale))
 }

@@ -1,5 +1,5 @@
-import { ConvexPolyhedron } from '@dimforge/rapier3d-compat'
 import dolls from '../assets/models/dolls.json'
+import { CollisionHull } from './CollisionHull'
 import type { Collider } from './colliders'
 import type { FragmentGeometry } from './cuboidFracture'
 
@@ -25,7 +25,7 @@ function hull(h: number) {
   return vertices
 }
 
-export const dollCollider: Collider = size => new ConvexPolyhedron(Float32Array.from(hull(size.height)))
+export const dollCollider: Collider = size => new CollisionHull(Float32Array.from(hull(size.height)))
 
 // Each split frees this level's wood and a single intact body carrying
 // the mass of all remaining dolls. The last, solid doll has only wood.

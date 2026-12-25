@@ -190,6 +190,9 @@ export class PressSimulation {
   }
 
   get specimen() { return this.trial.specimen }
+  /** Fixed-step time for mechanical motion, including slow playback. */
+  get elapsedSeconds() { return this.steps * fixedStep }
+
   get timeScale() { return this.simulationSpeed }
   get workpieces(): ReadonlyMap<number, WorkpieceInstance> { return this.trial.workpieces }
   get residue() { return this.trial.residue }

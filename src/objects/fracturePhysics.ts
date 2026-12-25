@@ -1,8 +1,9 @@
 import {
-  Ball, CoefficientCombineRule, ColliderDesc, Compound, ConvexPolyhedron, JointData, RigidBodyDesc,
+  Ball, CoefficientCombineRule, ColliderDesc, Compound, JointData, RigidBodyDesc,
   type Collider, type RevoluteImpulseJoint, type RigidBody, type World,
 } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
+import { CollisionHull } from './CollisionHull'
 import { discoShellCollider } from './discoBall'
 import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
 import { laptopBurst } from './laptop'
@@ -100,7 +101,7 @@ export function createFragments(
       }
       created.push(body)
       const clearance = hinged || intactDoll ? 1 : material.fracture?.pieceScale ?? fragmentHullScale
-      const hull = (part: FragmentGeometry) => new ConvexPolyhedron(
+      const hull = (part: FragmentGeometry) => new CollisionHull(
         Float32Array.from(part.vertices, coordinate => coordinate * clearance))
       const shape = geometry.disco === 'shell' ? discoShellCollider(geometry)
         : geometry.magnet ? new Ball(geometry.magnet.radius) : geometry.parts ? new Compound(

@@ -138,3 +138,25 @@ describe('workpiece lifecycle', () => {
     }
   })
 })
+
+it.each(['apple', 'melon'] as const)('lets the %s yield gradually before the skin tears', id => {
+  const world = new World({ x: 0, y: -9.81, z: 0 })
+  try {
+    const definition = workpieceDefinitions[id]
+    const fruit = WorkpieceInstance.spawn(world, definition)
+    fruit.activate()
+    const { forceThreshold, sustainedSeconds } = definition.material.fracture
+    const original = fruit.height!
+    fruit.observeCompression(forceThreshold, sustainedSeconds * 0.5)
+    const halfway = fruit.height!
+    fruit.observeCompression(forceThreshold, sustainedSeconds * 0.48)
+    expect(fruit.height!).toBeLessThan(0.87 * original)
+    expect(fruit.height!).toBeLessThan(halfway)
+    expect(halfway).toBeLessThan(original)
+    expect(fruit.lifecycle).toBe('active')
+    fruit.observeCompression(forceThreshold, sustainedSeconds * 0.03)
+    expect(fruit.lifecycle).toBe('fractured')
+  } finally {
+    world.free()
+  }
+})

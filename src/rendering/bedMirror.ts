@@ -1,11 +1,14 @@
-import { Group, Light, LinearMipmapLinearFilter, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Scene, type WebGLRenderer } from 'three'
+import { DepthTexture, Group, Light, LinearMipmapLinearFilter, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Scene, type WebGLRenderer } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 
 // Only its camera and image are used. The bed draws the result with its own steel.
 const mirror = new Reflector(undefined, { textureWidth: 512, textureHeight: 512, multisample: 0 })
 mirror.rotation.x = -Math.PI / 2
 mirror.updateMatrixWorld()
-const image = mirror.getRenderTarget().texture
+const target = mirror.getRenderTarget()
+const image = target.texture
+target.depthTexture = new DepthTexture(target.width, target.height)
+const depthScale = { value: 0 }
 image.generateMipmaps = true
 image.minFilter = LinearMipmapLinearFilter
 
@@ -21,6 +24,10 @@ export function reflectInBed(renderer: WebGLRenderer, scene: Scene, camera: Came
   scene.background = null
   for (const child of hidden) child.visible = false
   mirror.onBeforeRender(renderer, scene, camera, mirror.geometry, mirror.material as Material, new Group())
+  // Reflector uses the bed as its oblique near plane. Depth is height above
+  // that plane times the projection scale, divided by clip w.
+  const scale = mirror.camera.projectionMatrix.elements[14]
+  depthScale.value = scale ? 2 * mirror.camera.position.y / scale : 0
   for (const child of hidden) child.visible = true
   scene.background = background
 }
@@ -33,22 +40,54 @@ export function mirrorBed(mesh: Mesh<BufferGeometry, MeshStandardMaterial>) {
 
 const bedReflection: MeshStandardMaterial['onBeforeCompile'] = shader => {
   shader.uniforms.bedImage = { value: image }
+  shader.uniforms.bedDepth = { value: target.depthTexture }
+  shader.uniforms.depthScale = depthScale
   shader.vertexShader = 'varying vec4 bedClip; varying float bedTop;\n' + shader.vertexShader.replace('#include <project_vertex>', `
     #include <project_vertex>
     bedClip = gl_Position;
     bedTop = position.y;
   `)
-  shader.fragmentShader = 'uniform sampler2D bedImage; varying vec4 bedClip; varying float bedTop;\n' + shader.fragmentShader.replace('#include <lights_fragment_end>', `
+  shader.fragmentShader = /* glsl */ `
+    uniform sampler2D bedImage, bedDepth;
+    uniform float depthScale;
+    varying vec4 bedClip;
+    varying float bedTop;
+
+    // Filter the blur and contact weights, not the raw depths. At a silhouette
+    // adjacent texels can belong to a tiny shard and the distant ram.
+    vec2 bedWeights(vec2 uv) {
+      vec2 size = vec2(textureSize(bedDepth, 0));
+      vec2 pixel = uv * size - 0.5;
+      vec2 weights = vec2(0.0);
+      for (int i = 0; i < 4; i++) {
+        vec2 corner = vec2(i % 2, i / 2);
+        vec2 sampleUv = (floor(pixel) + corner + 0.5) / size;
+        float ratio = texture2D(bedDepth, sampleUv).r * depthScale;
+        vec2 weight = 1.0 - abs(fract(pixel) - corner);
+        weights += weight.x * weight.y * (1.0 - smoothstep(vec2(0.0), vec2(0.11, 0.085), ratio * vec2(1.0, bedClip.w)));
+      }
+      return weights;
+    }
+  ` + shader.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */ `
     #include <lights_fragment_end>
     // A point on the mirror plane sits at the same place in both views, flipped sideways.
     vec2 bedUv = vec2(-bedClip.x, bedClip.y) / bedClip.w * 0.5 + 0.5;
+    // The grinding marks stretch distant reflections, leaving contact edges sharp.
+    vec2 weights = bedWeights(bedUv) * textureLod(bedImage, bedUv, 3.0).a;
+    float spread = 1.0 - weights.x;
+    float lod = mix(0.7, 3.5, spread);
     vec4 seen = vec4(0.0);
-    for (int i = -3; i <= 3; i++) seen += textureLod(bedImage, bedUv + vec2(0.0, 0.006 * float(i)), 3.0) / 7.0;
-    // Ground steel, not a mirror: half of the image is lost in its grain.
-    seen *= 0.5 * step(-0.0005, bedTop);
+    for (int i = -3; i <= 3; i++) {
+      vec2 offset = vec2(0.0, (0.001 + 0.007 * spread) * float(i));
+      seen += textureLod(bedImage, bedUv + offset, lod) / 7.0;
+    }
+    float top = step(-0.0005, bedTop);
+    float contact = top * seen.a * weights.y;
+    seen *= top * mix(0.68, 0.46, spread);
     // The main light stands for a broad lamp, whose glare spreads instead of burning a white patch.
     reflectedLight.directSpecular *= 0.35;
     reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - seen.a) + seen.rgb
       * EnvironmentBRDF(geometryNormal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness);
+    reflectedLight.indirectSpecular *= 1.0 - 0.48 * contact;
   `)
 }

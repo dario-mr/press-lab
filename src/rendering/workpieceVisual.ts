@@ -4,6 +4,7 @@ import {
 import { isMasonry, type WorkpieceAppearance, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
 import { bottleGlass } from './bottleGlass'
+import { shadeBetweenPlates } from './plateShade'
 import { IceMaterial } from './ice'
 import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
@@ -64,6 +65,7 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
     const rock = definition.id === 'geode' && layer.name === 'Rock'
     const wood = definition.id === 'dolls' && layer.name === 'Linden'
     if (!imported || rock || wood || isMasonry(definition)) applyWorkpieceFinish(layer, definition)
+    shadeBetweenPlates(layer)
   }
   return material
 }
@@ -74,8 +76,8 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 
 /** The intact surface layers followed by the fracture cap, as indexed by fragment geometry groups. */
 export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
-  if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')]
-  if (definition.id === 'glass') return [bottleGlass(definition, 'wall'), bottleGlass(definition, 'edge')]
+  if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')].map(shadeBetweenPlates)
+  if (definition.id === 'glass') return [bottleGlass(definition, 'wall'), bottleGlass(definition, 'edge')].map(shadeBetweenPlates)
   // Masonry finishes find breaks by their depth below the skin.
   if (isMasonry(definition)) return [breakMaterial(definition, appearance)]
   return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
@@ -87,7 +89,7 @@ function breakMaterial(definition: WorkpieceDefinition, appearance: WorkpieceApp
     emissive: '#ffc76d', emissiveIntensity: 0,
   })
   applyWorkpieceFinish(broken, definition, true)
-  return broken
+  return shadeBetweenPlates(broken)
 }
 
 export function rigidDisplayGeometry(definition: WorkpieceDefinition) {

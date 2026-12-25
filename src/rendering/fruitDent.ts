@@ -16,21 +16,23 @@ export function dentFruit(geometry: BufferGeometry, contact: ToolContact, radius
   const inverse = rotation.clone().invert()
   const tip = new Vector3().fromArray(contact.point).multiplyScalar(scale).applyQuaternion(inverse)
   const depth = radius - height / 2
+  // The widest part of a squeezed rind spreads as the two contact patches grow.
+  const expansion = (contact.head === 'flat' ? 0.62 : 0.22) * depth / radius
+  const width = (contact.head === 'cylinder' ? 0.48 : 0.24) + depth / radius
   const point = new Vector3()
   for (let i = 0; i < position.count; i++) {
     point.fromBufferAttribute(restPosition, i).applyQuaternion(inverse)
     const latitude = point.y / radius
-    const bulge = 1 + (contact.head === 'flat' ? 0.45 : 0.18) * depth / radius * (1 - latitude ** 2)
+    const bulge = 1 + expansion * (1 - latitude ** 2)
     point.x *= bulge
     point.z *= bulge
     if (latitude < 0 || contact.head === 'flat') {
       // The bed and platen spread load over a broad patch.
-      point.y = Math.sign(latitude) * Math.min(height / 2, Math.abs(point.y) - depth * 0.65 * latitude ** 4)
+      point.y = Math.sign(latitude) * Math.min(height / 2, Math.abs(point.y) - depth * 0.42 * latitude ** 4)
     } else {
       const dx = (point.x - tip.x) / radius
       const dz = (point.z - tip.z) / radius
       const distance = contact.head === 'wedge' ? dx ** 2 + 0.1 * dz ** 2 : dx ** 2 + dz ** 2
-      const width = contact.head === 'cylinder' ? 0.5 : 0.28
       point.y -= depth * latitude ** 2 * Math.exp(-distance / width ** 2)
     }
     point.applyQuaternion(rotation)
@@ -111,15 +113,20 @@ export function shapeApple(
   const top = contact.head === 'flat' ? Math.min(shrink * crown, tip.y) : shrink * crown
   const tall = (top - shrink * foot) / (crown - foot)
   const shift = top - tall * crown
-  const bulge = (1 - tall) * 0.6
+  const bulge = (1 - tall) * 0.73
   const soft = 0.03 * size.width / 0.76
   for (let i = 0; i < position.count; i++) {
     const stalk = i >= first && i <= last
     point.fromBufferAttribute(stalk ? position : restPosition, i).applyQuaternion(toTool)
-    const wider = 1 + bulge * Math.max(0, 1 - (point.y / (point.y > 0 ? crown : foot)) ** 2)
+    const latitude = point.y / (point.y > 0 ? crown : foot)
+    const belt = Math.max(0, 1 - latitude * latitude)
+    const wider = 1 + bulge * belt
     point.x *= wider
     point.z *= wider
-    point.y = point.y * tall + shift
+    // Keep the middle round. Most of the shortening happens in the shoulders
+    // and at the foot, where the skin rolls out onto the steel.
+    point.y *= tall + (1 - tall) * 0.65 * belt
+    point.y += shift
     if (point.y > 0) {
       // The head presses its own shape into the flesh, which follows it in at the edge.
       const surface = tip.y + rise[contact.head](point.x - tip.x, point.z - tip.z)

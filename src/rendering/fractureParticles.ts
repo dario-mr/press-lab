@@ -267,6 +267,24 @@ const cutAtBedEdge: MeshStandardMaterial['onBeforeCompile'] = shader => {
   `)
 }
 
+// A spreading drop catches on the ground steel. Keep its outline tied to the
+// drop's size so it survives the handoff to residue and the vacuum.
+const juiceSpill: MeshStandardMaterial['onBeforeCompile'] = (shader, renderer) => {
+  cutAtBedEdge(shader, renderer)
+  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
+    #include <begin_vertex>
+    float thickness = length(instanceMatrix[1].xyz);
+    float spread = length(instanceMatrix[0].xyz);
+    if (spread > 5.0 * thickness) {
+      float phase = thickness * 2300.0;
+      float angle = uv.x * 6.2831853;
+      float rim = 0.13 * sin(3.0 * angle + phase) + 0.08 * sin(5.0 * angle - phase)
+                + 0.055 * sin(9.0 * angle + 2.0 * phase);
+      transformed.xz *= 1.0 + rim * smoothstep(5.0, 15.0, spread / thickness);
+    }
+  `)
+}
+
 // Every settled puff is painted into one texture over the bed, so drawing the dust costs the same after every crush.
 class DustFilm {
   private static readonly cells = 128
@@ -395,7 +413,8 @@ export class ParticleDisplay {
       mesh.visible = false
       this.group.add(mesh)
     }
-    for (const mesh of [this.whites, this.yolks, this.juice]) mesh.material.onBeforeCompile = cutAtBedEdge
+    for (const mesh of [this.whites, this.yolks]) mesh.material.onBeforeCompile = cutAtBedEdge
+    this.juice.material.onBeforeCompile = juiceSpill
     this.juice.receiveShadow = true
     this.group.add(this.film.mesh)
   }
@@ -476,7 +495,7 @@ export class ParticleDisplay {
     const spread = size * (1 + 2.2 * Math.min(1, progress))
     this.transform.rotation.set(0, turn, 0)
     this.transform.position.y += 0.001
-    this.transform.scale.set(spread, size * 0.17, spread * 0.73)
+    this.transform.scale.set(spread, size * 0.17, spread * (0.73 + 0.14 * Math.sin(turn)))
   }
 
   /** Copies of the spilled eggs and juice, for the vacuum to take and dispose of. */
@@ -487,7 +506,7 @@ export class ParticleDisplay {
       const copy = mesh.clone()
       copy.geometry = mesh.geometry.clone()
       copy.material = mesh.material.clone()
-      copy.material.onBeforeCompile = cutAtBedEdge
+      copy.material.onBeforeCompile = mesh.material.onBeforeCompile
       group.add(copy)
     }
     return group

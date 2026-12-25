@@ -1,7 +1,7 @@
 import { Triangle, Vector3 } from 'three'
 import { expect, it } from 'vitest'
 import { contactFracture } from '../src/objects/contactFracture'
-import { flatten, type FragmentGeometry } from '../src/objects/cuboidFracture'
+import { flatten, fragmentHullScale, type FragmentGeometry } from '../src/objects/cuboidFracture'
 import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { curvedPiece } from '../src/rendering/catalogueModels'
 
@@ -60,4 +60,32 @@ it('rounds the broken mug handle', () => {
     }
     expect(rounded).toBeGreaterThan(cell.exteriorIndexCount * 0.9)
   }
+})
+
+it.each(['glass', 'mug'] as const)('keeps chipped %s rims joined without adding triangles', id => {
+  const { definition, cells } = pattern(id, 'flat')
+  if (definition.representation !== 'rigid') throw Error('Expected a shell')
+  let shared = 0
+  let largest = 0
+  for (const cell of cells) {
+    const mesh = curvedPiece(cell, 1, definition)
+    const { position, restPosition } = mesh.attributes
+    expect(position.count).toBe(cell.indices.length)
+    const skin = new Map<string, Vector3>()
+    for (let i = 0; i < position.count; i++) {
+      const rest = new Vector3().fromBufferAttribute(restPosition, i)
+      const point = new Vector3().fromBufferAttribute(position, i).divideScalar(fragmentHullScale).add(cell.center)
+      const key = rest.toArray().join()
+      if (i < cell.exteriorIndexCount) skin.set(key, point)
+      else if (skin.has(key)) {
+        shared++
+        largest = Math.max(largest, point.distanceTo(rest))
+        if (!point.equals(skin.get(key)!)) throw Error('Open rim')
+      }
+    }
+    mesh.dispose()
+  }
+  expect(shared).toBeGreaterThan(100)
+  expect(largest).toBeGreaterThan(0.001)
+  expect(largest).toBeLessThan(0.014)
 })

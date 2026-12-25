@@ -1,5 +1,6 @@
 import { Ball, Compound, ConvexPolyhedron, Cuboid, Cylinder, type Shape } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
+import { CollisionHull } from './CollisionHull'
 import { brickSections, concreteCores } from './brickCores'
 import { glassProfile, profiles } from './catalogueSolids'
 import { handlePieces } from './curvedFracture'
@@ -42,7 +43,7 @@ function profileHull(rings: typeof profiles.apple, { width, height, depth }: Siz
       vertices.push(Math.cos(angle) * r * width / 2, y * height, Math.sin(angle) * r * depth / 2)
     }
   }
-  return new ConvexPolyhedron(Float32Array.from(vertices))
+  return new CollisionHull(Float32Array.from(vertices))
 }
 
 // A many-sided hull can keep rocking as the solver alternates supporting
@@ -65,12 +66,12 @@ export const mugCollider: Collider = size => {
   const bowl = profiles.mug.filter(([, , r]) => r > 0)
   const floor = bowl[0][0]
   const offset = (depth - width) / 2
-  const walls = Array.from({ length: 16 }, (_, i) => new ConvexPolyhedron(Float32Array.from(
+  const walls = Array.from({ length: 16 }, (_, i) => new CollisionHull(Float32Array.from(
     [i, i + 1].flatMap(edge => bowl.flatMap(([y, outer, inner]) => [inner, outer].flatMap(r => [
       offset + Math.cos(edge * Math.PI / 8) * r * depth / 2, y * height, Math.sin(edge * Math.PI / 8) * r * depth / 2,
     ]))))))
   const handle = handlePieces(size)
-  const solids = [...walls, ...handle.map(piece => new ConvexPolyhedron(Float32Array.from(piece.vertices)))]
+  const solids = [...walls, ...handle.map(piece => new CollisionHull(Float32Array.from(piece.vertices)))]
   const centers = [
     { x: offset, y: (floor - 0.5) / 2 * height, z: 0 },
     ...walls.map(() => ({ x: 0, y: 0, z: 0 })),
@@ -88,7 +89,7 @@ export const glassCollider: Collider = size => {
   const half = (foot + 0.5) * height / 2
   const shoulder = glassProfile.findIndex(([y]) => y > 0.25)
   const neck = glassProfile.slice(shoulder)
-  const walls = Array.from({ length: 12 }, (_, i) => new ConvexPolyhedron(Float32Array.from(
+  const walls = Array.from({ length: 12 }, (_, i) => new CollisionHull(Float32Array.from(
     [i, i + 1].flatMap(edge => neck.flatMap(([y, outer, inner]) => [inner, outer].flatMap(r => [
       Math.cos(edge * Math.PI / 6) * r * width / 2, y * height, Math.sin(edge * Math.PI / 6) * r * width / 2,
     ]))))))
