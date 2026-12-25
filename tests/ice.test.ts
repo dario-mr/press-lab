@@ -1,6 +1,7 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { shotsFor } from '../src/audio/soundPalette'
+import { crackEdges } from '../src/rendering/crackEdges'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 
@@ -33,7 +34,7 @@ it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('cracks before breaking
     run(1)
     sounds.push(...simulation.drainSoundEvents().flatMap(shotsFor).map(shot => shot.group))
     if (cube.cracking && !cube.fragments) {
-      expect(cube.iceContact?.head).toBe(head)
+      expect(cube.crackContact?.head).toBe(head)
       expect(cube.rindContact).toBeUndefined()
       crackingTicks++
     }
@@ -60,16 +61,19 @@ it('preserves the first crack after unloading and restores the crushed pieces af
   run(150)
   simulation.move('lower')
   for (let tick = 0; tick < 500 && cube.cracking < .36; tick++) run(1)
-  const hit = cube.iceContact
+  const hit = cube.crackContact
   expect(hit?.point[0]).toBeLessThan(-.06)
   simulation.move('raise')
   run(500)
   expect(cube.fragments).toBeUndefined()
   const progress = cube.cracking
   expect(progress).toBeGreaterThan(.3)
+  const seams = crackEdges(cube.fractureDefinition)
+  expect(seams.length).toBeGreaterThan(0)
   const partial = structuredClone(simulation.saveScene())
   expect(simulation.loadScene(partial)).toBe(true)
-  expect(simulation.workpiece!.iceContact).toEqual(hit)
+  expect(simulation.workpiece!.crackContact).toEqual(hit)
+  expect(crackEdges(simulation.workpiece!.fractureDefinition)).toEqual(seams)
   expect(simulation.workpiece!.cracking).toBe(progress)
   simulation.move('lower')
   run(600)

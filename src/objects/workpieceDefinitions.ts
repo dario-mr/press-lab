@@ -415,6 +415,9 @@ export const workpieceDefinitions = definitions satisfies {
 /** Shapes cut from one solid field, whose display pieces are meshed before they come loose. */
 export const isMasonry = ({ id }: Pick<WorkpieceDefinition, 'id'>) => id === 'brick' || id === 'concrete' || id === 'tile'
 
+const brittleSurfaces = new Set(['brick', 'concrete', 'tile', 'mug', 'piggy', 'glass', 'bulb', 'ice'])
+export const showsCracks = ({ id }: Pick<WorkpieceDefinition, 'id'>) => brittleSurfaces.has(id)
+
 /** These fix their crack when the load sets in, so the display can build the pieces before they come loose. */
 export const meshesAhead = (definition: Pick<WorkpieceDefinition, 'id'>) => isMasonry(definition) || definition.id === 'apple'
 export const defaultWorkpiece = workpieceDefinitions.ball

@@ -5,7 +5,7 @@ import { Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
 import { createFragments, hingeLid, type RigidFragment } from './fracturePhysics'
-import { meshesAhead, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
+import { meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
 
 export interface DeformableSurface {
@@ -166,6 +166,7 @@ export class WorkpieceInstance {
       })
       instance.restoredFragments = instance.rigidFragments
     }
+    if (!state.fragments && instance.crackExtent > 0 && showsCracks(definition)) instance.crackAhead()
     instance.synchronise()
     if (instance.surface && state.rest) instance.surface.restPositions.set(state.rest)
     const surface = instance.surface
@@ -192,7 +193,7 @@ export class WorkpieceInstance {
   get lifecycle() { return this.state }
   get physics() { return this.binding }
   get surface() { return this.renderSurface }
-  get iceContact() { return this.definition.id === 'ice' ? this.impact : undefined }
+  get crackContact() { return showsCracks(this.definition) ? this.impact : undefined }
   get rindContact() {
     const { definition } = this
     const yields = definition.representation === 'rigid' && definition.material.fracture?.compressionBeforeSplit
@@ -279,6 +280,7 @@ export class WorkpieceInstance {
       physics.body.recomputeMassPropertiesFromColliders()
       this.currentDefinition = definition
       this.cutDefinition = undefined
+      if (this.crackExtent > 0 && showsCracks(definition)) this.crackAhead()
       if (this.rindContact) this.compressFruit(physics.collider)
       this.reposition(pose)
       return true
@@ -405,20 +407,23 @@ export class WorkpieceInstance {
     const previous = this.crackExtent
     const progress = this.secondsAboveThreshold / fracture.sustainedSeconds
     this.crackExtent = Math.min(1, Math.max(this.crackExtent, (progress - 0.15) / 0.85))
-    // Keep the first crack anchored to the material through unloading and replay.
-    if (definition.id === 'ice' && this.crackExtent > 0 && !this.impact) this.impact = contact?.()
     const touch = () => contact?.() ?? {
       head: 'flat', point: [0, 0, 0], rotation: new Quaternion().copy(physics.body.rotation()).invert().toArray(),
     } satisfies ToolContact
     const ahead = meshesAhead(definition)
-    if (ahead && progress > 0 && !settling) {
+    const brittle = showsCracks(definition)
+    // An unloaded hairline remains in the material. Never replace its cut
+    // with a new seed when the tool drifts or comes down a second time.
+    const firstLoad = ahead && progress > 0 && !settling && !(brittle && previous > 0)
+    const firstCrack = brittle && this.crackExtent > 0 && !this.impact
+    if (firstLoad || firstCrack) {
       this.impact = touch()
       this.cutDefinition = undefined
     }
     if (definition.id === 'apple' && this.impact && contact) this.followHead(contact())
     if (progress < 1 && (!fracture.compressionBeforeSplit || this.crackExtent <= previous)) return
 
-    const impact = ahead && this.impact || touch()
+    const impact = (ahead || brittle) && this.impact ? this.impact : touch()
     if (progress < 1) {
       // The rind yields before rupture. Reduce the support height so
       // the ram can follow the indentation without losing the load.
@@ -439,7 +444,8 @@ export class WorkpieceInstance {
 
   /** Works out the coming crack of an object that the press has started to load. */
   crackAhead() {
-    if (this.cutDefinition || !this.impact || this.rigidFragments || !meshesAhead(this.definition)) return false
+    if (this.cutDefinition || !this.impact || this.rigidFragments) return false
+    if (!meshesAhead(this.definition) && !(this.crackExtent > 0 && showsCracks(this.definition))) return false
     this.cutDefinition = contactFracture(this.definition, this.impact)
     return true
   }

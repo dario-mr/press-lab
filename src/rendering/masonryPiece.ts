@@ -39,9 +39,11 @@ function box([w, h, d]: number[], ease: number, x: number, y: number, z: number)
 }
 
 function chipped(distance: number, chips: number[][], x: number, y: number, z: number) {
-  for (const [cx, cy, cz, radius] of chips) {
-    const dx = x - cx, dy = y - cy, dz = z - cz
-    if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) > radius * 1.9) continue
+  for (const chip of chips) {
+    const radius = chip[3], dx = x - chip[0]
+    if (Math.abs(dx) > radius * 1.9) continue
+    const dy = y - chip[1], dz = z - chip[2]
+    if (Math.max(Math.abs(dy), Math.abs(dz)) > radius * 1.9) continue
     distance = Math.max(distance, radius * (1 + 0.38 * noise(x, y, z, 0.9 / radius, 7) + 0.16 * noise(x, y, z, 2.6 / radius, 2))
       - Math.hypot(dx * 0.72, dy * 1.15, dz))
   }
@@ -66,7 +68,7 @@ interface Solid {
   readonly hollow: (x: number) => boolean
 }
 
-const solids: Record<'brick' | 'concrete' | 'tile', Solid> = {
+export const solids: Record<'brick' | 'concrete' | 'tile', Solid> = {
   brick: {
     half: brick.half,
     step: 0.02,

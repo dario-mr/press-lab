@@ -5,8 +5,8 @@ import type { BufferGeometry, Mesh } from 'three'
 import type { StalkDirection } from '../objects/appleStalk'
 import type { ToolContact } from '../objects/contactFracture'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
-import { IceMaterial } from '../rendering/ice'
+import { meshesAhead, type WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import { surfaceCracks } from '../rendering/cracks'
 import { dentFruit, shapeApple, type Squeeze } from '../rendering/fruitDent'
 import { fragmentBatches } from '../rendering/fractureDisplay'
 import { fragmentMaterials, materialLayers, outlines, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
@@ -44,14 +44,18 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   const geometry = useMemo(() => rigidDisplayGeometry(definition), [definition, workpiece])
   const material = useMemo(() => workpieceMaterial(definition), [definition])
   const pattern = fractureDefinition.representation === 'rigid' ? fractureDefinition.fracturePattern : undefined
-  const fragmentMaterial = useMemo(() => pattern ? fragmentMaterials(definition, appearance) : undefined,
-    [pattern, definition, appearance])
+  const hit = !fragments && pattern ? workpiece.crackContact : undefined
+  const cracks = useMemo(() => hit && surfaceCracks(fractureDefinition, hit), [fractureDefinition, hit])
+  useEffect(() => () => cracks?.dispose(), [cracks])
+  const prepare = !!fragments || meshesAhead(definition)
+  const fragmentMaterial = useMemo(() => prepare && pattern ? fragmentMaterials(definition, appearance) : undefined,
+    [prepare, pattern, definition, appearance])
   // Build the batch once the physics step has resolved the contact geometry. A brick's is known before it breaks.
   const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial),
     [fragmentMaterial, fractureDefinition])
   const lastDent = useRef<{ geometry?: BufferGeometry, height: number, contact?: ToolContact, stalk?: StalkDirection, squeeze?: Squeeze }>(undefined)
   useFrame(() => {
-    if (material instanceof IceMaterial) material.fracture(workpiece.cracking, workpiece.iceContact)
+    cracks?.update(workpiece.cracking)
     const contact = workpiece.rindContact
     const height = workpiece.height
     const { stalk } = workpiece
@@ -87,6 +91,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
     {!(fragments && display) && physics?.kind === 'rigid' && <BodyMesh body={physics.body} active={() => workpiece.lifecycle === 'active'}
       hold={() => workpiece.lifecycle === 'fractured' && !(display && fractureDefinition === workpiece.fractureDefinition)} geometry={geometry}>
       <primitive attach="material" object={material} />
+      {cracks && <primitive object={cracks.mesh} />}
       {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={definition.id === 'crate' ? undefined : geometry} scale={1.028}>
         {definition.id === 'crate' && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
         <primitive attach="material" object={definition.id === 'glass' ? outlines.glass : outlines.rigid} />

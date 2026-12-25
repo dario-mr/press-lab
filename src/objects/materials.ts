@@ -156,7 +156,7 @@ export const bottlePlastic = shell({
 export const glazedCeramic = rigid({
   friction: 0.48,
   restitution: 0.025,
-  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.04, fragmentFriction: 0.28, pieceScale: 0.985, releaseRate: 3.5, secondaryForce: 55, secondarySeconds: 0.4 }),
+  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.08, fragmentFriction: 0.28, pieceScale: 0.985, releaseRate: 3.5, secondaryForce: 55, secondarySeconds: 0.4 }),
 })
 
 export const cardboard = shell({
@@ -174,7 +174,7 @@ export const glass = rigid({
 export const lampGlass = rigid({
   friction: 0.44, restitution: 0.04,
   fracture: {
-    forceThreshold: 295, sustainedSeconds: 0.052, fragmentFriction: 0.24,
+    forceThreshold: 295, sustainedSeconds: 0.075, fragmentFriction: 0.24,
     releaseRate: 4.2, upwardReleaseScale: 0.12, secondaryForce: 14, secondaryReleaseRate: 1.2,
   },
 })
@@ -253,7 +253,7 @@ export const porcelain = rigid({
 
 export const stoneware = rigid({
   friction: 0.58, restitution: 0.03,
-  fracture: { forceThreshold: 615, sustainedSeconds: 0.042, fragmentFriction: 0.35, releaseRate: 1.5, secondaryForce: 65 },
+  fracture: { forceThreshold: 615, sustainedSeconds: 0.065, fragmentFriction: 0.35, releaseRate: 1.5, secondaryForce: 65 },
 })
 
 export const softRubber = volumetric({

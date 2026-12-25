@@ -153,6 +153,14 @@ function precutAsset(
   return { geometry, materials, pieces, size: new Vector3(width, height, depth) }
 }
 
+// The bank's hulls are collision proxies. Its actual cuts are baked into the GLB.
+export function bankBreaks() {
+  const { materials, pieces } = getAsset('piggy')
+  const cut = materials.findIndex(material => material.name === 'Break')
+  return pieces!.flatMap(piece => piece.groups.filter(group => group.materialIndex === cut)
+    .map(({ start, count }) => piece.attributes.restPosition.array.subarray(start * 3, (start + count) * 3)))
+}
+
 export function precutPieces(id: 'disco' | 'dolls' | 'geode' | 'laptop' | 'piggy') {
   return getAsset(id).pieces!
 }

@@ -4,6 +4,7 @@ import {
   type WebGLRenderer,
 } from 'three'
 import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { crackMaterial } from './cracks'
 import { prepareFractureModel } from './fractureDisplay'
 import type { ParticleDisplay } from './fractureParticles'
 import { hasImportedModel, hasVertexAlpha, loadWorkpieceAsset } from './workpieceAssets'
@@ -47,6 +48,7 @@ function toolStandIns() {
   // The same settings as the materials of TransformControls.
   const gizmo = { depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false }
   return [
+    new Mesh(speck(), crackMaterial()),
     ...Object.values(outlines).map(material => new Mesh(speck(), material)),
     new Mesh(speck(), new MeshBasicMaterial({ ...gizmo, side: DoubleSide })),
     new Line(speck(), new LineBasicMaterial(gizmo)),

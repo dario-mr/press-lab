@@ -75,7 +75,9 @@ function tornFace(out: number[], a: Vector3, b: Vector3, c: Vector3) {
 // A continuous field in the original shell's frame keeps both sides of
 // each break together. Sliding along the wall bends the line of the break
 // without opening holes between cut faces and glaze or adding triangles.
-function chipRims(positions: Float32Array, strength: number, axis: number, height: number) {
+export function chipRims(positions: Float32Array, shape: string, { width, height, depth }: WorkpieceDefinition['dimensions']) {
+  const strength = shape === 'mug' ? 0.016 : shape === 'egg' ? 0.012 : 0.008
+  const axis = (depth - width) / 2
   // Intersecting triangular waves give the break short, angular kinks.
   const wave = (v: number) => 4 * Math.abs(v - Math.round(v)) - 1
   for (let i = 0; i < positions.length; i += 3) {
@@ -107,10 +109,7 @@ export function curvedPiece(cell: FragmentGeometry, cap: number, definition: Ext
   const positions = new Float32Array(source)
   mesh.setAttribute('restPosition', new Float32BufferAttribute(positions, 3))
   const handle = shape === 'mug' && center.x > dimensions.depth - dimensions.width / 2
-  if (!melon && !handle) {
-    const strength = shape === 'mug' ? 0.016 : shape === 'egg' ? 0.012 : 0.008
-    chipRims(positions, strength, (dimensions.depth - dimensions.width) / 2, dimensions.height)
-  }
+  if (!melon && !handle) chipRims(positions, shape, dimensions)
   mesh.setAttribute('position', new BufferAttribute(positions, 3))
   mesh.addGroup(0, exteriorIndexCount, 0)
   mesh.addGroup(exteriorIndexCount, positions.length / 3 - exteriorIndexCount, cap)
