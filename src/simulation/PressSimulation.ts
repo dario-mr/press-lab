@@ -192,6 +192,7 @@ export class PressSimulation {
   get specimen() { return this.trial.specimen }
   get timeScale() { return this.simulationSpeed }
   get workpieces(): ReadonlyMap<number, WorkpieceInstance> { return this.trial.workpieces }
+  get residue() { return this.trial.residue }
   get workpiece() { return this.workpieces.size === 1 ? this.workpieces.values().next().value : undefined }
   get sceneRevision() { return this.revision }
   get placement() { return this.draft }
@@ -837,6 +838,7 @@ export class PressSimulation {
       contactLoad: !this.experiment && this.workpiece?.loadCollider ? this.contactLoad : undefined,
       fragmentCount: Array.from(this.workpieces.values()).reduce((count, item) => count + (item.fragments?.length ?? 0), 0),
       workpieceCount: this.workpieces.size,
+      soiled: this.residue.juice.length + this.residue.dust.length > 0,
       experiment: this.experiment,
       canSpawn: this.canSpawn,
       canUndo: this.history.canUndo, canRedo: this.history.canRedo,

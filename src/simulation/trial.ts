@@ -8,10 +8,16 @@ import { createRig } from './rig.mjs'
 export type Specimen = WorkpieceId | 'empty'
 export const settleSteps = 120
 
+interface Splat { x: number; y: number; z: number; size: number; turn: number; color: number }
+
+/** What crushed objects leave on the bench until the scene is cleared, even if they are deleted. */
+export interface Residue { juice: Splat[]; dust: Splat[] }
+
 export interface Trial extends ReturnType<typeof createRig> {
   specimen: Specimen
   controller: PressController
   workpieces: Map<number, WorkpieceInstance>
+  residue: Residue
 }
 
 export function setCrossingRecovery(world: World, enabled: boolean) {
@@ -62,6 +68,7 @@ function saveSettledTrial(trial: Trial, workpiece: WorkpieceInstance): () => Tri
         specimen,
         controller: new PressController(rig),
         workpieces: new Map([[instance.id, instance]]),
+        residue: { juice: [], dust: [] },
       }
     } catch (error) {
       restored.free()
@@ -98,7 +105,7 @@ export function createTrial(specimen: Specimen): Trial {
   const workpieces = new Map<number, WorkpieceInstance>()
   try {
     const controller = new PressController(rig)
-    const trial = { ...rig, specimen, controller, workpieces }
+    const trial: Trial = { ...rig, specimen, controller, workpieces, residue: { juice: [], dust: [] } }
     if (!definition) return trial
 
     if (definition.stackCount) {

@@ -167,7 +167,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
     // Let short-lived visual effects finish even after the solver sleeps.
     const dt = running ? elapsed : Math.min(delta, 0.05) * simulation.timeScale
     // Only the flat platen roofs the bed; dust rises freely past a narrow head.
-    const emitting = particles.update(simulation.workpieces, simulation.press.head === 'flat' ? simulation.plateY : Infinity, camera, dt)
+    const emitting = particles.update(simulation.workpieces, simulation.press.head === 'flat' ? simulation.plateY : Infinity, camera, dt, simulation.residue)
     // A replay also needs frames while at rest, to send its next input or finish.
     if (running || emitting || simulation.replaying) invalidate()
     if (stepping.current && (!running || performance.now() - lastRefresh.current >= 120)) {

@@ -111,7 +111,7 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m5-6H9a6 6 0 0 0-6 6v2" /></svg>
       </button>
       <button type="button" aria-label="Clear scene" title="Clear scene"
-        disabled={!readings || (!readings.workpieceCount && !readings.placing && readings.atTop)} onClick={clearScene}>
+        disabled={!readings || (!readings.workpieceCount && !readings.soiled && !readings.placing && readings.atTop)} onClick={clearScene}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
         </svg>

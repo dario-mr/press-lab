@@ -1,12 +1,14 @@
 import {
-  AdditiveBlending, LatheGeometry, Vector2, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh,
-  MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry,
+  AdditiveBlending, DataTexture, DoubleSide, LatheGeometry, LinearFilter, Vector2, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace,
   TetrahedronGeometry, Vector3, type Camera,
 } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
+import type { Residue } from '../simulation/trial'
 import { floorY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
+import { surfaceNoise } from './surfaceNoise'
 
 type Kind = 'dust' | 'chip' | 'glass' | 'spark' | 'juice' | 'splinter' | 'yolk'
 interface Spray {
@@ -86,14 +88,17 @@ interface Particle {
 }
 
 const capacity = 320
-const between = (min: number, max: number) => min + Math.random() * (max - min)
+// shortcut: only the newest stains are drawn, merge them into a texture if a bench ever needs more.
+const stainLimit = 1500
+const spreadTime = 0.09
+const between = (min: number, max: number) => min === max ? min : min + Math.random() * (max - min)
 
 const debris = { speed: [1.2, 4.2], size: [0.023, 0.055], lifetime: [0.46, 0.9] } as const
 const ranges = {
   chip: debris, glass: debris, splinter: debris,
   dust: { speed: [2.1, 4.8], size: [0.4, 0.75], lifetime: [0.48, 1.05] },
   spark: { speed: [4, 7], size: [0.08, 0.19], lifetime: [0.18, 0.31] },
-  juice: { speed: [0.65, 3.6], size: [0.009, 0.032], lifetime: [1.8, 2.8] },
+  juice: { speed: [0.65, 3.6], size: [0.009, 0.032], lifetime: [Infinity, Infinity] },
 } as const
 
 export class FractureParticles {
@@ -101,12 +106,21 @@ export class FractureParticles {
   private readonly seen = new WeakMap<WorkpieceInstance, readonly RigidFragment[]>()
   private readonly yolks = new WeakSet<WorkpieceInstance>()
 
-  advance(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, dt: number) {
+  advance(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, dt: number, residue: Residue) {
     const particles = this.particles
     let alive = 0
     for (const p of particles) {
       p.age += dt
-      if (p.age >= p.lifetime || pieces.get(p.owner.id) !== p.owner) continue
+      if (pieces.get(p.owner.id) !== p.owner) continue
+      if (p.age >= p.lifetime) {
+        // Frost melts instead of settling.
+        if (p.kind === 'dust' && p.position.y >= 0 && p.owner.definition.id !== 'ice') residue.dust.push(splat(p))
+        continue
+      }
+      if (p.kind === 'juice' && p.landedAt !== undefined && p.age - p.landedAt >= spreadTime) {
+        residue.juice.push(splat(p))
+        continue
+      }
       particles[alive++] = p
       if (p.landedAt !== undefined) {
         if (p.kind === 'yolk' && p.owner.yolk && p.position.y === 0) {
@@ -130,6 +144,8 @@ export class FractureParticles {
         pos.y = floor
         if (p.kind === 'juice' || p.kind === 'yolk') {
           p.landedAt = p.age
+          // A thin wet film lets the dark steel show through.
+          if (p.kind === 'juice') p.color.multiplyScalar(0.4)
           p.velocity.setScalar(0)
           if (p.kind === 'yolk') p.owner.yolk = { x: pos.x, y: pos.y, z: pos.z, flattening: 0 }
           continue
@@ -191,6 +207,8 @@ export class FractureParticles {
   }
 }
 
+const splat = ({ position: { x, y, z }, size, spin, color }: Particle) => ({ x, y, z, size, turn: spin, color: color.getHex() })
+
 // One permanent yolk per broken egg. It drops from the shell's centre,
 // or reappears where it settled when the scene is restored.
 function yolk(owner: WorkpieceInstance, fragments: readonly RigidFragment[]): Particle {
@@ -236,6 +254,96 @@ function dustBatch() {
   return new InstancedMesh(plane, material, capacity)
 }
 
+// What spreads past the edge of the bed runs off it, instead of hanging in the air.
+const cutAtBedEdge: MeshStandardMaterial['onBeforeCompile'] = shader => {
+  shader.vertexShader = 'varying vec3 spill;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+    #include <project_vertex>
+    // Only a spill resting on the bed is centred at its height. The rest is falling, on the floor or in the vacuum.
+    spill = vec3((modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz, step(abs(instanceMatrix[3].y), 0.002));
+  `)
+  shader.fragmentShader = 'varying vec3 spill;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+    #include <clipping_planes_fragment>
+    if (spill.z > 0.5 && max(abs(spill.x), abs(spill.y)) > 0.99) discard;
+  `)
+}
+
+// Every settled puff is painted into one texture over the bed, so drawing the dust costs the same after every crush.
+class DustFilm {
+  private static readonly cells = 128
+  private static readonly width = 1.97 // inside the bed's rounded edge
+  private readonly texture = new DataTexture(new Uint8Array(DustFilm.cells ** 2 * 4), DustFilm.cells, DustFilm.cells)
+  readonly mesh = new Mesh(new PlaneGeometry(DustFilm.width, DustFilm.width).rotateX(-Math.PI / 2), new MeshStandardMaterial({
+    map: this.texture, color: '#a4a4a4', roughness: 1, transparent: true, depthWrite: false,
+  }))
+  private source?: Residue['dust']
+  private painted = 0
+
+  constructor() {
+    this.texture.colorSpace = SRGBColorSpace
+    this.texture.minFilter = this.texture.magFilter = LinearFilter
+    this.mesh.material.onBeforeCompile = shader => {
+      shader.fragmentShader = surfaceNoise + shader.fragmentShader.replace('#include <map_fragment>', `
+        #include <map_fragment>
+        // Clumps down to single grains of a millimetre. Each layer is turned, so no grid shows,
+        // and fades out before its grains get smaller than a pixel.
+        vec2 at = vMapUv * ${DustFilm.width};
+        float pixel = max(length(dFdx(at)), length(dFdy(at)));
+        float clumps = 0.0;
+        for (float size = 0.014; size > 0.0008; size *= 0.55) {
+          at = mat2(0.8, 0.6, -0.6, 0.8) * at;
+          clumps += (grain(vec3(at / size, size * 1000.0)) - 0.5) * (1.0 - smoothstep(0.4, 1.0, pixel / size));
+        }
+        diffuseColor.a = clamp(0.7 * diffuseColor.a * (1.0 + 0.7 * clumps), 0.0, 1.0);
+        diffuseColor.rgb *= 1.0 + 0.2 * clumps;
+      `)
+    }
+    this.mesh.receiveShadow = true
+    this.mesh.visible = false
+    // Under anything else that is see-through.
+    this.mesh.renderOrder = -1
+    this.mesh.position.y = 0.001
+  }
+
+  update(dust: Residue['dust']) {
+    if (dust !== this.source) {
+      this.source = dust
+      this.painted = 0
+      this.texture.image.data!.fill(0)
+    }
+    this.mesh.visible = dust.length > 0
+    if (this.painted === dust.length) return
+    while (this.painted < dust.length) this.paint(dust[this.painted++])
+    this.texture.needsUpdate = true
+  }
+
+  private paint({ x, z, size, color }: Residue['dust'][number]) {
+    const { cells, width } = DustFilm
+    const data = this.texture.image.data!
+    const rgb = [color >> 16, color >> 8 & 255, color & 255]
+    // The first row of the texture is the front edge of the bed.
+    const column = (x / width + 0.5) * cells, row = (0.5 - z / width) * cells
+    const radius = size * 0.75 / width * cells
+    for (let j = Math.max(0, Math.ceil(row - radius)); j < Math.min(cells, row + radius); j++) {
+      for (let i = Math.max(0, Math.ceil(column - radius)); i < Math.min(cells, column + radius); i++) {
+        const falloff = Math.max(0, 1 - ((i - column) ** 2 + (j - row) ** 2) / radius ** 2)
+        const added = 0.4 * falloff * falloff
+        const at = (j * cells + i) * 4
+        const alpha = data[at + 3] / 255
+        const total = alpha + (1 - alpha) * added
+        if (!total) continue
+        for (let c = 0; c < 3; c++) data[at + c] = Math.round(data[at + c] + (rgb[c] - data[at + c]) * added / total)
+        data[at + 3] = Math.round(total * 255)
+      }
+    }
+  }
+
+  dispose() {
+    this.texture.dispose()
+    this.mesh.geometry.dispose()
+    this.mesh.material.dispose()
+  }
+}
+
 // A glossy meniscus around a thin transparent film. Use the same landed
 // position as the yolk so undo, replay and scene restore need no second event.
 function albumen() {
@@ -260,14 +368,16 @@ export class ParticleDisplay {
   private readonly simulation = new FractureParticles()
   private readonly transform = new Object3D()
   private readonly target = new Vector3()
+  private readonly tint = new Color()
   private readonly dust = dustBatch()
+  private readonly film = new DustFilm()
   private readonly chips = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
   private readonly glass = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.12, metalness: 0.45 }), capacity)
-  private readonly juice = new InstancedMesh(new SphereGeometry(1, 10, 7), new MeshStandardMaterial({
-    roughness: 0.14,
-  }), capacity)
+  private readonly juice = new InstancedMesh(new SphereGeometry(1, 32, 8), new MeshStandardMaterial({
+    roughness: 0.14, transparent: true, opacity: 0.6, depthWrite: false,
+  }), capacity + stainLimit)
   private readonly yolks = new InstancedMesh(new SphereGeometry(1, 28, 14), new MeshStandardMaterial({
-    roughness: 0.12,
+    roughness: 0.12, side: DoubleSide,
   }), capacity)
   private readonly splinters = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({
     roughness: 0.94,
@@ -285,6 +395,9 @@ export class ParticleDisplay {
       mesh.visible = false
       this.group.add(mesh)
     }
+    for (const mesh of [this.whites, this.yolks, this.juice]) mesh.material.onBeforeCompile = cutAtBedEdge
+    this.juice.receiveShadow = true
+    this.group.add(this.film.mesh)
   }
 
   /** Gives each batch its instance colours, which select the shader variant, so it can compile before the first spray. */
@@ -292,8 +405,9 @@ export class ParticleDisplay {
     for (const mesh of Object.values(this.batches)) mesh.setColorAt(0, new Color())
   }
 
-  update(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, camera: Camera, dt: number) {
-    const active = this.simulation.advance(pieces, plateY, dt)
+  update(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, camera: Camera, dt: number, residue: Residue) {
+    const active = this.simulation.advance(pieces, plateY, dt, residue)
+    this.film.update(residue.dust)
     for (const mesh of Object.values(this.batches)) mesh.count = 0
     const object = this.transform
     for (const p of this.simulation.particles) {
@@ -322,10 +436,7 @@ export class ParticleDisplay {
         const radius = size * (1 + 0.15 * settle + 0.8 * flat)
         object.scale.set(radius, size * (1 - 0.13 * settle) * (1 - flat), radius * (1 - 0.1 * flat))
       } else if (p.kind === 'juice' && p.landedAt !== undefined) {
-        const spread = size * (1 + 2.2 * Math.min(1, (p.age - p.landedAt) / 0.09))
-        object.rotation.set(0, p.spin, 0)
-        object.position.y += 0.001
-        object.scale.set(spread, size * 0.17, spread * 0.73)
+        this.poseStain(size, p.spin, (p.age - p.landedAt) / spreadTime)
       } else if (p.kind === 'juice') {
         object.lookAt(this.target.addVectors(p.velocity, p.position))
         object.scale.set(size, size, size * (1 + 0.24 * p.velocity.length()))
@@ -343,6 +454,14 @@ export class ParticleDisplay {
       mesh.setMatrixAt(i, object.matrix)
       mesh.setColorAt(i, p.color)
     }
+    for (const stain of residue.juice.slice(-stainLimit)) {
+      const i = this.juice.count++
+      object.position.copy(stain)
+      this.poseStain(stain.size, stain.turn, 1)
+      object.updateMatrix()
+      this.juice.setMatrixAt(i, object.matrix)
+      this.juice.setColorAt(i, this.tint.set(stain.color))
+    }
     for (const mesh of Object.values(this.batches)) {
       mesh.visible = mesh.count > 0
       if (!mesh.visible) continue
@@ -353,20 +472,29 @@ export class ParticleDisplay {
     return active > 0
   }
 
-  /** Copies of the spilled eggs, for the vacuum to take and dispose of. */
+  private poseStain(size: number, turn: number, progress: number) {
+    const spread = size * (1 + 2.2 * Math.min(1, progress))
+    this.transform.rotation.set(0, turn, 0)
+    this.transform.position.y += 0.001
+    this.transform.scale.set(spread, size * 0.17, spread * 0.73)
+  }
+
+  /** Copies of the spilled eggs and juice, for the vacuum to take and dispose of. */
   spills() {
     const group = new Group()
-    for (const mesh of [this.whites, this.yolks]) {
+    for (const mesh of [this.whites, this.yolks, this.juice]) {
       if (!mesh.visible) continue
       const copy = mesh.clone()
       copy.geometry = mesh.geometry.clone()
       copy.material = mesh.material.clone()
+      copy.material.onBeforeCompile = cutAtBedEdge
       group.add(copy)
     }
     return group
   }
 
   dispose() {
+    this.film.dispose()
     for (const mesh of Object.values(this.batches)) {
       mesh.dispose()
       mesh.geometry.dispose()

@@ -2,12 +2,14 @@ import { version, World, type PrismaticImpulseJoint } from '@dimforge/rapier3d-c
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefinitions'
 import { PressController } from './PressController'
-import type { Trial } from './trial'
+import type { Residue, Trial } from './trial'
 
-export const sceneFormat = 9
+export const sceneFormat = 10
+
+const copyResidue = ({ juice, dust }: Residue): Residue => ({ juice: [...juice], dust: [...dust] })
 
 export function captureScene(trial: Trial) {
-  const { world, plate, plateCollider, joint, controller, workpieces } = trial
+  const { world, plate, plateCollider, joint, controller, workpieces, residue } = trial
   return {
     format: sceneFormat, engine: version(), bytes: world.takeSnapshot(),
     plate: plate.handle, collider: plateCollider.handle, joint: joint.handle,
@@ -15,6 +17,7 @@ export function captureScene(trial: Trial) {
     speed: controller.speed, force: controller.maxForce, head: controller.head,
     fixture: controller.fixture, fixtureBody: controller.fixtureBody?.handle,
     pieces: Array.from(workpieces.values(), piece => piece.saveState()),
+    residue: copyResidue(residue),
   }
 }
 
@@ -42,7 +45,7 @@ export function restoreScene(state: SceneState): Trial {
       const piece = WorkpieceInstance.fromState(world, scaledWorkpiece(base, saved.scale), saved)
       workpieces.set(piece.id, piece)
     }
-    return { ...rig, controller, workpieces, specimen: 'empty' }
+    return { ...rig, controller, workpieces, specimen: 'empty', residue: copyResidue(state.residue) }
   } catch (error) {
     world.free()
     throw error
