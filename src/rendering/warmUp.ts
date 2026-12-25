@@ -7,6 +7,7 @@ import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpie
 import { prepareFractureModel } from './fractureDisplay'
 import type { ParticleDisplay } from './fractureParticles'
 import { hasImportedModel, hasVertexAlpha, loadWorkpieceAsset } from './workpieceAssets'
+import { loadHose } from './vacuumVortex'
 import { fragmentMaterials, materialLayers, outlines, workpieceMaterial } from './workpieceVisual'
 
 // A zero-area triangle selects the same shader programs as a real shape without covering a pixel.
@@ -108,6 +109,14 @@ export async function warmUp(
   await compile(tools)
   await compile(particles.group)
 
+  // Drawn once, out of sight, so that the first clean-up uploads nothing.
+  const hose = loadHose().then(async group => {
+    const copy = group.clone().translateY(1000)
+    copy.traverse(part => { part.frustumCulled = false })
+    await compile(copy)
+    return copy
+  }, () => undefined)
+
   const casters = new Group().add(...shadowStandIns())
   const pieces: WorkpieceDefinition[] = []
   // One piece at a time, so that anything needed sooner never waits behind a long queue.
@@ -132,7 +141,9 @@ export async function warmUp(
     if (cancelled()) return
   }
   await compile(scene)
+  const vacuum = await hose
   if (cancelled()) return
+  if (vacuum) casters.add(vacuum)
   // Shadow depth programs compile only in a shadow pass.
   scene.add(casters)
   renderer.render(scene, camera)

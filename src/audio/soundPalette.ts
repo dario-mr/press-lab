@@ -138,6 +138,11 @@ function surfaceShots(event: Heard): Shot[] {
     case 'squish':
       if (event.material === 'shiba') return [{ group: 'rubber-squeak', gain: 0.38, rate: [1.08, 1.32] }]
       return [{ group: 'rubber-squeak', gain: 0.45, rate: [0.9, 1.2] }]
+    // Knocking against the nozzle on the way up, muffled by the hose.
+    case 'swallow': return surfaceShots({ ...event, kind: 'impact' }).map(shot => {
+      const [low, high] = shot.rate ?? [0.95, 1.05]
+      return { ...shot, rate: [low * 0.82, high * 0.82], lowpass: Math.min(shot.lowpass ?? Infinity, 3600) }
+    })
     case 'spring': return [{ group: 'spring-boing', gain: 0.35, rate: [0.8, 1.1] }]
     case 'place': {
       if (event.material === 'chips') return [{ group: 'poker-stack', gain: 0.78, cooldown: 0.1 }]

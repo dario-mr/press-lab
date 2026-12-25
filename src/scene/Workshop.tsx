@@ -165,7 +165,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
       refresh()
     }
     stepping.current = running
-    soundEngine.update(simulation.machineSound, simulation.drainSoundEvents(), camera.matrixWorld)
+    soundEngine.update(simulation.machineSound, [...simulation.drainSoundEvents(), ...controller.vortex.drainSoundEvents()], camera.matrixWorld)
     if (simulation.sceneRevision !== before) updateMeshTopology()
     if (controller.vortex.update(delta, simulation.press)) invalidate()
     controller.updateCamera()
@@ -191,7 +191,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
           if (!appearance) return null
           const highlighted = selectedIds.includes(workpiece.id)
           return (
-            <group key={workpiece.id} userData={{ workpieceId: workpiece.id }}>
+            <group key={workpiece.id} userData={{ workpieceId: workpiece.id, material: workpiece.definition.id }}>
               {surface
                 ? <DeformableMesh key={surface.id} surface={surface} definition={workpiece.definition} selected={highlighted} />
                 : <RigidWorkpiece workpiece={workpiece} appearance={appearance} selected={highlighted} />}

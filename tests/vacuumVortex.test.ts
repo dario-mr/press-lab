@@ -1,5 +1,7 @@
 import { BatchedMesh, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { expect, it, vi } from 'vitest'
+import modelData from '../src/assets/models/vacuum.glb?url&inline'
+import { shotsFor } from '../src/audio/soundPalette'
 import { VacuumVortex, vortexMouth } from '../src/rendering/vacuumVortex'
 
 it('flies copies of whole pieces and shards into the hose, then clears them away', () => {
@@ -93,4 +95,56 @@ it('lifts every displaced magnet from its world position with its own color', ()
   const dispose = vi.spyOn(copy, 'dispose')
   vortex.cancel()
   expect(dispose).toHaveBeenCalledOnce()
+})
+
+it('shrinks only what is wider than the hose, and sounds each piece once as it goes in', () => {
+  const source = new Group()
+  const add = (material: string, size: number, x: number) => {
+    const object = new Group()
+    object.userData.material = material
+    const mesh = new Mesh(new BoxGeometry(size, size, size), new MeshStandardMaterial())
+    mesh.position.set(x, 0.2, 0)
+    source.add(object.add(mesh))
+  }
+  add('brick', 0.3, -0.5)
+  add('crate', 0.8, 0.5)
+  const vortex = new VacuumVortex()
+  vortex.start(source)
+  const [brick, crate] = vortex.group.children
+  const heard: string[] = []
+  while (vortex.update(1 / 60, source)) {
+    for (const event of vortex.drainSoundEvents()) {
+      expect(event).toMatchObject({ kind: 'swallow', position: vortexMouth })
+      heard.push(event.material)
+      // Both fit through the mouth by the time they reach it.
+      const [piece, size] = event.material === 'brick' ? [brick, 0.3] : [crate, 0.8]
+      expect(piece.position.y).toBeCloseTo(vortexMouth.y, 0)
+      expect(piece.scale.x * size * Math.sqrt(3) / 2).toBeLessThan(0.351)
+      if (event.material === 'brick') expect(piece.scale.x).toBe(1)
+    }
+  }
+  expect(heard.sort()).toEqual(['brick', 'crate'])
+  vortex.start(source)
+  vortex.update(1 / 60, source)
+  vortex.cancel()
+  expect(vortex.drainSoundEvents()).toEqual([])
+})
+
+it('muffles the sound a piece makes on its way into the hose', () => {
+  const [landing] = shotsFor({ kind: 'impact', material: 'brick', intensity: 0.4 })
+  const [swallowed] = shotsFor({ kind: 'swallow', material: 'brick', intensity: 0.4 })
+  expect(swallowed.group).toBe(landing.group)
+  expect(swallowed.rate![1]).toBeLessThan(landing.rate![1])
+  expect(swallowed.lowpass).toBeLessThan(5000)
+})
+
+it('ships a hose section whose copies join into one straight helix', async () => {
+  const file = await (await fetch(modelData)).arrayBuffer()
+  const model = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 20, new DataView(file).getUint32(12, true))))
+  const { mesh, rotation } = model.nodes.find((node: { name: string }) => node.name === 'Hose')
+  const { min, max } = model.accessors[model.meshes[mesh].primitives[0].attributes.POSITION]
+  expect(rotation).toBeUndefined()
+  // Ten turns, 1.05 in all, plus the one that the seam climbs.
+  expect(max[1] - min[1]).toBeCloseTo(1.05 + 0.105)
+  expect(min[0] + max[0]).toBeCloseTo(0, 1)
 })

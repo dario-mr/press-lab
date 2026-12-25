@@ -4,7 +4,7 @@ import type { WorkpieceId } from '../objects/workpieceDefinitions'
 
 // Intensities are normalised to 0..1 so the audio layer never needs solver units.
 export interface SoundEvent {
-  kind: 'coin' | 'place' | 'scatter' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring'
+  kind: 'coin' | 'place' | 'scatter' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring' | 'swallow'
   material: WorkpieceId
   intensity: number
   fragment?: boolean

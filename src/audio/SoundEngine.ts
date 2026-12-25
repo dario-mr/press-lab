@@ -45,7 +45,6 @@ export class SoundEngine {
   private context?: AudioContext
   private output?: GainNode
   private machine?: PannerNode
-  private noise?: AudioBuffer
   private hydraulics?: { rumble: Band; whine: Band; hiss: Band }
   private readonly samples = new Map<string, { buffer: AudioBuffer; offset: number }[]>()
   private motor?: { source: AudioBufferSourceNode; gain: GainNode }
@@ -72,42 +71,28 @@ export class SoundEngine {
     if (this.context?.state === 'running') void this.context.suspend()
   }
 
-  /** A rising rush of air over `seconds`, ending in a suction pop as the last piece goes in. */
+  /** A vacuum truck spins up, pulls, and dies away as the hose lifts out, all within `seconds`. */
   vacuum(seconds: number, position: Vector) {
     this.unlock()
-    const { context, noise, output } = this
-    if (!context || !noise) return
-    const now = context.currentTime
+    const [clip] = this.samples.get('vacuum') ?? []
+    if (!this.context || !clip) return
+    const now = this.context.currentTime
     const end = now + seconds
-    const space = spatial(context, position)
-    space.connect(output!)
-
-    const air = new AudioBufferSourceNode(context, { buffer: noise, loop: true })
-    const filter = new BiquadFilterNode(context, { type: 'bandpass', Q: 1.4 })
-    filter.frequency.setValueAtTime(250, now)
-    filter.frequency.exponentialRampToValueAtTime(1800, end - 0.35)
-    filter.frequency.exponentialRampToValueAtTime(200, end)
-    const rush = new GainNode(context, { gain: 0 })
-    rush.gain.setValueAtTime(0, now)
-    rush.gain.linearRampToValueAtTime(0.35, now + 0.3)
-    rush.gain.linearRampToValueAtTime(0.6, end - 0.35)
-    rush.gain.linearRampToValueAtTime(0, end)
-    air.connect(filter).connect(rush).connect(space)
-
-    air.onended = () => space.disconnect()
-    air.start(now)
-    air.stop(end)
-
-    // The pop of the last piece going in, on its own panner so a longer clip is not cut off.
-    const [clip] = this.samples.get('vacuum-pop') ?? []
-    if (!clip) return
-    const mouth = spatial(context, position)
-    mouth.connect(output!)
-    const pop = new AudioBufferSourceNode(context, { buffer: clip.buffer })
-    pop.playbackRate.value = 0.4 // deeper than recorded
-    pop.connect(new GainNode(context, { gain: 1.2 })).connect(mouth)
-    pop.onended = () => mouth.disconnect()
-    pop.start(end - 0.35, clip.offset)
+    const space = spatial(this.context, position)
+    const gain = new GainNode(this.context, { gain: 0 })
+    gain.gain.setValueAtTime(0, now)
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.3)
+    gain.gain.setValueAtTime(0.18, end - 0.45)
+    gain.gain.linearRampToValueAtTime(0, end)
+    const source = new AudioBufferSourceNode(this.context, { buffer: clip.buffer, playbackRate: 0.6 })
+    source.playbackRate.setValueAtTime(0.6, now)
+    source.playbackRate.linearRampToValueAtTime(1, now + 0.4)
+    source.playbackRate.setValueAtTime(1, end - 0.45)
+    source.playbackRate.linearRampToValueAtTime(0.5, end)
+    source.connect(gain).connect(space).connect(this.output!)
+    source.onended = () => space.disconnect()
+    source.start(now, clip.offset)
+    source.stop(end)
   }
 
   private build(context: AudioContext) {
@@ -159,7 +144,6 @@ export class SoundEngine {
     const noise = context.createBuffer(1, context.sampleRate, context.sampleRate)
     const samples = noise.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
-    this.noise = noise
     const source = new AudioBufferSourceNode(context, { buffer: noise, loop: true })
     const band = (type: BiquadFilterType, frequency: number, Q: number): Band => {
       const filter = new BiquadFilterNode(context, { type, frequency, Q })
