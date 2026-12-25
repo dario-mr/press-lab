@@ -461,8 +461,10 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
 
   const particleRadius = base.material.particleRadius * factor
   if (base.representation === 'volumetric') {
+    // The full press load slips through a Shiba below its default size unless the solver works harder.
+    const solverPasses = base.id === 'shiba' && factor < 0.75 ? 10 : base.material.solverPasses
     return {
-      ...base, ...metadata, material: { ...base.material, particleRadius },
+      ...base, ...metadata, material: { ...base.material, particleRadius, solverPasses },
       geometry: {
         ...base.geometry,
         ...(base.geometry.shape === 'sphere' ? { radius: base.geometry.radius * factor } : {}),

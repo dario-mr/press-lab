@@ -1,6 +1,6 @@
 # Catalogue remaster tracker
 
-**Next — Laptop.** Review the crush below, then commit it. Follow the [remaster workflow](remastering-objects.md).
+**Next — Spring.** Audit it and prepare a model review. Follow the [remaster workflow](remastering-objects.md).
 
 The queue covers 17 of 24 catalogue objects. The seven newer examples are poker chips, piggy bank, geode, nesting dolls, magnetic balls, disco ball and ice cube. See the [new object tracker](crushable-objects.md) for their sources. The priorities and proposed checks below are starting points for the audit.
 
@@ -22,7 +22,7 @@ Update the active row from **Queued** to **Auditing**, **Model review**, **Integ
 | 12 | Clay brick `brick` | Committed | Open cores and rigid fragments | Compare fired clay, chipped edges and gritty fracture faces. |
 | 13 | Concrete block `concrete` | Committed | Open cores and rough aggregate | Match aggregate scale across outer walls, cores and freshly broken faces. |
 | 14 | Ceramic tile `tile` | Committed | Thin plate snaps into shards | Check the glaze boundary and exposed backing on small shards. |
-| 15 | Rubber Shiba `shiba` | Queued | Springy recovery | Check the sculpt, surface finish and facial detail at maximum squash. |
+| 15 | Rubber Shiba `shiba` | Committed | Springy recovery | Check the sculpt, surface finish and facial detail at maximum squash. |
 | 16 | Spring `spring` | Queued | Stores energy and rebounds | Inspect metal highlights, coil contact and clipping through release. |
 | 17 | Rubber sphere `ball` | Committed | Returns to a sphere | Check subtle surface texture, contact patch and stretch during recovery. |
 
@@ -371,3 +371,20 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 - **Cost.** 1440 × 940 at device scale 1, in the dev server. The longest frame gap while clearing a brick or a crushed bottle is 16.8 ms, as before.
 - **Limitations.** Undoing during the clean-up brings the objects back at once, but the sound still plays to its end, under 2 s, as the old one did.
 - **Export.** Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/vacuum.py -- --export`. Leave out `-- --export` for the study renders.
+
+### 2026-12-25 — Rubber Shiba (`shiba`) · Crush review
+
+**Integrated and committed in `7189855`. The chin and small-size fixes below came after it.** Baseline `c94b641`. Open `.previews/shiba/comparison.png` for matched game views, before on top, and `game/film-before-flat.webm` and `game/film-after-flat.webm` for half-speed crushes with sound. The films predate the two fixes.
+
+- **Why.** The coat was pale, the highlights washed out the cream bib, and the ankles looked thin.
+- **Source.** [Shiba Inu Dog by Ida Faber](https://sketchfab.com/3d-models/shiba-inu-dog-80419f7e64e24afe97e0931b6aeee612), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [original geometry and paint](../scripts/preview/shiba-source.glb) stay in the repository, and the exported model carries the credit.
+- **Reference.** The [breed reference](https://www.akc.org/dog-breeds/shiba-inu/) guides the upright ears, cream cheeks and curled tail. No press footage was found.
+- **Model.** The [generator](../scripts/preview/shiba.py) smooths the sculpt, broadens the face, nose and paws, defines the toes, adds whisker marks and repaints the coat in darker red and ivory with a fine rubber grain. The [model](../src/assets/models/shiba.glb) has 11,482 triangles, from 8,630, and takes 0.96 MB, from 1.30 MB. The proposed collar was left out. The loader code for the old material format is gone.
+- **Chin.** The source has a faint orange patch under the chin. The new colours made it vivid, and it showed whenever the cone tipped the dog over. The generator now covers it.
+- **Small sizes.** Below about 0.7 times size the dog slipped through the flat plate and ended up on top of it. The fault predates the remaster. The solver stopped short of settling, as it did for the ball. Dogs [below the default 0.75](../src/objects/workpieceDefinitions.ts) now get 10 extra solver passes.
+- **Unchanged.** The default size, its physics and all sounds. Under the flat head it goes from 0.94 to 0.20 high and back.
+- **Checked in game.** All four heads at the default size, off-centre cylinder and cone, 1.35 times flat and wedge, undo, and after the fix 0.5 and 0.65 times flat and 0.65 times wedge. In simulation, 0.5 to 0.7 times size stays under the flat plate at 3,000 N and top speed, centred and off centre. Saving a squashed dog was not checked, and the sounds were not listened to.
+- **Tests.** A new [physics test](../tests/cataloguePhysics.test.ts) presses dogs at 0.5 and 0.65 times size at full force and speed, and fails without the extra passes. All 432 unit and 23 browser tests pass, the browser ones with two workers.
+- **Cost.** 1440 × 940 at device scale 1, two runs each, in the dev server, before the two fixes. The 95th percentile frame through a stroke is 16.8 ms for one dog and 50 ms for three, the same as the old model. The extra passes add about 17% to a tick, measured at the default size, and apply to small dogs only.
+- **Limitations.** The plate hides most of the face at full stroke. Narrow heads can tip the dog over, and it does not get up again. Off centre, the cone can push it off the bed.
+- **Export.** Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/shiba.py -- --export`, then `pnpm bake`. For the study renders, run `node scripts/preview/shiba_flat.mjs` first and leave out `-- --export`. Set `VIEWS` to render a subset, including `mid` and `flat` for the squashed poses.

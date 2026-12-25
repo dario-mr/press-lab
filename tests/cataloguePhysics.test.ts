@@ -7,7 +7,7 @@ import { measureShell } from '../scripts/shell-diagnostics.mjs'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { bottleSegments, springCage, springCageVertices } from '../src/objects/catalogueGeometry'
-import { workpieceCatalogue, workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
+import { scaledWorkpiece, workpieceCatalogue, workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
 import { boundsFor } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { pressSettings } from '../src/simulation/PressController'
@@ -593,6 +593,20 @@ it('squashes the rubber Shiba and recovers its shape after a manual stroke', () 
   }
   expect(maxChange).toBeLessThan(0.02)
 }, 30_000)
+
+it.each([0.5, 0.65])('keeps a Shiba at %s times size under the flat plate at full force', scale => {
+  simulation.setSpeed(pressSettings.speed.max)
+  simulation.setMaxForce(pressSettings.force.max)
+  const { position, orientation } = scaledWorkpiece(workpieceDefinitions.shiba, scale).defaultPose
+  simulation.loadSharedScene({ ...simulation.shareScene(), pieces: [{ id: 'shiba', scale, pose: { position, orientation } }] })
+  const toy = simulation.workpiece!
+  for (let tick = 0; tick < 60; tick++) simulation.advance(fixedStep)
+  const height = toy.height!
+  simulation.move('lower')
+  for (let tick = 0; tick < 500; tick++) simulation.advance(fixedStep)
+  expect(toy.height!).toBeLessThan(height * 0.3)
+  expect(toy.surface!.maxY).toBeLessThan(simulation.press.gap + 0.05)
+})
 
 it.each(['egg', 'bulb', 'apple', 'mug', 'laptop', 'concrete'] as const)(
   'builds valid collision hulls for %s under compression', id => {

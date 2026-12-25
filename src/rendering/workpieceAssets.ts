@@ -192,33 +192,11 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
   return { geometry, materials, size }
 }
 
-function createLoader() {
-  const loader = new GLTFLoader()
-  // The Shiba uses Sketchfab's legacy diffuse/gloss material, which three.js no longer reads.
-  // Keep its diffuse image and represent the finish with the metallic-roughness model.
-  loader.register((parser) => ({
-    name: 'KHR_materials_pbrSpecularGlossiness',
-    async beforeRoot() {
-      for (const material of parser.json.materials ?? []) {
-        const legacy = material.extensions?.KHR_materials_pbrSpecularGlossiness
-        if (!legacy) continue
-        material.pbrMetallicRoughness = {
-          baseColorFactor: legacy.diffuseFactor,
-          baseColorTexture: legacy.diffuseTexture,
-          metallicFactor: 0,
-          roughnessFactor: 0.4,
-        }
-      }
-    },
-  }))
-  return loader
-}
-
 export function loadWorkpieceAsset(id: string) {
   let pending = loading.get(id)
   if (!pending) {
     pending = Promise.all([
-      loadAsset(createLoader(), sources[id]),
+      loadAsset(new GLTFLoader(), sources[id]),
       id === 'geode' && Promise.all([rockColorUrl, rockNormalUrl].map(url =>
         new TextureLoader().loadAsync(url))).then(([color, normal]) => {
         color.colorSpace = SRGBColorSpace
