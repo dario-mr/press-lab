@@ -37,7 +37,7 @@ it('replaces the flat plate and its carriage with each head on the end of the ra
     plate = sim.press.headCollider!.parent()!
     const { gap, head: fitted } = sim.snapshot()
     expect(fitted).toBe(head)
-    expect(plate.numColliders()).toBe(2)
+    expect(plate.numColliders()).toBe(3)
     // An open press stays open: the ram keeps its place, so a longer head opens its tip lower.
     expect(gap).toBeCloseTo(flatGap - pressHeads[head].depth, 3)
     expect(underside(0)).toBeCloseTo(gap, 2)
@@ -128,13 +128,26 @@ it('refuses a head that even fully open would sit inside an object', () => {
   expect(sim.press.head).toBe('flat')
 })
 
+it('makes the ram above a head solid only while a spring is in the scene', () => {
+  sim.setHead('point')
+  for (const [id, solid] of [['brick', false], ['spring', true]] as const) {
+    const draft = sim.beginCataloguePlacement(id)!
+    sim.applyPlacement(draft, sim.alignDraft(draft, { ...draft.initialPose, position: { x: 3, y: 0, z: 0 } }))
+    run(1)
+    expect(sim.press.ramCollider!.isEnabled()).toBe(solid)
+  }
+  sim.travelHistory('undo')
+  run(1)
+  expect(sim.press.ramCollider!.isEnabled()).toBe(false)
+})
+
 it('restores the head with undo and saved scenes', () => {
   sim.setHead('wedge')
   const scene = sim.saveScene()
   sim.setHead('cylinder')
   sim.travelHistory('undo')
   expect(sim.press.head).toBe('wedge')
-  expect(sim.press.headCollider!.parent()!.numColliders()).toBe(2)
+  expect(sim.press.headCollider!.parent()!.numColliders()).toBe(3)
   expect(underside(0)).toBeCloseTo(sim.snapshot().gap, 2)
 
   sim.setHead('flat')

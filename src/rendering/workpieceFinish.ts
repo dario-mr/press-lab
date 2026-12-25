@@ -78,13 +78,6 @@ const finishes: Record<string, string> = {
     float spots = smoothstep(0.81, 0.96, grain(p * 66.) + 0.08 * pores);
     return vec4(0.82 + 0.18 * grain(p * 5.) + 0.06 * pores - 0.68 * spots, 0.00017 * pores, 0.04 * pores, 0.);
   `,
-  spring: /* glsl */ `
-    float brush = grain(vec3(p.x * 46.0, p.y * 340.0, p.z * 46.0));
-    float temper = grain(p * 15.0);
-    float ground = band(p.y, 0.025) + band(p.y - 1.0, 0.025);
-    return vec4(0.68 + 0.26 * brush + 0.17 * temper + 0.2 * ground,
-      0.00032 * brush, 0.20 * ground + 0.08 * brush, 0.0);
-  `,
   // Broken faces: fine mineral grit sampled in scene units, continuous across pieces.
   fracture: /* glsl */ `
     vec3 q = p * finishDimensions * 42.0;

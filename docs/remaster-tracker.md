@@ -1,6 +1,6 @@
 # Catalogue remaster tracker
 
-**Next — Spring.** Audit it and prepare a model review. Follow the [remaster workflow](remastering-objects.md).
+**Next — nothing queued.** All 17 are committed. To revisit one, follow the [remaster workflow](remastering-objects.md).
 
 The queue covers 17 of 24 catalogue objects. The seven newer examples are poker chips, piggy bank, geode, nesting dolls, magnetic balls, disco ball and ice cube. See the [new object tracker](crushable-objects.md) for their sources. The priorities and proposed checks below are starting points for the audit.
 
@@ -23,7 +23,7 @@ Update the active row from **Queued** to **Auditing**, **Model review**, **Integ
 | 13 | Concrete block `concrete` | Committed | Open cores and rough aggregate | Match aggregate scale across outer walls, cores and freshly broken faces. |
 | 14 | Ceramic tile `tile` | Committed | Thin plate snaps into shards | Check the glaze boundary and exposed backing on small shards. |
 | 15 | Rubber Shiba `shiba` | Committed | Springy recovery | Check the sculpt, surface finish and facial detail at maximum squash. |
-| 16 | Spring `spring` | Queued | Stores energy and rebounds | Inspect metal highlights, coil contact and clipping through release. |
+| 16 | Spring `spring` | Committed | Stores energy and rebounds | Inspect metal highlights, coil contact and clipping through release. |
 | 17 | Rubber sphere `ball` | Committed | Returns to a sphere | Check subtle surface texture, contact patch and stretch during recovery. |
 
 ## Review notes
@@ -388,6 +388,41 @@ The slender bottle sagged with no press load: 2.4% of its height while standing 
 - **Cost.** 1440 × 940 at device scale 1, two runs each, in the dev server, before the two fixes. The 95th percentile frame through a stroke is 16.8 ms for one dog and 50 ms for three, the same as the old model. The extra passes add about 17% to a tick, measured at the default size, and apply to small dogs only.
 - **Limitations.** The plate hides most of the face at full stroke. Narrow heads can tip the dog over, and it does not get up again. Off centre, the cone can push it off the bed.
 - **Export.** Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/shiba.py -- --export`, then `pnpm bake`. For the study renders, run `node scripts/preview/shiba_flat.mjs` first and leave out `-- --export`. Set `VIEWS` to render a subset, including `mid` and `flat` for the squashed poses.
+
+### 2026-12-25 — Spring (`spring`) · Model review
+
+**Approved in orange.** Baseline `fc4339f`. Open `.previews/spring/review.png` for the game beside the proposal, `details.png` for close-ups and the other heads, and `colours.png` for the paint options. No runtime changes.
+
+- **Baseline.** Default size, at the exact centre of the bed through a share link. Chromium Metal at 1440 × 940 and device scale 1.5, 0.60 m/s, 2,500 N, 1×. In `.previews/`, run `node springServe.mjs <repository root> 5251 node springShots.mjs now <head>`. The links come from `node .previews/springLinks.mjs now`.
+- **Audit.** A thin silver wire that washes out against the bright bed. The game simulates an [invisible solid cylinder](../src/objects/catalogueGeometry.ts) and draws the wire on its wall. Lowered by hand, the plate squashes it from 0.61 to 0.11 high, although four turns of wire need about 0.23, so the turns pass through each other. The wedge tangles it, the cone knocks it over and it ends on its side after the cylinder. Nothing in the present model or physics is worth keeping.
+- **References.** Two photographs, viewed and measured but not copied: painted [truck springs](https://commons.wikimedia.org/wiki/File:Compression_springs_for_trucks.jpg) and a [locomotive spring](https://commons.wikimedia.org/wiki/File:Coil_spring_of_a_steam_locomotive.jpg). Wire thickness is about 0.12 and 0.21 of the outer diameter. The red truck spring's end turn is about 0.74 as wide as its body. Today's spring has 0.10, the proposal 0.16 with an end turn of 0.67. No press footage was found.
+- **Proposal.** A powder-coated suspension spring: thick wire, five and a quarter turns, a level foot and a narrow "pigtail" crown that nests inside the turn below. Worn steel shows on the crown, foot, sheared ends and a few chips. The part number, PRESS LAB PL-55, is invented. Base size 0.66 × 1.10 from 0.59 × 0.82, still shown at the catalogue's 0.75 scale. Orange is the suggested paint, because the can, ball and apple are red and the bottle and tile beside it are blue.
+- **Simulated.** The wire itself, as 64 points with real thickness that touch each other, the heads and the bed. The hollow middle is real, which is why the crown is narrow: a centred cylinder or cone would otherwise drop through untouched. Results from the [trial](../scripts/preview/spring_poses.mjs), at the default size:
+  - *Flat.* 0.83 high goes to 0.67 at 1,000 N and 0.37 at 2,500 N, where the turns close and stop the plate. It is back to 97% in 88 ticks and settles at 0.82.
+  - *Cylinder.* Drives the crown down through the coil. At the one speed tried here the crown stayed hooked and the spring stood 0.69 high. At other speeds it often ends on its side.
+  - *Wedge and cone.* The wedge folds the crown. The cone pushes in to the bottom of its stroke. Both let the spring recover to 0.82.
+  - *Off centre by 0.15.* The flat plate, cylinder and cone leave it on the bed. The wedge pushes it 0.43 aside.
+- **Approximated.** The heads cut into the wire by up to 0.009 (flat), 0.015 (cylinder) and 0.029 (wedge), against a wire 0.079 thick. The wire bends but never yields, so only the hooked crown is lasting.
+- **Studio source.** Run `node scripts/preview/spring_poses.mjs`, then `SAMPLES=22 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/spring.py` from the repository root. Set `VIEWS` to render a subset and `PAINT` for another colour. The [generator](../scripts/preview/spring.py), [shader](../scripts/preview/spring.osl) and trial are original, with no external media.
+- **Acceptance after approval.** At normal zoom the coil reads as painted steel and the print is legible. Turns close and stop the plate without passing through each other, in manual strokes and in the automatic cycle. All heads, off-centre strokes, resizing, stacking a tile on top, dragging, saving and replay hold up. The simulation keeps full speed with three springs. The trial takes about 1 ms a tick for one.
+- **Integration.** Replace the solid cylinder, its cage and the drawn wire with the coil body. Export and bind the model, bake the paint, and check the present sound against the closing turns. Remove the old finish, geometry and tests, then rebuild the thumbnail.
+
+### 2026-12-25 — Spring (`spring`) · Crush review
+
+**Integrated after model approval. Accepted on 2026-12-25.** Baseline `fc4339f`. Open `.previews/spring/comparison.png` for matched game views, before on the left.
+
+- **Model.** The [generator](../scripts/preview/spring.py) bakes the coat from a fine coil onto a light one. The [model](../src/assets/models/spring.glb) has 16,464 triangles and takes 0.59 MB. Each vertex knows its place along the wire, so the [drawn coil](../src/rendering/workpieceModels.ts) follows the simulated one without thinning. The orange is deeper than in the studio, because the workshop lamps wash it out. On screen it measures within a few steps of the approved render.
+- **Crown.** 0.55 of a turn is level, from 0.66, and it is drawn in by one wire, from 1.03. The approved length left the crown's end caught under the next turn after a flat press.
+- **Physics.** The game now simulates the [wire itself](../src/objects/workpiecePhysics.ts). The invisible cylinder, its cage and the old finish are gone. Large and small springs give by the same share of their travel, except that springs below 0.75 times size keep more weight, or they squash through themselves.
+- **Ram.** Only the head used to be solid. The crown could slip over the cone's shoulder and hang from its back as the press rose. The [ram above the head](../src/simulation/PressController.ts) is now solid while a spring is in the scene. Other objects meet it only when they share the bed with one.
+- **Rest.** At larger sizes a caught crown kept the scene awake for over a minute, so a replay would not have ended. Springs now follow the [bottle's rule](../src/simulation/DebrisMonitor.ts): still for half a second counts as at rest.
+- **Strokes.** 216 in simulation at the default size: 1,000, 2,500 and 3,000 N, three speeds, three offsets up to 0.055, short and long holds. Standing and recovered afterwards: flat 54 of 54, cone 54, wedge 48, cylinder 36. At 1,000 N none fell. The flat plate takes it from 0.82 to 0.39 high at 2,500 N.
+- **Checked.** In the running game: all four heads, 0.5 and 1.5 times size, three springs and a tile on top. In simulation: a brick on top, undo, sharing, saving and loading, and replay under every head, which repeats the stroke exactly.
+- **Sound.** One cartoon boing used to serve for placing, landing and pressing. It is gone. Pressing uses the CC0 [bed creaking](https://freesound.org/s/118605/), bed springs recorded from under the bed. It plays one of three squeezes, sped up 1.6 to 1.85 times to suit a much smaller coil, and lasts about as long as the coil keeps moving at normal speed. Placing and landing play one of three thuds from the same recording, mixed with the ring of the CC0 [Large spring](https://bigsoundbank.com/large-spring-s0206.html) being struck. The ring is sped up 3.4 to 3.9 times and its low hum is filtered out. Earlier versions were rejected: the big spring at its own speed sounded too deep, a single metal clank too clangy, and the thud alone was only a thump. [Nothing still falling](../src/simulation/soundEvents.ts) can play the squeeze: 101 drops gave none. The low rumble near the bottom of a stroke is the press straining, as with the ball. Levels were measured from the running game. To cut the clips again, put both downloads in `.previews/springSound/source/` and run `sh .previews/springSound/cut.sh`.
+- **Tests.** New [physics tests](../tests/cataloguePhysics.test.ts) check that the turns never pass through each other at two sizes, that the narrow heads leave the spring standing on the bed, and that it comes to rest. Others cover the [drawn coil](../tests/workpieceVisual.test.ts) and the [solid ram](../tests/pressHeads.test.ts). A [sound test](../tests/soundEvents.test.ts) covers which recording plays when. All 443 unit and 23 browser tests pass.
+- **Cost.** The 95th percentile tick through a stroke is 2.2 ms for one spring, from 2.3, and 3.7 ms for three, from 7.1.
+- **Limitations.** The cylinder is narrower than the coil, so a hard or long press can drive the crown inside and tip the spring over or leave the crown hooked. From about 1.5 times size, the cone and cylinder pass down the middle without pressing.
+- **Export.** Run `node scripts/preview/spring_poses.mjs`, then `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/preview/spring.py -- --export`, then `pnpm bake`.
 
 ### 2026-12-25 — Plastic bottle · Neck stiffness
 

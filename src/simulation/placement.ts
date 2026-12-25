@@ -25,6 +25,11 @@ export function rigidOutline(definition: Extract<WorkpieceDefinition, { represen
   return points
 }
 
+/** How far a soft body's contact reaches beyond its points. */
+export function contactSkin(definition: WorkpieceDefinition) {
+  return definition.representation === 'rigid' ? 0 : definition.material.particleRadius
+}
+
 export function occupiedBounds(workpiece: WorkpieceInstance) {
   const box = new Box3()
   if (workpiece.fragments) {
@@ -71,7 +76,7 @@ export function findPlacement(
   const maxZ = 1 - halfDepth
   const occupied = new Map<number, Box3>()
   for (const [id, workpiece] of workpieces) {
-    const box = occupiedBounds(workpiece)
+    const box = occupiedBounds(workpiece).expandByScalar(contactSkin(workpiece.definition))
     if (!box.isEmpty()) occupied.set(id, box)
   }
   const candidate = new Box3()

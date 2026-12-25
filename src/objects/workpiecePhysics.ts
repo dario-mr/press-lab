@@ -1,6 +1,6 @@
 import {
   ColliderDesc, RigidBodyDesc, SoftBodyCellModel, SoftBodyDesc, SoftBodyMaterial,
-  type Collider, type RigidBody, type SoftBody, type World,
+  type Collider, type RigidBody, type SoftBody, type SpringCoefficients, type World,
 } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -140,6 +140,35 @@ function shellBody(
   return descriptor
 }
 
+function wireBody(definition: Extract<WorkpieceDefinition, { representation: 'wire' }>, pose: WorkpiecePose) {
+  const vertices = definition.geometry()
+  const count = vertices.length / 3
+  const config = definition.material
+  const edges: number[] = []
+  const softness: SpringCoefficients[] = []
+  for (const { reaches, frequency, dampingRatio } of config.ties) {
+    for (const reach of reaches) {
+      for (let i = 0; i + reach < count; i++) {
+        edges.push(i, i + reach)
+        softness.push({ naturalFrequency: frequency, dampingRatio })
+      }
+    }
+  }
+  orientVertices(vertices, pose.orientation)
+  return new SoftBodyDesc(vertices)
+    .setEdges(edges)
+    .setEdgeSoftness(softness.map((_, i) => i), softness)
+    .setWire(Array.from({ length: count - 1 }, (_, i) => [i, i + 1]).flat())
+    .setSelfContacts(true)
+    .setMass(definition.mass)
+    .setParticleRadius(config.particleRadius)
+    .setSurfaceCollider(ColliderDesc.ball(config.particleRadius).setFriction(config.friction))
+    .setLinearDamping(config.linearDamping)
+    .setAdditionalPgsIterations(config.solverPasses)
+    .setCanSleep(true)
+    .setTranslation(pose.position)
+}
+
 function surfaceMeshIndex(body: SoftBody) {
   for (let i = 0; i < body.numMeshes(); i++) {
     if (body.isMeshSkinned(i)) return i
@@ -172,8 +201,8 @@ export function createWorkpiecePhysics(world: World, definition: WorkpieceDefini
     }
   }
 
-  const descriptor = definition.representation === 'volumetric'
-    ? volumetricBody(definition, pose)
+  const descriptor = definition.representation === 'volumetric' ? volumetricBody(definition, pose)
+    : definition.representation === 'wire' ? wireBody(definition, pose)
     : shellBody(definition, pose)
   const body = world.createSoftBody(descriptor)
   try {

@@ -1,7 +1,7 @@
 import { foldDamage } from '../objects/foldDamage'
 import { Box3, type BufferGeometry, Matrix4, Quaternion, Triangle, Vector3, Vector4 } from 'three'
 import { findSeams, joinSeams } from './seams'
-import { bottleSegments } from '../objects/catalogueGeometry'
+import { bottleSegments, springTurnPoints } from '../objects/catalogueGeometry'
 
 export interface BottleCapRange {
   readonly start: number
@@ -307,6 +307,85 @@ export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, radi
       position.needsUpdate = true
       geometry.computeVertexNormals()
       joinSeams(geometry, seams)
+      geometry.boundingBox = geometry.boundingSphere = null
+    },
+  }
+}
+
+/**
+ * Carries a coiled wire along its simulated centreline. The model's `_turn` attribute places each
+ * vertex along the wire, and the middle of the surrounding turn tells which side of it faces in.
+ */
+export function bindWire(geometry: BufferGeometry, rest: Float32Array) {
+  const { position, normal, _turn: turn } = geometry.attributes
+  const last = rest.length / 3 - 1
+  const rings = new Map<number, Matrix4>()
+  for (let i = 0; i < turn.count; i++) rings.set(turn.getX(i), new Matrix4())
+  const [a, b, c, d, point, tangent, outward, upward] = Array.from({ length: 8 }, () => new Vector3())
+  const sums = new Float64Array(rest.length)
+
+  function read(points: Float32Array, i: number, target: Vector3) {
+    if (i < 0) return target.fromArray(points, 0).multiplyScalar(2).sub(point.fromArray(points, 3))
+    if (i > last) return target.fromArray(points, last * 3).multiplyScalar(2).sub(point.fromArray(points, last * 3 - 3))
+    return target.fromArray(points, i * 3)
+  }
+
+  /** Points summed along the wire, up to `at`. */
+  function sum(at: number, axis: number) {
+    const i = Math.min(last - 1, Math.floor(at))
+    return sums[i * 3 + axis] + (at - i) * (sums[i * 3 + 3 + axis] - sums[i * 3 + axis])
+  }
+
+  function follow(points: Float32Array) {
+    for (let i = 3; i < points.length; i++) sums[i] = sums[i - 3] + (points[i] + points[i - 3]) / 2
+    for (const [turns, frame] of rings) {
+      // A Catmull-Rom curve through the points.
+      const at = Math.min(last, turns * springTurnPoints)
+      const i = Math.min(last - 1, Math.floor(at))
+      const u = at - i
+      read(points, i - 1, a)
+      read(points, i, b)
+      read(points, i + 1, c)
+      read(points, i + 2, d)
+      const start = Math.min(last - springTurnPoints, Math.max(0, at - springTurnPoints / 2))
+      for (let axis = 0; axis < 3; axis++) {
+        const [p, q, r, s] = [a, b, c, d].map(v => v.getComponent(axis))
+        const [x, y, z] = [r - p, 2 * p - 5 * q + 4 * r - s, 3 * (q - r) + s - p]
+        const value = q + u * (x + u * (y + u * z)) / 2
+        point.setComponent(axis, value)
+        tangent.setComponent(axis, x + u * (2 * y + 3 * u * z))
+        outward.setComponent(axis, value - (sum(start + springTurnPoints, axis) - sum(start, axis)) / springTurnPoints)
+      }
+      tangent.normalize()
+      outward.addScaledVector(tangent, -outward.dot(tangent)).normalize()
+      upward.crossVectors(tangent, outward)
+      frame.makeBasis(outward, upward, tangent).setPosition(point)
+    }
+  }
+
+  follow(rest)
+  const frames: Matrix4[] = []
+  const offsets = new Float32Array(position.count * 3)
+  const directions = new Float32Array(position.count * 3)
+  const inverse = new Matrix4()
+  for (let i = 0; i < position.count; i++) {
+    frames.push(rings.get(turn.getX(i))!)
+    inverse.copy(frames[i]).invert()
+    point.fromBufferAttribute(position, i).applyMatrix4(inverse).toArray(offsets, i * 3)
+    point.fromBufferAttribute(normal, i).transformDirection(inverse).toArray(directions, i * 3)
+  }
+
+  return {
+    geometry,
+    update(points: Float32Array) {
+      follow(points)
+      for (const [i, frame] of frames.entries()) {
+        point.fromArray(offsets, i * 3).applyMatrix4(frame)
+        position.setXYZ(i, point.x, point.y, point.z)
+        point.fromArray(directions, i * 3).transformDirection(frame)
+        normal.setXYZ(i, point.x, point.y, point.z)
+      }
+      position.needsUpdate = normal.needsUpdate = true
       geometry.boundingBox = geometry.boundingSphere = null
     },
   }

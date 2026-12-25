@@ -187,11 +187,26 @@ it.each(['ball', 'spring'] as const)('distinguishes placing a %s from its landin
   simulation.applyPlacement(draft, { ...draft.initialPose, position: { x: 3, y: 2, z: 0 } })
   run(55)
   expect(heard).toEqual([expect.objectContaining({ kind: 'place', material })])
-  run(95)
+  run(115)
   expect(heard.map(event => event.kind)).toEqual(['place', 'impact', 'impact'])
   const impacts = heard.filter(event => event.kind === 'impact')
   expect(impacts.map(event => event.material)).toEqual([material, material])
   expect(impacts[1].intensity).toBeLessThan(impacts[0].intensity)
+})
+
+// From these heights the second bounce squashes the coil just before its landing is noticed.
+it.each([3.3, 3.8])('never creaks a spring dropped from %s', async (y) => {
+  const draft = simulation.beginCataloguePlacement('spring')!
+  simulation.applyPlacement(draft, { ...draft.initialPose, position: { x: 2.4, y, z: 0 } })
+  run(300)
+  expect(heard.filter(event => event.kind === 'impact').length).toBeGreaterThan(1)
+  expect(heard.filter(event => event.kind === 'spring')).toEqual([])
+})
+
+it('creaks a spring only while it is pressed, and thuds it on contact', async () => {
+  const { shotsFor } = await import('../src/audio/soundPalette')
+  const groups = (['spring', 'place', 'impact'] as const).map(kind => shotsFor({ kind, material: 'spring', intensity: 1 }).map(shot => shot.group))
+  expect(groups).toEqual([['spring-squeeze'], ['spring-land'], ['spring-land']])
 })
 
 it('uses wood samples for placing, breaking and scattering crate boards', async () => {

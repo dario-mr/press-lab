@@ -1,6 +1,6 @@
 import RAPIER, { type Collider, type RigidBody } from '@dimforge/rapier3d-compat'
 import { createFixtureBody, fixtureFloor, type BedFixture } from './bedFixtures'
-import { headColliderDesc, pressHeads, type PressHead } from './pressHeads'
+import { headColliderDesc, pressHeads, ramRadius, type PressHead } from './pressHeads'
 import { closedPlateY, defaultForce, openPlateY, plateHalfHeight, type createRig } from './rig.mjs'
 
 export type PressCommand = 'lower' | 'raise' | 'stop'
@@ -13,6 +13,9 @@ export const pressSettings = {
 /** How fast a reset returns the ram, well above any manual speed. */
 const returnSpeed = 3
 
+/** Taller than any coil that fits under the open press. */
+const ramReach = 1.6
+
 export const openGap = openPlateY - plateHalfHeight
 export const closedGap = closedPlateY - plateHalfHeight
 
@@ -22,6 +25,8 @@ export class PressController {
   maxForce = pressSettings.force.initial
   head: PressHead = 'flat'
   headCollider?: Collider
+  /** The ram above a head: solid only for a coil, which can slip past the head and hang from its back. */
+  ramCollider?: Collider
   fixture: BedFixture = 'none'
   fixtureBody?: RigidBody
   private fixtureColliders = new Set<number>()
@@ -58,11 +63,13 @@ export class PressController {
       const collider = plate.collider(i)
       if (collider.handle !== plateCollider.handle) world.removeCollider(collider, false)
     }
-    // A head replaces the flat plate and its carriage; only the head itself is solid.
+    // A head replaces the flat plate and its carriage.
     plateCollider.setEnabled(head === 'flat')
     const desc = headColliderDesc(head)
     this.headCollider = desc && world.createCollider(desc.setDensity(0)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(0), plate)
+    this.ramCollider = desc && world.createCollider(RAPIER.ColliderDesc.cylinder(ramReach / 2, ramRadius)
+      .setTranslation(0, pressHeads[head].depth + plateHalfHeight + ramReach / 2, 0).setDensity(0).setEnabled(false), plate)
     this.head = head
     this.setTravelLimits(this.requestedMinGap, this.upperGap)
   }

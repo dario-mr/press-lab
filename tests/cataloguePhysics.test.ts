@@ -6,9 +6,9 @@ import { Box3, type BufferAttribute, Quaternion, Ray, Vector3 } from 'three'
 import { measureShell } from '../scripts/shell-diagnostics.mjs'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
-import { bottleSegments, springCage, springCageVertices } from '../src/objects/catalogueGeometry'
+import { bottleSegments } from '../src/objects/catalogueGeometry'
 import { scaledWorkpiece, workpieceCatalogue, workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
-import { boundsFor } from '../src/simulation/placementDraft'
+import { boundsFor, keepDraftBottom } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { pressSettings } from '../src/simulation/PressController'
 import { fixedStep, plateHalfHeight } from '../src/simulation/rig.mjs'
@@ -183,7 +183,7 @@ it('transfers platen motion through a tile supported by the spring', () => {
     tileUnderLoad = Math.min(tileUnderLoad, tile.pose!.position.y)
   })
   expect(before).toBeGreaterThan(spring.definition.dimensions.height * 0.8)
-  expect(loaded).toBeLessThan(initial * 0.9)
+  expect(loaded).toBeLessThan(initial - 0.02)
   expect(recovered).toBeGreaterThan(loaded)
   expect(tileUnderLoad).toBeLessThan(tileStart - 0.02)
   expect(boundsFor(tile).min.y).toBeGreaterThan(spring.definition.dimensions.height * 0.7)
@@ -259,39 +259,65 @@ it('lets a crushed can come to rest after the run, even while the press moves', 
   expect(can.awake).toBe(false)
 })
 
-it('compresses and rebounds over consecutive spring cycles, keeping each turn round and in order', () => {
+/** The smallest distance between two turns of the wire, in wire thicknesses. */
+function turnGap({ surface, definition }: WorkpieceInstance) {
+  const { positions } = surface!
+  if (definition.representation !== 'wire') throw new Error('Expected a wire')
+  const a = new Vector3()
+  const b = new Vector3()
+  let gap = Infinity
+  for (let i = 0; i < positions.length; i += 3) {
+    a.fromArray(positions, i)
+    // Neighbours along the wire always touch.
+    for (let j = i + 15; j < positions.length; j += 3) gap = Math.min(gap, a.distanceTo(b.fromArray(positions, j)))
+  }
+  return gap / (2 * definition.material.particleRadius)
+}
+
+it.each([0.5, 0.75])('closes the spring at %fx without its turns passing through each other, then rebounds', (scale) => {
   const spring = place('spring')
-  const { positions, restPositions } = spring.surface!
-  const { rings, levels } = springCage
-  const order = springCageVertices(restPositions)
-  const at = (source: Float32Array, level: number, ring: number) =>
-    new Vector3().fromArray(source, order[level * rings + ring] * 3)
-  const ringCenter = (source: Float32Array, level: number) => {
-    const center = new Vector3()
-    for (let ring = 0; ring < rings; ring++) center.add(at(source, level, ring))
-    return center.divideScalar(rings)
+  if (scale !== 0.75) {
+    const draft = simulation.beginResize(spring.id)!
+    simulation.applyPlacement(draft, keepDraftBottom(draft, draft.initialPose, 0.01, scale / 0.75), scale / 0.75)
+    for (let i = 0; i < 120; i++) simulation.advance(fixedStep)
   }
-  const restRadius = at(restPositions, 0, 0).distanceTo(ringCenter(restPositions, 0))
-  let roundness = 1
-  let evenness = 1
-  let maxCompression = 0
-  const underLoad = () => {
-    const centers = Array.from({ length: levels + 1 }, (_, level) => ringCenter(positions, level))
-    for (const [level, center] of centers.entries()) {
-      for (let ring = 0; ring < rings; ring++) {
-        const radius = at(positions, level, ring).distanceTo(center)
-        roundness = Math.min(roundness, radius / restRadius, restRadius / radius)
-      }
-      const meanGap = (centers[levels].y - centers[0].y) / levels
-      if (level > 0) evenness = Math.min(evenness, (center.y - centers[level - 1].y) / meanGap)
-    }
-    maxCompression = Math.max(maxCompression, 1 - spring.height! / spring.definition.dimensions.height)
+  expect(spring.definition.size!.factor).toBeCloseTo(scale)
+  let gap = Infinity
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const heights = runCycle(spring, () => { gap = Math.min(gap, turnGap(spring)) })
+    expectRebound(heights)
+    expect(heights.loaded).toBeLessThan(heights.initial * 0.5)
   }
-  for (let cycle = 0; cycle < 2; cycle++) expectRebound(runCycle(spring, underLoad))
-  expect(maxCompression).toBeGreaterThan(0.2)
-  expect(roundness).toBeGreaterThan(0.85)
-  // No level collapses onto its neighbor while others stay open.
-  expect(evenness).toBeGreaterThan(0.4)
+  expect(gap).toBeGreaterThan(0.8)
+})
+
+it.each(['cylinder', 'wedge', 'point'] as const)('catches the %s on the spring and leaves it standing', (head) => {
+  simulation.setSpeed(0.6)
+  simulation.setHead(head)
+  const spring = place('spring')
+  const { initial, loaded, recovered } = runCycle(spring)
+  expect(loaded).toBeLessThan(initial * 0.75)
+  expect(recovered).toBeGreaterThan(initial * 0.9)
+  const { min, max } = boundsFor(spring)
+  expect(min.y).toBeGreaterThan(-0.01)
+  // A coil that slipped past the head would be carried up with it.
+  expect(min.y).toBeLessThan(0.02)
+  expect(Math.hypot(min.x + max.x, min.z + max.z) / 2).toBeLessThan(0.2)
+})
+
+it.each(['point', 'cylinder'] as const)('comes to rest at full size after the %s has worked its crown loose', (head) => {
+  simulation.setSpeed(0.6)
+  simulation.setHead(head)
+  const spring = place('spring')
+  const draft = simulation.beginResize(spring.id)!
+  simulation.applyPlacement(draft, keepDraftBottom(draft, draft.initialPose, 0.01, 1 / 0.75), 1 / 0.75)
+  simulation.move('lower')
+  for (let i = 0; i < 480; i++) simulation.advance(fixedStep)
+  simulation.move('raise')
+  for (let i = 0; i < 400; i++) simulation.advance(fixedStep)
+  simulation.move('stop')
+  for (let i = 0; i < 1200 && simulation.running; i++) simulation.advance(fixedStep)
+  expect(simulation.running).toBe(false)
 })
 
 it('ignores a spring parked on the floor when pressing a tile', () => {

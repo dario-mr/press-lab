@@ -63,6 +63,8 @@ export function createRig(minGap = closedPlateY - plateHalfHeight) {
     RAPIER.JointData.prismatic({ x: 0, y: openPlateY, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }),
     ground, plate, true,
   ))
+  // The ram slides through the crossbeam.
+  joint.setContactsEnabled(false)
   joint.setLimits(minGap + plateHalfHeight - openPlateY, 0)
   joint.configureMotorModel(RAPIER.MotorModel.ForceBased)
   joint.setMotorMaxForce(defaultForce)

@@ -69,6 +69,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
   const { world, workpieces, plateCollider, controller } = trial
   const head = controller.headCollider?.handle
   const tool = (handle: number) => handle === plateCollider.handle || handle === head
+  controller.ramCollider?.setEnabled([...workpieces.values()].some(({ definition }) => definition.representation === 'wire'))
   const loads = new Map<number, Load>()
   for (const piece of workpieces.values()) {
     const collider = piece.loadCollider

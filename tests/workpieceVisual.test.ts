@@ -3,8 +3,9 @@ import { BoxGeometry, Matrix4, SphereGeometry, Triangle, Vector3, BufferGeometry
 import { expect, it } from 'vitest'
 import { detailedSurface } from '../src/rendering/deformableDetail'
 import { fragmentDisplayGeometry } from '../src/rendering/fragmentGeometry'
-import { bindRubberToy, bindSurfaceDetail } from '../src/rendering/workpieceModels'
+import { bindRubberToy, bindSurfaceDetail, bindWire } from '../src/rendering/workpieceModels'
 import { fragmentMaterials } from '../src/rendering/workpieceVisual'
+import { springCoil, springTurnPoints, springWire } from '../src/objects/catalogueGeometry'
 import { fragmentHullScale } from '../src/objects/cuboidFracture'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { createPlacementDraft } from '../src/simulation/placementDraft'
@@ -20,23 +21,30 @@ function transformed(positions: ArrayLike<number>) {
   return result
 }
 
-it('carries the spring geometry with its moving skin', () => {
-  const definition = scaledWorkpiece(workpieceDefinitions.spring, 0.75)
-  const { positions, indices } = createPlacementDraft(definition, definition.defaultPose)
-  const detail = detailedSurface(definition, positions, indices, positions)!
-  try {
-    detail.update(positions)
-    const attribute = detail.geometry.attributes.position
-    expect(attribute.count).toBeGreaterThan(200)
-    const expected = transformed(attribute.array)
-    detail.update(transformed(positions))
-    let maximumError = 0
-    for (let i = 0; i < expected.length; i++) {
-      maximumError = Math.max(maximumError, Math.abs(attribute.array[i] - expected[i]))
-    }
-    expect(maximumError).toBeLessThan(0.00001)
-  } finally {
-    detail.geometry.dispose()
+it('carries the spring model along its wire without thinning it', () => {
+  const rest = Float32Array.from(springCoil())
+  const sides = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
+  const rings = rest.length / 3
+  const position: number[] = []
+  for (let i = 0; i < rings; i++) {
+    for (const side of sides) position.push(...side.map((offset, axis) => rest[i * 3 + axis] + offset * springWire / 2))
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(position, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(Array.from({ length: rings }, () => sides.flat()).flat(), 3))
+  geometry.setAttribute('_turn', new Float32BufferAttribute(
+    Array.from({ length: rings * sides.length }, (_, i) => Math.floor(i / sides.length) / springTurnPoints), 1))
+  const detail = bindWire(geometry, rest)
+  const { array } = geometry.attributes.position
+  detail.update(transformed(rest))
+  const expected = transformed(position)
+  expect(Math.max(...expected.map((value, i) => Math.abs(value - array[i])))).toBeLessThan(0.00001)
+
+  detail.update(rest.map((value, i) => i % 3 === 1 ? value * 0.4 : value))
+  const a = new Vector3()
+  const b = new Vector3()
+  for (let i = 0; i < array.length; i += 6) {
+    expect(a.fromArray(array, i).distanceTo(b.fromArray(array, i + 3))).toBeCloseTo(springWire, 5)
   }
 })
 

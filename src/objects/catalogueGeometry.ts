@@ -1,16 +1,13 @@
-import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry } from 'three'
+import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, MathUtils } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
 export function volumeSurface({ geometry, dimensions }: Extract<WorkpieceDefinition, { representation: 'volumetric' }>) {
   if (geometry.shape === 'shiba') return shibaSurface(dimensions)
-  if (geometry.shape === 'sphere') {
-    const sphere = new IcosahedronGeometry(geometry.radius, geometry.detail)
-    sphere.deleteAttribute('normal')
-    sphere.deleteAttribute('uv')
-    return mergeVertices(sphere)
-  }
-  return springCageSurface(dimensions)
+  const sphere = new IcosahedronGeometry(geometry.radius, geometry.detail)
+  sphere.deleteAttribute('normal')
+  sphere.deleteAttribute('uv')
+  return mergeVertices(sphere)
 }
 
 // Closed cross sections in the GLB's coordinates, from curled tail to nose.
@@ -115,87 +112,31 @@ export function bottleSurface() {
   return { vertices, faces }
 }
 
-const coilRadius = 0.265
-const wireRadius = 0.03
-const coilRise = 0.76
-const turns = 4
-const endTurns = 0.74
-const cageRadius = coilRadius + wireRadius
-export const springCage = Object.freeze({ rings: 16, levels: 8 })
-
-export const springDiameter = 2 * cageRadius
-export const springHeight = coilRise + 2 * wireRadius
+export const springSize = Object.freeze({ width: 0.66, height: 1.1, depth: 0.66 })
+export const springWire = 0.105
+/** Simulated points in a full turn of the coil. */
+export const springTurnPoints = 12
+const springTurns = 5.25
 
 /**
- * The coil's wire centerline at rest, as cage coordinates: `around` in ring segments and `up` in
- * levels, plus the wire radius and the ratio of the coil radius to the cage radius.
+ * The centreline of the spring's wire, from a level foot up an even pitch to a level crown.
+ * The crown is one wire narrower, so its end slides back out of the turn below after a press. Any longer, and it
+ * would rest inside that turn.
  */
-export function springCoil(samplesPerTurn: number) {
-  const { rings, levels } = springCage
-  const samples = Array.from({ length: turns * samplesPerTurn + 1 }, (_, sample) => {
-    const turn = sample / samplesPerTurn
-    // Ground ends give the spring a flat bearing surface at either end.
-    const rise = Math.max(0, Math.min(1, (turn - endTurns) / (turns - 2 * endTurns))) * coilRise
-    return { around: turn % 1 * rings, up: (wireRadius + rise) / springHeight * levels }
-  })
-  return { samples, wireRadius: wireRadius / cageRadius, inset: coilRadius / cageRadius }
-}
-
-/** Finds the simulated wall vertex at each level and ring from rest positions, as the solver renumbers them. */
-export function springCageVertices(rest: Float32Array) {
-  const { rings, levels } = springCage
-  let minY = Infinity
-  let maxY = -Infinity
-  let x = 0
-  let z = 0
-  for (let i = 0; i < rest.length; i += 3) {
-    minY = Math.min(minY, rest[i + 1])
-    maxY = Math.max(maxY, rest[i + 1])
-    x += rest[i]
-    z += rest[i + 2]
+export function springCoil(pointsPerTurn = springTurnPoints) {
+  const { width, height } = springSize
+  const crown = springTurns - 0.55
+  const steps = 480
+  const climb = [0]
+  for (let i = 0; i < springTurns * steps; i++) {
+    const turn = (i + 0.5) / steps
+    climb.push(climb[i] + MathUtils.smoothstep(turn, 0.5, 0.7) * (1 - MathUtils.smoothstep(turn, crown - 0.35, crown)))
   }
-  x /= rest.length / 3
-  z /= rest.length / 3
-  const order = new Int32Array((levels + 1) * rings).fill(-1)
-  for (let i = 0; i < rest.length / 3; i++) {
-    const dx = rest[i * 3] - x
-    const dz = rest[i * 3 + 2] - z
-    if (Math.hypot(dx, dz) < (maxY - minY) / levels) continue // a cap center
-    const level = Math.round((rest[i * 3 + 1] - minY) / (maxY - minY) * levels)
-    const ring = Math.round(Math.atan2(dz, dx) / (2 * Math.PI) * rings + rings) % rings
-    order[level * rings + ring] = i
-  }
-  if (order.includes(-1)) throw new Error('The spring cage is missing wall vertices')
-  return order
-}
-
-/**
- * A solid cylinder that stands in for the coil in the simulation: it carries the contacts and the
- * axial stiffness, and the rendered wire is wound on its wall. Its tetrahedra cannot invert, so the
- * turns can never pass through each other.
- */
-function springCageSurface({ width, height }: WorkpieceDefinition['dimensions']) {
-  const { rings, levels } = springCage
-  const vertices: number[] = []
-  const faces: number[] = []
-  for (let level = 0; level <= levels; level++) {
-    for (let ring = 0; ring < rings; ring++) {
-      const angle = ring / rings * 2 * Math.PI
-      vertices.push(width / 2 * Math.cos(angle), (level / levels - 0.5) * height, width / 2 * Math.sin(angle))
-      const a = level * rings + ring
-      const b = level * rings + (ring + 1) % rings
-      if (level < levels) faces.push(a, a + rings, b, b, a + rings, b + rings)
-    }
-  }
-  const bottom = vertices.length / 3
-  vertices.push(0, -height / 2, 0, 0, height / 2, 0)
-  const top = levels * rings
-  for (let ring = 0; ring < rings; ring++) {
-    const next = (ring + 1) % rings
-    faces.push(bottom, ring, next, bottom + 1, top + next, top + ring)
-  }
-  const mesh = new BufferGeometry()
-  mesh.setAttribute('position', new Float32BufferAttribute(vertices, 3))
-  mesh.setIndex(faces)
-  return mesh
+  const rise = (height - springWire) / climb.at(-1)!
+  return Array.from({ length: springTurns * pointsPerTurn + 1 }, (_, i) => {
+    const turn = i / pointsPerTurn
+    const radius = (width - springWire) / 2 - springWire * MathUtils.smoothstep(turn, crown - 0.42, crown)
+    const angle = 2 * Math.PI * turn
+    return [radius * Math.cos(angle), springWire / 2 + rise * climb[Math.round(turn * steps)], radius * Math.sin(angle)]
+  }).flat()
 }

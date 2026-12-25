@@ -36,6 +36,7 @@ import brickUrl from '../assets/models/brick.glb?url'
 import canUrl from '../assets/models/cola-can.glb?url'
 import bottleUrl from '../assets/models/plastic-bottle.glb?url'
 import shibaUrl from '../assets/models/shiba.glb?url'
+import springUrl from '../assets/models/spring.glb?url'
 import tileUrl from '../assets/models/tile.glb?url'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { clipGeometry } from './clipGeometry'
@@ -62,6 +63,7 @@ const sources: Readonly<Record<string, Source>> = {
   can: { url: canUrl },
   bottle: { url: bottleUrl, capMaterial: 'Aqua closure' },
   shiba: { url: shibaUrl },
+  spring: { url: springUrl },
   tile: { url: tileUrl },
 }
 

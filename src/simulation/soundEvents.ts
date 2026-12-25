@@ -21,6 +21,7 @@ export interface MachineSound {
 
 const impactThreshold = 0.35 // m/s velocity change within one observation
 const impactCooldown = 0.08
+const fallSpeed = 0.65 // m/s a soft object's centre must be dropping to count as falling; the press pushes it slower
 const deformingRate = 0.05 // m/s change in surface height that counts as being deformed
 const rearmSeconds = 1 // an object held still this long takes its current height as its new rest
 // Fraction of its resting height an object must give before it sounds, so solver jitter under a
@@ -142,7 +143,7 @@ export class SoundMonitor {
     const last = this.falls.get(piece)
     const speed = last && (last.y - y) / dt
     let quietFor = (last?.quietFor ?? impactCooldown) + dt
-    if (last?.speed !== undefined && speed !== undefined && last.speed > 0.65 &&
+    if (last?.speed !== undefined && speed !== undefined && last.speed > fallSpeed &&
         last.speed - speed > 0.18 && quietFor >= impactCooldown) {
       this.emit({ kind: 'impact', material, intensity: clamp(last.speed / 4), position: at(centre) })
       quietFor = 0
@@ -222,8 +223,10 @@ export class SoundMonitor {
     tracked.rest = Math.max(tracked.rest, height)
     if (tracked.rest - height < jitter) return
     const kind = behaviours.includes('mechanical') ? 'spring' : 'squish'
-    // Landing already plays the material's impact. Re-arm on rebound as usual.
-    if ((this.falls.get(workpiece)?.quietFor ?? Infinity) >= impactCooldown) {
+    // Landing already plays the material's impact. A coil goes on squashing for a while after it.
+    const fall = this.falls.get(workpiece)
+    const landing = fall && ((fall.speed ?? 0) > fallSpeed || fall.quietFor < (kind === 'spring' ? 0.4 : impactCooldown))
+    if (!landing) {
       this.emit({ kind, material, intensity: clamp(rate / 0.8), position: positionOf(workpiece) })
     }
     tracked.armed = false

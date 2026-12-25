@@ -1,3 +1,5 @@
+import { springWire } from './catalogueGeometry'
+
 export type MaterialBehaviour = 'rigid' | 'elastic' | 'plastic' | 'brittle' | 'mechanical'
 
 export interface VolumetricMaterial {
@@ -35,6 +37,16 @@ export interface ShellMaterial {
   readonly neckReinforcement?: { readonly start: number; readonly frequency: number }
 }
 
+export interface WireMaterial {
+  /** Springs between points that are `reaches` steps apart along the wire. */
+  readonly ties: readonly { readonly reaches: readonly number[]; readonly frequency: number; readonly dampingRatio: number }[]
+  /** Half the wire's thickness. */
+  readonly particleRadius: number
+  readonly friction: number
+  readonly linearDamping: number
+  readonly solverPasses: number
+}
+
 export interface RigidMaterial {
   readonly friction: number
   readonly restitution?: number
@@ -55,14 +67,19 @@ export interface RigidMaterial {
   }
 }
 
-function volumetric(material: VolumetricMaterial, kind: 'elastic' | 'mechanical' = 'elastic') {
-  const behaviours: MaterialBehaviour[] = kind === 'mechanical' ? ['mechanical', 'elastic'] : ['elastic']
+function volumetric(material: VolumetricMaterial) {
+  const behaviours: MaterialBehaviour[] = ['elastic']
   return Object.freeze({ representation: 'volumetric', behaviours: Object.freeze(behaviours), material: Object.freeze(material) } as const)
 }
 
 function shell(material: ShellMaterial) {
   const behaviours: MaterialBehaviour[] = material.plasticity ? ['elastic', 'plastic'] : ['elastic']
   return Object.freeze({ representation: 'thin-shell', behaviours: Object.freeze(behaviours), material: Object.freeze(material) } as const)
+}
+
+function wire(material: WireMaterial) {
+  const behaviours: MaterialBehaviour[] = ['mechanical', 'elastic']
+  return Object.freeze({ representation: 'wire', behaviours: Object.freeze(behaviours), material: Object.freeze(material) } as const)
 }
 
 function rigid<T extends RigidMaterial>(material: T) {
@@ -105,16 +122,21 @@ export const firedClay = rigid({
   fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13, pieceScale: 0.985, secondaryForce: 110, secondaryReleaseRate: 3 }),
 })
 
-export const springSteel = volumetric({
-  // The coil's rate, not steel's: the cylinder stands in for the whole spring and must not bulge.
-  edgeFrequency: 20,
-  edgeDampingRatio: 1,
-  youngModulus: 4000,
-  poissonRatio: 0.25,
-  elasticDampingRatio: 0.6,
-  particleRadius: 0.007,
-  linearDamping: 0.65,
-}, 'mechanical')
+export const springSteel = wire({
+  ties: [
+    { reaches: [1], frequency: 195, dampingRatio: 1 },
+    // Chords keep each turn of 12 points round.
+    { reaches: [2, 3, 4, 6], frequency: 39, dampingRatio: 1 },
+    // Softer ties from turn to turn give the coil its rate.
+    { reaches: [12], frequency: 25, dampingRatio: 0.3 },
+    { reaches: [9, 15, 18], frequency: 18, dampingRatio: 0.3 },
+  ],
+  particleRadius: springWire / 2,
+  friction: 0.35,
+  linearDamping: 1,
+  // Fewer let the closed turns sink into each other under the full press load.
+  solverPasses: 20,
+})
 
 export const bottlePlastic = shell({
   // The moulded shell holds its shape standing or on its side. Like the can,

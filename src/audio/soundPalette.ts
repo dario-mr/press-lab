@@ -143,7 +143,8 @@ function surfaceShots(event: Heard): Shot[] {
       const [low, high] = shot.rate ?? [0.95, 1.05]
       return { ...shot, rate: [low * 0.82, high * 0.82], lowpass: Math.min(shot.lowpass ?? Infinity, 3600) }
     })
-    case 'spring': return [{ group: 'spring-boing', gain: 0.35, rate: [0.8, 1.1] }]
+    // Bed springs, sped up to the pitch of a much smaller coil.
+    case 'spring': return [{ group: 'spring-squeeze', gain: 0.6, rate: [1.6, 1.85] }]
     case 'place': {
       if (event.material === 'chips') return [{ group: 'poker-stack', gain: 0.78, cooldown: 0.1 }]
       const touch = impactShots[event.material]
@@ -197,6 +198,6 @@ const impactShots: Record<WorkpieceId, Shot> = {
   can: { group: 'can-crush', gain: 0.35, rate: [1.2, 1.5] },
   bottle: { group: 'bottle-crunch', gain: 0.35, rate: [1.1, 1.3] },
   ball: { group: 'ball-bounce', gain: 0.7, rate: [0.9, 1.1] },
-  spring: { group: 'spring-boing', gain: 0.4, rate: [1.2, 1.5] },
+  spring: { group: 'spring-land', gain: 0.42, rate: [0.97, 1.1] },
   shiba: { group: 'ball-bounce', gain: 0.46, rate: [0.85, 1.04] },
 }

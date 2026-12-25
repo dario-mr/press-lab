@@ -1,6 +1,6 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { canDiameter, canHeight, canSurface } from './canSurface.mjs'
-import { bottleDiameter, bottleHeight, bottleSurface, springDiameter, springHeight } from './catalogueGeometry'
+import { bottleDiameter, bottleHeight, bottleSurface, springCoil, springSize } from './catalogueGeometry'
 import { cartonSize, cartonSurface } from './catalogueSolids'
 import {
   chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, glassCollider, mugCollider, profileCollider,
@@ -16,7 +16,7 @@ import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
   basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
-  type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial,
+  type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
 export interface WorkpiecePose {
@@ -57,7 +57,6 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly representation: 'volumetric'
     readonly geometry: { readonly latticeSpacing: number } & (
       | { readonly shape: 'sphere'; readonly radius: number; readonly detail: number }
-      | { readonly shape: 'spring-cage' }
       | { readonly shape: 'shiba' }
     )
     readonly material: VolumetricMaterial
@@ -69,6 +68,12 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly material: ShellMaterial
     readonly selfContacts: boolean
     readonly crossingRecovery?: boolean
+  }
+  | {
+    readonly representation: 'wire'
+    /** Points along the centreline. */
+    readonly geometry: () => number[]
+    readonly material: WireMaterial
   }
   | {
     readonly representation: 'rigid'
@@ -158,12 +163,12 @@ const definitions = Object.freeze({
     name: 'Spring',
     description: 'A steel coil that stores energy under load and rebounds on release.',
     category: 'metals',
-    dimensions: Object.freeze({ width: springDiameter, height: springHeight, depth: springDiameter }),
-    mass: 1.85,
-    defaultPose: upright(springHeight / 2 + springSteel.material.particleRadius + 0.008),
-    appearance: Object.freeze({ color: '#aeb9ca', metalness: 0.56, roughness: 0.28 }),
-    press: Object.freeze({ cycle: Object.freeze({ label: 'Run spring test' }), minGap: 0.53 }),
-    geometry: Object.freeze({ shape: 'spring-cage', latticeSpacing: 0.24 }),
+    dimensions: springSize,
+    mass: 9.5,
+    defaultPose: upright(0.008),
+    appearance: Object.freeze({ color: '#d9560d', metalness: 0, roughness: 0.27 }),
+    press: Object.freeze({ cycle: Object.freeze({ label: 'Run spring test' }) }),
+    geometry: springCoil,
     ...springSteel,
   }),
   bottle: Object.freeze({
@@ -470,6 +475,17 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
         ...(base.geometry.shape === 'sphere' ? { radius: base.geometry.radius * factor } : {}),
         latticeSpacing: base.geometry.latticeSpacing * factor,
       },
+    }
+  }
+
+  if (base.representation === 'wire') {
+    // Contacts give way in proportion to the weight behind them, so a lighter coil would squash through itself.
+    const weight = Math.max(volumeScale, 0.75 ** 3)
+    // Every size closes by the same distance under the same force.
+    const ties = base.material.ties.map(tie => ({ ...tie, frequency: tie.frequency / Math.sqrt(weight) }))
+    return {
+      ...base, ...metadata, mass: base.mass * weight, material: { ...base.material, particleRadius, ties },
+      geometry: () => base.geometry().map(coordinate => coordinate * factor),
     }
   }
 

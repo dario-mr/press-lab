@@ -3,7 +3,7 @@ import { volumeSurface } from '../objects/catalogueGeometry'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
 import { fixtureBounds, type BedFixture } from './bedFixtures'
-import { occupiedBounds, rigidOutline } from './placement'
+import { contactSkin, occupiedBounds, rigidOutline } from './placement'
 import { pressHeads, type PressHead } from './pressHeads'
 import { floorY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 
@@ -25,6 +25,7 @@ function authoredSurface(definition: WorkpieceDefinition) {
     const { vertices, faces } = definition.geometry()
     return { positions: Float32Array.from(vertices), indices: Uint32Array.from(faces) }
   }
+  if (definition.representation === 'wire') return { positions: Float32Array.from(definition.geometry()) }
   if (definition.representation === 'rigid') {
     return { positions: Float32Array.from(rigidOutline(definition).flatMap(point => point.toArray())) }
   }
@@ -84,10 +85,6 @@ export function placedBounds(draft: PlacementDraft, pose: WorkpiecePose, factor 
     box.expandByPoint(point.fromArray(draft.positions, i).multiplyScalar(factor).applyQuaternion(q).add(pose.position))
   }
   return box.expandByScalar(contactSkin(draft.definition) * factor)
-}
-
-function contactSkin(definition: WorkpieceDefinition) {
-  return definition.representation === 'rigid' ? 0 : definition.material.particleRadius
 }
 
 function plateFootprint(box: Box3) {

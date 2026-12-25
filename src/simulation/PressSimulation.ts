@@ -522,7 +522,7 @@ export class PressSimulation {
     const maxGap = this.experiment ? experimentOpenGap - depth : this.press.maxGap
     let tip = this.press.atTop ? maxGap : Math.min(this.press.gap, maxGap)
     for (const piece of this.workpieces.values()) {
-      const { min, max } = occupiedBounds(piece)
+      const { min, max } = boundsFor(piece)
       if (max.x > -halfX && min.x < halfX && max.z > -halfZ && min.z < halfZ) tip = Math.max(tip, max.y + 0.005)
     }
     tip = Math.max(tip, fixtureFloor(this.press.fixture, halfX, halfZ) + 0.005)
@@ -532,7 +532,7 @@ export class PressSimulation {
   canFitFixture(fixture: BedFixture) {
     if (!this.canSpawn) return false
     // Only a clear bed takes a fixture; anything in its way would be trapped inside it.
-    return fixtureBounds(fixture).every(box => [...this.workpieces.values()].every(piece => !occupiedBounds(piece).intersectsBox(box)))
+    return fixtureBounds(fixture).every(box => [...this.workpieces.values()].every(piece => !boundsFor(piece).intersectsBox(box)))
   }
 
   setFixture(fixture: BedFixture) {

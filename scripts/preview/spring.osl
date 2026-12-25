@@ -1,0 +1,50 @@
+// Powder coat on a coil spring. `Wire` holds turns along the wire, then how far the surface faces out and up.
+// `Cut` is 1 on the sheared ends. `Rest` is the unloaded position in cm, so nothing slides when the coil closes.
+float patchy(point p, int octaves) {
+    float sum = 0, gain = 0.5; point q = p;
+    for (int i = 0; i < octaves; i++) { sum += gain * noise("perlin", q); q *= 2.03; gain *= 0.5; }
+    return sum;
+}
+
+shader spring(
+    point Rest = P, vector Wire = 0, float Cut = 0, color Paint = color(0.8, 0.16, 0.01), float Turns = 5.25, string Mark = "",
+    output color Color = 0, output float Roughness = 0.3, output float Metallic = 0, output float Coat = 0, output float Height = 0)
+{
+    float t = Wire[0], up = Wire[2], around = atan2(Wire[2], Wire[1]);
+    float broad = patchy(Rest * 0.35, 3), medium = patchy(Rest * 1.7 + 7, 4), fine = patchy(Rest * 9 + 3, 4);
+    float left = min(t, Turns - t);
+
+    // Where the coil sits on its seats, the coat is rubbed through to steel along a ragged strip.
+    float crown = smoothstep(Turns - 0.7, Turns - 0.5, t) * up;
+    float foot = (1 - smoothstep(0.5, 0.68, t)) * -up;
+    float seat = max(crown, foot) + 0.05 * medium + 0.045 * fine + 0.05 * broad;
+    float rubbed = smoothstep(0.952, 0.962, seat);
+    float thin = smoothstep(0.90, 0.955, seat) - rubbed;
+
+    // A few chips, most of them near the ends and on the outside.
+    float risk = 0.04 * (1 - smoothstep(0, 0.35, left)) + 0.018 * Wire[1] + 0.02 * max(0, broad);
+    float knock = patchy(Rest * 3.4 + 44, 5) + 0.22 * patchy(Rest * 0.55 + 12, 2) + risk;
+    float chip = smoothstep(0.385, 0.398, knock);
+    float rim = smoothstep(0.36, 0.385, knock) - chip;
+    float burr = 1 - smoothstep(0.004, 0.012, left + 0.004 * medium);
+    float bare = max(max(rubbed, chip), max(Cut, burr));
+
+    float scratch = patchy(point(t * 9, around * 26, 3), 3);
+    float rust = smoothstep(0.02, 0.32, patchy(Rest * 3.1 + 90, 5) + 0.12 * Cut + 0.1 * chip - 0.12 * rubbed);
+    color steel = mix(color(0.36, 0.355, 0.35) * (1 + 0.35 * scratch), color(0.12, 0.052, 0.026) * (1 + 0.6 * fine), 0.8 * rust);
+    color coat = Paint * (1 + 0.03 * broad + 0.015 * medium);
+    coat = mix(coat, Paint * 0.55, 0.5 * thin);
+    coat = mix(coat, color(0.75, 0.74, 0.71), 0.03 * smoothstep(-0.2, 0.9, 0.4 * medium + up)); // settled dust
+    // White part number, printed along the outside of the middle turn.
+    float along = 0.5 - (t - 2.26) * 3.2, height = around / 0.8 + 0.5, ink = 0;
+    if (Mark != "" && along > 0 && along < 1 && height > 0 && height < 1) ink = texture(Mark, along, height);
+    ink *= smoothstep(-0.42, -0.25, fine + 0.4 * medium);
+    coat = mix(coat, color(0.83, 0.82, 0.78), 0.93 * ink);
+
+    Color = mix(coat, steel, bare);
+    Metallic = bare * (1 - 0.85 * rust);
+    Roughness = mix(0.27 + 0.05 * medium + 0.22 * ink + 0.1 * thin, 0.34 + 0.1 * scratch + 0.4 * rust, bare);
+    Coat = 0.55 * (1 - bare) * (1 - 0.8 * ink);
+    // Orange peel in the cured powder, and a real step down to the steel.
+    Height = 0.0035 * patchy(Rest * 7, 2) * (1 - bare) - 0.016 * bare + 0.004 * rim + 0.003 * ink + bare * (0.0025 * scratch + 0.004 * rust * fine);
+}
