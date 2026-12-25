@@ -46,6 +46,8 @@ const bedReflection: MeshStandardMaterial['onBeforeCompile'] = shader => {
     for (int i = -3; i <= 3; i++) seen += textureLod(bedImage, bedUv + vec2(0.0, 0.006 * float(i)), 3.0) / 7.0;
     // Ground steel, not a mirror: half of the image is lost in its grain.
     seen *= 0.5 * step(-0.0005, bedTop);
+    // The main light stands for a broad lamp, whose glare spreads instead of burning a white patch.
+    reflectedLight.directSpecular *= 0.35;
     reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - seen.a) + seen.rgb
       * EnvironmentBRDF(geometryNormal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness);
   `)

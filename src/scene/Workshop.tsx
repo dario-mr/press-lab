@@ -9,6 +9,8 @@ import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
 import { reflectInBed } from '../rendering/bedMirror'
 import { hallReflections } from '../rendering/hallReflections'
+import { loadPress } from '../rendering/pressModel'
+import { shadowBox } from '../rendering/softShadows'
 import { ParticleDisplay } from '../rendering/fractureParticles'
 import { warmUp } from '../rendering/warmUp'
 import { BedFixture, HydraulicPress } from './HydraulicPress'
@@ -22,12 +24,22 @@ function LightingAndFloor() {
   const resolution = size.width < 720 ? 1024 : 2048
   useEffect(() => {
     const hall = hallReflections(gl)
+    const even = hallReflections(gl, true)
     scene.environment = hall.texture
     scene.environmentIntensity = 1.15
+    void loadPress().then(({ bed, flat }) => {
+      for (const plate of [bed, flat]) plate.traverse(part => {
+        if (!(part instanceof Mesh) || part.material.name !== 'Steel') return
+        part.material.envMap = even.texture
+        part.material.envMapIntensity = scene.environmentIntensity
+      })
+      invalidate()
+    }, () => undefined)
     invalidate()
     return () => {
       scene.environment = null
       hall.dispose()
+      even.dispose()
     }
   }, [gl, scene, invalidate])
 
@@ -37,9 +49,10 @@ function LightingAndFloor() {
       <hemisphereLight args={['#e4f1ff', '#82735c', 0.2]} />
       <directionalLight position={[3, 7, 5]} color="#fff4e3" intensity={5} castShadow
         shadow-mapSize={[resolution, resolution]}
-        shadow-camera-left={-3.5} shadow-camera-right={3.5}
-        shadow-camera-top={3.5} shadow-camera-bottom={-3.5}
-        shadow-normalBias={0.006} shadow-bias={-0.00002} shadow-camera-far={18} />
+        shadow-camera-left={-shadowBox.half} shadow-camera-right={shadowBox.half}
+        shadow-camera-top={shadowBox.half} shadow-camera-bottom={-shadowBox.half}
+        shadow-camera-near={shadowBox.near} shadow-camera-far={shadowBox.far}
+        shadow-normalBias={0.006} shadow-bias={-0.00002} />
       <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={0.6} />
       <Suspense><WorkshopInterior /></Suspense>
     </>
@@ -230,7 +243,7 @@ class ViewportBoundary extends Component<{ children: ReactNode }, { failed: bool
 export function Workshop(props: WorkshopProps) {
   return (
     <ViewportBoundary>
-      <Canvas frameloop="demand" shadows="percentage" dpr={[1, 1.5]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
+      <Canvas frameloop="demand" shadows="basic" dpr={[1, 1.5]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} />
       </Canvas>
