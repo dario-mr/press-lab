@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { lampInsert, screw } from './bulb'
 import { crateModel } from './crate'
 import { cubeGeometry } from './magneticBalls'
-import { glassProfile, mugHandle, profiles } from '../objects/catalogueSolids'
+import { glassProfile, mugHandle, mugHandleNormal, profiles } from '../objects/catalogueSolids'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 
@@ -99,13 +99,18 @@ export function curvedPiece(cell: FragmentGeometry, cap: number, definition: Ext
       mesh.attributes.normal.setXYZ(i, normal.x, normal.y, normal.z)
     }
   }
-  if (shape === 'glass' || shape === 'egg' || shape === 'bulb' || shape === 'mug') {
+  if (shape === 'mug' && center.x > dimensions.depth - dimensions.width / 2) {
+    const normal = new Vector3()
+    for (let i = 0; i < exteriorIndexCount; i++) {
+      mugHandleNormal(dimensions, normal.fromArray(positions, i * 3))
+      mesh.attributes.normal.setXYZ(i, normal.x, normal.y, normal.z)
+    }
+  } else if (shape === 'glass' || shape === 'egg' || shape === 'bulb' || shape === 'mug') {
     // Restore the lathe normals around each curved shard. Preserve the slope
     // of the shoulder and the distinction between inside, outside and cut.
     const normals = mesh.attributes.normal
     for (let i = 0; i < exteriorIndexCount; i++) {
       const x = positions[3 * i] + (dimensions.width - dimensions.depth) / 2, z = positions[3 * i + 2]
-      if (shape === 'mug' && cell.center.x > dimensions.depth - dimensions.width / 2) continue
       const radius = Math.hypot(x, z)
       if (!radius) continue
       const nx = normals.getX(i), nz = normals.getZ(i)

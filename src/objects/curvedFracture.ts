@@ -202,18 +202,20 @@ function fruitPieces(skin: Face[], radius: number, seed: number, splits: number)
 
 // Cut the surface in unwrapped coordinates. Repeated seeds across the
 // seam make the shards meet continuously around the cylinder.
-type CutWall = (polygon: Vector3[], cell: FragmentGeometry, split: Split<Vector3[]>) => Vector3[][]
+type Cut = <T>(part: T, cell: FragmentGeometry, split: Split<T>) => T[]
 
 export function cutProfilePattern(
   size: Size, geometry: 'glass' | 'egg' | 'bulb' | 'mug', seed: number, count: number,
-  density: (position: Vector3) => number, cut: CutWall,
+  density: (position: Vector3) => number, cut: Cut,
 ) {
   const profile = geometry === 'glass' ? glassProfile : profiles[geometry]
   const splits = geometry === 'glass' || geometry === 'mug' ? 2 : 1
   const random = randomSequence(seed)
   const width = Math.PI * size.depth
   const half = size.height / 2
-  const bottom = profile[0][0] * size.height
+  // The first hollow ring above a solid base, or zero for a shell without one.
+  const floor = profile[0][1] ? profile.findIndex(([, , inner]) => inner > 0) : 0
+  const bottom = profile[floor][0] * size.height
   // Sample the intact wall in material coordinates. Project each candidate
   // onto the actual shoulder/rim before evaluating the tool's stress field.
   const seeds: Vector3[] = []
@@ -228,13 +230,65 @@ export function cutProfilePattern(
     const surface = new Vector3(r * Math.cos(angle) + (size.depth - size.width) / 2, y, r * Math.sin(angle))
     if (random() < density(surface)) seeds.push(new Vector3(x, y, 0))
   }
+  // Unwrapped cuts would all meet at the axis and slice the floor like a pie.
+  // Keep a ring of it on the wall and break the plate within on its own.
+  // Its corners lie on wall columns, so both sides share the same edges.
+  const start = floor && Math.floor(random() * 40)
+  const corners = Array.from({ length: floor && 6 }, (_, i) => {
+    const angle = (start + Math.round(i * 40 / 6)) * Math.PI / 20
+    const r = (0.68 + 0.24 * random()) * profile[floor][2] * size.depth / 2
+    return new Vector3(r * Math.cos(angle), 0, r * Math.sin(angle))
+  })
+  const sides = corners.map((p, i) => {
+    const q = corners[(i + 1) % corners.length]
+    const normal = new Vector3(q.z - p.z, 0, p.x - q.x).normalize()
+    return { normal, distance: normal.dot(p) }
+  })
+  const at = ({ x, z }: Vector3, y: number, r = 1) => new Vector3(x * r + (size.depth - size.width) / 2, y, z * r)
   const up = new Vector3(0, 1, 0)
   const down = new Vector3(0, -1, 0)
-  function wall(polygon: Vector3[]): FragmentGeometry {
+  const spacing = width / 40
+  // The direction from the axis to a point on a wall column's flat facet.
+  function facet(x: number, col: number) {
+    const a = col * Math.PI / 20
+    const b = (col + 1) * Math.PI / 20
+    const t = x / spacing - col
+    return new Vector3((1 - t) * Math.cos(a) + t * Math.cos(b), 0, (1 - t) * Math.sin(a) + t * Math.sin(b))
+  }
+  // Continue a shard that reaches the floor straight down, with its part of the ring.
+  function floorRing(polygon: Vector3[]) {
     const faces: Face[] = []
+    const base = polygon.filter(p => p.y - bottom < 1e-8).map(p => p.x)
+    const from = Math.min(...base)
+    const to = Math.max(...base)
+    // Core at the bottom, up the outer wall, then back across the floor to the core.
+    const section = (x: number, col: number) => {
+      const out = facet(x, col)
+      const reach = Math.min(...sides.map(({ normal, distance }) => normal.dot(out) > 0 ? distance / normal.dot(out) : Infinity))
+      return [at(out, -half, reach), ...profile.slice(0, floor + 1).map(([y, r]) => at(out, y * size.height, r * size.depth / 2)),
+        at(out, bottom, profile[floor][2] * size.depth / 2), at(out, bottom, reach)]
+    }
+    for (let col = Math.floor(from / spacing); col * spacing < to; col++) {
+      const x0 = Math.max(from, col * spacing)
+      const x1 = Math.min(to, (col + 1) * spacing)
+      if (x1 - x0 < 1e-8) continue
+      const a = section(x0, col)
+      const b = section(x1, col)
+      for (let i = 0; i < a.length; i++) {
+        // The wall stands on the rest of the floor's edge.
+        if (i === floor + 1) continue
+        const k = (i + 1) % a.length
+        faces.push({ points: [a[i], a[k], b[k], b[i]], skin: k > 0 })
+      }
+      if (x0 === from) faces.push({ points: a.slice().reverse(), skin: false })
+      if (x1 === to) faces.push({ points: b, skin: false })
+    }
+    return faces
+  }
+  function wall(polygon: Vector3[]): FragmentGeometry {
+    const faces = floor ? floorRing(polygon) : []
     // Tessellate in the flat pattern first. Every shard then follows the
     // shoulder, lip and curved wall, even when it spans several profile rings.
-    const spacing = width / 40
     const left = Math.floor(Math.min(...polygon.map(p => p.x)) / spacing)
     const right = Math.ceil(Math.max(...polygon.map(p => p.x)) / spacing)
     const east = new Vector3(1, 0, 0)
@@ -244,7 +298,7 @@ export function cutProfilePattern(
       const normal = new Vector3(q.y - p.y, p.x - q.x, 0).normalize()
       return { normal, distance: normal.dot(p) }
     })
-    for (let i = 1; i < profile.length; i++) {
+    for (let i = floor + 1; i < profile.length; i++) {
       const [y0, r0, inner0] = profile[i - 1]
       const [y1, r1, inner1] = profile[i]
       const strip = clip(clip(polygon, down, -y0 * size.height), up, y1 * size.height)
@@ -252,13 +306,9 @@ export function cutProfilePattern(
       for (let col = left; col < right; col++) {
         const panel = clip(clip(strip, west, -col * spacing), east, (col + 1) * spacing)
         if (panel.length < 3) continue
-        const a = col * Math.PI / 20
-        const b = (col + 1) * Math.PI / 20
         function wrap(p: Vector3, start: number, end: number) {
-          const t = p.x / spacing - col
           const r = (start + (end - start) * (p.y / size.height - y0) / (y1 - y0)) * size.depth / 2
-          return new Vector3(((1 - t) * Math.cos(a) + t * Math.cos(b)) * r + (size.depth - size.width) / 2, p.y,
-            ((1 - t) * Math.sin(a) + t * Math.sin(b)) * r)
+          return at(facet(p.x, col), p.y, r)
         }
         const outer = panel.map(p => wrap(p, r0, r1))
         const inner = panel.map(p => wrap(p, inner0, inner1))
@@ -268,6 +318,7 @@ export function cutProfilePattern(
           const k = (j + 1) % panel.length
           if (!walls.some(({ normal, distance }) => Math.abs(normal.dot(panel[j]) - distance) < 1e-8 &&
             Math.abs(normal.dot(panel[k]) - distance) < 1e-8)) continue
+          if (floor && Math.max(panel[j].y, panel[k].y) - bottom < 1e-8) continue
           const end = Math.abs(Math.abs(panel[j].y) - half) < 1e-8 && Math.abs(panel[j].y - panel[k].y) < 1e-8
           // A tapered wall can twist this quad. Use the same diagonal on
           // both sides of the seam so neighbouring volumes cancel exactly.
@@ -289,7 +340,38 @@ export function cutProfilePattern(
     const children = [1, -1].map(sign => build(clip(polygon, normal.clone().multiplyScalar(sign), distance * sign), depth - 1))
     return { ...cell, children }
   }
-  return seeds.flatMap(seed => {
+  function snap(cell: FragmentGeometry, depth: number): FragmentGeometry {
+    if (!depth || cell.volume < 0.00055) return cell
+    const angle = random() * Math.PI
+    const normal = new Vector3(Math.cos(angle), 0, Math.sin(angle))
+    const children = splitSolid(cell, normal, normal.dot(cell.center))
+    return children ? { ...cell, children: children.map(child => snap(child, depth - 1)) } : cell
+  }
+  function floorPlates() {
+    const low = corners.map(p => at(p, -half))
+    const high = corners.map(p => at(p, bottom))
+    const plate: Face[] = [{ points: low, skin: true }, { points: high.slice().reverse(), skin: true },
+      ...low.map((p, i) => {
+        const k = (i + 1) % low.length
+        return { points: [p, high[i], high[k], low[k]], skin: false }
+      })]
+    const centers = Array.from({ length: 4 }, (_, i) => {
+      const angle = (i + 0.7 * random()) * Math.PI / 2
+      const r = (0.15 + 0.35 * random()) * profile[floor][2] * size.depth / 2
+      return at(new Vector3(Math.cos(angle), 0, Math.sin(angle)), 0, r)
+    })
+    return centers.flatMap(center => {
+      let faces = plate
+      for (const other of centers) {
+        if (other === center) continue
+        const normal = other.clone().sub(center).normalize()
+        faces = cutSolid(faces, normal, normal.dot(center.clone().lerp(other, 0.5)))
+      }
+      const cell = fragment(faces)
+      return cut(cell, cell, splitSolid).map(part => snap(part, splits))
+    })
+  }
+  const shell = seeds.flatMap(seed => {
     let polygon = [new Vector3(seed.x - width, bottom, 0), new Vector3(seed.x + width, bottom, 0),
       new Vector3(seed.x + width, half, 0), new Vector3(seed.x - width, half, 0)]
     for (const other of seeds) {
@@ -321,18 +403,20 @@ export function cutProfilePattern(
     if (shards.some(s => !(s.volume > 0.000002))) return [build(polygon, splits, cell)]
     return shards
   })
+  return floor ? [...shell, ...floorPlates()] : shell
 }
 
 // Split the ceramic loop across its arc, leaving the central opening clear.
-export function handlePieces(size: Size) {
+// The collider needs fewer facets than the display.
+export function handlePieces(size: Size, detail = 1) {
   function ring(step: number) {
-    return Array.from({ length: 12 }, (_, i) => mugHandle(size, step / 24, i / 12, new Vector3()))
+    return Array.from({ length: 12 * detail }, (_, i) => mugHandle(size, step / (24 * detail), i / (12 * detail), new Vector3()))
   }
   return Array.from({ length: 4 }, (_, part) => {
-    let a = ring(part * 6)
+    let a = ring(part * 6 * detail)
     const faces: Face[] = [{ points: a, skin: false }]
-    for (let j = 1; j <= 6; j++) {
-      const b = ring(part * 6 + j)
+    for (let j = 1; j <= 6 * detail; j++) {
+      const b = ring(part * 6 * detail + j)
       for (let k = 0; k < a.length; k++) {
         const next = (k + 1) % a.length
         faces.push({ points: [a[k], b[k], b[next], a[next]], skin: true })

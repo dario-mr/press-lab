@@ -152,3 +152,14 @@ export function mugHandle(size: Size, u: number, v: number, point: Vector3) {
     size.depth * tube * Math.sin(t),
   )
 }
+
+/** Turns a point on the handle into its outward direction from the middle of the clay. */
+export function mugHandleNormal(size: Size, point: Vector3) {
+  const x = (point.x + size.width / 2) / size.depth - 0.968
+  const y = (point.y - size.height * 0.027) / size.depth
+  // The arc is nearly a circle, so its angle at the point settles in a few steps.
+  let angle = Math.atan2(y, x)
+  for (let i = 0; i < 4; i++) angle = Math.atan2(y, x + Math.cos(angle) * (0.039 - 0.048 * Math.sin(angle)))
+  const lift = Math.sin(angle)
+  return point.set(x - Math.cos(angle) * (0.28 + 0.048 * lift), y - lift * 0.319, point.z / size.depth).normalize()
+}

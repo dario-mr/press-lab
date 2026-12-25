@@ -168,7 +168,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
         const samples = { flat: 28, wedge: 10, point: 17, cylinder: 14 }[head]
         const walls = cutProfilePattern(size, geometry, seed, samples, density, cut)
         if (geometry === 'bulb') walls.push(bulbBase(size))
-        if (geometry === 'mug') walls.push(...handlePieces(size).flatMap(solids).map(cell => secondary(cell, 1)))
+        if (geometry === 'mug') walls.push(...handlePieces(size, 2).flatMap(solids).map(cell => secondary(cell, 1)))
         return walls
       }
       case 'ice': {
