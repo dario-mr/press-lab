@@ -1,4 +1,4 @@
-import { Group, Light, LinearMipmapLinearFilter, type Camera, type Material, type MeshStandardMaterial, type Object3D, type Scene, type WebGLRenderer } from 'three'
+import { Group, Light, LinearMipmapLinearFilter, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Scene, type WebGLRenderer } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 
 // Only its camera and image are used. The bed draws the result with its own steel.
@@ -9,10 +9,14 @@ const image = mirror.getRenderTarget().texture
 image.generateMipmaps = true
 image.minFilter = LinearMipmapLinearFilter
 
+let bed: Mesh | undefined
+
 /** Draws the mirror image of one group of the scene, seen in the top of the bed. */
 export function reflectInBed(renderer: WebGLRenderer, scene: Scene, camera: Camera, reflected: Object3D) {
   const { background } = scene
-  const hidden = scene.children.filter(child => child.visible && child !== reflected && !(child instanceof Light))
+  const hidden: Object3D[] = scene.children.filter(child => child.visible && child !== reflected && !(child instanceof Light))
+  // The bed cannot read the image while it is being drawn.
+  if (bed) hidden.push(bed)
   // Left clear, so the steel still reflects the hall between the objects.
   scene.background = null
   for (const child of hidden) child.visible = false
@@ -21,8 +25,13 @@ export function reflectInBed(renderer: WebGLRenderer, scene: Scene, camera: Came
   scene.background = background
 }
 
-/** Replaces the hall with the mirrored objects where they stand in front of it. Expects the bed's half height. */
-export const bedReflection = (top: number): MeshStandardMaterial['onBeforeCompile'] => shader => {
+/** Makes this mesh the mirror: its top, at height 0, shows the objects where they stand in front of the hall. */
+export function mirrorBed(mesh: Mesh<BufferGeometry, MeshStandardMaterial>) {
+  bed = mesh
+  mesh.material.onBeforeCompile = bedReflection
+}
+
+const bedReflection: MeshStandardMaterial['onBeforeCompile'] = shader => {
   shader.uniforms.bedImage = { value: image }
   shader.vertexShader = 'varying vec4 bedClip; varying float bedTop;\n' + shader.vertexShader.replace('#include <project_vertex>', `
     #include <project_vertex>
@@ -34,8 +43,9 @@ export const bedReflection = (top: number): MeshStandardMaterial['onBeforeCompil
     // A point on the mirror plane sits at the same place in both views, flipped sideways.
     vec2 bedUv = vec2(-bedClip.x, bedClip.y) / bedClip.w * 0.5 + 0.5;
     vec4 seen = vec4(0.0);
-    for (int i = -3; i <= 3; i++) seen += textureLod(bedImage, bedUv + vec2(0.0, 0.006 * float(i)), 2.0) / 7.0;
-    seen *= step(${(top - 0.0005).toFixed(4)}, bedTop);
+    for (int i = -3; i <= 3; i++) seen += textureLod(bedImage, bedUv + vec2(0.0, 0.006 * float(i)), 3.0) / 7.0;
+    // Ground steel, not a mirror: half of the image is lost in its grain.
+    seen *= 0.5 * step(-0.0005, bedTop);
     reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - seen.a) + seen.rgb
       * EnvironmentBRDF(geometryNormal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness);
   `)

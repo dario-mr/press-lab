@@ -175,6 +175,8 @@ test('compiles every shader before it is needed', async ({ page }) => {
     }
   })
   const linked = () => page.evaluate(() => (window as unknown as { linked: number }).linked)
+  const failures: string[] = []
+  page.on('console', message => { if (message.text().includes('GL_INVALID')) failures.push(message.text()) })
   const { drop, clear } = await sandbox(page)
   await page.waitForFunction(() => {
     const { linked, linkedAt } = window as unknown as { linked: number; linkedAt: number }
@@ -194,6 +196,7 @@ test('compiles every shader before it is needed', async ({ page }) => {
   await expect(clear).toBeDisabled()
   await page.waitForTimeout(500)
   expect(await linked()).toBe(ready)
+  expect(failures).toEqual([])
 })
 
 test('lifts a catalogue preview when only its edge overlaps another object', async ({ page }) => {

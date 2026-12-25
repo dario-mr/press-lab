@@ -7,6 +7,7 @@ import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpie
 import { prepareFractureModel } from './fractureDisplay'
 import type { ParticleDisplay } from './fractureParticles'
 import { hasImportedModel, hasVertexAlpha, loadWorkpieceAsset } from './workpieceAssets'
+import { loadPress } from './pressModel'
 import { loadHose } from './vacuumVortex'
 import { fragmentMaterials, materialLayers, outlines, workpieceMaterial } from './workpieceVisual'
 
@@ -97,6 +98,9 @@ export async function warmUp(
     await Promise.all([direct, images])
   }
 
+  // The press joins the scene as soon as it has loaded, well before the scene itself is compiled below.
+  await loadPress().catch(() => undefined)
+  if (cancelled()) return
   const tools = new Group().add(...toolStandIns())
   particles.prepareWarmup()
   await compile(tools)

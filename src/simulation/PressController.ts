@@ -13,6 +13,10 @@ export const pressSettings = {
 /** How fast a reset returns the ram, well above any manual speed. */
 const returnSpeed = 3
 
+/** The joint motor that drives the ram: a stiff speed control, and a spring that holds it where it stops. */
+const driveGain = 100_000
+const hold = { stiffness: 300_000, damping: 3000 }
+
 /** Taller than any coil that fits under the open press. */
 const ramReach = 1.6
 
@@ -27,6 +31,11 @@ export class PressController {
   headCollider?: Collider
   /** The ram above a head: solid only for a coil, which can slip past the head and hang from its back. */
   ramCollider?: Collider
+  /**
+   * How hard the ram pushes down, in newtons. The solver reports no force for soft bodies or joints,
+   * so this repeats its motor model from the speed and height it settled on.
+   */
+  thrust = 0
   fixture: BedFixture = 'none'
   fixtureBody?: RigidBody
   private fixtureColliders = new Set<number>()
@@ -34,6 +43,7 @@ export class PressController {
   requestedMinGap: number
   private lowerGap: number
   private upperGap = openGap
+  private holdY = openPlateY
 
   constructor(private readonly rig: ReturnType<typeof createRig>) {
     this.lowerGap = this.requestedMinGap = rig.minGap
@@ -55,6 +65,15 @@ export class PressController {
   get maxGap() { return this.upperGap }
 
   get headDepth() { return pressHeads[this.head].depth }
+
+  /** Read the ram's force once per step. Between steps, a command that has yet to move the plate would look like a jam. */
+  measureThrust() {
+    const velocity = this.rig.plate.linvel().y
+    const force = this.command === 'raise' ? 0
+      : this.command === 'lower' ? driveGain * (velocity + this.speed)
+      : hold.stiffness * (this.rig.plate.translation().y - this.holdY) + hold.damping * velocity
+    this.thrust = Math.min(this.maxForce, Math.max(0, force))
+  }
 
   fitHead(head: PressHead) {
     const { world, plate, plateCollider } = this.rig
@@ -109,8 +128,8 @@ export class PressController {
     this.command = command
     if (command === 'stop') {
       const currentY = this.rig.plate.translation().y
-      const holdY = Math.min(this.maxGap + plateHalfHeight, Math.max(this.minGap + plateHalfHeight, currentY))
-      this.rig.joint.configureMotorPosition(holdY - openPlateY, 300_000, 3000)
+      this.holdY = Math.min(this.maxGap + plateHalfHeight, Math.max(this.minGap + plateHalfHeight, currentY))
+      this.rig.joint.configureMotorPosition(this.holdY - openPlateY, hold.stiffness, hold.damping)
     } else {
       this.drive()
     }
@@ -118,7 +137,7 @@ export class PressController {
 
   home() {
     this.command = 'raise'
-    this.rig.joint.configureMotorVelocity(returnSpeed, 100_000)
+    this.rig.joint.configureMotorVelocity(returnSpeed, driveGain)
   }
 
   setTravelLimits(minGap: number, maxGap: number) {
@@ -142,6 +161,6 @@ export class PressController {
 
   private drive() {
     const target = this.command === 'lower' ? -this.speed : this.speed
-    this.rig.joint.configureMotorVelocity(target, 100_000)
+    this.rig.joint.configureMotorVelocity(target, driveGain)
   }
 }

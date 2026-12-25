@@ -1,6 +1,6 @@
 import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Component, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
+import { Component, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
 import { BufferAttribute, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
 import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
@@ -187,9 +187,9 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
       {/* Everything the steel bed reflects. */}
       <group ref={objects}>
         <primitive object={particles.group} />
-        <group ref={press}><HydraulicPress simulation={simulation} /></group>
+        <group ref={press}><Suspense><HydraulicPress simulation={simulation} /></Suspense></group>
         {/* Outside the press group: pieces are dropped onto a fixture, not blocked by it. */}
-        <BedFixture simulation={simulation} />
+        <Suspense><BedFixture simulation={simulation} /></Suspense>
         <group ref={workpieces}>
           {Array.from(simulation.workpieces.values(), (workpiece) => {
             const { surface, definition: { appearance } } = workpiece

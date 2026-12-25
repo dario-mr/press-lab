@@ -157,6 +157,52 @@ describe('manual press', () => {
   })
 })
 
+describe('force reading', () => {
+  it('stays at zero through an empty stroke, both ways', () => {
+    simulation.reset('empty')
+    simulation.move('lower')
+    for (let i = 0; i < 400; i++) {
+      run(1)
+      expect(simulation.press.thrust).toBeLessThan(20)
+    }
+    expect(simulation.snapshot().atBottom).toBe(true)
+    simulation.move('raise')
+    run(60)
+    expect(simulation.press.thrust).toBe(0)
+  })
+
+  it('climbs as the ball is squeezed, holds after a stop and drops on the way up', () => {
+    simulation.reset('ball')
+    simulation.setMaxForce(2500)
+    simulation.move('lower')
+    const readings: number[] = []
+    for (let i = 0; i < 40; i++) {
+      run(10)
+      readings.push(simulation.press.thrust)
+    }
+    const rising = readings.filter(force => force > 100 && force < 2400)
+    expect(rising.length).toBeGreaterThan(4)
+    expect(rising).toEqual([...rising].sort((a, b) => a - b))
+    expect(readings.at(-1)).toBe(2500)
+
+    simulation.move('stop')
+    run(120)
+    expect(simulation.press.thrust).toBeGreaterThan(1500)
+    simulation.reset() // brings the ram back faster than any manual stroke
+    run(10)
+    expect(simulation.press.thrust).toBe(0)
+  })
+
+  it('agrees with the measured contact force on a rigid block', () => {
+    simulation.reset('block')
+    simulation.setMaxForce(200)
+    simulation.move('lower')
+    run(320)
+    expect(simulation.press.thrust).toBeCloseTo(simulation.snapshot().contactLoad!, -2)
+    expect(simulation.press.thrust).toBeCloseTo(200, 0)
+  })
+})
+
 it('releases each world once across 100 resets and keeps the event queue until disposal', () => {
   simulation.reset('can')
   const settledCan = simulation.surface!.positions.slice()

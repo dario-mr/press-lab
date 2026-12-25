@@ -32,6 +32,8 @@ For staged crushing, run the [geode generator](../scripts/preview/geode.py) with
 
 For nested objects, see the [doll generator](../scripts/preview/matryoshka.py). Make `rsvg-convert` available on PATH for the painted textures. Run the Blender command with that script for studio views in `.previews/matryoshka/` or append `-- --export` to rebuild `dolls.glb` and `dolls.json`. [The fracture tree](../src/objects/dolls.ts) releases one intact child with each shell. Test stopping and resuming at every reveal.
 
+The press itself comes from the [press generator](../scripts/preview/press.py), with every head and fixture. It renders to `.previews/press/`. Append `-- --export` to rebuild `press.glb`, which takes a few minutes, or set `ATLAS=512` for a rough one in under a minute. The export lowers the polygon count, drops hidden faces and bakes wear, dirt and lettering into textures. The paint's fine grain is a small repeating texture instead, which stays sharp up close. Each GLB node is named after the part, head or fixture it draws, and [HydraulicPress.tsx](../src/scene/HydraulicPress.tsx) moves or shows it by that name. The model must fill the colliders in [rig.mjs](../src/simulation/rig.mjs), [pressHeads.ts](../src/simulation/pressHeads.ts) and [bedFixtures.ts](../src/simulation/bedFixtures.ts), so change both together. The gauge needle follows the force of the ram's motor, at 10 N to the bar.
+
 ## 3. Integrate the visible model and physics
 
 - Export a lightweight GLB to `src/assets/models/`. Use Y up, long side along X, metallic-roughness materials and baked artwork without studio lighting. Register it in [workpieceAssets.ts](../src/rendering/workpieceAssets.ts). This loader merges meshes, so preserve part boundaries or load a reusable part separately.

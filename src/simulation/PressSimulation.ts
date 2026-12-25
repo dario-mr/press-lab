@@ -781,6 +781,7 @@ export class PressSimulation {
     this.sounds.observeMotion(this.workpieces.values(), fixedStep)
 
     this.stroke.step(this.press)
+    this.press.measureThrust()
   }
 
   advance(delta: number) {
