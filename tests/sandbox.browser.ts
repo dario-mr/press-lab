@@ -721,3 +721,18 @@ test('places loose poker chips as a single selection', async ({ page }) => {
   await selection.getByRole('button', { name: 'Delete' }).click()
   await expect(clear).toBeDisabled()
 })
+
+test('shows a loading message until the press is drawn', async ({ page }) => {
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route(/press\.glb$/, async route => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/')
+  const message = page.getByText('Preparing the press…')
+  await expect(page.locator('.viewport canvas')).toBeVisible()
+  await expect(message).toBeVisible()
+  release()
+  await expect(message).toHaveCount(0)
+})

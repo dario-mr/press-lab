@@ -1,6 +1,6 @@
 import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Component, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
+import { Component, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react'
 import { BufferAttribute, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
 import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
@@ -130,7 +130,7 @@ function Gizmo({ interaction, mode, snapping }: { interaction: SandboxInteractio
     onObjectChange={() => interaction.gizmoChange()} onMouseUp={() => interaction.gizmoEnd()} />
 }
 
-function Scene({ simulation, interaction, selectedIds, select, refresh, mode, snapping }: WorkshopProps) {
+function Scene({ simulation, interaction, selectedIds, select, refresh, mode, snapping, onDrawn }: WorkshopProps & { onDrawn: () => void }) {
   const { gl, scene, camera, size, invalidate } = useThree()
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || !size.width || !size.height) return
@@ -153,6 +153,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   const [, updateMeshTopology] = useReducer((current: number) => current + 1, 0)
   const lastRefresh = useRef(0)
   const stepping = useRef(false)
+  const drawn = useRef(false)
   useEffect(() => () => particles.dispose(), [particles])
   useEffect(() => {
     let cancelled = false
@@ -185,6 +186,10 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   useFrame(() => {
     if (objects.current) reflectInBed(gl, scene, camera, objects.current)
     gl.render(scene, camera)
+    if (!drawn.current && press.current?.children.length && scene.getObjectByName('hall')) {
+      drawn.current = true
+      onDrawn()
+    }
   }, 1)
   const selectedId = selectedIds.at(-1)
   const selected = selectedId === undefined ? undefined : simulation.workpieces.get(selectedId)
@@ -241,12 +246,15 @@ class ViewportBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 export function Workshop(props: WorkshopProps) {
+  const [drawn, setDrawn] = useState(false)
   return (
     <ViewportBoundary>
       <Canvas frameloop="demand" shadows="basic" dpr={[1, 1.5]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
-        <Scene {...props} />
+        <Scene {...props} onDrawn={() => setDrawn(true)} />
       </Canvas>
+      {/* Plain text, since compiling the first shaders would freeze any animation. */}
+      {!drawn && <div className="viewport-message" role="status">Preparing the press…</div>}
     </ViewportBoundary>
   )
 }

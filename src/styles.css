@@ -177,7 +177,7 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
   background: currentColor;
   transform: rotate(45deg);
 }
-.viewport-message { position: absolute; inset: 0; display: grid; place-items: center; color: #d6dfdd; }
+.viewport-message { position: absolute; inset: 0; display: grid; place-items: center; background: #283539; color: #d6dfdd; pointer-events: none; }
 
 .selection {
   position: absolute;

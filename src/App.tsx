@@ -164,7 +164,7 @@ export default function App() {
               ? <Workshop simulation={simulation} interaction={interaction} selectedIds={selectedIds} select={select}
                   refresh={refresh} mode={mode} snapping={snapping} />
               : <div className="viewport-message" role={error ? 'alert' : 'status'}>
-                {error ? 'The physics engine could not start.' : 'Starting physics engine…'}
+                {error ? 'The physics engine could not start.' : 'Preparing the press…'}
               </div>}
           </div>
           <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
