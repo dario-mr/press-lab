@@ -257,3 +257,31 @@ it.each([['brick', 'tile'], ['can', 'bottle']] as const)('crushes a %s the same 
   const alone = crush(false)
   crush(true).forEach((gap, i) => expect(Math.abs(gap - alone[i])).toBeLessThan(0.001))
 })
+
+it('keeps the same bottle folds through release with a tall bottle on the distant floor', () => {
+  simulation.setMaxForce(1200)
+  const draft = simulation.beginCataloguePlacement('bottle')!
+  simulation.applyPlacement(draft, simulation.alignDraft(draft, draft.initialPose))
+  const scene = simulation.shareScene()
+  function crush(distant: boolean) {
+    const pieces = [...scene.pieces]
+    if (distant) pieces.push({
+      id: 'bottle', scale: 1.5,
+      pose: { position: { x: 6, y: -0.62, z: 6 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+    })
+    expect(simulation.loadSharedScene({ ...scene, pieces })).toBe(true)
+    const bottle = [...simulation.workpieces.values()][0]
+    run(120)
+    simulation.move('lower')
+    run(450)
+    const strain = bottle.damage!.totalPlasticStrain
+    simulation.resetPress()
+    run(240)
+    return { strain, height: bottle.height! }
+  }
+  const alone = crush(false)
+  const together = crush(true)
+  expect(alone.strain).toBeGreaterThan(0)
+  expect(together.strain).toBeCloseTo(alone.strain, 2)
+  expect(together.height).toBeCloseTo(alone.height, 3)
+})

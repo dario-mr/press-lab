@@ -185,6 +185,16 @@ async function soakPage(url, scenes, { framePress, homePosition, homeTarget }) {
         await click('Clear scene')
         for (const direction of ['Undo', 'Redo', 'Undo', 'Redo']) await click(direction)
       }
+      // Reallocate the mirror and shadow maps with debris on the bench, then
+      // return to the same quality for comparable resource counts each round.
+      await click('Undo')
+      await click('Settings')
+      for (const level of ['Low', 'Medium', 'High']) {
+        await click(level)
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      }
+      await page.keyboard.press('Escape')
+      await click('Redo')
       await page.waitForFunction(() => window.soak.pieces === 0, undefined, { timeout: 10_000 })
         .catch(() => failures.push(`${scenes[0]}: a worker left pieces unanswered`))
       // Long enough for the particles to fade and the frames to stop.

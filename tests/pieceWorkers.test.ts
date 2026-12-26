@@ -128,3 +128,23 @@ it('stops replacing workers that keep crashing and meshes the pieces itself', ()
   display.update(loose)
   expect(vertices()).toBeGreaterThan(plain)
 })
+
+it.each([0, 1, 2])('falls back if construction fails after %i workers started', count => {
+  vi.stubGlobal('Worker', class extends FakeWorker {
+    constructor() {
+      if (FakeWorker.started.length === count) throw new Error('Worker construction refused')
+      super()
+    }
+  })
+  const { display, vertices } = showBroken()
+  if (count === 2) {
+    const plain = vertices()
+    FakeWorker.started[0].onerror!()
+    display.update(loose)
+    expect(vertices()).toBeGreaterThan(plain)
+  }
+  expect(vertices()).toBeGreaterThan(0)
+  expect(FakeWorker.started).toHaveLength(count)
+  expect(FakeWorker.started.every(worker => worker.terminated)).toBe(true)
+  display.dispose()
+})

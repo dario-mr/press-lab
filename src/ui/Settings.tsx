@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { soundEngine } from '../audio/SoundEngine'
 import { savedVolume, saveVolume, type Volume } from '../audio/volume'
 import { qualityLevels, type QualityLevel } from '../rendering/quality'
-import { sliderProps } from './PressControls'
 
 export function Settings({ quality, setQuality }: { quality: QualityLevel; setQuality: (level: QualityLevel) => void }) {
   const [volume, setVolume] = useState(savedVolume)
@@ -31,7 +30,7 @@ export function Settings({ quality, setQuality }: { quality: QualityLevel; setQu
       <div className="setting" role="group" aria-label="Sound">
         <span aria-hidden="true">Sound</span>
         <button type="button" aria-pressed={volume.muted} onClick={() => change({ ...volume, muted: !volume.muted })}>Mute</button>
-        <input type="range" {...sliderProps} aria-label="Volume" aria-valuetext={percent} min={0} max={1} step={0.05} value={volume.level}
+        <input type="range" aria-label="Volume" aria-valuetext={percent} min={0} max={1} step={0.05} value={volume.level}
           onChange={event => change({ level: event.currentTarget.valueAsNumber, muted: false })} />
         <output>{percent}</output>
       </div>

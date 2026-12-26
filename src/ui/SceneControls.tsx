@@ -60,14 +60,14 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
       window.history.replaceState(null, '', location.pathname + location.search)
       setNotice('')
       const request = ++requests.current
-      const revision = simulation!.sceneRevision
+      const revision = simulation!.editRevision
       try {
         const scene = await decodeScene(code)
         if (!scene) throw new Error('Invalid link')
         await loadAssets(scene.pieces.map(piece => piece.id))
         if (request !== requests.current) return
         // Work done in the meantime is newer than the link.
-        if (simulation!.sceneRevision !== revision) {
+        if (simulation!.editRevision !== revision) {
           setNotice('The scene changed while the link was loading. Open it again.')
           return
         }
@@ -173,7 +173,7 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
             })}>Confirm delete</button>
           </> : <>
             <button disabled={busy} aria-label={`Load ${key}`} onClick={() => void run(async () => {
-              const request = requests.current
+              const request = ++requests.current
               const scene = await storage<SceneState>(store => store.get(key))
               if (scene.format !== sceneFormat) {
                 setError('This scene was saved in an incompatible format.')

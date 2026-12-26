@@ -77,12 +77,16 @@ function pile(simulation, id) {
 }
 const can = (x, y) => ({ id: 'can', scale: 0.65, pose: { position: { x, y, z: 0.1 }, orientation: { x: 0, y: 0, z: 0, w: 1 } } })
 
-const scenes = {
+const shellScenes = {
   'four stacked cans': { budget: 65, setUp(simulation) {
     const { head, fixture, speed, force } = simulation.shareScene()
     simulation.loadSharedScene({ head, fixture, speed, force, pieces: [can(-0.4, 0.02), can(-0.4, 0.75), can(0.4, 0.02), can(0.4, 0.75)] })
   } },
   'three PET bottles': { budget: 65, setUp: place(['bottle', -0.66, 0], ['bottle', 0, 0], ['bottle', 0.66, 0]) },
+}
+
+const scenes = {
+  ...shellScenes,
   'three glasses': { budget: 8, setUp: place(['glass', -0.68, 0.35], ['glass', 0, 0.35], ['glass', 0.68, 0.35]) },
   'brick, ice and apple': { budget: 8, setUp: place(['brick', 0, -0.6], ['ice', -0.5, 0.3], ['apple', 0.5, 0.3]) },
   'three magnet cubes': { budget: 12, setUp: place(['magnets', -0.5, -0.5], ['magnets', 0.5, -0.5], ['magnets', 0, 0.45]) },
@@ -126,6 +130,35 @@ function timed(count, action) {
 function sceneRow(scene, frames, rest) {
   const [p50, p95, worst] = [0.5, 0.95, 1].map(fraction => percentile(frames, fraction).toFixed(2))
   return { scene, frames: frames.length, 'p50 (ms)': p50, 'p95 (ms)': p95, 'worst (ms)': worst, ...rest }
+}
+
+// Separate responsiveness from the CI tick budget. Drive a full stroke at 60 input
+// frames per second, accounting for both dropped ticks and solver overruns.
+function measureShells(simulation) {
+  const rows = []
+  for (const [scene, { setUp }] of Object.entries(shellScenes)) {
+    simulation.resetExperiment()
+    setUp(simulation)
+    untilRest(simulation, [], 4)
+    for (const command of ['lower', 'raise']) {
+      const frames = []
+      simulation.move(command)
+      let simulated = 0
+      while (simulation.press.command === command && simulated < 5) {
+        simulated += measureFrames(simulation, 1, frames)
+      }
+      simulation.move('stop')
+      const input = frames.length * frameDelta
+      const elapsed = frames.reduce((sum, ms) => sum + Math.max(frameDelta, ms / 1000), 0)
+      rows.push(sceneRow(scene, frames, {
+        command, 'simulated s': simulated.toFixed(2), 'input s': input.toFixed(2),
+        'solver speed (×)': (simulated / elapsed).toFixed(2),
+        'frames over 16.7 ms': frames.filter(ms => ms > 1000 * frameDelta).length,
+        'end gap (m)': simulation.press.gap.toFixed(3),
+      }))
+    }
+  }
+  return rows
 }
 
 function measureScenes(simulation) {
@@ -184,7 +217,9 @@ try {
   const simulation = new PressSimulation()
   try {
     console.log(`Node ${process.version}, Rapier ${version()}, ${platform()} ${release()} ${arch()}, ${cpus()[0]?.model}`)
-    if (!check && process.argv.includes('--eight-balls')) {
+    if (!check && process.argv.includes('--shells')) {
+      console.table(measureShells(simulation))
+    } else if (!check && process.argv.includes('--eight-balls')) {
       console.table(measureEightBalls(simulation))
     } else {
       const results = []

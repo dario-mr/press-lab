@@ -10,6 +10,19 @@ I reviewed the repository at commit `65f7833`, ran the existing verification sui
 
 ---
 
+## Follow-up to the review of `72cd571`
+
+The original findings and measurements below describe the starting point. The status notes record subsequent changes. The follow-up covers distant shells (§2.3), edits during loading (§2.6), worker startup (§2.7), crowded-scene timing and resource lifetime (§4.4–4.5), capture safety (§6.2) and keyboard focus (§7.5).
+
+The production build, 689 unit tests, 28 browser tests, calibration against the unchanged baseline and the extended soak test passed. A six-stage brick capture also ran against the existing images.
+
+The main outstanding performance issue is crowded shells. One isolated M2 Pro run of `pnpm benchmark --shells` gave these solver-only results. The benchmark supplies 60 frames per second and caps each direction at five simulated seconds.
+
+| Scene | Lower speed | Raise speed | Lower p95 | Raise p95 |
+|---|---:|---:|---:|---:|
+| Four stacked cans | 0.59× | 0.49× | 20.91 ms | 17.98 ms |
+| Three PET bottles | 0.47× | 0.47× | 27.77 ms | 19.78 ms |
+
 ## 1. Overall assessment
 
 | Area | Assessment | Main opportunity |
@@ -26,7 +39,7 @@ I reviewed the repository at commit `65f7833`, ran the existing verification sui
 | CI/CD | 🟡 Incomplete | Gate deployment on successful verification |
 | Documentation | 🟢 Good object workflow | Document engine architecture and design decisions |
 
-### Verification results
+### Original verification results
 
 | Check | Result |
 |---|---|
@@ -135,7 +148,7 @@ A useful invariant for this project would be that every link successfully produc
 
 ## 🔴 2.3 An unrelated object changes the physics of a crush
 
-> ✅ **Fixed in Phase 4.** An object that nobody presses no longer changes the crush of another, for the tile and for shells. Rapier only has world-wide settings for this, so objects pressed together still share them.
+> ✅ **Fixed in Phase 4 and follow-up.** The first shell check used height alone. A 1.5× bottle at (6, 6) on the floor changed a catalogue bottle’s accumulated plastic strain by 33% at 1,200 N. [ContactPolicy](../src/simulation/ContactPolicy.ts) now checks the fitted head’s footprint too. The [regression test](../tests/multipleWorkpieces.test.ts) compares strain and height after release. Objects pressed together still share Rapier’s global settings.
 
 **Priority — High for realism**
 
@@ -232,7 +245,7 @@ Require a stationary press before changing heads, consistent with fixture fittin
 
 ## 🟠 2.6 Asynchronous scene loading can overwrite newer work
 
-> ✅ **Fixed in Phase 1.** Only the latest link opens, and edits made while it loads are kept.
+> ✅ **Fixed in Phase 1.** The latest requested scene wins. The follow-up separates user edits from mesh changes so adjusting force or speed also cancels a pending link. [Browser coverage](../tests/sandbox.browser.ts) delays the tile download and checks both settings independently.
 
 **Priority — Medium**
 
@@ -254,7 +267,7 @@ Test it using deliberately delayed model responses.
 
 ## 🟡 2.7 Fragment workers have no failure recovery
 
-> ✅ **Fixed in Phase 2.** A failed worker is replaced and its outstanding pieces are sent again, twice at most. After that, pieces are meshed on the main thread. Work queued for a deleted object still runs, because a whole object takes about 150 ms.
+> ✅ **Fixed in Phase 2.** A failed worker is replaced and its outstanding pieces are sent again, twice at most. After that, pieces are meshed on the main thread. If the browser refuses to construct a worker, the app immediately uses that same fallback and terminates any other lane. [Worker tests](../tests/pieceWorkers.test.ts) cover initial and replacement failures. Work queued for a deleted object still runs, because a whole object takes about 150 ms.
 
 [pieces.ts — worker management](../src/rendering/pieces.ts#L78)
 
@@ -560,7 +573,7 @@ Later, consider caching across frames for sleeping objects.
 
 ## 4.4 The physics benchmark is healthy, but too narrow
 
-> ✅ **Done in Phase 2.** `pnpm benchmark` and `pnpm test:performance` cover every scenario below. Four stacked cans or three PET bottles run at about 0.6 of real time on an M2 Pro, because the clock drops the ticks that take too long.
+> ✅ **Done in Phase 2.** `pnpm benchmark` and `pnpm test:performance` cover every scenario below. **Open performance work** — the original benchmark measured about 0.6× real time for crowded shells on an M2 Pro. Run `pnpm benchmark --shells` on an idle machine to measure lowering and raising separately. The solver speed divides simulated seconds by the sum of each frame’s time allowance or actual solver cost, whichever is greater. It accounts for dropped ticks and overruns, excluding drawing. Passing the CI tick budget does not guarantee real-time playback.
 
 My three isolated runs produced the following p95 ranges.
 
@@ -596,7 +609,7 @@ The last metric matters because `SimulationClock` intentionally discards overdue
 
 ## 4.5 Audit memory lifetime over extended sessions
 
-> ✅ **Done in Phase 2.** `pnpm test:soak` crushes every catalogue object over 40 simulated and 48 browser cycles. No leak was found: memory, GPU objects and frame times level off once undo history is full. Undo and redo stay within about one scene of the history limit, because each step swaps one saved scene for another.
+> ✅ **Done in Phase 2.** `pnpm test:soak` crushes every catalogue object over 40 simulated and 48 browser cycles. The follow-up cycles through Low, Medium and High with restored debris before measuring each round. The thresholds cover the sampled sessions only. Longer sessions, rapid scene loading and clearing during worker activity remain useful stress cases.
 
 Several optimizations deserve a dedicated resource-lifetime review.
 
@@ -783,7 +796,7 @@ I would refine this identity without redesigning it wholesale.
 
 ## 6.2 Introduce repeatable visual regression captures
 
-> ✅ **Done in Phase 4.** `pnpm capture` photographs nine representative objects at the six stages below, and `--all` covers the catalogue. `--against` puts an earlier capture beside the new one. The first run exposed a black patch in the bed's reflection of a broken crate, now fixed.
+> ✅ **Done in Phase 4.** `pnpm capture` photographs nine representative objects at the six stages below, and `--all` covers the catalogue. `--against` puts an earlier capture beside the new one. Capture names must be nonempty and contain only letters, digits, underscores or hyphens. The tool stages screenshots and the report together and replaces the destination only on success. Inspect the comparison visually. Pixel differences are reported for review.
 
 The object workflow already recommends capturing four stages of a crush. I would automate that recommendation.
 
@@ -912,7 +925,7 @@ The existing use of semantic buttons, ARIA labels, dialogs and keyboard shortcut
 
 Areas worth improving:
 
-- Range inputs currently surrender arrow-key behavior to press operation. A keyboard user focusing the force slider can inadvertently operate the press.
+- ✅ Focused sliders keep native arrow-key behavior. The Settings popover suppresses global shortcuts while open.
 - Hold buttons implement Enter explicitly, while Space deserves equivalent consideration.
 - Keyboard-only catalogue placement needs a complete, predictable path.
 - Disabled tools should communicate why they are unavailable.

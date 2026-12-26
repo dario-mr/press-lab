@@ -5,23 +5,27 @@
 //   pnpm capture --all               the whole catalogue, for a periodic review
 //   pnpm capture --as before         into another folder
 //   pnpm capture --against before    next to an earlier capture, with how much of each picture changed
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
+import { captureFolder, publishCapture } from './captureOutput.mjs'
 
 const stages = { rest: 'At rest', contact: 'First contact', failure: 'First failure', squeezed: 'Furthest down', released: 'Just released', settled: 'Settled' }
 const representative = ['can', 'bottle', 'ball', 'brick', 'tile', 'glass', 'crate', 'melon', 'laptop']
 const root = resolve('.previews/capture')
-const picture = (folder, id, stage) => join(root, folder, `${id}-${stage}.jpg`)
+const picture = (folder, id, stage) => join(folder, `${id}-${stage}.jpg`)
 
 const { values: options, positionals } = parseArgs({
   allowPositionals: true,
   options: { all: { type: 'boolean' }, as: { type: 'string', default: 'now' }, against: { type: 'string' } },
 })
-for (const name of [options.as, options.against ?? '']) if (/[^\w-]/.test(name)) throw new Error(`"${name}" is not a plain folder name`)
-if (options.as === options.against) throw new Error('A capture cannot replace the one it is compared with')
+const destination = captureFolder(root, options.as)
+const baseline = options.against === undefined ? undefined : captureFolder(root, options.against)
+if (baseline && destination.toLowerCase() === baseline.toLowerCase()) {
+  throw new Error('A capture cannot replace the one it is compared with')
+}
 
 /** Runs in the page before the app. Takes over the clock, and holds the scene still at each moment. */
 function takeOver() {
@@ -87,7 +91,7 @@ function takeOver() {
   })
 }
 
-async function photograph(browser, url, id) {
+async function photograph(browser, url, id, output) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 840 }, deviceScaleFactor: 2 })
   try {
     page.setDefaultTimeout(60_000)
@@ -117,7 +121,7 @@ async function photograph(browser, url, id) {
       const { missed, tick } = await page.evaluate(() => ({ missed: window.capture.missed, tick: window.capture.tick }))
       if (missed) continue
       ticks[stage] = tick
-      await page.screenshot({ path: picture(options.as, id, stage), type: 'jpeg', quality: 90, clip })
+      await page.screenshot({ path: picture(output, id, stage), type: 'jpeg', quality: 90, clip })
     }
     return ticks
   } finally {
@@ -170,53 +174,51 @@ try {
   const ids = positionals.length ? positionals : options.all ? all : representative
   const unknown = ids.filter(id => !all.includes(id))
   if (unknown.length) throw new Error(`Unknown objects: ${unknown.join(', ')}`)
-  const earlier = options.against && JSON.parse(readFileSync(join(root, options.against, 'ticks.json'), 'utf8'))
+  const earlier = baseline && JSON.parse(readFileSync(join(baseline, 'ticks.json'), 'utf8'))
 
-  rmSync(join(root, options.as), { recursive: true, force: true })
-  mkdirSync(join(root, options.as), { recursive: true })
-  const queue = [...ids]
-  const shots = {}
-  const errors = []
-  await Promise.all(Array.from({ length: Math.min(3, ids.length) }, async () => {
-    // A browser gives all its frames to the page in front.
-    const browser = await chromium.launch({ args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu'] : ['--enable-unsafe-swiftshader'] })
-    browsers.push(browser)
-    for (let id = queue.shift(); id; id = queue.shift()) {
-      const base = catalogue.find(object => object.id === id)
-      const scale = base.catalogueScale ?? defaultCatalogueScale
-      const definition = scaledWorkpiece(base, scale)
-      const pieces = definition.stackCount
-        ? stackParts(definition, { ...definition.defaultPose, position: { x: 0, y: definition.dimensions.height / 2, z: 0 } }).map(({ pose }) => ({ id, scale, pose }))
-        : [{ id, scale, pose: definition.defaultPose }]
-      const code = await encodeScene({ head: 'flat', fixture: 'none', speed: 0.6, force: 2500, pieces })
-      try {
-        shots[id] = await photograph(browser, `http://127.0.0.1:${port}/#scene=${code}`, id)
-        console.log(`${id}: ${Object.entries(shots[id]).map(([stage, tick]) => `${stage} ${tick}`).join(', ')}`)
-      } catch (error) {
-        errors.push(`${id}: ${error.message}`)
+  await publishCapture(root, options.as, async output => {
+    const queue = [...ids]
+    const shots = {}
+    const errors = []
+    await Promise.all(Array.from({ length: Math.min(3, ids.length) }, async () => {
+      // A browser gives all its frames to the page in front.
+      const browser = await chromium.launch({ args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu'] : ['--enable-unsafe-swiftshader'] })
+      browsers.push(browser)
+      for (let id = queue.shift(); id; id = queue.shift()) {
+        const base = catalogue.find(object => object.id === id)
+        const scale = base.catalogueScale ?? defaultCatalogueScale
+        const definition = scaledWorkpiece(base, scale)
+        const pieces = definition.stackCount
+          ? stackParts(definition, { ...definition.defaultPose, position: { x: 0, y: definition.dimensions.height / 2, z: 0 } }).map(({ pose }) => ({ id, scale, pose }))
+          : [{ id, scale, pose: definition.defaultPose }]
+        const code = await encodeScene({ head: 'flat', fixture: 'none', speed: 0.6, force: 2500, pieces })
+        try {
+          shots[id] = await photograph(browser, `http://127.0.0.1:${port}/#scene=${code}`, id, output)
+          console.log(`${id}: ${Object.entries(shots[id]).map(([stage, tick]) => `${stage} ${tick}`).join(', ')}`)
+        } catch (error) {
+          errors.push(`${id}: ${error.message}`)
+        }
+      }
+    }))
+    if (errors.length) throw new Error(errors.join('\n'))
+    writeFileSync(join(output, 'ticks.json'), JSON.stringify(shots, null, 2))
+
+    const changed = {}
+    if (earlier) {
+      const page = await browsers[0].newPage()
+      for (const id of ids) {
+        changed[id] = {}
+        for (const stage of Object.keys(stages)) {
+          if (earlier[id]?.[stage] === undefined || shots[id]?.[stage] === undefined) continue
+          changed[id][stage] = await difference(page, picture(baseline, id, stage), picture(output, id, stage))
+        }
+        const list = Object.entries(changed[id]).filter(([, share]) => share > 0.005).map(([stage, share]) => `${stage} ${(share * 100).toFixed(1)}%`)
+        if (list.length) console.log(`${id} looks different: ${list.join(', ')}`)
       }
     }
-  }))
-  writeFileSync(join(root, options.as, 'ticks.json'), JSON.stringify(shots, null, 2))
-
-  const changed = {}
-  if (earlier) {
-    const page = await browsers[0].newPage()
-    for (const id of ids) {
-      changed[id] = {}
-      for (const stage of Object.keys(stages)) {
-        if (earlier[id]?.[stage] === undefined || shots[id]?.[stage] === undefined) continue
-        changed[id][stage] = await difference(page, picture(options.against, id, stage), picture(options.as, id, stage))
-      }
-      const list = Object.entries(changed[id]).filter(([, share]) => share > 0.005).map(([stage, share]) => `${stage} ${(share * 100).toFixed(1)}%`)
-      if (list.length) console.log(`${id} looks different: ${list.join(', ')}`)
-    }
-  }
-  const file = join(root, options.as, 'index.html')
-  writeFileSync(file, report(ids, shots, earlier, changed))
-  console.log(`Open ${file}`)
-  for (const error of errors) console.error(error)
-  if (errors.length) process.exitCode = 1
+    writeFileSync(join(output, 'index.html'), report(ids, shots, earlier, changed))
+  })
+  console.log(`Open ${join(destination, 'index.html')}`)
 } finally {
   await Promise.all(browsers.map(browser => browser.close()))
   await server.close()

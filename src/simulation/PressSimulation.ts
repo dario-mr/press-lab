@@ -29,6 +29,7 @@ export class PressSimulation {
   private readonly events: EventQueue
   private experiment = false
   private revision = 0
+  private edits = 0
   private readonly history = new SceneHistory()
   private readonly stroke = new PressCycle()
   private readonly clock = new SimulationClock()
@@ -118,11 +119,15 @@ export class PressSimulation {
 
   travelHistory(direction: 'undo' | 'redo') {
     if (!this.canSpawn) return
-    this.history.step(direction, this.trial, scene => this.restore(scene))
+    this.history.step(direction, this.trial, scene => {
+      this.restore(scene)
+      this.edits++
+    })
     this.replay.recording = undefined
   }
 
   private remember(before: SceneState) {
+    this.edits++
     this.history.record(before)
     this.replay.recording = undefined
     this.revision++
@@ -168,6 +173,8 @@ export class PressSimulation {
   get workpieces(): ReadonlyMap<number, WorkpieceInstance> { return this.trial.workpieces }
   get residue() { return this.trial.residue }
   get workpiece() { return this.workpieces.size === 1 ? this.workpieces.values().next().value : undefined }
+  // A pending link must yield to edits, including press settings that leave meshes unchanged.
+  get editRevision() { return this.edits }
   get sceneRevision() { return this.revision }
   get placement() { return this.placements.draft }
   get surface() { return this.workpiece?.surface }
@@ -524,14 +531,18 @@ export class PressSimulation {
   }
 
   setSpeed(speed: number) {
+    const previous = this.press.speed
     this.replay.input(this.steps, () => this.press.setSpeed(speed))
+    if (previous !== this.press.speed) this.edits++
   }
 
   setMaxForce(force: number) {
+    const previous = this.press.maxForce
     this.replay.input(this.steps, () => {
       this.press.setMaxForce(force)
       this.stroke.hold()
     })
+    if (previous !== this.press.maxForce) this.edits++
   }
 
   setSimulationSpeed(speed: SimulationSpeed) {
@@ -595,7 +606,7 @@ export class PressSimulation {
   private step() {
     this.updateReplay()
     this.steps++
-    this.contacts.update(this.trial.world, this.workpieces, this.press.gap)
+    this.contacts.update(this.trial.world, this.workpieces, this.press)
     const { singleLoad, changed } = stepCompression(this.trial, this.events, this.contacts.substeps)
     this.debris.observe(this.workpieces.values(), this.press.command !== 'stop' || this.cycleActive)
     this.contactLoad = singleLoad

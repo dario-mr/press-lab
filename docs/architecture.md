@@ -32,7 +32,9 @@ The one effect of drawing on the simulation is `residue`: the particles add the 
 | [sceneState.ts](../src/simulation/sceneState.ts) | Saving and restoring a world, and undo history |
 | [DebrisMonitor](../src/simulation/DebrisMonitor.ts) | Whether anything still moves, so the display can stop |
 
-Rapier applies solver settings to the whole world, so an object that needs its own also changes the objects beside it. `ContactPolicy` keeps those cases in one place and applies them only while the press loads such an object. Pressing a tile and a brick together still gives the brick the tile's stiffer contacts.
+Rapier applies solver settings to the whole world, so an object that needs its own also changes the objects beside it. `ContactPolicy` keeps those cases in one place and uses a load threshold for stiff rigid contacts. For shell recovery it checks height and horizontal overlap with the fitted head, including the shell’s contact skin. These bounds approximate contact. Pressing a tile and a brick together still gives the brick the tile's stiffer contacts.
+
+A shared link can wait for model downloads. `SceneControls` tracks which request is newest and checks `PressSimulation.editRevision` before applying it. History operations and changes to ram speed or force advance that counter. The renderer uses `sceneRevision` to detect mesh changes during a frame.
 
 ## A frame
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useRef, type ButtonHTMLAttributes, type PointerEvent } from 'react'
 import { pressSettings, type PressCommand } from '../simulation/PressController'
 import { bedFixtureIds, bedFixtures, type BedFixture } from '../simulation/bedFixtures'
 import { pressHeadIds, pressHeads, type PressHead } from '../simulation/pressHeads'
@@ -31,12 +31,8 @@ const playbackLabels = {
   0.25: ['Extra slow', '¼×'],
 } as const
 
-// Arrow keys belong to the press, so sliders ignore them and drop focus after a drag.
-// Keyboard users adjust a slider with Page Up, Page Down, Home and End.
-export const sliderProps = {
-  onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key.startsWith('Arrow')) event.preventDefault()
-  },
+// A pointer drag hands control back to the press. Keyboard focus keeps native slider navigation.
+const sliderProps = {
   onPointerUp: (event: PointerEvent<HTMLInputElement>) => event.currentTarget.blur(),
   onPointerCancel: (event: PointerEvent<HTMLInputElement>) => event.currentTarget.blur(),
 }
@@ -100,9 +96,8 @@ export function PressControls({ simulation, readings, refresh }: Props) {
       const key = event.key.toLowerCase()
       const binding = keys[key]
       const target = event.target
-      if (document.querySelector('dialog[open]') || !binding || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-      // Text fields use the arrow keys themselves.
-      if (target instanceof HTMLElement && target.closest('input:not([type="range"]), select, textarea, [contenteditable="true"]')) return
+      if (!binding || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], #settings:popover-open') || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      if (target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable="true"]')) return
       const [direction, button] = binding
       if (!button.current || button.current.disabled) return
       event.preventDefault()

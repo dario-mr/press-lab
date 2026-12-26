@@ -30,6 +30,8 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 | Focus the camera on an object | Double-click it |
 | Reset the camera | **0** |
 
+When a slider has keyboard focus, the arrow keys adjust its value. Close Settings to use the press shortcuts again.
+
 On touch screens, hold a catalogue item to drag it onto the bed, drag with one finger to orbit, and pinch to zoom.
 
 ## Run locally

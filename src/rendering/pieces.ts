@@ -88,10 +88,25 @@ const pending = new Set<FragmentGeometry>()
 const redraws = new Set<() => void>()
 const redraw = () => { for (const invalidate of redraws) invalidate() }
 
-function startLane(): Lane {
-  const lane: Lane = {
-    worker: new Worker(new URL('./pieceWorker.ts', import.meta.url), { type: 'module' }), models: new Set(), waiting: new Map(),
+function useMainThread() {
+  console.warn('Pieces are meshed without a worker, which can slow down a break.')
+  restarts = -1
+  for (const { worker } of lanes ?? []) worker.terminate()
+  lanes = undefined
+  pending.clear()
+  redraw()
+}
+
+function startLane() {
+  let worker: Worker
+  try {
+    worker = new Worker(new URL('./pieceWorker.ts', import.meta.url), { type: 'module' })
+  } catch {
+    // A browser can refuse construction before the worker gets an error handler.
+    useMainThread()
+    return
   }
+  const lane: Lane = { worker, models: new Set(), waiting: new Map() }
   lane.worker.onmessage = ({ data: { number, mesh } }: MessageEvent<PieceReply>) => {
     const { id, request: { cell } } = lane.waiting.get(number)!
     lane.waiting.delete(number)
@@ -106,19 +121,12 @@ function startLane(): Lane {
 
 function replaceLane(lane: Lane) {
   if (!lanes?.includes(lane)) return
-  restarts--
-  if (working()) {
-    lane.worker.terminate()
-    const fresh = startLane()
-    lanes[lanes.indexOf(lane)] = fresh
-    for (const { id, request } of lane.waiting.values()) send(fresh, id, [request])
-    return
-  }
-  console.warn('Pieces are meshed without a worker, which can slow down a break.')
-  for (const { worker } of lanes) worker.terminate()
-  lanes = undefined
-  pending.clear()
-  redraw()
+  if (restarts-- <= 0) return useMainThread()
+  const fresh = startLane()
+  if (!fresh) return
+  lane.worker.terminate()
+  lanes[lanes.indexOf(lane)] = fresh
+  for (const { id, request } of lane.waiting.values()) send(fresh, id, [request])
 }
 
 function send(lane: Lane, id: PieceId, requests: readonly PieceRequest[]) {
@@ -148,7 +156,14 @@ const requestsOf = (top: FragmentGeometry): PieceRequest[] => flatten(top).map(c
 function requestPieces(id: PieceId, requests: readonly PieceRequest[], split: 0 | 1) {
   // Tests run without workers.
   if (!working()) return
-  lanes ??= [startLane(), startLane()]
+  if (!lanes) {
+    lanes = []
+    for (let i = 0; i < 2; i++) {
+      const lane = startLane()
+      if (!lane) return
+      lanes.push(lane)
+    }
+  }
   const missing = requests.filter(({ cell }) => !pieces.has(cell) && !pending.has(cell))
   if (missing.length) send(lanes[split], id, missing)
 }

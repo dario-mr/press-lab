@@ -153,14 +153,15 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
     await page.keyboard.up(up)
     await expect(button).toHaveAttribute('data-active', 'false')
   }
-  // Arrow keys drive the press even on a focused slider, and never move the slider.
+  // A focused slider owns its arrow keys.
   const travelSpeed = page.getByRole('slider', { name: 'Ram speed', exact: true })
   await travelSpeed.focus()
   await page.keyboard.down('ArrowDown')
-  await expect(lower).toHaveAttribute('data-active', 'true')
+  await expect(travelSpeed).toHaveValue('0.55')
+  await expect(lower).toHaveAttribute('data-active', 'false')
   await page.keyboard.up('ArrowDown')
   await page.keyboard.press('ArrowLeft')
-  await expect(travelSpeed).toHaveValue('0.6')
+  await expect(travelSpeed).toHaveValue('0.5')
   // A slider used with the pointer lets go of the arrow keys.
   await travelSpeed.click()
   await expect(travelSpeed).not.toBeFocused()
@@ -684,6 +685,18 @@ test('opens only the latest shared link, and never over newer work', async ({ pa
   await undo.click()
   await expect(clear).toBeDisabled()
   await expect(undo).toBeDisabled()
+
+  for (const [name, value] of [['Ram speed', '0.1'], ['Force', '100']]) {
+    await page.goto('about:blank')
+    await sandbox(page, tileLink)
+    const slider = page.getByRole('slider', { name, exact: true })
+    await slider.press('Home')
+    await expect(slider).toHaveValue(value)
+    release()
+    await expect(notice).toBeVisible()
+    await expect(slider).toHaveValue(value)
+    await expect(clear).toBeDisabled()
+  }
 })
 
 test('keeps desktop panels inside the sidebar at laptop and desktop heights', async ({ page }) => {
@@ -834,6 +847,15 @@ test('turns the sound down, mutes it and remembers both', async ({ page }) => {
   await settings.click()
   await expect(volume).toHaveValue('1')
   await expect.poll(loudness).toBeCloseTo(1, 2)
+  await volume.focus()
+  await page.keyboard.down('ArrowDown')
+  await expect(volume).toHaveValue('0.95')
+  await expect(page.locator('.lower-button')).toHaveAttribute('data-active', 'false')
+  await page.keyboard.up('ArrowDown')
+  await mute.focus()
+  await page.keyboard.down('s')
+  await expect(page.locator('.lower-button')).toHaveAttribute('data-active', 'false')
+  await page.keyboard.up('s')
   await volume.press('Home')
   await expect.poll(loudness).toBeCloseTo(0, 2)
   await volume.fill('0.5')

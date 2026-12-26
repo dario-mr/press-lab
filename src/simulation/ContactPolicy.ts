@@ -1,6 +1,8 @@
 import type { World } from '@dimforge/rapier3d-compat'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { pressSettings } from './PressController'
+import { occupiedBounds } from './placement'
+import { pressHeads } from './pressHeads'
+import { pressSettings, type PressController } from './PressController'
 import { defaultSolverIterations, fixedStep } from './rig.mjs'
 
 export type Substeps = 1 | 2 | 3 | 4
@@ -33,9 +35,9 @@ export class ContactPolicy {
   }
 
   /** Adapt the solver to the objects before a tick. */
-  update(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, gap: number) {
+  update(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, press: PressController) {
     this.updateRigid(world, workpieces)
-    this.updateShells(world, workpieces, gap)
+    this.updateShells(world, workpieces, press)
   }
 
   // Contacts give in proportion to a body's weight. Only a press pushes hard enough for that to show,
@@ -52,12 +54,19 @@ export class ContactPolicy {
 
   // Recovery untangles a shell while the platen folds or holds it. Elsewhere it can keep fighting
   // a crossing it cannot resolve, which shows as endless vibration, so it only runs under contact.
-  private updateShells(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, gap: number) {
-    const loadGap = gap - 0.03
+  private updateShells(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, press: PressController) {
+    const loadGap = press.gap - 0.03
+    const [halfX, halfZ] = pressHeads[press.head].footprint
     let loaded = 0
-    for (const { definition, surface } of workpieces.values()) {
+    for (const piece of workpieces.values()) {
+      const { definition, surface } = piece
       if (definition.representation !== 'thin-shell' || !definition.crossingRecovery) continue
-      if (surface && surface.maxY >= loadGap) loaded++
+      if (!surface || surface.maxY < loadGap) continue
+      // A tall shell beside the tool can reach its height without carrying any of its load.
+      const { min, max } = occupiedBounds(piece)
+      const skin = definition.material.particleRadius
+      if (max.x < -halfX - skin || min.x > halfX + skin || max.z < -halfZ - skin || min.z > halfZ + skin) continue
+      if (++loaded === 2) break
     }
     const mode = !loaded ? 'idle' : loaded > 1 ? 'crowded' : 'single'
     if (this.shells?.world === world && this.shells.mode === mode) return
