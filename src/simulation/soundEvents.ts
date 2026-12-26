@@ -152,9 +152,12 @@ export class SoundMonitor {
     this.falls.set(piece, { y, speed, quietFor })
   }
 
-  observeSurfaces(workpieces: Iterable<WorkpieceInstance>, dt: number) {
+  observeSurfaces(workpieces: Iterable<WorkpieceInstance>, dt: number, lowering: boolean) {
     const seenSurfaces = new Map<WorkpieceInstance, Surface>()
     for (const workpiece of workpieces) {
+      // Plastic solids can rock as the load comes off. Only arm a fresh squeeze on the downstroke.
+      const { definition } = workpiece
+      if (!lowering && definition.representation === 'volumetric' && definition.material.plasticity) continue
       if (workpiece.surface) this.observeSurface(workpiece, workpiece.definition.id, dt, seenSurfaces)
     }
     this.surfaces = seenSurfaces
@@ -199,7 +202,7 @@ export class SoundMonitor {
     tracked.stillFor = 0
 
     const { behaviours } = workpiece.definition
-    if (behaviours.includes('plastic')) {
+    if (workpiece.definition.representation === 'thin-shell' && behaviours.includes('plastic')) {
       // Only scan edges while moving; the scan is linear in edge count.
       const plastic = workpiece.damage?.totalPlasticStrain ?? 0
       tracked.plastic ??= plastic

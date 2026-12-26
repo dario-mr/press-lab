@@ -1,6 +1,7 @@
 import { contactFracture } from '../src/objects/contactFracture'
-import { BoxGeometry, Matrix4, SphereGeometry, Triangle, Vector3, BufferGeometry, Float32BufferAttribute, type MeshStandardMaterial } from 'three'
+import { Box3, BoxGeometry, Matrix4, SphereGeometry, Triangle, Vector3, BufferGeometry, Float32BufferAttribute, type MeshStandardMaterial } from 'three'
 import { expect, it } from 'vitest'
+import { bindClay } from '../src/rendering/clayLayers'
 import { detailedSurface } from '../src/rendering/deformableDetail'
 import { fragmentDisplayGeometry } from '../src/rendering/fragmentGeometry'
 import { bindRubberToy, bindSurfaceDetail, bindWire } from '../src/rendering/workpieceModels'
@@ -20,6 +21,24 @@ function transformed(positions: ArrayLike<number>) {
   }
   return result
 }
+
+it('keeps all clay layers inside a deep dent when the top nearly meets the bed', () => {
+  const definition = workpieceDefinitions.clay
+  const { positions: rest } = createPlacementDraft(definition, definition.defaultPose)
+  const bounds = new Box3().setFromArray(rest)
+  const layers = Array.from({ length: 7 }, (_, i) => new Vector3(0, bounds.min.y + i * definition.dimensions.height / 6, 0))
+  const geometry = new BufferGeometry().setFromPoints(layers)
+  const skin = bindClay(geometry, rest, bounds)
+  const dent = rest.slice()
+  for (let i = 0; i < rest.length; i += 3) {
+    if (rest[i + 1] === bounds.max.y && Math.hypot(rest[i], rest[i + 2]) < 0.01) dent[i + 1] = bounds.min.y + 0.06
+  }
+  skin.update(dent)
+  for (let i = 0; i < layers.length; i++) {
+    expect(geometry.attributes.position.getY(i)).toBeCloseTo(bounds.min.y + i * 0.01, 5)
+  }
+  geometry.dispose()
+})
 
 it('carries the spring model along its wire without thinning it', () => {
   const rest = Float32Array.from(springCoil())

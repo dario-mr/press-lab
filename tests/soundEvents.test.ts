@@ -347,3 +347,18 @@ it('plays a stack placement, one scatter and separate chip impacts under pressur
   expect(groups()).toContain('poker-clink')
   expect(groups()).not.toContain('stone-hit')
 })
+
+it('plays one muffled squish while flattening clay and stays quiet on release', () => {
+  simulation.spawn('clay', { x: 0, z: 0 })
+  run(150)
+  const squishes = () => heard.filter(event => event.kind === 'squish')
+  expect(squishes()).toHaveLength(0)
+  simulation.move('lower')
+  run(580)
+  expect(squishes()).toHaveLength(1)
+  expect(shotsFor(squishes()[0])[0]).toMatchObject({ group: 'melon-pulp', lowpass: 1700 })
+  simulation.resetPress()
+  run(360)
+  expect(squishes()).toHaveLength(1)
+  expect(heard.some(event => event.kind === 'buckle')).toBe(false)
+}, 15_000)

@@ -136,6 +136,7 @@ function surfaceShots(event: Heard): Shot[] {
       ? [{ group: 'can-crush', gain: 0.9, rate: [0.85, 1.1] }]
       : [{ group: 'bottle-crunch', gain: 0.51, rate: [0.94, 1.18] }]
     case 'squish':
+      if (event.material === 'clay') return [{ group: 'melon-pulp', gain: 0.68, rate: [0.72, 0.84], lowpass: 1700 }]
       if (event.material === 'shiba') return [{ group: 'rubber-squeak', gain: 0.38, rate: [1.08, 1.32] }]
       return [{ group: 'rubber-squeak', gain: 0.45, rate: [0.9, 1.2] }]
     // Knocking against the nozzle on the way up, muffled by the hose.
@@ -197,6 +198,7 @@ const impactShots: Record<WorkpieceId, Shot> = {
   block: { group: 'brick-hit', gain: 0.8, rate: [1.1, 1.3] },
   can: { group: 'can-crush', gain: 0.35, rate: [1.2, 1.5] },
   bottle: { group: 'bottle-crunch', gain: 0.35, rate: [1.1, 1.3] },
+  clay: { group: 'melon-drop', gain: 0.45, rate: [0.88, 1], lowpass: 1100 },
   ball: { group: 'ball-bounce', gain: 0.7, rate: [0.9, 1.1] },
   spring: { group: 'spring-land', gain: 0.42, rate: [0.97, 1.1] },
   shiba: { group: 'ball-bounce', gain: 0.46, rate: [0.85, 1.04] },

@@ -8,11 +8,12 @@ import { defaultSolverIterations, fixedStep } from './rig.mjs'
 export type Substeps = 1 | 2 | 3 | 4
 export type SolverIterations = 4 | 5 | 6 | 7 | 8
 
-export function setCrossingRecovery(world: World, enabled: boolean) {
+export function setCrossingRecovery(world: World, enabled: boolean, localPressure = false) {
   const recovery = world.integrationParameters.softBodiesRecovery
   // Plastic folds cannot spring apart like elastic cells. Keep their self
   // contacts active on release even after the platen stops guiding recovery.
   recovery.selfStandDown = false
+  recovery.overlapMultiVolume = localPressure
   recovery.crossingRepulsion = enabled
   recovery.crossingRepulsionSelfGuide = enabled
   world.integrationParameters.softBodiesRecovery = recovery
@@ -26,7 +27,7 @@ export class ContactPolicy {
   substeps: Substeps = 1
   solverIterations: SolverIterations = defaultSolverIterations
   private rigid?: { world: World; stiff: boolean }
-  private shells?: { world: World; mode: 'idle' | 'single' | 'crowded' }
+  private soft?: { world: World; localPressure: boolean; mode: 'idle' | 'single' | 'crowded' }
 
   /** Apply the session's settings. A replaced world starts with its own. */
   configure(world: World) {
@@ -37,7 +38,7 @@ export class ContactPolicy {
   /** Adapt the solver to the objects before a tick. */
   update(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, press: PressController) {
     this.updateRigid(world, workpieces)
-    this.updateShells(world, workpieces, press)
+    this.updateSoft(world, workpieces, press)
   }
 
   // Contacts give in proportion to a body's weight. Only a press pushes hard enough for that to show,
@@ -54,28 +55,35 @@ export class ContactPolicy {
 
   // Recovery untangles a shell while the platen folds or holds it. Elsewhere it can keep fighting
   // a crossing it cannot resolve, which shows as endless vibration, so it only runs under contact.
-  private updateShells(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, press: PressController) {
+  private updateSoft(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, press: PressController) {
     const loadGap = press.gap - 0.03
     const [halfX, halfZ] = pressHeads[press.head].footprint
+    const sharp = press.head === 'point' || press.head === 'wedge'
+    let localPressure = false
     let loaded = 0
     for (const piece of workpieces.values()) {
       const { definition, surface } = piece
-      if (definition.representation !== 'thin-shell' || !definition.crossingRecovery) continue
+      const plasticSolid = sharp && definition.representation === 'volumetric' && definition.material.plasticity
+      if (!plasticSolid && (definition.representation !== 'thin-shell' || !definition.crossingRecovery)) continue
       if (!surface || surface.maxY < loadGap) continue
       // A tall shell beside the tool can reach its height without carrying any of its load.
       const { min, max } = occupiedBounds(piece)
       const skin = definition.material.particleRadius
       if (max.x < -halfX - skin || min.x > halfX + skin || max.z < -halfZ - skin || min.z > halfZ + skin) continue
-      if (++loaded === 2) break
+      // One average reaction across the whole contact patch lets a tip slip through
+      // clay. Resolve pressure separately across the patch while the tool touches it.
+      if (plasticSolid) localPressure = true
+      else loaded++
+      if (loaded >= 2 && (!sharp || localPressure)) break
     }
     const mode = !loaded ? 'idle' : loaded > 1 ? 'crowded' : 'single'
-    if (this.shells?.world === world && this.shells.mode === mode) return
+    if (this.soft?.world === world && this.soft.mode === mode && this.soft.localPressure === localPressure) return
     // Predict one tick of nominal platen travel when several shells can fold together.
     // The usual 20 mm margin generates many speculative contacts between nearby folds.
     world.integrationParameters.normalizedPredictionDistance = mode === 'crowded'
       ? pressSettings.speed.initial * fixedStep
       : 0.02
-    setCrossingRecovery(world, loaded > 0)
-    this.shells = { world, mode }
+    setCrossingRecovery(world, loaded > 0, localPressure)
+    this.soft = { world, mode, localPressure }
   }
 }

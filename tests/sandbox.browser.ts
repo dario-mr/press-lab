@@ -347,11 +347,13 @@ test('shows shortcut help, protects dialog input and drives the press with Space
   await expect(lower).toHaveAttribute('data-active', 'false')
   await reset.click()
   await page.getByRole('button', { name: 'Scenes', exact: true }).click()
-  const name = page.getByRole('textbox', { name: 'Scene name' })
+  const scenes = page.getByRole('dialog', { name: 'Scenes' })
+  const name = scenes.getByRole('textbox', { name: 'Scene name' })
   await name.press('?')
   await expect(name).toHaveValue('?')
   await expect(guide).toBeHidden()
-  await expect(page.getByText(/Share links recreate/)).toBeVisible()
+  await expect(name).toBeFocused()
+  await expect(scenes.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
 })
 
 test('renders, places and removes all catalogue workpieces', async ({ page }) => {
@@ -371,7 +373,7 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     ['Glass', 'Glass bottle'], ['Crate', 'Wooden crate'], ['Box', 'Cardboard box'],
     ['Melon', 'Watermelon'], ['Egg', 'Egg'], ['Bulb', 'Light bulb'], ['Mug', 'Ceramic mug'],
     ['Apple', 'Apple'], ['Laptop', 'Laptop'], ['Block', 'Concrete block'], ['Shiba', 'Rubber Shiba'], ['Piggy bank', 'Piggy bank'], ['Geode', 'Geode'],
-    ['Nesting dolls', 'Nested Russian dolls'], ['Magnets', 'Magnetic cube'], ['Disco ball', 'Disco ball'], ['Ice cube', 'Ice cube'],
+    ['Nesting dolls', 'Nested Russian dolls'], ['Magnets', 'Magnetic cube'], ['Disco ball', 'Disco ball'], ['Ice cube', 'Ice cube'], ['Clay', 'Rainbow clay'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
     await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(256)
@@ -603,7 +605,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(24)
+      expect(tiles).toHaveLength(25)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {

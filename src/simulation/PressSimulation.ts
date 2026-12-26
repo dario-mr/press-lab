@@ -652,7 +652,7 @@ export class PressSimulation {
     const simulated = this.clock.advance(delta, this.simulationSpeed, () => this.running, () => this.step())
     if (!simulated) return 0
     this.refreshGeometry()
-    this.sounds.observeSurfaces(this.workpieces.values(), simulated)
+    this.sounds.observeSurfaces(this.workpieces.values(), simulated, this.press.command === 'lower')
     return simulated
   }
 

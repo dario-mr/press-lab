@@ -93,6 +93,7 @@ Put numbered MP3 variants in `src/assets/audio/`, such as `poker-clink-1.mp3`. [
 
 ## Known limitations
 
+- **Rainbow clay.** The edges curl up slightly after release. A block pressed on its side can take several seconds to settle.
 - **Ball.** The cone sinks into it at some off-centre placements, more often at small sizes. Small balls shake a little under the wedge.
 - **Shiba.** Narrow heads can tip it over, and it doesn't get up again.
 - **Spring.** A hard or long press with the cylinder can drive the crown inside and tip the spring over or leave the crown hooked. From about 1.5 times size, the cone and cylinder pass down the middle without pressing.

@@ -1,8 +1,11 @@
-import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, MathUtils } from 'three'
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, MathUtils } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
+export const claySegments = [10, 6, 8] as const
+
 export function volumeSurface({ geometry, dimensions }: Extract<WorkpieceDefinition, { representation: 'volumetric' }>) {
+  if (geometry.shape === 'block') return new BoxGeometry(dimensions.width, dimensions.height, dimensions.depth, ...claySegments)
   if (geometry.shape === 'shiba') return shibaSurface(dimensions)
   const sphere = new IcosahedronGeometry(geometry.radius, geometry.detail)
   sphere.deleteAttribute('normal')

@@ -2,7 +2,15 @@ import { springWire } from './catalogueGeometry'
 
 export type MaterialBehaviour = 'rigid' | 'elastic' | 'plastic' | 'brittle' | 'mechanical'
 
+interface Plasticity {
+  readonly yield: number
+  readonly creep: number
+  readonly limit: number
+}
+
 export interface VolumetricMaterial {
+  readonly friction?: number
+  readonly plasticity?: Plasticity
   readonly edgeFrequency: number
   readonly edgeDampingRatio: number
   readonly youngModulus: number
@@ -20,11 +28,7 @@ export interface ShellMaterial {
   readonly edgeDampingRatio: number
   readonly bendFrequency: number
   readonly bendDampingRatio: number
-  readonly plasticity?: {
-    readonly yield: number
-    readonly creep: number
-    readonly limit: number
-  }
+  readonly plasticity?: Plasticity
   readonly buckling?: {
     readonly strain: number
     readonly edgeFrequency: number
@@ -75,7 +79,7 @@ export interface RigidMaterial {
 }
 
 function volumetric(material: VolumetricMaterial) {
-  const behaviours: MaterialBehaviour[] = ['elastic']
+  const behaviours: MaterialBehaviour[] = material.plasticity ? ['plastic'] : ['elastic']
   return Object.freeze({ representation: 'volumetric', behaviours: Object.freeze(behaviours), material: Object.freeze(material) } as const)
 }
 
@@ -93,6 +97,19 @@ function rigid<T extends RigidMaterial>(material: T) {
   const behaviours: MaterialBehaviour[] = material.fracture ? ['rigid', 'brittle'] : ['rigid']
   return Object.freeze({ representation: 'rigid', behaviours: Object.freeze(behaviours), material: Object.freeze(material) } as const)
 }
+
+export const modellingClay = volumetric({
+  edgeFrequency: 18,
+  edgeDampingRatio: 1,
+  youngModulus: 6_500,
+  poissonRatio: 0.47,
+  elasticDampingRatio: 1,
+  particleRadius: 0.012,
+  solverPasses: 4,
+  linearDamping: 18,
+  friction: 0.12,
+  plasticity: { yield: 0.06, creep: 20, limit: 1.32 },
+})
 
 export const rubber = volumetric({
   edgeFrequency: 22,

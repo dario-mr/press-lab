@@ -289,6 +289,12 @@ export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, radi
     ends[i] = weights.length
   }
 
+  return bindWeightedSurface(geometry, indices, weights, ends)
+}
+
+/** Each model vertex follows a fixed range of weighted offsets into the collision skin. */
+export function bindWeightedSurface(geometry: BufferGeometry, indices: number[], weights: number[], ends: Uint32Array) {
+  const { position } = geometry.attributes
   const seams = findSeams(geometry)
 
   return {

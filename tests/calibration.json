@@ -517,5 +517,24 @@
     "rising force": {"height":0.63,"sink":0,"contact":0.634,"damage":0.622,"fracture":0.619,"load":476.7,"peak":476.7,"work":3.6,"lowest":0.619,"pieces":14,"ejected":1.1,"spread":1.07,"settle":1.8},
     "rising wedge": {"height":0.63,"sink":0,"contact":0.634,"damage":0.628,"fracture":0.626,"load":306.7,"peak":306.7,"work":1.3,"lowest":0.626,"pieces":14,"ejected":0.8,"spread":1.509,"settle":2.2},
     "rising wedge on the rim": {"height":0.63,"sink":0,"contact":0.634,"damage":0.629,"fracture":0.626,"load":263.3,"peak":263.3,"work":1.3,"lowest":0.626,"pieces":12,"ejected":1,"spread":1.455,"settle":2.5}
+  },
+  "clay": {
+    "standard": {"height":0.562,"sink":-0.009,"contact":0.585,"damage":0.493,"peak":2500,"work":304.2,"lowest":0.205,"recovered":0.481,"settle":1.6},
+    "size 0.5": {"height":0.375,"sink":-0.006,"contact":0.375,"damage":0.326,"peak":22.1,"work":191.6,"lowest":0.08,"recovered":0.648,"settle":1.6},
+    "size 0.75": {"height":0.562,"sink":-0.009,"contact":0.585,"damage":0.493,"peak":2500,"work":304.2,"lowest":0.205,"recovered":0.481,"settle":1.6},
+    "size 1": {"height":0.749,"sink":-0.012,"contact":0.727,"damage":0.657,"peak":2500,"work":536.8,"lowest":0.384,"recovered":0.576,"settle":1.5},
+    "size 1.5": {"height":1.124,"sink":-0.018,"contact":1.165,"damage":0.986,"peak":2500,"work":576.4,"lowest":0.892,"recovered":0.818,"settle":1.4},
+    "slow": {"height":0.562,"sink":-0.009,"contact":0.583,"damage":0.494,"peak":1112.1,"work":186.9,"lowest":0.204,"recovered":0.477,"settle":1.6},
+    "fast": {"height":0.562,"sink":-0.009,"contact":0.585,"damage":0.488,"peak":2500,"work":369.8,"lowest":0.205,"recovered":0.484,"settle":1.6},
+    "weak 600 N": {"height":0.562,"sink":-0.009,"contact":0.543,"damage":0.494,"peak":600,"work":62.3,"lowest":0.439,"recovered":0.826,"settle":1.5},
+    "weak 1200 N": {"height":0.562,"sink":-0.009,"contact":0.586,"damage":0.493,"peak":1200,"work":218.2,"lowest":0.285,"recovered":0.559,"settle":1.6},
+    "point": {"height":0.562,"sink":-0.009,"contact":0.595,"damage":0.456,"peak":724.9,"work":349.8,"lowest":0.08,"recovered":1.007,"settle":1.6},
+    "wedge": {"height":0.562,"sink":-0.009,"contact":0.595,"damage":0.448,"peak":891.5,"work":582.2,"lowest":0.08,"recovered":0.922,"settle":2.3},
+    "cylinder": {"height":0.562,"sink":-0.009,"contact":0.585,"damage":0.447,"peak":328.2,"work":203.1,"lowest":0.08,"recovered":0.972,"settle":2},
+    "V-block": {"height":0.562,"sink":-0.008,"contact":0.885,"damage":0.797,"peak":2500,"work":283.3,"lowest":0.504,"recovered":0.59,"settle":1.5},
+    "spikes": {"height":0.562,"sink":-0.009,"contact":0.785,"damage":0.697,"peak":2300.9,"work":327.6,"lowest":0.387,"recovered":0.672,"settle":1.5},
+    "on its side": {"height":0.861,"sink":-0.009,"contact":0.885,"damage":0.791,"peak":721.6,"work":364.7,"lowest":0.235,"recovered":0.47,"settle":8.4},
+    "off centre": {"height":0.562,"sink":-0.009,"contact":0.585,"damage":0.493,"peak":2500,"work":289.6,"lowest":0.208,"recovered":0.483,"settle":1.6},
+    "off centre wedge": {"height":0.562,"sink":-0.009,"contact":0.585,"damage":0.447,"peak":721.6,"work":527,"lowest":0.08,"recovered":1.095,"settle":1.6}
   }
 }

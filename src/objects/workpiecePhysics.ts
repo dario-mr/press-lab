@@ -53,6 +53,14 @@ function volumetricBody(
   material.youngModulus = config.youngModulus
   material.poissonRatio = config.poissonRatio
   material.elasticDampingRatio = config.elasticDampingRatio
+  if (config.plasticity) {
+    material.plasticYield = config.plasticity.yield
+    material.plasticCreep = config.plasticity.creep
+    material.plasticMax = config.plasticity.limit
+  }
+  if (config.friction !== undefined) {
+    descriptor.setSurfaceCollider(ColliderDesc.ball(config.particleRadius).setFriction(config.friction))
+  }
   if (config.solverPasses) descriptor.additionalPgsIterations = config.solverPasses
   return descriptor.setSkinCollision(true)
     .setCellModel(SoftBodyCellModel.NeoHookean)

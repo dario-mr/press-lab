@@ -47,7 +47,7 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
 
 it('offers the crushable objects in catalogue order', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice',
+    'can', 'ball', 'brick', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice', 'clay',
   ])
 })
 
@@ -588,13 +588,15 @@ it('holds the squashed ball still under the wedge', () => {
   expect(shake).toBeLessThan(0.015)
 })
 
-it('dents the ball around the cone instead of letting its tip through', () => {
-  simulation.setHead('point')
+it.each([
+  ['ball', 'point'], ['clay', 'point'], ['clay', 'wedge'],
+] as const)('dents the %s around the %s instead of letting its tip through', (id, head) => {
+  simulation.setHead(head)
   simulation.setSpeed(pressSettings.speed.initial)
-  const ball = place('ball')
+  const piece = place(id)
   simulation.move('lower')
   for (let tick = 0; tick < 700; tick++) simulation.advance(fixedStep)
-  const { positions, indices } = ball.surface!
+  const { positions, indices } = piece.surface!
   const down = new Ray(new Vector3(0, 2, 0), new Vector3(0, -1, 0))
   const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
   let top = 0
@@ -604,7 +606,8 @@ it('dents the ball around the cone instead of letting its tip through', () => {
     if (hit) top = Math.max(top, hit.y)
   }
   const tip = simulation.plateY - plateHalfHeight
-  expect(tip).toBeLessThan(ball.height!)
+  expect(top).toBeGreaterThan(0)
+  expect(tip).toBeLessThan(piece.height!)
   expect(top).toBeLessThan(tip + 0.02)
 })
 
@@ -776,3 +779,32 @@ it('breaks the bulb stem separately and buckles a single metal base under renewe
   expect(simulation.drainSoundEvents().filter(e => e.kind === 'buckle')).toHaveLength(1)
   expect(bulb.fragments!.reduce((mass, f) => mass + f.body.mass(), 0)).toBeCloseTo(bulb.definition.mass, 4)
 })
+
+it('keeps the first clay dent through a save and spreads further on the next stroke', () => {
+  let clay = place('clay')
+  const height = clay.height!
+  const width = () => new Box3().setFromArray(clay.surface!.positions).getSize(new Vector3()).x
+  const initialWidth = width()
+  const release = () => {
+    simulation.resetPress()
+    for (let i = 0; i < 720 && simulation.running; i++) simulation.advance(fixedStep)
+    expect(simulation.running).toBe(false)
+  }
+  expect(clay.damaged).toBe(false)
+  simulation.move('lower')
+  for (let i = 0; i < 600 && clay.height! > height * 0.74; i++) simulation.advance(fixedStep)
+  release()
+  const dent = clay.height!
+  expect(dent).toBeLessThan(height * 0.94)
+  expect(simulation.loadScene(simulation.saveScene())).toBe(true)
+  clay = [...simulation.workpieces.values()][0]
+  expect(clay.height).toBeCloseTo(dent)
+  expect(clay.damaged).toBe(true)
+  expect(clay.canResize).toBe(false)
+  simulation.move('lower')
+  for (let i = 0; i < 600; i++) simulation.advance(fixedStep)
+  release()
+  expect(clay.height).toBeLessThan(dent * 0.9)
+  expect(width()).toBeGreaterThan(initialWidth * 1.3)
+  expect(clay.fragments).toBeUndefined()
+}, 20_000)

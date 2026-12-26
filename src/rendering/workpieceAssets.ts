@@ -31,6 +31,7 @@ import concreteSkinNormalUrl from '../assets/textures/concrete-skin-normal.webp'
 import tileBreakUrl from '../assets/textures/tile-break.webp'
 import tileBreakNormalUrl from '../assets/textures/tile-break-normal.webp'
 import tileSkinUrl from '../assets/textures/tile-skin.webp'
+import clayUrl from '../assets/models/clay.glb?url'
 import ballUrl from '../assets/models/ball.glb?url'
 import brickUrl from '../assets/models/brick.glb?url'
 import canUrl from '../assets/models/cola-can.glb?url'
@@ -58,6 +59,7 @@ export const sources: Readonly<Record<string, Source>> = {
   apple: { url: appleUrl },
   laptop: { url: laptopUrl },
   concrete: { url: concreteUrl },
+  clay: { url: clayUrl },
   ball: { url: ballUrl },
   brick: { url: brickUrl },
   can: { url: canUrl },

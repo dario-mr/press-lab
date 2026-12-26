@@ -28,13 +28,15 @@ export type WorkpieceHandles =
 
 type Lifecycle = 'spawned' | 'active' | 'fractured' | 'removed' | 'disposed'
 
-type ShellDefinition = Extract<WorkpieceDefinition, { representation: 'thin-shell' }>
-const shellResizeReferences = new WeakMap<ShellDefinition, { vertices: number[]; anchors: number[]; tolerance: number }>()
+type PlasticDefinition = Extract<WorkpieceDefinition, { representation: 'thin-shell' | 'volumetric' }>
+const resizeReferences = new WeakMap<PlasticDefinition | Float32Array, { vertices: ArrayLike<number>; anchors: number[]; tolerance: number }>()
 
-function shellNearRestShape(definition: ShellDefinition, positions: Float32Array) {
-  let reference = shellResizeReferences.get(definition)
+function nearRestShape(definition: PlasticDefinition, { positions, restPositions }: DeformableSurface) {
+  // Volume skins can have a different vertex order for each generated lattice.
+  const key = definition.representation === 'thin-shell' ? definition : restPositions
+  let reference = resizeReferences.get(key)
   if (!reference) {
-    const { vertices } = definition.geometry()
+    const vertices = definition.representation === 'thin-shell' ? definition.geometry().vertices : restPositions
     const anchors = [0, 0, 0, 0, 0, 0]
     for (let i = 3; i < vertices.length; i += 3) {
       for (let axis = 0; axis < 3; axis++) {
@@ -44,7 +46,7 @@ function shellNearRestShape(definition: ShellDefinition, positions: Float32Array
     }
     const { width, height, depth } = definition.dimensions
     reference = { vertices, anchors, tolerance: 0.1 * Math.max(width, height, depth) }
-    shellResizeReferences.set(definition, reference)
+    resizeReferences.set(key, reference)
   }
 
   const { vertices, anchors, tolerance } = reference
@@ -200,7 +202,7 @@ export class WorkpieceInstance {
 
   get lastPlacement() { return this.placement }
   get damaged() {
-    return this.state === 'fractured' || this.crackExtent > 0 || this.shellBuckled || this.distortedShell
+    return this.state === 'fractured' || this.crackExtent > 0 || this.shellBuckled || this.distortedPlastic
   }
   get definition() { return this.currentDefinition }
   get lifecycle() { return this.state }
@@ -298,14 +300,15 @@ export class WorkpieceInstance {
   }
 
   get canResize() {
-    return this.state === 'active' && !this.distortedShell
+    return this.state === 'active' && !this.distortedPlastic
   }
 
-  private get distortedShell() {
+  private get distortedPlastic() {
     const definition = this.compactDefinition ?? this.definition
     const { surface } = this
-    return definition.representation === 'thin-shell' && Boolean(definition.material.plasticity)
-      && (!surface || !shellNearRestShape(definition, surface.positions))
+    return (definition.representation === 'thin-shell' || definition.representation === 'volumetric')
+      && Boolean(definition.material.plasticity)
+      && (!surface || !nearRestShape(definition, surface))
   }
 
   /** Change the collision mesh only before loading an intact, stationary shell. */

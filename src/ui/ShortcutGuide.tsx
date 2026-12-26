@@ -46,7 +46,6 @@ export function ShortcutGuide({ dialog }: { dialog: RefObject<HTMLDialogElement 
           <dd>{keys.map(key => <kbd key={key}>{key}</kbd>)}</dd>
         </div>)}</dl>
       </section>)}
-      <p>On touch screens, hold a tile and drag it onto the bed. Pinch to zoom.</p>
     </dialog>
   </>
 }

@@ -1,6 +1,7 @@
 import { Box3, type BufferGeometry } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { hasImportedModel, importedGeometry } from './workpieceAssets'
+import { bindClay } from './clayLayers'
 import { cartonModel } from './carton'
 import { bindRubberToy, bindSurfaceDetail, bindWire } from './workpieceModels'
 
@@ -29,6 +30,11 @@ export function detailedSurface(
     // Fit the model to the simulated surface, which is what the skin is bound to.
     const bounds = new Box3().setFromArray(rest)
     const geometry = importedGeometry(definition.id, bounds)
+    if (definition.id === 'clay') {
+      const detail = bindClay(geometry, rest, bounds)
+      detail.update(positions)
+      return detail
+    }
     const blendRadius = { shiba: 0.19, ball: 0.17 }[definition.id as string]
     const detail = blendRadius
       ? bindRubberToy(geometry, rest, definition.dimensions.height * blendRadius)

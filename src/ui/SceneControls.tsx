@@ -129,7 +129,7 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
         onClick={() => history('redo')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m5-6H9a6 6 0 0 0-6 6v2" /></svg>
       </button>
-      <button type="button" aria-label="Clear scene" title={readings?.replaying ? 'Stop replay first' : 'Remove all objects and residue and reset the press'}
+      <button type="button" aria-label="Clear scene" title={readings?.replaying ? 'Stop replay first' : 'Remove all objects and reset the press'}
         disabled={!readings || readings.replaying || (!readings.workpieceCount && !readings.soiled && !readings.placing && readings.atTop)} onClick={clearScene}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
@@ -150,7 +150,7 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
           <h2 id="scene-title">Scenes</h2>
           <button aria-label="Close scenes" onClick={() => dialog.current?.close()}>×</button>
         </div>
-        <p>Save the current scene on this device, including damage and debris. Share links recreate the setup before crushing.</p>
+        <p>Save the current scene, including damage and debris.</p>
         <form onSubmit={event => {
           event.preventDefault()
           if (!simulation || !name.trim() || busy) return

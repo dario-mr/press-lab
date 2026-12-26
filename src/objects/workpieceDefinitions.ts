@@ -17,7 +17,7 @@ import { laptopCollider, laptopFlatGap, laptopFracture, laptopSize } from './lap
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  modellingClay, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
@@ -80,6 +80,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly geometry: { readonly latticeSpacing: number } & (
       | { readonly shape: 'sphere'; readonly radius: number; readonly detail: number }
       | { readonly shape: 'shiba' }
+      | { readonly shape: 'block' }
     )
     readonly material: VolumetricMaterial
   }
@@ -433,6 +434,17 @@ const definitions = Object.freeze({
     geometry: 'ice', collider: boxCollider,
     press: { minGap: 0.025, cycle: { label: 'Crush the ice cube' } },
     ...ice,
+  }),
+  clay: Object.freeze({
+    id: 'clay', name: 'Rainbow clay', catalogueName: 'Clay',
+    description: 'Six layers of modelling clay spread sideways and stay flattened after release.',
+    category: 'plastics', dimensions: Object.freeze({ width: 1.15, height: 0.75, depth: 0.9 }),
+    mass: 3.2, defaultPose: upright(0.395),
+    appearance: Object.freeze({ color: '#eb3249', metalness: 0, roughness: 0.63 }),
+    settling: { whole: 'always' as const },
+    press: { cycle: { label: 'Flatten the clay' } },
+    geometry: Object.freeze({ shape: 'block', latticeSpacing: 0.32 }),
+    ...modellingClay,
   }),
   block: Object.freeze({
     id: 'block',
