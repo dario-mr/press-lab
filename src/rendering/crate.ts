@@ -165,12 +165,18 @@ function buildPlanks(planks: Plank[], loose: boolean, capMaterial = 0) {
     const add = (points: Point[], kind: number, fresh: boolean) => {
       const { position, stock } = layers[Number(fresh)]
       // Every face is convex enough to fan from its first corner.
-      for (let i = 0; i < 3 * (points.length - 2); i++) {
-        const [x, y, z] = points[i % 3 && Math.floor(i / 3) + i % 3]
-        p.set(0, 0, 0).addScaledVector(along, x).addScaledVector(across, y).addScaledVector(out, z)
-          .divideScalar(crateUnit).add(center)
-        position.push(p.x, p.y, p.z)
-        stock.push(x, y, z, plank.board * 4 + kind)
+      for (let i = 1; i < points.length - 1; i++) {
+        const corners = [points[0], points[i], points[i + 1]]
+        // A nail's tip closes in a point, which leaves triangles with no area and so no normal. A single pixel
+        // of one would blacken a block of the bed's reflection.
+        const [a, b, c] = corners.map(corner => new Vector3(...corner))
+        if (b.sub(a).cross(c.sub(a)).lengthSq() < 1e-12) continue
+        for (const [x, y, z] of corners) {
+          p.set(0, 0, 0).addScaledVector(along, x).addScaledVector(across, y).addScaledVector(out, z)
+            .divideScalar(crateUnit).add(center)
+          position.push(p.x, p.y, p.z)
+          stock.push(x, y, z, plank.board * 4 + kind)
+        }
       }
     }
     plankTriangles(plank, loose, add)

@@ -38,10 +38,11 @@ export class ContactPolicy {
     this.updateShells(world, workpieces, gap)
   }
 
-  // Contacts give in proportion to a body's weight.
+  // Contacts give in proportion to a body's weight. Only a press pushes hard enough for that to show,
+  // so a light object that nobody presses leaves the rest of the scene alone.
   private updateRigid(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>) {
-    const stiff = [...workpieces.values()].some(({ definition }) =>
-      definition.representation === 'rigid' && definition.material.stiffContacts)
+    const stiff = [...workpieces.values()].some(({ definition, load }) =>
+      definition.representation === 'rigid' && definition.material.stiffContacts && load >= pressSettings.force.min)
     if (this.rigid?.world === world && this.rigid.stiff === stiff) return
     world.integrationParameters.contact_natural_frequency = stiff ? 120 : 30
     // Soft bodies multiply the same frequency. Keep theirs.
@@ -53,22 +54,19 @@ export class ContactPolicy {
   // a crossing it cannot resolve, which shows as endless vibration, so it only runs under contact.
   private updateShells(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, gap: number) {
     const loadGap = gap - 0.03
-    let shells = 0
-    let loaded = false
+    let loaded = 0
     for (const { definition, surface } of workpieces.values()) {
       if (definition.representation !== 'thin-shell' || !definition.crossingRecovery) continue
-      if (!surface) continue
-      shells++
-      if (surface.maxY >= loadGap) loaded = true
+      if (surface && surface.maxY >= loadGap) loaded++
     }
-    const mode = !loaded ? 'idle' : shells > 1 ? 'crowded' : 'single'
+    const mode = !loaded ? 'idle' : loaded > 1 ? 'crowded' : 'single'
     if (this.shells?.world === world && this.shells.mode === mode) return
     // Predict one tick of nominal platen travel when several shells can fold together.
     // The usual 20 mm margin generates many speculative contacts between nearby folds.
     world.integrationParameters.normalizedPredictionDistance = mode === 'crowded'
       ? pressSettings.speed.initial * fixedStep
       : 0.02
-    setCrossingRecovery(world, loaded)
+    setCrossingRecovery(world, loaded > 0)
     this.shells = { world, mode }
   }
 }

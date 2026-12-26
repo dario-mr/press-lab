@@ -3,7 +3,7 @@ import { Vector3, type BufferGeometry } from 'three'
 import { beforeAll, expect, it } from 'vitest'
 import { contactFracture } from '../src/objects/contactFracture'
 import { crateBoards, crateSize } from '../src/objects/crate'
-import type { FragmentGeometry } from '../src/objects/cuboidFracture'
+import { flatten, type FragmentGeometry } from '../src/objects/cuboidFracture'
 import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { crateModel, plankPiece } from '../src/rendering/crate'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -50,6 +50,17 @@ it('fits the cleats and boards inside the crate without overlaps', () => {
     expect(gap).toBeGreaterThan(-1e-5)
   }))
   model.dispose()
+})
+
+it.each(heads)('gives every point of the planks broken by the %s head a normal', head => {
+  for (const cell of pattern(head).flatMap(flatten)) {
+    const piece = plankPiece(cell, 1)
+    const normal = new Vector3()
+    for (let i = 0; i < piece.attributes.normal.count; i++) {
+      if (Math.abs(normal.fromBufferAttribute(piece.attributes.normal, i).length() - 1) > 1e-3) throw new Error(`Point ${i} has none`)
+    }
+    piece.dispose()
+  }
 })
 
 it.each(heads)('breaks boards only across or along the grain under the %s head', head => {

@@ -1,6 +1,6 @@
 import { init, Ray, type RigidBody, type RoundCylinder } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { bedFixtureIds } from '../src/simulation/bedFixtures'
 import { pressHeadIds, pressHeads, ramRadius, type PressHead } from '../src/simulation/pressHeads'
 import { occupiedBounds } from '../src/simulation/placement'
@@ -77,6 +77,26 @@ it.each<[PressHead, boolean]>([['flat', false], ['cylinder', false], ['wedge', t
       expect(held.contactLoad).toBeCloseTo(700, -1)
     }
   })
+
+it.each([['brick', 260], ['ice', 170], ['concrete', 380]] as const)('breaks a %s with %i N only when part of the wedge hangs over its side', (id, force) => {
+  function breaks(x: number, z: number) {
+    sim.resetExperiment()
+    const { defaultPose } = scaledWorkpiece(workpieceDefinitions[id], 0.75)
+    sim.loadSharedScene({
+      head: 'wedge', fixture: 'none', speed: 0.6, force,
+      pieces: [{ id, scale: 0.75, pose: { ...defaultPose, position: { ...defaultPose.position, x, z } } }],
+    })
+    run(40)
+    sim.move('lower')
+    run(420)
+    return !!sim.workpiece!.fragments
+  }
+  const { depth } = scaledWorkpiece(workpieceDefinitions[id], 0.75).dimensions
+  expect(breaks(0, 0)).toBe(false)
+  // Still along the whole edge, just not in the middle.
+  expect(breaks(0.12, 0)).toBe(false)
+  expect(breaks(0, depth / 2)).toBe(true)
+})
 
 it('changes heads only while the press is stationary', () => {
   sim.move('lower')

@@ -14,6 +14,7 @@ export interface VolumetricMaterial {
   readonly solverPasses?: number
 }
 
+/** Frequencies are for an object at full size. A smaller one rings higher, see `scaledWorkpiece`. */
 export interface ShellMaterial {
   readonly edgeFrequency: number
   readonly edgeDampingRatio: number
@@ -52,7 +53,7 @@ export interface RigidMaterial {
   readonly restitution?: number
   /** Calms whole bodies that would otherwise rattle against each other. */
   readonly damping?: { readonly linear: number; readonly angular: number; readonly solverPasses: number }
-  /** For bodies too light for the ram, which would sink into each other instead of breaking. Affects the whole scene. */
+  /** For bodies too light for the ram, which would sink into each other instead of breaking. Applies to the whole scene while one is being pressed. */
   readonly stiffContacts?: boolean
   readonly fracture?: {
     readonly forceThreshold: number
@@ -104,14 +105,14 @@ export const rubber = volumetric({
 })
 
 export const aluminium = shell({
-  edgeFrequency: 430,
+  edgeFrequency: 279.5,
   edgeDampingRatio: 2.5,
-  bendFrequency: 200,
+  bendFrequency: 130,
   bendDampingRatio: 2.9,
   plasticity: Object.freeze({ yield: 0.24, creep: 24, limit: 0.48 }),
   // The formed shell is stiff until enough plastic strain creates a buckle.
   // After yield, let panels hinge much more readily than they stretch.
-  buckling: Object.freeze({ strain: 0.12, edgeFrequency: 180, bendFrequency: 60, yield: 0.035 }),
+  buckling: Object.freeze({ strain: 0.12, edgeFrequency: 117, bendFrequency: 46.8, yield: 0.035 }),
   particleRadius: 0.012,
   friction: 0.63,
   linearDamping: 3,
@@ -149,13 +150,13 @@ export const springSteel = wire({
 export const bottlePlastic = shell({
   // The moulded shell holds its shape standing or on its side. Like the can,
   // it softens only once the press has folded it.
-  edgeFrequency: 600,
+  edgeFrequency: 450,
   edgeDampingRatio: 2.5,
-  bendFrequency: 600,
+  bendFrequency: 450,
   bendDampingRatio: 2.5,
-  neckReinforcement: Object.freeze({ start: 0.86, frequency: 700 }),
+  neckReinforcement: Object.freeze({ start: 0.86, frequency: 525 }),
   plasticity: Object.freeze({ yield: 0.12, creep: 5, limit: 0.24 }),
-  buckling: Object.freeze({ strain: 0.06, edgeFrequency: 250, bendFrequency: 100, yield: 0.06 }),
+  buckling: Object.freeze({ strain: 0.06, edgeFrequency: 187.5, bendFrequency: 75, yield: 0.06 }),
   particleRadius: 0.008,
   friction: 0.8,
   linearDamping: 2.5,
@@ -169,8 +170,8 @@ export const glazedCeramic = rigid({
 })
 
 export const cardboard = shell({
-  edgeFrequency: 415, edgeDampingRatio: 2.5, bendFrequency: 165, bendDampingRatio: 2.5,
-  buckling: { strain: 0.06, edgeFrequency: 300, bendFrequency: 165, yield: 0.04 },
+  edgeFrequency: 311.25, edgeDampingRatio: 2.5, bendFrequency: 123.75, bendDampingRatio: 2.5,
+  buckling: { strain: 0.06, edgeFrequency: 225, bendFrequency: 123.75, yield: 0.04 },
   plasticity: { yield: 0.11, creep: 18, limit: 1.2 },
   particleRadius: 0.012, friction: 0.72, linearDamping: 4,
 })

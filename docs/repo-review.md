@@ -135,7 +135,7 @@ A useful invariant for this project would be that every link successfully produc
 
 ## 🔴 2.3 An unrelated object changes the physics of a crush
 
-> ⏳ **Open, planned for Phase 4.** A test in `tests/multipleWorkpieces.test.ts` records it as a known failure.
+> ✅ **Fixed in Phase 4.** An object that nobody presses no longer changes the crush of another, for the tile and for shells. Rapier only has world-wide settings for this, so objects pressed together still share them.
 
 **Priority — High for realism**
 
@@ -636,6 +636,8 @@ The next improvement should be **consistency of physical response**.
 
 ## 5.1 Establish a physical calibration suite
 
+> ✅ **Done in Phase 4.** `pnpm calibrate` crushes every catalogue object under up to 21 conditions in about 45 s and compares 15 measurements with [a recorded baseline](../tests/calibration.json). It is not part of CI.
+
 The existing tests cover many individual behaviors. I would supplement them with a small set of standardized experiments for every crushable object.
 
 | Measurement | Purpose |
@@ -665,6 +667,8 @@ The goal is to preserve credible relative behavior and repeatability. Real-world
 
 ## 5.2 Review fracture scaling
 
+> ✅ **Done in Phase 4.** Two reversals turned up and are fixed. Small brittle objects sank into the bed instead of breaking, and large shells were too stiff to crush. Shells now follow the same area rule as brittle objects, and catalogue sizes behave as before.
+
 The application already makes a sensible distinction between mass scaling with volume and many fracture thresholds scaling with area.
 
 [workpieceDefinitions.ts — scaledWorkpiece](../src/objects/workpieceDefinitions.ts#L443)
@@ -687,6 +691,8 @@ A single scaling rule will inevitably be an approximation across these modes.
 I would begin with consistency tests at 0.5×, 0.75×, 1×, 1.5× and 2×, looking for discontinuities and unexpected reversals.
 
 ## 5.3 Improve the relationship between tool shape and damage
+
+> ✅ **Done in Phase 4** for the wedge on flat-faced objects. Under a slowly rising force, a brick breaks at about 290 N on its rim and 380 N in the middle, and concrete at 390 N and 540 N. Centred hits barely changed. Round and hollow objects keep the fixed multiplier, because they touch the wedge only in points.
 
 The current heads apply concentration multipliers.
 
@@ -736,6 +742,8 @@ This would give the product a stronger experimental identity and make it easier 
 
 ## 5.5 Improve realism through secondary details
 
+> ✅ **Done in Phase 4** for the low-risk rows that were missing: a contact sound for objects that break, dust from the first cracks, and a hydraulic sound that follows the load. Cracking already sounded different from breaking. Creases, fragment rolling, debris on residue, machine vibration and indentation before puncture are left out.
+
 Once physical consistency is established, I would prioritize these visual and acoustic refinements.
 
 | Improvement | Expected impact | Risk |
@@ -774,6 +782,8 @@ The repository has a coherent visual direction.
 I would refine this identity without redesigning it wholesale.
 
 ## 6.2 Introduce repeatable visual regression captures
+
+> ✅ **Done in Phase 4.** `pnpm capture` photographs nine representative objects at the six stages below, and `--all` covers the catalogue. `--against` puts an earlier capture beside the new one. The first run exposed a black patch in the bed's reflection of a broken crate, now fixed.
 
 The object workflow already recommends capturing four stages of a crush. I would automate that recommendation.
 
@@ -1124,16 +1134,16 @@ I would organize the work into small, independently verifiable changes.
 | 19 | ✅ Extract placement management | Medium | Medium |
 | 20 | ✅ Consolidate specialized object behavior | Larger | Medium |
 
-## Phase 4 — Physics and realism
+## ✅ Phase 4 — Physics and realism (done)
 
 | # | Task | Effort | Risk |
 |---|---|---|---|
-| 21 | Establish standardized crush calibration | Medium | Very low |
-| 22 | Automate visual regression captures | Medium | Very low |
-| 23 | Investigate global solver coupling | Larger | Higher |
-| 24 | Review fracture and deformation scaling | Larger | Medium |
-| 25 | Improve contact-dependent fracture behavior | Larger | Higher |
-| 26 | Refine material-specific secondary effects | Medium | Low |
+| 21 | ✅ Establish standardized crush calibration | Medium | Very low |
+| 22 | ✅ Automate visual regression captures | Medium | Very low |
+| 23 | ✅ Investigate global solver coupling | Larger | Higher |
+| 24 | ✅ Review fracture and deformation scaling | Larger | Medium |
+| 25 | ✅ Improve contact-dependent fracture behavior | Larger | Higher |
+| 26 | ✅ Refine material-specific secondary effects | Medium | Low |
 
 ## Phase 5 — Experience
 
@@ -1157,8 +1167,8 @@ If we restrict this stabilization phase to ten actions, I would choose these, in
 5. ✅ **Fix world restoration and solver configuration consistency.**
 6. ✅ **Eliminate repeated bounding-box calculations within snapshots.**
 7. ✅ **Establish complex-scene performance and memory benchmarks.**
-8. **Establish repeatable physical and visual calibration tests.**
-9. **Investigate object-dependent global solver settings.**
+8. ✅ **Establish repeatable physical and visual calibration tests.**
+9. ✅ **Investigate object-dependent global solver settings.**
 10. ✅ **Begin extracting specialized behavior from the core simulation classes.**
 
 ---

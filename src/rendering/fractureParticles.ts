@@ -8,7 +8,7 @@ import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import type { Residue } from '../simulation/trial'
 import { floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
-import { debrisSites } from './debrisSeams'
+import { crackSite, debrisSites } from './debrisSeams'
 import { surfaceNoise } from './surfaceNoise'
 
 type Kind = 'dust' | 'chip' | 'glass' | 'spark' | 'juice' | 'splinter' | 'yolk'
@@ -93,6 +93,8 @@ const capacity = 320
 // shortcut: only the newest stains are drawn, merge them into a texture if a bench ever needs more.
 const stainLimit = 1500
 const spreadTime = 0.09
+/** Puffs of dust along a crack, from the first one to the break. */
+const crackPuffs = 8
 const between = (min: number, max: number) => min === max ? min : min + Math.random() * (max - min)
 
 const debris = { speed: [1.2, 4.2], size: [0.023, 0.055], lifetime: [0.46, 0.9] } as const
@@ -109,6 +111,7 @@ export class FractureParticles {
   density = 1
   private readonly seen = new WeakMap<WorkpieceInstance, readonly RigidFragment[]>()
   private readonly yolks = new WeakSet<WorkpieceInstance>()
+  private readonly cracked = new WeakMap<WorkpieceInstance, number>()
 
   advance(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, dt: number, residue: Residue) {
     const particles = this.particles
@@ -168,6 +171,7 @@ export class FractureParticles {
         particles.push(yolk(piece, current))
       }
       const palette = sprays[piece.definition.id]
+      if (!current) this.crackDust(piece, palette?.find(({ kind }) => kind === 'dust'))
       const previous = this.seen.get(piece) ?? piece.restoredFragments
       if (!palette || !current || previous === current) continue
       this.seen.set(piece, current)
@@ -225,6 +229,26 @@ export class FractureParticles {
     // A settled yolk stays for good, but needs no further frames.
     return particles.filter(p => p.kind !== 'yolk' || p.landedAt === undefined ||
       (p.landedAt >= 0 && p.age - p.landedAt < 0.36)).length
+  }
+
+  /** An opening crack breathes a little dust before the piece gives way. */
+  private crackDust(piece: WorkpieceInstance, dust?: Spray) {
+    const { cracking } = piece
+    // A restored piece may already be cracked.
+    const before = this.cracked.get(piece) ?? cracking
+    this.cracked.set(piece, cracking)
+    if (!dust) return
+    const opened = Math.floor(cracking * crackPuffs) - Math.floor(before * crackPuffs)
+    for (let i = 0; i < Math.ceil(opened * this.density) && this.particles.length < capacity; i++) {
+      const site = crackSite(piece)
+      if (!site) return
+      this.particles.push({
+        owner: piece, kind: 'dust', age: 0, position: site.position,
+        velocity: site.outward.multiplyScalar(between(0.4, 0.9)),
+        color: new Color(dust.color).multiplyScalar(between(0.8, 1.2)),
+        lifetime: between(0.4, 0.75), size: between(0.09, 0.17) * (piece.definition.size?.factor ?? 1), spin: between(-6, 6),
+      })
+    }
   }
 }
 

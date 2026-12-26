@@ -635,7 +635,7 @@ export class PressSimulation {
     const resisted = press.command === 'lower' && this.plateY - plateHalfHeight > press.minGap + 0.002
     return {
       motor: Math.min(1, velocity / pressSettings.speed.max),
-      strain: resisted ? Math.max(0, Math.min(1, 1 - velocity / press.speed)) : 0,
+      strain: resisted ? Math.max(0, Math.min(1, press.thrust / press.maxForce)) : 0,
     }
   }
 

@@ -189,6 +189,9 @@ export class WorkpieceInstance {
   /** The stalk and the squeezed flesh of an apple. */
   readonly apple?: Apple
 
+  /** How hard it was squeezed in the last tick, all its pieces together. In newtons. */
+  load = 0
+
   get lastPlacement() { return this.placement }
   get damaged() {
     return this.state === 'fractured' || this.crackExtent > 0 || this.shellBuckled || this.distortedShell
@@ -409,7 +412,7 @@ export class WorkpieceInstance {
     // permanently weakens the remaining section, even after unloading.
     const threshold = fracture.forceThreshold * (1 - 0.1 * this.crackExtent)
     const settling = this.secondsAboveThreshold > 0
-    this.secondsAboveThreshold = force >= threshold ? this.secondsAboveThreshold + dt : 0
+    this.secondsAboveThreshold = Math.max(0, this.secondsAboveThreshold + (force >= threshold ? dt : -dt))
     const previous = this.crackExtent
     const progress = this.secondsAboveThreshold / fracture.sustainedSeconds
     this.crackExtent = Math.min(1, Math.max(this.crackExtent, (progress - 0.15) / 0.85))

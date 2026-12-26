@@ -32,7 +32,7 @@ The one effect of drawing on the simulation is `residue`: the particles add the 
 | [sceneState.ts](../src/simulation/sceneState.ts) | Saving and restoring a world, and undo history |
 | [DebrisMonitor](../src/simulation/DebrisMonitor.ts) | Whether anything still moves, so the display can stop |
 
-Rapier applies solver settings to the whole world, so an object that needs its own also changes the objects beside it. `ContactPolicy` keeps those cases in one place.
+Rapier applies solver settings to the whole world, so an object that needs its own also changes the objects beside it. `ContactPolicy` keeps those cases in one place and applies them only while the press loads such an object. Pressing a tile and a brick together still gives the brick the tile's stiffer contacts.
 
 ## A frame
 
@@ -83,6 +83,7 @@ Rules that keep them apart:
 - Creating an object takes an authored pose. Moving one takes a live pose. They are equal for rigid objects only.
 - Only authored poses are shared or used to put back a damaged object. `lastPlacement` is always authored.
 - `scaledWorkpiece` always starts from the normal size, so scales don't multiply.
+- Breaking force grows with area. So does the force that folds a shell, because its frequencies fall as it grows. Write both for the normal size, not the catalogue size.
 - `ToolContact` stays at the normal size, so a saved crack still fits after a resize.
 - `restPositions` keep their order and values through a crush. Textures and folds depend on them.
 
@@ -91,6 +92,12 @@ Rules that keep them apart:
 [rig.mjs](../src/simulation/rig.mjs) holds the size of the bed, plate, frame and floor. Colliders and placement obstacles both come from it. Head shapes are in [pressHeads.ts](../src/simulation/pressHeads.ts) and fixtures in [bedFixtures.ts](../src/simulation/bedFixtures.ts). The Blender model has to match all three.
 
 Where something should keep more distance than its shape needs, give the margin a name beside its use, like `ramClearance` or `toolClearance`.
+
+## What breaks an object
+
+A rigid object breaks once its load has stayed above `forceThreshold` for `sustainedSeconds`. The load is the force from the head times the head's `concentration`, or the reaction from below if that is larger. When the load drops, the time runs back instead of starting over.
+
+A wedge concentrates more when only part of its edge is supported, up to the point's value at a corner. This applies to the flat-faced objects listed in `compression.ts`. Round and hollow ones meet the edge in a few points wherever it lands, and their thresholds already allow for that.
 
 ## Behaviour of a single object
 

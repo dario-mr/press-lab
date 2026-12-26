@@ -237,21 +237,23 @@ it('fractures a lower brick through a ball and solves contacts between its fragm
   expect(simulation.snapshot()).toMatchObject({ workpieceCount: 0, fragmentCount: 0, atTop: true })
 })
 
-// Known bug: a tile stiffens the contacts of the whole world. Turn this into a plain test once that is fixed.
-it.fails('breaks a brick at the same gap whether or not a tile stands far away', () => {
-  function gapAtFracture(withTile: boolean) {
+// Some contact settings belong to the whole world. They may only follow what is under the press.
+it.each([['brick', 'tile'], ['can', 'bottle']] as const)('crushes a %s the same whether or not a %s stands far away', (id, other) => {
+  function crush(accompanied: boolean) {
     simulation.reset('empty')
-    const brick = simulation.spawn('brick', { x: 0, z: 0 })!
-    if (withTile) {
-      const draft = simulation.beginCataloguePlacement('tile')!
+    const piece = spawn(id, { x: 0, z: 0 })
+    if (accompanied) {
+      const draft = simulation.beginCataloguePlacement(other)!
       const distant = { ...draft.initialPose, position: { x: 6, y: 0, z: 6 } }
-      if (!simulation.applyPlacement(draft, simulation.alignDraft(draft, distant))) throw new Error('The tile was not placed')
+      if (!simulation.applyPlacement(draft, simulation.alignDraft(draft, distant))) throw new Error(`Could not place ${other}`)
     }
     run(120)
     simulation.move('lower')
-    for (let i = 0; i < 900 && !brick.fragments; i++) run(1)
-    if (!brick.fragments) throw new Error('The brick did not break')
-    return simulation.press.gap
+    for (let i = 0; i < 900 && !piece.damaged; i++) run(1)
+    const damaged = simulation.press.gap
+    run(60)
+    return [damaged, simulation.press.gap]
   }
-  expect(Math.abs(gapAtFracture(true) - gapAtFracture(false))).toBeLessThan(0.002)
+  const alone = crush(false)
+  crush(true).forEach((gap, i) => expect(Math.abs(gap - alone[i])).toBeLessThan(0.001))
 })

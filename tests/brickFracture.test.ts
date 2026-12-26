@@ -143,7 +143,7 @@ it('requires sustained force and transfers the moving brick’s mass and momentu
     const damage = workpiece.cracking
     expect(damage).toBeGreaterThan(0.7)
     expect(damage).toBeLessThan(1)
-    workpiece.observeCompression(0, fixedStep)
+    workpiece.observeCompression(0, sustainedSeconds)
     expect(workpiece.cracking).toBe(damage)
     workpiece.observeCompression(forceThreshold * 0.95, sustainedSeconds * 0.8)
     expect(workpiece.lifecycle).toBe('active')

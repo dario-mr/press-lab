@@ -1,7 +1,7 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { Line3, PerspectiveCamera, Quaternion, Vector3, type Mesh } from 'three'
-import { scaledWorkpiece } from '../src/objects/workpieceDefinitions'
+import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { crackEdges, edgeStride } from '../src/rendering/crackEdges'
 import { FractureParticles, ParticleDisplay } from '../src/rendering/fractureParticles'
 import { VacuumVortex } from '../src/rendering/vacuumVortex'
@@ -41,6 +41,25 @@ it.each([
   expect(advance(fixedStep)).toBe(count)
   simulation.clear()
   expect(advance(0)).toBe(0)
+})
+
+it('breathes a little dust from an opening crack, and none from a crack that was already there', () => {
+  const piece = simulation.spawn('brick', { x: 0, z: 0 })!
+  const { forceThreshold, sustainedSeconds } = workpieceDefinitions.brick.material.fracture
+  const advance = (effects: FractureParticles) => effects.advance(simulation.workpieces, simulation.plateY, 0, simulation.residue)
+  const press = (share: number) => piece.observeCompression(forceThreshold * 1.1, sustainedSeconds * share,
+    () => ({ head: 'point', point: [0, 0.24, 0], rotation: [0, 0, 0, 1] }))
+  // Works out the pieces, as the simulation does once a crack starts.
+  const crack = (share: number) => { press(share); piece.crackAhead() }
+  const effects = new FractureParticles()
+  expect(advance(effects)).toBe(0)
+  crack(0.6)
+  const puffs = advance(effects)
+  expect(puffs).toBeGreaterThan(0)
+  expect(puffs).toBeLessThan(8)
+  expect(effects.particles.every(({ kind }) => kind === 'dust')).toBe(true)
+  expect(advance(effects)).toBe(puffs)
+  expect(advance(new FractureParticles())).toBe(0)
 })
 
 it.each(['glass', 'mug', 'ice', 'concrete'] as const)('starts %s debris on the scaled, rotated preview seams', id => {

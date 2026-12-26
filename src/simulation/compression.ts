@@ -5,7 +5,8 @@ import type { ToolContact } from '../objects/contactFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { bedFixtures } from './bedFixtures'
-import { pressHeads } from './pressHeads'
+import { occupiedBounds } from './placement'
+import { pressHeads, wedgeEdge } from './pressHeads'
 import { fixedStep, plateHalfHeight } from './rig.mjs'
 import type { Trial } from './trial'
 
@@ -64,6 +65,32 @@ function toolContact({ world, controller, plate }: Trial, collider: Collider, sc
   return { head, point: point.toArray(), tip: tip.toArray(), rotation: inverse.multiply(tool).toArray() }
 }
 
+// Only these can carry the whole edge of a wedge. Round and hollow objects meet it in a few points
+// wherever it lands, and their thresholds already allow for that.
+const flatFaced = new Set(['cuboid', 'cored-brick', 'crate', 'ice'])
+
+/** A wedge resting on part of its edge presses harder there, until a corner feels the same as the point. */
+function headConcentration({ world, controller }: Trial, { piece, collider, shard }: Load) {
+  const { concentration } = pressHeads[controller.head]
+  const { definition } = piece
+  if (controller.head !== 'wedge' || shard || definition.representation !== 'rigid' || !flatFaced.has(definition.geometry)) return concentration
+  // Hollow blocks touch it with several hulls, which report contact points but no solver contacts.
+  const contacts: { along: number; distance: number }[] = []
+  world.contactPair(collider, controller.headCollider!, (manifold, flipped) => {
+    for (let i = 0; i < manifold.numContacts(); i++) {
+      const point = flipped ? manifold.localContactPoint1(i) : manifold.localContactPoint2(i)
+      if (point) contacts.push({ along: point.z, distance: manifold.contactDist(i) })
+    }
+  })
+  if (!contacts.length) return concentration
+  const closest = Math.min(...contacts.map(({ distance }) => distance))
+  const touching = contacts.filter(({ distance }) => distance < closest + 0.005).map(({ along }) => along)
+  const { min, max } = occupiedBounds(piece)
+  // A short object is fully supported once the edge spans it.
+  const supported = (Math.max(...touching) - Math.min(...touching)) / Math.min(wedgeEdge, max.z - min.z)
+  return Math.min(pressHeads.point.concentration, concentration / Math.min(1, supported))
+}
+
 /** Resolve one fixed tick before replacing any fractured bodies in the world. */
 export function stepCompression(trial: Trial, events: EventQueue, substeps: number) {
   const { world, workpieces, plateCollider, controller } = trial
@@ -72,9 +99,12 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
   controller.ramCollider?.setEnabled([...workpieces.values()].some(({ definition }) => definition.representation === 'wire'))
   const loads = new Map<number, Load>()
   for (const piece of workpieces.values()) {
+    piece.load = 0
     const collider = piece.loadCollider
+    const { material } = piece.definition
+    const everyShard = 'stiffContacts' in material && material.stiffContacts
     for (const shard of piece.fragments ?? []) {
-      if (shard.geometry.children) loads.set(shard.collider.handle, { piece, collider: shard.collider, shard, impulse: 0, stress: 0, support: 0 })
+      if (shard.geometry.children || everyShard) loads.set(shard.collider.handle, { piece, collider: shard.collider, shard, impulse: 0, stress: 0, support: 0 })
     }
     if (collider) loads.set(collider.handle, { piece, collider, impulse: 0, stress: 0, support: 0 })
   }
@@ -101,7 +131,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
       // A head's sloped faces turn thrust into larger normal forces that wedge a piece apart, and in
       // a brick's core opposite sides cancel in the vector sum. The summed magnitudes keep them.
       entry.stress += a === head || b === head
-        ? pressHeads[controller.head].concentration * event.totalForceMagnitude() * world.timestep
+        ? headConcentration(trial, entry) * event.totalForceMagnitude() * world.timestep
         : vertical
     })
     if (workpieces.size > 1 || loads.size > 1) {
@@ -119,6 +149,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
     if (workpieces.size === 1) singleLoad += impulse / fixedStep
     // The load from above and the reaction from below are the same squeeze; count the harsher one.
     const force = Math.max(stress, support) / fixedStep
+    piece.load += force
     if (shard) {
       const collapses = controller.command === 'lower' && controller.head !== 'flat'
         && piece.fracturePolicy?.collapsesAround?.(shard, new Vector3().copy(trial.plate.translation()).setY(controller.gap))

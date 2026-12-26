@@ -1,10 +1,11 @@
 import type { RigidBody, Vector } from '@dimforge/rapier3d-compat'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
+import { pressSettings } from './PressController'
 
 // Intensities are normalised to 0..1 so the audio layer never needs solver units.
 export interface SoundEvent {
-  kind: 'coin' | 'place' | 'scatter' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring' | 'swallow'
+  kind: 'coin' | 'place' | 'touch' | 'scatter' | 'impact' | 'crack' | 'fracture' | 'buckle' | 'squish' | 'spring' | 'swallow'
   material: WorkpieceId
   intensity: number
   fragment?: boolean
@@ -15,7 +16,7 @@ export interface SoundEvent {
 export interface MachineSound {
   /** Plate speed relative to the press's maximum travel speed. */
   motor: number
-  /** How strongly the moving plate is being resisted. */
+  /** How much of its force limit the press is using while it pushes. */
   strain: number
 }
 
@@ -23,6 +24,7 @@ const impactThreshold = 0.35 // m/s velocity change within one observation
 const impactCooldown = 0.08
 const fallSpeed = 0.65 // m/s a soft object's centre must be dropping to count as falling; the press pushes it slower
 const deformingRate = 0.05 // m/s change in surface height that counts as being deformed
+const touchCooldown = 0.5 // the load flickers while the press settles on an object
 const rearmSeconds = 1 // an object held still this long takes its current height as its new rest
 // Fraction of its resting height an object must give before it sounds, so solver jitter under a
 // held load never counts as a new crush.
@@ -62,6 +64,7 @@ export class SoundMonitor {
   private readonly bodies = new WeakMap<RigidBody, Tracked>()
   private falls = new WeakMap<WorkpieceInstance, { y: number; speed?: number; quietFor: number }>()
   private cracked = new WeakSet<WorkpieceInstance>()
+  private unpressedFor = new WeakMap<WorkpieceInstance, number>()
   private surfaces = new Map<WorkpieceInstance, Surface>()
   private foldedBulbs = new WeakSet<WorkpieceInstance>()
   private fragmentCounts = new WeakMap<WorkpieceInstance, number>()
@@ -91,6 +94,13 @@ export class SoundMonitor {
     let fastChips = 0
     for (const workpiece of workpieces) {
       const id = workpiece.definition.id
+      // The press arrives too slowly to count as an impact. Nothing else pushes this hard on a whole object.
+      if (!workpiece.fragments && workpiece.load >= pressSettings.force.min) {
+        if ((this.unpressedFor.get(workpiece) ?? Infinity) >= touchCooldown) {
+          this.emit({ kind: 'touch', material: id, intensity: 0.65, position: positionOf(workpiece) })
+        }
+        this.unpressedFor.set(workpiece, 0)
+      } else this.unpressedFor.set(workpiece, (this.unpressedFor.get(workpiece) ?? Infinity) + dt)
       if (!workpiece.fragments && workpiece.cracking > 0.15 && !this.cracked.has(workpiece)) {
         this.cracked.add(workpiece)
         this.emit({ kind: 'crack', material: id, intensity: 0.7, position: positionOf(workpiece) })

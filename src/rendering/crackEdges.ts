@@ -43,12 +43,12 @@ function perimeter(faces: ArrayLike<number>, points: Map<number, number>, result
 // Interleave endpoints with the cut normal for view-dependent highlights.
 export const edgeStride = 9
 interface Seams { lines: number[]; owners: number[] }
-// Hand the preview to the particle system at rupture, without re-tracing it.
+// Trace a definition once for its crack lines and their dust, then hand it to the particle system at rupture.
 const previews = new WeakMap<WorkpieceDefinition, Seams>()
 
 export function crackEdges(definition: WorkpieceDefinition) {
-  const seams = traceSeams(definition)
-  previews.set(definition, seams)
+  let seams = previews.get(definition)
+  if (!seams) previews.set(definition, seams = traceSeams(definition))
   return seams.lines
 }
 

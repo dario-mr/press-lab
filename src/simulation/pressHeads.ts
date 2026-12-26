@@ -38,6 +38,8 @@ export const pressHeadIds = Object.keys(pressHeads) as PressHead[]
 
 // Rounded edges keep soft-body particles from snagging on a mathematically sharp tip.
 const border = 0.01
+/** How much of the wedge's edge is straight, between its rounded ends. */
+export const wedgeEdge = 2 * (pressHeads.wedge.halfLength - border)
 
 export function headColliderDesc(head: PressHead) {
   const tip = -plateHalfHeight

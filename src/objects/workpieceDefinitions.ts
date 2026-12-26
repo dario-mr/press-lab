@@ -500,10 +500,14 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
   }
 
   if (base.representation === 'rigid') {
-    const fracture = base.material.fracture
+    const fracture = base.material.fracture && {
+      ...base.material.fracture,
+      forceThreshold: base.material.fracture.forceThreshold * factor ** 2,
+      // A light object sinks into the bed while its load builds up, so a small one has to give way sooner.
+      sustainedSeconds: base.material.fracture.sustainedSeconds * Math.min(1, factor / defaultCatalogueScale) ** 2,
+    }
     return {
-      ...base, ...metadata,
-      material: fracture ? { ...base.material, fracture: { ...fracture, forceThreshold: fracture.forceThreshold * factor ** 2 } } : base.material,
+      ...base, ...metadata, material: { ...base.material, fracture },
       fracturePattern: base.fracturePattern?.map(cell => scaleFragment(cell, factor)),
     }
   }
@@ -533,12 +537,15 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
     }
   }
 
-  // Tighter can folds need more bending resistance to stay separated.
-  // Limit the boost so small cans still crumple under the platen.
-  const material = { ...base.material, particleRadius }
-  if (base.id === 'can' && factor < 1 && material.buckling) {
-    const bendFrequency = material.buckling.bendFrequency * Math.min(1.2, 1 / factor)
-    material.buckling = { ...material.buckling, bendFrequency }
+  // The same sheet rings lower the larger it is. The force that folds it then grows with its area,
+  // like the breaking force of a rigid object.
+  const { edgeFrequency, bendFrequency, buckling, neckReinforcement } = base.material
+  const material = {
+    ...base.material, particleRadius, edgeFrequency: edgeFrequency / factor, bendFrequency: bendFrequency / factor,
+    buckling: buckling && {
+      ...buckling, edgeFrequency: buckling.edgeFrequency / factor, bendFrequency: buckling.bendFrequency / factor,
+    },
+    neckReinforcement: neckReinforcement && { ...neckReinforcement, frequency: neckReinforcement.frequency / factor },
   }
   return {
     ...base, ...metadata, material,

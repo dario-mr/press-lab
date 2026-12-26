@@ -145,10 +145,10 @@ function surfaceShots(event: Heard): Shot[] {
     })
     // Bed springs, sped up to the pitch of a much smaller coil.
     case 'spring': return [{ group: 'spring-squeeze', gain: 0.6, rate: [1.6, 1.85] }]
-    case 'place': {
+    case 'place': case 'touch': {
       if (event.material === 'chips') return [{ group: 'poker-stack', gain: 0.78, cooldown: 0.1 }]
       const touch = impactShots[event.material]
-      return [{ ...touch, gain: touch.gain * 0.65, duration: event.material === 'glass' ? 0.48 : 0.11 }]
+      return [{ ...touch, gain: touch.gain * (event.kind === 'place' ? 0.65 : 0.45), duration: event.material === 'glass' ? 0.48 : 0.11 }]
     }
   }
 }

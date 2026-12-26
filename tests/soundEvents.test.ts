@@ -59,6 +59,36 @@ it('reports placement, one can buckle, fracture and debris impacts from the simu
   expect(simulation.machineSound).toEqual({ motor: 0, strain: 0 })
 })
 
+it('strains the hydraulics with the force it needs, before the press comes to a stop', () => {
+  simulation.spawn('spring', { x: 0, z: 0 })
+  run(120)
+  simulation.move('lower')
+  const strains: number[] = []
+  for (let i = 0; i < 900 && simulation.phase !== 'Force limited'; i++) {
+    run(1)
+    const { motor, strain } = simulation.machineSound
+    if (motor > 0.3) strains.push(strain)
+  }
+  expect(simulation.machineSound.strain).toBeGreaterThan(0.95)
+  // The coil pushes back harder the further it closes, while the plate still moves.
+  expect(strains.filter(strain => strain > 0.2 && strain < 0.9).length).toBeGreaterThan(20)
+})
+
+it.each(['brick', 'mug'] as const)('touches a %s once each time the press comes down on it', id => {
+  simulation.spawn(id, { x: 0, z: 0 })
+  run(120)
+  const touches = () => heard.filter(event => event.kind === 'touch').length
+  expect(touches()).toBe(0)
+  simulation.setMaxForce(100)
+  for (const stroke of [1, 2]) {
+    simulation.move('lower')
+    run(420)
+    expect(touches()).toBe(stroke)
+    simulation.resetPress()
+    returnRam(simulation)
+  }
+})
+
 it('knocks concrete pieces together without the ringing brick and stone clips', () => {
   simulation.setMaxForce(2500)
   simulation.spawn('concrete', { x: 0, z: 0 })
@@ -99,7 +129,8 @@ it.each(['can', 'bottle'] as const)('crunches the %s again when compression rest
   expect(crunches()).toBeGreaterThan(0)
 
   simulation.move('stop')
-  run(15)
+  // The last fold finishes under the held plate.
+  run(75)
   heard.length = 0
   run(60)
   expect(crunches()).toBe(0)

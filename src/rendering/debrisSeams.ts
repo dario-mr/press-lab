@@ -2,7 +2,8 @@ import { Quaternion, Vector3 } from 'three'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import { showsCracks, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { edgeStride, openingSeams } from './crackEdges'
+import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { crackEdges, edgeStride, openingSeams } from './crackEdges'
 import { surfaceJoints } from './workpieceAssets'
 import { plankRim } from './crate'
 
@@ -10,6 +11,24 @@ interface Site {
   shard: RigidFragment
   position: Vector3
   outward: Vector3
+}
+
+/** A point on a crack of an unbroken piece. Cracks run outward from the tool, so most points lie near it. */
+export function crackSite({ crackContact, pose, fractureDefinition }: WorkpieceInstance) {
+  if (!crackContact || !pose) return
+  const lines = crackEdges(fractureDefinition)
+  const hit = new Vector3().fromArray(crackContact.point)
+  const end = new Vector3()
+  let site: Vector3 | undefined
+  for (let i = 0; i < 6 && lines.length; i++) {
+    const j = Math.floor(Math.random() * lines.length / edgeStride) * edgeStride
+    const p = new Vector3().fromArray(lines, j).lerp(end.fromArray(lines, j + 3), Math.random())
+    if (!site || p.distanceToSquared(hit) < site.distanceToSquared(hit)) site = p
+  }
+  if (!site) return
+  const rotation = new Quaternion().copy(pose.orientation)
+  const outward = site.clone().normalize().applyQuaternion(rotation)
+  return { position: site.multiplyScalar(fractureDefinition.size?.factor ?? 1).applyQuaternion(rotation).add(pose.position), outward }
 }
 
 // Sample in model space, then follow the owning shard to its current pose.
