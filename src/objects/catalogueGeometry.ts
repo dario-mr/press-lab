@@ -83,21 +83,38 @@ const bottleProfile = [
   [0.99, 0.112], [1.01, 0.13], [bottleHeight, 0.128],
 ]
 
-export function bottleSurface() {
+// Keep the shoulder, cap and base on the lighter cage too.
+const compactBottleSegments = 8
+const compactBottleProfile = [0, 2, 4, 5, 6, 8, 9, 10, 12, 14].map(i => bottleProfile[i])
+
+export const compactBottle = {
+  vertexCount: compactBottleProfile.length * compactBottleSegments + 1,
+  geometry: () => bottleSurface(true),
+}
+
+/** Both cages keep the shoulder ring and finish with the lip, then one base vertex. */
+export function bottleCapRings(vertexCount: number) {
+  const compact = vertexCount === compactBottle.vertexCount
+  const segments = compact ? compactBottleSegments : bottleSegments
+  return { segments, lipStart: vertexCount - 1 - segments, neckStart: (compact ? 6 : 9) * segments }
+}
+
+export function bottleSurface(compact = false) {
   const vertices: number[] = []
   const faces: number[] = []
-  const segments = bottleSegments
-  for (const [ring, [y, radius]] of bottleProfile.entries()) {
+  const segments = compact ? compactBottleSegments : bottleSegments
+  const rings = compact ? compactBottleProfile : bottleProfile
+  for (const [ring, [y, radius]] of rings.entries()) {
     for (let segment = 0; segment < segments; segment++) {
       const t = segment / segments * 2 * Math.PI
-      const imperfection = ring < 10 ? 0.004 * Math.sin(3 * t + 0.8 * ring) : 0
+      const imperfection = ring < (compact ? 7 : 10) ? 0.004 * Math.sin(3 * t + 0.8 * ring) : 0
       const radialDistance = (radius + imperfection) * bottleDiameter / 0.652
       vertices.push(radialDistance * Math.cos(t), y, radialDistance * Math.sin(t))
       const a = ring * segments + segment
       const b = ring * segments + (segment + 1) % segments
       const c = a + segments
       const d = b + segments
-      if (ring === bottleProfile.length - 1) continue
+      if (ring === rings.length - 1) continue
       if ((ring + segment) % 2 === 0) faces.push(a, c, b, b, c, d)
       else faces.push(a, c, d, a, d, b)
     }

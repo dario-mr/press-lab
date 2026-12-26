@@ -14,20 +14,30 @@ const profile = [
 export const canWallStart = wallStart * canSegments * 6
 export const canWallEnd = wallEnd * canSegments * 6
 
-export function canSurface() {
-  const segments = canSegments
+// Retain the rolled seams and both caps, with fewer hinges in the straight wall.
+const compactProfile = [0, 2, 4, 6, 8, 10, 11, 12].map(i => profile[i])
+
+const compactSegments = 12
+export const compactCan = {
+  vertexCount: compactProfile.length * compactSegments + 2,
+  geometry: () => canSurface(true),
+}
+
+export function canSurface(compact = false) {
+  const segments = compact ? compactSegments : canSegments
+  const rings = compact ? compactProfile : profile
   const vertices = []
   const faces = []
-  for (const [ring, [y, radius]] of profile.entries()) {
+  for (const [ring, [y, radius]] of rings.entries()) {
     for (let segment = 0; segment < segments; segment++) {
       const t = segment / segments * Math.PI * 2
-      const imperfection = ring >= wallStart && ring <= wallEnd
+      const imperfection = ring >= (compact ? 1 : wallStart) && ring <= (compact ? 4 : wallEnd)
         ? 0.006 * Math.sin(3 * t + 0.67 * ring) + 0.004 * Math.cos(7 * t - ring)
         : 0
       const radialDistance = (radius + imperfection) * (canDiameter / 0.712)
       vertices.push(radialDistance * Math.cos(t), y, radialDistance * Math.sin(t))
 
-      if (ring < profile.length - 1) {
+      if (ring < rings.length - 1) {
         const a = ring * segments + segment
         const b = ring * segments + (segment + 1) % segments
         const c = a + segments
@@ -40,7 +50,7 @@ export function canSurface() {
 
   const bottom = vertices.length / 3
   const top = bottom + 1
-  const lid = (profile.length - 1) * segments
+  const lid = (rings.length - 1) * segments
   vertices.push(0, 0.026, 0, 0, 1.043, 0)
   for (let i = 0; i < segments; i++) {
     const next = (i + 1) % segments
@@ -49,7 +59,7 @@ export function canSurface() {
 
   // Chords across the rolled seams keep the ends round as the wall folds.
   const braces = []
-  for (const ring of [0, profile.length - 2]) {
+  for (const ring of [0, rings.length - 2]) {
     for (let i = 0; i < segments; i++) {
       braces.push(ring * segments + i, ring * segments + (i + segments / 4) % segments)
     }

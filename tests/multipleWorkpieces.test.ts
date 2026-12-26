@@ -285,3 +285,66 @@ it('keeps the same bottle folds through release with a tall bottle on the distan
   expect(together.strain).toBeCloseTo(alone.strain, 2)
   expect(together.height).toBeCloseTo(alone.height, 3)
 })
+
+it('folds three bottles on lighter meshes and preserves the crushed bodies across replay', () => {
+  const bottles = [-0.66, 0, 0.66].map(x => spawn('bottle', { x, z: 0.35 }))
+  run(480)
+  const scene = simulation.shareScene()
+  const full = bottles[0].surface!.positions.length
+  simulation.move('lower')
+  expect(simulation.shareScene()).toEqual(scene)
+  for (const bottle of bottles) {
+    expect(bottle.surface!.positions.length).toBeLessThan(full / 2)
+    expect(bottle.height).toBeCloseTo(bottle.definition.dimensions.height, 2)
+    expect(bottle.damaged).toBe(false)
+  }
+  run(460)
+  expect(simulation.press.gap).toBeLessThan(0.12)
+  const surfaces = bottles.map(piece => piece.surface)
+  simulation.move('raise')
+  run(450)
+  simulation.move('stop')
+  for (const bottle of bottles) {
+    expect(bottle.damaged).toBe(true)
+    expect(bottle.height).toBeGreaterThan(0.15)
+    expect(bottle.height).toBeLessThan(0.65)
+  }
+  simulation.startReplay()
+  expect(simulation.replaying).toBe(true)
+  for (const piece of simulation.workpieces.values()) {
+    expect(piece.surface!.positions.length).toBeLessThan(full / 2)
+    expect(piece.damaged).toBe(false)
+  }
+  simulation.stopReplay()
+  const restored = [...simulation.workpieces.values()]
+  restored.forEach((piece, i) => expect(piece.surface!.positions).toEqual(surfaces[i]!.positions))
+  const damaged = restored.map(piece => piece.surface)
+  simulation.move('lower')
+  restored.forEach((piece, i) => expect(piece.surface).toBe(damaged[i]))
+})
+
+it('restores full can meshes when the group shrinks before first contact', () => {
+  const cans = [[-0.4, 0.35], [0.4, 0.35], [0, -0.35]].map(([x, z]) => spawn('can', { x, z }))
+  run(240)
+  const full = cans[0].surface!.positions.length
+  simulation.move('lower')
+  simulation.move('stop')
+  expect(cans[0].surface!.positions.length).toBeLessThan(full / 2)
+  expect(simulation.remove(cans[2].id)).toBe(true)
+  simulation.move('lower')
+  expect(cans[0].surface!.positions.length).toBe(full)
+  expect(cans[1].surface!.positions.length).toBe(full)
+})
+
+it('does not count a shell on the distant floor towards a crowded stroke', () => {
+  const pieces = [[-0.4, 0.02, 0], [0.4, 0.02, 0], [6, -0.62, 6]].map(([x, y, z]) => ({
+    id: 'bottle' as const, scale: 1,
+    pose: { position: { x, y, z }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+  }))
+  simulation.loadSharedScene({ ...simulation.shareScene(), pieces })
+  run(240)
+  const bottles = [...simulation.workpieces.values()]
+  const surfaces = bottles.map(piece => piece.surface)
+  simulation.move('lower')
+  bottles.forEach((piece, i) => expect(piece.surface).toBe(surfaces[i]))
+})

@@ -506,10 +506,24 @@ export class PressSimulation {
     this.replay.input(this.steps, () => this.drive(command))
   }
 
+  // The collision cost of several folded walls dominates a stroke. Choose the cage
+  // once, before contact, so replay makes the same choice at any playback speed.
+  private prepareShells() {
+    if (!this.press.atTop) return
+    const shells = [...this.workpieces.values()].filter(piece => {
+      const { definition, surface } = piece
+      return definition.representation === 'thin-shell' && definition.compact &&
+        surface && surface.maxY < this.press.gap - 0.03 && overBed(occupiedBounds(piece))
+    })
+    const compact = this.press.head === 'flat' && shells.length >= 3
+    for (const piece of shells) if (piece.prepareShell(compact)) this.revision++
+  }
+
   private drive(command: PressCommand) {
     this.stroke.manual()
     if (command === 'lower') this.referenceHeight ??= this.height
     if (this.experiment && command === 'lower') {
+      this.prepareShells()
       // Small flat pieces need travel below the standard bottom stop.
       let gap = closedGap
       for (const piece of this.workpieces.values()) {
@@ -592,6 +606,7 @@ export class PressSimulation {
     if (this.disposed || this.placement || this.cycleActive || this.press.command !== 'stop') return
     if (this.experiment) {
       if (!this.press.atTop) return
+      this.prepareShells()
       const limit = this.strokeLimit()
       if (limit === undefined) return
       this.press.setTravelLimits(limit, this.press.maxGap)

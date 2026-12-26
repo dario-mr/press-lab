@@ -1,6 +1,6 @@
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
-import { canDiameter, canHeight, canSurface } from './canSurface.mjs'
-import { bottleDiameter, bottleHeight, bottleSurface, springCoil, springSize } from './catalogueGeometry'
+import { canDiameter, canHeight, canSurface, compactCan } from './canSurface.mjs'
+import { bottleDiameter, bottleHeight, bottleSurface, compactBottle, springCoil, springSize } from './catalogueGeometry'
 import { cartonSize, cartonSurface } from './catalogueSolids'
 import {
   chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, glassCollider, mugCollider, profileCollider,
@@ -72,6 +72,8 @@ interface DefinitionMetadata {
   readonly settling?: Settling
 }
 
+type ShellGeometry = () => { vertices: number[]; faces: number[]; braces?: number[] }
+
 export type WorkpieceDefinition = DefinitionMetadata & (
   | {
     readonly representation: 'volumetric'
@@ -84,10 +86,11 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   | {
     readonly representation: 'thin-shell'
     // Braces are extra structural edges to particles off the surface.
-    readonly geometry: () => { vertices: number[]; faces: number[]; braces?: number[] }
+    readonly geometry: ShellGeometry
     readonly material: ShellMaterial
     readonly selfContacts: boolean
     readonly crossingRecovery?: boolean
+    readonly compact?: { readonly vertexCount: number; readonly geometry: ShellGeometry }
     /** Keep a record of how sharply each edge has folded, for finishes that show creases. */
     readonly showsFolds?: boolean
   }
@@ -146,7 +149,7 @@ const definitions = Object.freeze({
       color: '#d20724', metalness: 0.12, roughness: 0.34, doubleSided: true,
     }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run can test' }), minGap: 0.36 }),
-    geometry: canSurface,
+    geometry: canSurface, compact: compactCan,
     ...aluminium,
     selfContacts: true,
     crossingRecovery: true,
@@ -208,7 +211,7 @@ const definitions = Object.freeze({
     defaultPose: upright(bottlePlastic.material.particleRadius + 0.008),
     appearance: Object.freeze({ color: '#528cce', metalness: 0.04, roughness: 0.29, doubleSided: true }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run bottle test' }), minGap: 0.38 }),
-    geometry: bottleSurface,
+    geometry: bottleSurface, compact: compactBottle,
     ...bottlePlastic,
     selfContacts: true,
     crossingRecovery: true,
@@ -478,6 +481,13 @@ export function findWorkpiece(id: WorkpieceId | 'empty'): WorkpieceDefinition | 
 
 export const workpieceScaleLimits = { min: 0.5, max: 2 }
 export const defaultCatalogueScale = 0.75
+
+/** Use the same dimensions, mass and material with fewer collision triangles. */
+export function compactShell(definition: WorkpieceDefinition) {
+  const base = definition.size?.definition ?? definition
+  if (base.representation !== 'thin-shell' || !base.compact) return
+  return scaledWorkpiece({ ...base, geometry: base.compact.geometry, compact: undefined }, definition.size?.factor ?? 1)
+}
 
 export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number): WorkpieceDefinition {
   const base = definition.size?.definition ?? definition

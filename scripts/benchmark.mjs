@@ -78,11 +78,11 @@ function pile(simulation, id) {
 const can = (x, y) => ({ id: 'can', scale: 0.65, pose: { position: { x, y, z: 0.1 }, orientation: { x: 0, y: 0, z: 0, w: 1 } } })
 
 const shellScenes = {
-  'four stacked cans': { budget: 65, setUp(simulation) {
+  'four stacked cans': { budget: 25, setUp(simulation) {
     const { head, fixture, speed, force } = simulation.shareScene()
     simulation.loadSharedScene({ head, fixture, speed, force, pieces: [can(-0.4, 0.02), can(-0.4, 0.75), can(0.4, 0.02), can(0.4, 0.75)] })
   } },
-  'three PET bottles': { budget: 65, setUp: place(['bottle', -0.66, 0], ['bottle', 0, 0], ['bottle', 0.66, 0]) },
+  'three PET bottles': { budget: 25, setUp: place(['bottle', -0.66, 0], ['bottle', 0, 0], ['bottle', 0.66, 0]) },
 }
 
 const scenes = {

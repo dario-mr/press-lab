@@ -16,12 +16,20 @@ The original findings and measurements below describe the starting point. The st
 
 The production build, 689 unit tests, 28 browser tests, calibration against the unchanged baseline and the extended soak test passed. A six-stage brick capture also ran against the existing images.
 
-The main outstanding performance issue is crowded shells. One isolated M2 Pro run of `pnpm benchmark --shells` gave these solver-only results. The benchmark supplies 60 frames per second and caps each direction at five simulated seconds.
+### Crowded shells after `8264d2b`
 
-| Scene | Lower speed | Raise speed | Lower p95 | Raise p95 |
-|---|---:|---:|---:|---:|
-| Four stacked cans | 0.59× | 0.49× | 20.91 ms | 17.98 ms |
-| Three PET bottles | 0.47× | 0.47× | 27.77 ms | 19.78 ms |
+Rapier spent most of the slow ticks detecting contacts and solving constraints between folds. Reducing solver iterations produced more wall crossings. Instead, crowded flat-head strokes use 98 particles per can (previously 262) and 81 per PET bottle (previously 271). See [architecture](architecture.md) for the selection rules. This changes individual folds and rebound. The single-object calibration and detailed render models stay unchanged.
+
+These M2 Pro results compare `pnpm benchmark --shells` runs before and after the change. The benchmark supplies 60 frames per second and caps each direction at five simulated seconds. It excludes drawing and the one-time mesh replacement at stroke start.
+
+| Scene | Direction | Solver speed before → after | Frame p95 before → after |
+|---|---|---:|---:|
+| Four stacked cans | Lower | 0.59× → 0.91× | 20.91 → 9.40 ms |
+| Four stacked cans | Raise | 0.49× → 0.96× | 17.98 → 9.82 ms |
+| Three PET bottles | Lower | 0.47× → 0.99× | 27.77 → 11.60 ms |
+| Three PET bottles | Raise | 0.47× → 1.00× | 19.78 → 8.22 ms |
+
+Across both directions, frames exceeding 16.7 ms fell from 95 to zero for the cans and from 589 to zero for the bottles. The cans still ran below real time because the simulation clock skips a second tick when it expects to exceed its 12 ms physics budget.
 
 ## 1. Overall assessment
 
@@ -573,7 +581,7 @@ Later, consider caching across frames for sleeping objects.
 
 ## 4.4 The physics benchmark is healthy, but too narrow
 
-> ✅ **Done in Phase 2.** `pnpm benchmark` and `pnpm test:performance` cover every scenario below. **Open performance work** — the original benchmark measured about 0.6× real time for crowded shells on an M2 Pro. Run `pnpm benchmark --shells` on an idle machine to measure lowering and raising separately. The solver speed divides simulated seconds by the sum of each frame’s time allowance or actual solver cost, whichever is greater. It accounts for dropped ticks and overruns, excluding drawing. Passing the CI tick budget does not guarantee real-time playback.
+> ✅ **Done in Phase 2.** `pnpm benchmark` and `pnpm test:performance` cover every scenario below. The [crowded shell follow-up](#crowded-shells-after-8264d2b) reduced the CI p95 budget for both scenes from 65 to 25 ms per tick. Run `pnpm benchmark --shells` on an idle machine to measure lowering and raising separately. The solver speed divides simulated seconds by the sum of each frame’s time allowance or actual solver cost, whichever is greater. It accounts for dropped ticks and overruns, excluding drawing. Passing the CI tick budget does not guarantee real-time playback.
 
 My three isolated runs produced the following p95 ranges.
 

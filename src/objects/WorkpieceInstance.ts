@@ -5,7 +5,7 @@ import { Box3, Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
 import { createFragments, type RigidFragment } from './fracturePhysics'
-import { meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
+import { compactShell, meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
 import type { PressHead } from '../simulation/pressHeads'
 
@@ -88,6 +88,7 @@ export class WorkpieceInstance {
   private secondsAboveThreshold = 0
   private crackExtent = 0
   private shellBuckled = false
+  private compactDefinition?: WorkpieceDefinition
   private placedOrientation?: WorkpiecePose['orientation']
 
   private constructor(
@@ -149,6 +150,11 @@ export class WorkpieceInstance {
     instance.spawnPose = state.spawnPose
     instance.placement = state.placement
     instance.shellBuckled = state.buckled
+    // Rapier restores the live mesh. Match its topology for rest-shape checks.
+    if (definition.representation === 'thin-shell' && definition.compact &&
+        state.rest?.length === 3 * definition.compact.vertexCount) {
+      instance.compactDefinition = compactShell(definition)
+    }
     instance.crackExtent = state.cracking
     instance.secondsAboveThreshold = state.loadedFor
     instance.yolk = state.yolk
@@ -296,9 +302,24 @@ export class WorkpieceInstance {
   }
 
   private get distortedShell() {
-    const { definition, surface } = this
+    const definition = this.compactDefinition ?? this.definition
+    const { surface } = this
     return definition.representation === 'thin-shell' && Boolean(definition.material.plasticity)
       && (!surface || !shellNearRestShape(definition, surface.positions))
+  }
+
+  /** Change the collision mesh only before loading an intact, stationary shell. */
+  prepareShell(compact: boolean) {
+    const physics = this.binding
+    if (Boolean(this.compactDefinition) === compact || physics?.kind !== 'deformable') return false
+    if (this.shellBuckled || !this.canResize || this.damage?.maxPlasticStrain) return false
+    if (physics.body.particleVelocities().some(v => Math.abs(v) > 0.02)) return false
+    const definition = compact ? compactShell(this.definition) : this.definition
+    const pose = this.authoredPose
+    if (!definition || !pose || !this.replaceSoftBody(definition, pose)) return false
+    // Keep the catalogue definition and the user's last placement for copies and sharing.
+    this.compactDefinition = compact ? definition : undefined
+    return true
   }
 
   resize(definition: WorkpieceDefinition, pose: WorkpiecePose) {
@@ -317,7 +338,17 @@ export class WorkpieceInstance {
       return true
     }
 
-    // Rapier requires rebuilding the rest shape of a resized soft body.
+    if (!this.replaceSoftBody(definition, pose)) return false
+    this.currentDefinition = definition
+    this.compactDefinition = undefined
+    this.placement = this.spawnPose
+    return true
+  }
+
+  // Rapier requires rebuilding the rest shape when changing size or mesh density.
+  private replaceSoftBody(definition: WorkpieceDefinition, pose: WorkpiecePose) {
+    const physics = this.binding
+    if (physics?.kind !== 'deformable') return false
     let replacement: WorkpieceInstance | undefined
     try {
       replacement = WorkpieceInstance.spawn(this.world, definition, pose)
@@ -331,8 +362,7 @@ export class WorkpieceInstance {
     this.world.removeSoftBody(physics.body)
     this.binding = replacement.binding
     this.renderSurface = surface
-    this.currentDefinition = definition
-    this.placement = this.spawnPose = copyPose(pose)
+    this.spawnPose = copyPose(pose)
     this.placedOrientation = undefined
     this.shellBuckled = false
     replacement.binding = undefined
