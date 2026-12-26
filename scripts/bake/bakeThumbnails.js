@@ -49,6 +49,18 @@ export async function bakeThumbnails() {
           }
         }
         for (const material of materialLayers(mesh.material)) if (!material.emissiveMap) material.emissiveIntensity = 0
+        // Lift the ginger coat under the warm key without tinting the cream markings.
+        if (definition.id === 'shiba') {
+          for (const layer of materialLayers(mesh.material)) {
+            layer.onBeforeCompile = shader => {
+              shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+                #include <color_fragment>
+                float ginger = max(0.0, diffuseColor.r - diffuseColor.g);
+                diffuseColor.gb += ginger * vec2(0.18, 0.045);
+              `)
+            }
+          }
+        }
         // With no workshop behind the bottle, tint the transparent cutout
         // instead of refracting the empty thumbnail canvas.
         if (definition.id === 'bottle') {
