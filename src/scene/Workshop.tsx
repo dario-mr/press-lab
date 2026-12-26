@@ -7,9 +7,10 @@ import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
-import { reflectInBed } from '../rendering/bedMirror'
+import { reflectInBed, setBedReflection } from '../rendering/bedMirror'
 import { hallReflections } from '../rendering/hallReflections'
 import { loadPress } from '../rendering/pressModel'
+import { qualityLevels, type Quality, type QualityLevel } from '../rendering/quality'
 import { shadowBox } from '../rendering/softShadows'
 import { ParticleDisplay } from '../rendering/fractureParticles'
 import { warmUp } from '../rendering/warmUp'
@@ -20,9 +21,9 @@ import { SandboxInteraction, type GizmoMode } from './SandboxInteraction'
 import { detailedSurface } from '../rendering/deformableDetail'
 import { materialLayers, outlines, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
-function LightingAndFloor() {
+function LightingAndFloor({ quality }: { quality: Quality }) {
   const { gl, scene, invalidate, size } = useThree()
-  const resolution = size.width < 720 ? 1024 : 2048
+  const resolution = Math.min(quality.shadowMap, size.width < 720 ? 1024 : 2048)
   useEffect(() => {
     const hall = hallReflections(gl)
     const even = hallReflections(gl, true)
@@ -48,7 +49,8 @@ function LightingAndFloor() {
     <>
       <color attach="background" args={['#283539']} />
       <hemisphereLight args={['#e4f1ff', '#82735c', 0.2]} />
-      <directionalLight position={[3, 7, 5]} color="#fff4e3" intensity={5} castShadow
+      {/* The renderer never resizes a shadow map, so another size needs another light. */}
+      <directionalLight key={resolution} position={[3, 7, 5]} color="#fff4e3" intensity={5} castShadow
         shadow-mapSize={[resolution, resolution]}
         shadow-camera-left={-shadowBox.half} shadow-camera-right={shadowBox.half}
         shadow-camera-top={shadowBox.half} shadow-camera-bottom={-shadowBox.half}
@@ -116,6 +118,7 @@ interface WorkshopProps {
   refresh: () => void
   mode: GizmoMode
   snapping: boolean
+  quality: QualityLevel
 }
 
 function Gizmo({ interaction, mode, snapping }: { interaction: SandboxInteraction; mode: GizmoMode; snapping: boolean }) {
@@ -131,7 +134,10 @@ function Gizmo({ interaction, mode, snapping }: { interaction: SandboxInteractio
     onObjectChange={() => interaction.gizmoChange()} onMouseUp={() => interaction.gizmoEnd()} />
 }
 
-function Scene({ simulation, interaction, selectedIds, select, refresh, mode, snapping, onDrawn }: WorkshopProps & { onDrawn: () => void }) {
+function Scene({ simulation, interaction, selectedIds, select, refresh, mode, snapping, onDrawn, quality }: Omit<WorkshopProps, 'quality'> & {
+  onDrawn: () => void
+  quality: Quality
+}) {
   const { gl, scene, camera, size, invalidate } = useThree()
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || !size.width || !size.height) return
@@ -154,6 +160,11 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   const stepping = useRef(false)
   const drawn = useRef(false)
   useEffect(() => () => particles.dispose(), [particles])
+  useLayoutEffect(() => {
+    setBedReflection(quality.bedReflection)
+    particles.density = quality.debris
+    invalidate()
+  }, [quality, particles, invalidate])
   useEffect(() => {
     let cancelled = false
     void warmUp(gl, scene, camera, particles, () => cancelled)
@@ -196,7 +207,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   const gizmoVisible = selectedIds.every(id => simulation.workpieces.get(id)?.lifecycle === 'active') && selected?.lifecycle === 'active' && (simulation.canSpawn || controller.manipulatingSelection)
   return (
     <>
-      <LightingAndFloor />
+      <LightingAndFloor quality={quality} />
       <OrbitControls ref={orbit} makeDefault target={homeTarget} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09}
         onChange={() => controller.limitCamera()} />
@@ -246,11 +257,12 @@ class ViewportBoundary extends Component<{ children: ReactNode }, { failed: bool
 
 export function Workshop(props: WorkshopProps) {
   const [drawn, setDrawn] = useState(false)
+  const quality = qualityLevels[props.quality]
   return (
     <ViewportBoundary>
-      <Canvas frameloop="demand" shadows="basic" dpr={[1, 1.5]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
+      <Canvas frameloop="demand" shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
-        <Scene {...props} onDrawn={() => setDrawn(true)} />
+        <Scene {...props} onDrawn={() => setDrawn(true)} quality={quality} />
       </Canvas>
       {/* Plain text, since compiling the first shaders would freeze any animation. */}
       {!drawn && <div className="viewport-message" role="status">Preparing the press…</div>}

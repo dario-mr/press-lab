@@ -1,5 +1,5 @@
 import type { RigidBody } from '@dimforge/rapier3d-compat'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { BufferGeometry, Mesh } from 'three'
 import type { StalkDirection } from '../objects/appleStalk'
@@ -40,6 +40,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   selected: boolean
 }) {
   const { definition, fractureDefinition } = workpiece
+  const invalidate = useThree(state => state.invalidate)
   const fragments = workpiece.fragments
   const geometry = useMemo(() => rigidDisplayGeometry(definition), [definition, workpiece])
   const material = useMemo(() => workpieceMaterial(definition), [definition])
@@ -51,8 +52,8 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   const fragmentMaterial = useMemo(() => prepare && pattern ? fragmentMaterials(definition, appearance) : undefined,
     [prepare, pattern, definition, appearance])
   // Build the batch once the physics step has resolved the contact geometry. A brick's is known before it breaks.
-  const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial),
-    [fragmentMaterial, fractureDefinition])
+  const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial, () => invalidate()),
+    [fragmentMaterial, fractureDefinition, invalidate])
   const lastDent = useRef<{ geometry?: BufferGeometry, height: number, contact?: ToolContact, stalk?: StalkDirection, squeeze?: Squeeze }>(undefined)
   useFrame(() => {
     cracks?.update(workpiece.cracking)

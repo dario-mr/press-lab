@@ -1,4 +1,4 @@
-import { meshPiece, pack, unpack, type PackedModel, type PieceId, type PieceRequest } from './pieceMesh'
+import { meshPiece, pack, unpack, type PackedModel, type PieceId, type PieceReply, type PieceRequest } from './pieceMesh'
 import { TriangleBlocks } from './clipGeometry'
 
 const models = new Map<PieceId, Parameters<typeof meshPiece>[2]>()
@@ -11,8 +11,15 @@ onmessage = ({ data }: MessageEvent<PackedModel | { id: PieceId; first: number; 
     return
   }
   data.requests.forEach((request, i) => {
-    const mesh = pack(meshPiece(data.id, request, models.get(data.id)))
-    const transfer = [...mesh.attributes.map(({ array }) => array.buffer), ...mesh.index ? [mesh.index.buffer] : []]
-    postMessage({ id: data.first + i, mesh }, { transfer })
+    const number = data.first + i
+    try {
+      const mesh = pack(meshPiece(data.id, request, models.get(data.id)))
+      const transfer = [...mesh.attributes.map(({ array }) => array.buffer), ...mesh.index ? [mesh.index.buffer] : []]
+      postMessage({ number, mesh } satisfies PieceReply, { transfer })
+    } catch (error) {
+      // One bad cut must not lose the pieces after it.
+      console.error(error)
+      postMessage({ number } satisfies PieceReply)
+    }
   })
 }

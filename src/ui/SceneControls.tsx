@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import type { WorkpieceId } from '../objects/workpieceDefinitions'
+import { prioritize } from '../rendering/catalogueLoader'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAssets'
 import { sceneFormat, type SceneState } from '../simulation/sceneState'
@@ -6,7 +8,8 @@ import { decodeScene, encodeScene, sharingProblem } from '../simulation/sharedSc
 
 const shareKey = '#scene='
 
-function loadAssets(ids: readonly string[]) {
+function loadAssets(ids: readonly WorkpieceId[]) {
+  prioritize(ids)
   return Promise.all(ids.filter(hasImportedModel).map(loadWorkpieceAsset))
 }
 

@@ -12,6 +12,8 @@
     "bake": "node scripts/bake/bake-assets.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "test:performance": "node scripts/benchmark.mjs --check",
+    "benchmark:startup": "vite build && node scripts/startup.mjs",
+    "test:soak": "node scripts/soak.mjs",
     "spike": "node scripts/physics-spike.mjs",
     "test": "tsc --noEmit && vitest run",
     "test:browser": "playwright test"

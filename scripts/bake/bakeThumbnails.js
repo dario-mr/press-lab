@@ -15,9 +15,9 @@ export async function bakeThumbnails() {
   const generator = new PMREMGenerator(renderer)
   const studio = generator.fromScene(room)
   try {
-    // Supersample fine edges and keep the exported previews lossless.
-    const size = 1024
-    renderer.setSize(size * 2, size * 2, false)
+    // Tiles are at most 60 px wide, so this stays sharp on the densest screens. Render larger to smooth fine edges.
+    const size = 256
+    renderer.setSize(size * 8, size * 8, false)
     const preview = document.createElement('canvas')
     preview.width = preview.height = size
     const context = preview.getContext('2d')
@@ -105,7 +105,7 @@ export async function bakeThumbnails() {
         renderer.render(scene, camera)
         context.clearRect(0, 0, size, size)
         context.drawImage(renderer.domElement, 0, 0, size, size)
-        await window.saveAsset('thumbnails/' + definition.id + '.png', preview.toDataURL())
+        await window.saveAsset('thumbnails/' + definition.id + '.webp', preview.toDataURL('image/webp', 0.9))
       } finally {
         mesh.removeFromParent()
         disposePreview(mesh)

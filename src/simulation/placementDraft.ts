@@ -122,8 +122,8 @@ function overlapsFootprint(first: Box3, second: Box3) {
     && first.min.z < second.max.z && first.max.z > second.min.z
 }
 
-export function boundsFor(item: WorkpieceInstance) {
-  return occupiedBounds(item).expandByScalar(contactSkin(item.definition))
+export function boundsFor(item: WorkpieceInstance, measure = occupiedBounds) {
+  return measure(item).clone().expandByScalar(contactSkin(item.definition))
 }
 
 export function supportedBottom(source: WorkpieceInstance, items: Iterable<WorkpieceInstance>, bed: readonly Box3[]) {

@@ -54,9 +54,9 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
 
 // Each material gets one multi-draw batch. Keep parent and child cuts resident
 // so secondary fractures only switch visibility and update rigid transforms.
-export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[]) {
+export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[], invalidate?: () => void) {
   if (definition.id === 'magnets') return looseMagnets(definition.dimensions.width, materials[0])
-  if (usesPieceWorker(definition)) return pieceBatch(definition, materials)
+  if (usesPieceWorker(definition)) return pieceBatch(definition, materials, invalidate)
   const display = fracturePieces(definition, materials.length - 1)
   if (!display) return
   const { pieces, indices, cells, grouped, matrixScale } = display

@@ -6,7 +6,7 @@ import type { RigidFragment } from '../objects/fracturePhysics'
 import { workpieceDefinitions, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { cuttableModel } from './cuttableModel'
 import { bendStalk, type Squeeze } from './fruitDent'
-import { meshPiece, pack, unpack, type PackedModel, type PieceId, type PieceRequest } from './pieceMesh'
+import { meshPiece, pack, unpack, type PackedModel, type PieceId, type PieceReply, type PieceRequest } from './pieceMesh'
 
 const pieces = new WeakMap<FragmentGeometry, BufferGeometry>()
 
@@ -75,19 +75,68 @@ function layerOf(piece: BufferGeometry, layer: number) {
   return part
 }
 
-let workers: Worker[] | undefined
-let requested = 0
-const sentModels = new Set<PieceId>()
-const waiting = new Map<number, FragmentGeometry>()
+interface Job { id: PieceId; request: PieceRequest }
+interface Lane { worker: Worker; models: Set<PieceId>; waiting: Map<number, Job> }
 
-function startWorker() {
-  const worker = new Worker(new URL('./pieceWorker.ts', import.meta.url), { type: 'module' })
-  worker.onmessage = ({ data }: MessageEvent<{ id: number; mesh: ReturnType<typeof pack> }>) => {
-    const cell = waiting.get(data.id)!
-    waiting.delete(data.id)
-    if (!pieces.has(cell)) pieces.set(cell, unpack(data.mesh))
+let lanes: Lane[] | undefined
+let requested = 0
+// A worker that cannot start or keeps crashing is replaced this often. After that, pieces are meshed as they are shown.
+let restarts = 2
+const working = () => typeof Worker !== 'undefined' && restarts >= 0
+const pending = new Set<FragmentGeometry>()
+// The displays that need another frame when a piece arrives, even if the simulation has come to rest.
+const redraws = new Set<() => void>()
+const redraw = () => { for (const invalidate of redraws) invalidate() }
+
+function startLane(): Lane {
+  const lane: Lane = {
+    worker: new Worker(new URL('./pieceWorker.ts', import.meta.url), { type: 'module' }), models: new Set(), waiting: new Map(),
   }
-  return worker
+  lane.worker.onmessage = ({ data: { number, mesh } }: MessageEvent<PieceReply>) => {
+    const { id, request: { cell } } = lane.waiting.get(number)!
+    lane.waiting.delete(number)
+    pending.delete(cell)
+    if (!mesh) console.warn(`A piece of the ${id} keeps its plain shape.`)
+    if (!pieces.has(cell)) pieces.set(cell, mesh ? unpack(mesh) : plainPiece(cell, id))
+    redraw()
+  }
+  lane.worker.onerror = lane.worker.onmessageerror = () => replaceLane(lane)
+  return lane
+}
+
+function replaceLane(lane: Lane) {
+  if (!lanes?.includes(lane)) return
+  restarts--
+  if (working()) {
+    lane.worker.terminate()
+    const fresh = startLane()
+    lanes[lanes.indexOf(lane)] = fresh
+    for (const { id, request } of lane.waiting.values()) send(fresh, id, [request])
+    return
+  }
+  console.warn('Pieces are meshed without a worker, which can slow down a break.')
+  for (const { worker } of lanes) worker.terminate()
+  lanes = undefined
+  pending.clear()
+  redraw()
+}
+
+function send(lane: Lane, id: PieceId, requests: readonly PieceRequest[]) {
+  const source = !lane.models.has(id) && cutModel(id)
+  if (source) {
+    lane.models.add(id)
+    lane.worker.postMessage({ id, model: pack(source.model), dimensions: source.dimensions } satisfies PackedModel)
+  }
+  for (const [i, request] of requests.entries()) {
+    lane.waiting.set(requested + i, { id, request })
+    pending.add(request.cell)
+  }
+  // The parts of a later split are requested by themselves.
+  const alone = (cell: FragmentGeometry) => ({ ...cell, children: undefined })
+  lane.worker.postMessage({
+    id, first: requested, requests: requests.map(({ cell, half }) => ({ cell: alone(cell), half: half && alone(half) })),
+  })
+  requested += requests.length
 }
 
 const requestsOf = (top: FragmentGeometry): PieceRequest[] => flatten(top).map(cell => ({ cell, half: top.sliced ? top : undefined }))
@@ -98,22 +147,10 @@ const requestsOf = (top: FragmentGeometry): PieceRequest[] => flatten(top).map(c
  */
 function requestPieces(id: PieceId, requests: readonly PieceRequest[], split: 0 | 1) {
   // Tests run without workers.
-  if (typeof Worker === 'undefined') return
-  workers ??= [startWorker(), startWorker()]
-  const source = !sentModels.has(id) && cutModel(id)
-  if (source) {
-    sentModels.add(id)
-    const { model, dimensions } = source
-    for (const worker of workers) worker.postMessage({ id, model: pack(model), dimensions } satisfies PackedModel)
-  }
-  const missing = requests.filter(({ cell }) => !pieces.has(cell))
-  missing.forEach(({ cell }, i) => waiting.set(requested + i, cell))
-  // The parts of a later split are requested by themselves.
-  const alone = (cell: FragmentGeometry) => ({ ...cell, children: undefined })
-  workers[split].postMessage({
-    id, first: requested, requests: missing.map(({ cell, half }) => ({ cell: alone(cell), half: half && alone(half) })),
-  })
-  requested += missing.length
+  if (!working()) return
+  lanes ??= [startLane(), startLane()]
+  const missing = requests.filter(({ cell }) => !pieces.has(cell) && !pending.has(cell))
+  if (missing.length) send(lanes[split], id, missing)
 }
 
 /** Samples the material and meshes one break in the workers, so the first real one runs compiled code. */
@@ -132,7 +169,7 @@ export function preparePieces(definition: WorkpieceDefinition) {
  * background while the press squeezes the whole object. A piece that is needed sooner shows as its
  * bare cell.
  */
-export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStandardMaterial[]) {
+export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStandardMaterial[], invalidate = () => {}) {
   if (definition.representation !== 'rigid' || !definition.fracturePattern) return
   const base = definition.size?.definition ?? definition
   if (base.representation !== 'rigid' || !base.fracturePattern) return
@@ -168,7 +205,7 @@ export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStand
   function slot(index: number) {
     const shown = slots[index]
     const source = sources[index]
-    const late = typeof Worker !== 'undefined' && !pieces.has(source.cell)
+    const late = working() && !pieces.has(source.cell)
     if (shown && (late || !plain.has(index))) return shown
     let piece = late ? plainPiece(source.cell, id) : meshedPiece(id, source)
     if (scale !== 1) {
@@ -205,6 +242,7 @@ export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStand
   const stretch = new Matrix4()
   let previous: readonly RigidFragment[] = []
   const sleeping = new WeakSet<RigidFragment>()
+  redraws.add(invalidate)
   request(0)
   let complete = false
   /** Moves meshed pieces to the batch, a few per frame, so they are uploaded before they show. */
@@ -262,5 +300,9 @@ export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStand
     }
     prepare()
   }
-  return { group, update, prepare, dispose: () => { for (const batch of batches) batch.dispose() } }
+  function dispose() {
+    redraws.delete(invalidate)
+    for (const batch of batches) batch.dispose()
+  }
+  return { group, update, prepare, dispose }
 }

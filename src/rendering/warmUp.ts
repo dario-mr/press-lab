@@ -4,10 +4,11 @@ import {
   type WebGLRenderer,
 } from 'three'
 import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { nextLoaded } from './catalogueLoader'
 import { crackMaterial } from './cracks'
 import { prepareFractureModel } from './fractureDisplay'
 import type { ParticleDisplay } from './fractureParticles'
-import { hasImportedModel, hasVertexAlpha, loadWorkpieceAsset } from './workpieceAssets'
+import { hasVertexAlpha } from './workpieceAssets'
 import { loadHall } from './hallModel'
 import { loadPress } from './pressModel'
 import { loadHose } from './vacuumVortex'
@@ -109,21 +110,14 @@ export async function warmUp(
   await compile(tools)
   await compile(particles.group)
 
-  // Drawn once, out of sight, so that the first clean-up uploads nothing.
-  const hose = loadHose().then(async group => {
-    const copy = group.clone().translateY(1000)
-    copy.traverse(part => { part.frustumCulled = false })
-    await compile(copy)
-    return copy
-  }, () => undefined)
-
   const casters = new Group().add(...shadowStandIns())
   const pieces: WorkpieceDefinition[] = []
   // One piece at a time, so that anything needed sooner never waits behind a long queue.
-  for (const definition of workpieceCatalogue) {
-    const loaded = !hasImportedModel(definition.id) || await loadWorkpieceAsset(definition.id).then(() => true, () => false)
+  const remaining = new Set(workpieceCatalogue.map(({ id }) => id))
+  for (;;) {
+    const definition = await nextLoaded(remaining)
     if (cancelled()) return
-    if (!loaded) continue
+    if (!definition) break
     const standIns = new Group().add(...wholeStandIns(definition))
     if (breakable(definition)) {
       pieces.push(definition)
@@ -142,9 +136,15 @@ export async function warmUp(
   }
   await loadHall().catch(() => undefined)
   await compile(scene)
-  const vacuum = await hose
+  const vacuum = await loadHose().then(group => group.clone().translateY(1000), () => undefined)
   if (cancelled()) return
-  if (vacuum) casters.add(vacuum)
+  if (vacuum) {
+    // Drawn once, out of sight, so that the first clean-up uploads nothing.
+    vacuum.traverse(part => { part.frustumCulled = false })
+    await compile(vacuum)
+    casters.add(vacuum)
+  }
+  if (cancelled()) return
   // Shadow depth programs compile only in a shadow pass.
   scene.add(casters)
   renderer.render(scene, camera)

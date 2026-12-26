@@ -107,6 +107,17 @@ it('sprays laptop glass as the display cracks, then battery sparks as the case b
   expect(advance()).toBe(0)
 })
 
+it('sheds less loose debris at a lower density, but every drop of juice', () => {
+  const egg = simulation.spawn('egg', { x: 0, z: 0 })!
+  const [full, sparse] = [new FractureParticles(), new FractureParticles()]
+  sparse.density = 0.3
+  egg.observeCompression(1e5, 1)
+  const count = (effects: FractureParticles, kind: string) => effects.particles.filter(p => p.kind === kind).length
+  for (const effects of [full, sparse]) effects.advance(simulation.workpieces, simulation.plateY, 0, simulation.residue)
+  expect(count(sparse, 'juice')).toBe(count(full, 'juice'))
+  expect(count(sparse, 'chip')).toBe(Math.ceil(count(full, 'chip') * 0.3))
+})
+
 it('stops juice on the bed without bouncing and leaves every drop as a stain', () => {
   const effects = new FractureParticles()
   const piece = simulation.spawn('melon', { x: 0, z: 0 })!

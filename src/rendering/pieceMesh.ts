@@ -40,6 +40,8 @@ export function pack({ attributes, groups, index }: BufferGeometry) {
 }
 
 export type PackedModel = { id: PieceId; model: ReturnType<typeof pack>; dimensions: Size }
+/** A meshed piece from a worker. One that could not be cut comes without a mesh. */
+export interface PieceReply { number: number; mesh?: ReturnType<typeof pack> }
 
 export function unpack({ attributes, groups, index }: ReturnType<typeof pack>) {
   const geometry = new BufferGeometry()

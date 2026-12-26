@@ -105,6 +105,8 @@ const ranges = {
 
 export class FractureParticles {
   readonly particles: Particle[] = []
+  /** Share of the loose debris to show. Juice is always complete, because its stains stay with the scene. */
+  density = 1
   private readonly seen = new WeakMap<WorkpieceInstance, readonly RigidFragment[]>()
   private readonly yolks = new WeakSet<WorkpieceInstance>()
 
@@ -181,7 +183,8 @@ export class FractureParticles {
         const from = laptop ? sources.filter(shard => shard.geometry.laptop === (spray.kind === 'spark' ? 'part' : 'screen')) : sources
         if (!from.length) continue
         const range = ranges[spray.kind]
-        const count = firstBreak ? spray.count : Math.min(7, from.length)
+        const full = firstBreak ? spray.count : Math.min(7, from.length)
+        const count = spray.kind === 'juice' ? full : Math.ceil(full * this.density)
         const solid = spray.kind !== 'juice' && spray.kind !== 'spark'
         const dust = spray.kind === 'dust'
         const melon = piece.definition.id === 'melon'
@@ -450,6 +453,8 @@ export class ParticleDisplay {
     this.juice.receiveShadow = true
     this.group.add(this.film.mesh)
   }
+
+  set density(share: number) { this.simulation.density = share }
 
   /** Gives each batch its instance colours, which select the shader variant, so it can compile before the first spray. */
   prepareWarmup() {

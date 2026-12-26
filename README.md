@@ -41,6 +41,6 @@ pnpm install
 pnpm dev
 ```
 
-Run `pnpm test` for type checks and unit tests, or `pnpm build` to build the site into `dist/`.
+Run `pnpm test` for type checks and unit tests, or `pnpm build` to build the site into `dist/`. `pnpm test:performance` checks solver times, and `pnpm test:soak` looks for leaks over a long session.
 
 Built with React, TypeScript, Three.js and Rapier.

@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3, type Box3 } from 'three'
 import { EventQueue, type World } from '@dimforge/rapier3d-compat'
 import { SimulationClock } from './SimulationClock'
 import { DebrisMonitor } from './DebrisMonitor'
@@ -519,22 +519,22 @@ export class PressSimulation {
 
   // An open press stays open. Part way down a new head keeps the tip where it is and rises only clear
   // of anything beneath it. Undefined when even the fully open position would not clear.
-  private headTip(head: PressHead) {
+  private headTip(head: PressHead, measure = occupiedBounds) {
     const { depth, footprint: [halfX, halfZ] } = pressHeads[head]
     const maxGap = this.experiment ? experimentOpenGap - depth : this.press.maxGap
     let tip = this.press.atTop ? maxGap : Math.min(this.press.gap, maxGap)
     for (const piece of this.workpieces.values()) {
-      const { min, max } = boundsFor(piece)
+      const { min, max } = boundsFor(piece, measure)
       if (max.x > -halfX && min.x < halfX && max.z > -halfZ && min.z < halfZ) tip = Math.max(tip, max.y + 0.005)
     }
     tip = Math.max(tip, fixtureFloor(this.press.fixture, halfX, halfZ) + 0.005)
     return tip <= maxGap ? tip : undefined
   }
 
-  canFitFixture(fixture: BedFixture) {
+  canFitFixture(fixture: BedFixture, measure = occupiedBounds) {
     if (!this.canSpawn) return false
     // Only a clear bed takes a fixture; anything in its way would be trapped inside it.
-    return fixtureBounds(fixture).every(box => [...this.workpieces.values()].every(piece => !boundsFor(piece).intersectsBox(box)))
+    return fixtureBounds(fixture).every(box => [...this.workpieces.values()].every(piece => !boundsFor(piece, measure).intersectsBox(box)))
   }
 
   setFixture(fixture: BedFixture) {
@@ -545,8 +545,8 @@ export class PressSimulation {
     for (const piece of this.workpieces.values()) piece.wakeUp()
   }
 
-  canFitHead(head: PressHead) {
-    return this.canSpawn && this.headTip(head) !== undefined
+  canFitHead(head: PressHead, measure = occupiedBounds) {
+    return this.canSpawn && this.headTip(head, measure) !== undefined
   }
 
   setHead(head: PressHead) {
@@ -561,11 +561,11 @@ export class PressSimulation {
   }
 
   // Check at the start of the stroke, after objects have had a chance to roll or settle.
-  private strokeLimit() {
+  private strokeLimit(measure = occupiedBounds) {
     let limit: number | undefined
     let overlaps = false
     for (const piece of this.workpieces.values()) {
-      const { min, max } = occupiedBounds(piece)
+      const { min, max } = measure(piece)
       if (max.x < -plateHalfWidth || min.x > plateHalfWidth || max.z < -1 || min.z > 1) continue
       overlaps = true
       const clearance = piece.definition.press?.minGap
@@ -827,6 +827,13 @@ export class PressSimulation {
   }
 
   snapshot() {
+    // Every head and fixture is checked against every piece, and a broken piece has thousands of points to measure.
+    const measured = new Map<WorkpieceInstance, Box3>()
+    const measure = (piece: WorkpieceInstance) => {
+      let box = measured.get(piece)
+      if (!box) measured.set(piece, box = occupiedBounds(piece))
+      return box
+    }
     const height = this.height
     const reference = this.referenceHeight ?? height
     const compression = height !== undefined && reference !== undefined && reference > 0
@@ -853,15 +860,15 @@ export class PressSimulation {
       specimen: this.specimen,
       cycleActive: this.cycleActive,
       canStartCycle: this.experiment
-        ? this.press.atTop && this.strokeLimit() !== undefined
+        ? this.press.atTop && this.strokeLimit(measure) !== undefined
         : Boolean(this.workpiece?.definition.press?.cycle),
       command: this.press.command,
       speed: this.press.speed,
       maxForce: this.press.maxForce,
       head: this.press.head,
-      fittableHeads: pressHeadIds.filter(head => this.canFitHead(head)),
+      fittableHeads: pressHeadIds.filter(head => this.canFitHead(head, measure)),
       fixture: this.press.fixture,
-      fittableFixtures: bedFixtureIds.filter(fixture => this.canFitFixture(fixture)),
+      fittableFixtures: bedFixtureIds.filter(fixture => this.canFitFixture(fixture, measure)),
       atTop: this.press.atTop,
       atBottom: this.press.atBottom,
     }

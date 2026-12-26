@@ -67,6 +67,111 @@ function measureEightBalls(simulation) {
   }))
 }
 
+const place = (...pieces) => simulation => {
+  for (const [id, x, z] of pieces) if (!simulation.spawn(id, { x, z })) throw new Error(`Could not place the ${id}`)
+}
+/** Drops an object on top of whatever lies in the middle of the bed. */
+function pile(simulation, id) {
+  const draft = simulation.beginPlacement(id, { x: 0, z: 0 })
+  if (!draft || !simulation.applyPlacement(draft, draft.initialPose)) throw new Error(`Could not pile up the ${id}`)
+}
+const can = (x, y) => ({ id: 'can', scale: 0.65, pose: { position: { x, y, z: 0.1 }, orientation: { x: 0, y: 0, z: 0, w: 1 } } })
+
+const scenes = {
+  'four stacked cans': { budget: 65, setUp(simulation) {
+    const { head, fixture, speed, force } = simulation.shareScene()
+    simulation.loadSharedScene({ head, fixture, speed, force, pieces: [can(-0.4, 0.02), can(-0.4, 0.75), can(0.4, 0.02), can(0.4, 0.75)] })
+  } },
+  'three PET bottles': { budget: 65, setUp: place(['bottle', -0.66, 0], ['bottle', 0, 0], ['bottle', 0.66, 0]) },
+  'three glasses': { budget: 8, setUp: place(['glass', -0.68, 0.35], ['glass', 0, 0.35], ['glass', 0.68, 0.35]) },
+  'brick, ice and apple': { budget: 8, setUp: place(['brick', 0, -0.6], ['ice', -0.5, 0.3], ['apple', 0.5, 0.3]) },
+  'three magnet cubes': { budget: 12, setUp: place(['magnets', -0.5, -0.5], ['magnets', 0.5, -0.5], ['magnets', 0, 0.45]) },
+  'three chip stacks': { budget: 2, setUp: place(['chips', -0.5, -0.5], ['chips', 0.5, -0.5], ['chips', 0, 0.45]) },
+  'third crush on one pile': { budget: 8, setUp(simulation) {
+    for (const id of ['brick', 'mug']) {
+      pile(simulation, id)
+      crush(simulation, [])
+    }
+    pile(simulation, 'tile')
+  } },
+}
+
+function untilRest(simulation, frames, seconds) {
+  let simulated = 0
+  let elapsed = 0
+  for (; elapsed < seconds && simulation.running; elapsed += frameDelta) simulated += measureFrames(simulation, 1, frames)
+  return { simulated, elapsed }
+}
+
+/** Lowers and raises the ram once. Returns the share of real time that was simulated: the clock drops ticks that take too long. */
+function crush(simulation, frames) {
+  untilRest(simulation, [], 4)
+  const strokes = ['lower', 'raise'].map(command => {
+    simulation.move(command)
+    const stroke = untilRest(simulation, frames, 4.5)
+    simulation.move('stop')
+    return stroke
+  })
+  return strokes.reduce((sum, { simulated }) => sum + simulated, 0) / strokes.reduce((sum, { elapsed }) => sum + elapsed, 0)
+}
+
+function timed(count, action) {
+  return Array.from({ length: count }, () => {
+    const start = performance.now()
+    action()
+    return performance.now() - start
+  })
+}
+
+function sceneRow(scene, frames, rest) {
+  const [p50, p95, worst] = [0.5, 0.95, 1].map(fraction => percentile(frames, fraction).toFixed(2))
+  return { scene, frames: frames.length, 'p50 (ms)': p50, 'p95 (ms)': p95, 'worst (ms)': worst, ...rest }
+}
+
+function measureScenes(simulation) {
+  const results = []
+  for (const [scene, { budget, setUp }] of Object.entries(scenes)) {
+    simulation.resetExperiment()
+    setUp(simulation)
+    const frames = []
+    const speed = crush(simulation, frames)
+    if ([...simulation.workpieces.values()].some(piece => !piece.damaged && piece.definition.id !== 'chips')) {
+      throw new Error(`An object survived the scene with ${scene}`)
+    }
+    const p95 = percentile(frames, 0.95)
+    if (check && !(p95 <= budget)) {
+      console.error(`${scene} p95 ${p95.toFixed(3)} ms exceeds ${budget} ms per tick`)
+      process.exitCode = 1
+    }
+    results.push(sceneRow(scene, frames, {
+      ...(check ? { 'budget (ms)': budget } : { 'share of real time': speed.toFixed(2) }),
+      'UI reading p50 (ms)': percentile(timed(20, () => simulation.snapshot()), 0.5).toFixed(2),
+    }))
+  }
+
+  // The debris of the last scene is still there.
+  const edits = []
+  for (let i = 0; i < 20; i++) {
+    while (!simulation.canSpawn) simulation.advance(frameDelta)
+    const { sceneRevision } = simulation
+    edits.push(...timed(1, () => simulation.travelHistory(i % 2 ? 'redo' : 'undo')))
+    if (simulation.sceneRevision === sceneRevision) throw new Error('Nothing to undo')
+  }
+  results.push(sceneRow('undo and redo', edits))
+
+  simulation.resetExperiment()
+  scenes['brick, ice and apple'].setUp(simulation)
+  crush(simulation, [])
+  while (!simulation.canReplay) simulation.advance(frameDelta)
+  const frames = []
+  simulation.startReplay()
+  // Long enough for the ram to come down at a quarter of its speed.
+  for (let seconds = 0; seconds < 16 && simulation.replaying; seconds += frameDelta) measureFrames(simulation, 1, frames)
+  simulation.stopReplay()
+  results.push(sceneRow('slow-motion replay', frames))
+  return results
+}
+
 await init()
 const server = await createServer({
   configFile: false,
@@ -115,6 +220,7 @@ try {
       }
 
       console.table(results)
+      console.table(measureScenes(simulation))
     }
   } finally {
     simulation.dispose()

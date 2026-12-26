@@ -13,9 +13,23 @@ image.generateMipmaps = true
 image.minFilter = LinearMipmapLinearFilter
 
 let bed: Mesh | undefined
+let reflecting = true
+
+/** Sets the resolution of the mirror image. At 0 the steel reflects only the hall. */
+export function setBedReflection(size: number) {
+  reflecting = size > 0
+  target.setSize(size || 1, size || 1)
+}
 
 /** Draws the mirror image of one group of the scene, seen in the top of the bed. */
 export function reflectInBed(renderer: WebGLRenderer, scene: Scene, camera: Camera, reflected: Object3D) {
+  if (!reflecting) {
+    renderer.setRenderTarget(target)
+    renderer.setClearAlpha(0)
+    renderer.clear()
+    renderer.setRenderTarget(null)
+    return
+  }
   const { background } = scene
   const hidden: Object3D[] = scene.children.filter(child => child.visible && child !== reflected && !(child instanceof Light))
   // The bed cannot read the image while it is being drawn.

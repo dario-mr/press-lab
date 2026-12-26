@@ -1,27 +1,13 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type PointerEvent } from 'react'
 import { workpieceCatalogue, type WorkpieceId } from '../objects/workpieceDefinitions'
-import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAssets'
+import { getAvailability, loadCatalogue, prioritize, subscribe, type Availability } from '../rendering/catalogueLoader'
 
-const thumbnails = import.meta.glob<string>('../assets/thumbnails/*.png', { eager: true, query: '?url', import: 'default' })
-const images = new Map<string, string>(workpieceCatalogue.map(({ id }) => [id, thumbnails[`../assets/thumbnails/${id}.png`]]))
+const thumbnails = import.meta.glob<string>('../assets/thumbnails/*.webp', { eager: true, query: '?url', import: 'default' })
+const images = new Map<string, string>(workpieceCatalogue.map(({ id }) => [id, thumbnails[`../assets/thumbnails/${id}.webp`]]))
 
 export function useCatalogueThumbnails() {
-  const [availableAssets, setAvailableAssets] = useState(new Map<string, boolean>())
-  useEffect(() => {
-    let active = true
-    function mark(id: string, ready: boolean) {
-      if (active) setAvailableAssets((previous) => new Map(previous).set(id, ready))
-    }
-    for (const { id } of workpieceCatalogue) {
-      if (!hasImportedModel(id)) continue
-      loadWorkpieceAsset(id).then(() => mark(id, true), (error) => {
-        console.warn(`The ${id} model could not load.`, error)
-        mark(id, false)
-      })
-    }
-    return () => { active = false }
-  }, [])
-  return { images, availableAssets }
+  useEffect(() => { void loadCatalogue() }, [])
+  return { images, availability: useSyncExternalStore(subscribe, getAvailability) }
 }
 
 export function WorkpieceThumbnail({ src }: { src?: string }) {
@@ -34,10 +20,10 @@ export function WorkpieceThumbnail({ src }: { src?: string }) {
 const holdMs = 200
 const holdSlop = 10
 
-export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
+export function ObjectCatalogue({ images, enabled, availability, start }: {
   images?: ReadonlyMap<string, string>
   enabled: boolean
-  availableAssets: ReadonlyMap<string, boolean>
+  availability: ReadonlyMap<string, Availability>
   start: (id: WorkpieceId, event?: PointerEvent<HTMLButtonElement>) => void
 }) {
   const hold = useRef<{ timer: number; x: number; y: number; id: number }>(undefined)
@@ -71,7 +57,8 @@ export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
       <div className="catalogue-grid">
         {workpieceCatalogue.map(({ id, name, catalogueName }) => (
           <button key={id} type="button" className="catalogue-item"
-            disabled={!enabled || (hasImportedModel(id) && !availableAssets.get(id))}
+            disabled={!enabled || availability.get(id) !== 'ready'}
+            onPointerEnter={() => prioritize([id])}
             onDragStart={(event) => event.preventDefault()}
             onPointerDown={(event) => {
               if (event.button !== 0 || !event.isPrimary) return
@@ -97,8 +84,8 @@ export function ObjectCatalogue({ images, enabled, availableAssets, start }: {
             onPointerUp={clearHold}
             onPointerCancel={clearHold}
             onClick={(event) => { if (event.detail === 0) start(id) }}>
-            <WorkpieceThumbnail src={availableAssets.get(id) === false ? undefined : images?.get(id)} />
-            <span>{availableAssets.get(id) === false ? `${catalogueName ?? name} unavailable` : catalogueName ?? name}</span>
+            <WorkpieceThumbnail src={availability.get(id) === 'failed' ? undefined : images?.get(id)} />
+            <span>{availability.get(id) === 'failed' ? `${catalogueName ?? name} unavailable` : catalogueName ?? name}</span>
           </button>
         ))}
       </div>

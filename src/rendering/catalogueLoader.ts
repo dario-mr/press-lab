@@ -1,0 +1,74 @@
+import { workpieceCatalogue, type WorkpieceDefinition, type WorkpieceId } from '../objects/workpieceDefinitions'
+import { loadHall } from './hallModel'
+import { loadPress } from './pressModel'
+import { hasImportedModel, loadWorkpieceAsset } from './workpieceAssets'
+
+export type Availability = 'waiting' | 'loading' | 'ready' | 'failed'
+
+// Enough to fill the connection, while a model that was asked for does not share it with the whole catalogue.
+const parallel = 4
+
+// The top of the catalogue is on screen first.
+let order = workpieceCatalogue.map(({ id }) => id)
+let availability: ReadonlyMap<WorkpieceId, Availability> =
+  new Map(order.map(id => [id, hasImportedModel(id) ? 'waiting' : 'ready']))
+const listeners = new Set<() => void>()
+
+export const getAvailability = () => availability
+
+export function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+async function load(id: WorkpieceId) {
+  const mark = (state: Availability) => {
+    availability = new Map(availability).set(id, state)
+    for (const listener of [...listeners]) listener()
+  }
+  mark('loading')
+  try {
+    await loadWorkpieceAsset(id)
+    mark('ready')
+  } catch (error) {
+    console.warn(`The ${id} model could not load.`, error)
+    mark('failed')
+  }
+}
+
+/** Moves objects that are about to be used ahead of the rest of the catalogue, to download and to compile. */
+export function prioritize(ids: readonly WorkpieceId[]) {
+  order = [...new Set([...ids, ...order])]
+  for (const id of ids) if (availability.get(id) === 'waiting') void load(id)
+}
+
+/** Downloads the press and its hall, then the catalogue a few models at a time. */
+export async function loadCatalogue() {
+  await Promise.allSettled([loadPress(), loadHall()])
+  for (let i = 0; i < parallel; i++) void (async () => {
+    for (;;) {
+      const next = order.find(id => availability.get(id) === 'waiting')
+      if (!next) return
+      await load(next)
+    }
+  })()
+}
+
+/** Takes the most wanted object that has loaded out of the set, waiting for one if needed. Undefined once none is left. */
+export async function nextLoaded(remaining: Set<WorkpieceId>): Promise<WorkpieceDefinition | undefined> {
+  for (;;) {
+    for (const id of remaining) if (availability.get(id) === 'failed') remaining.delete(id)
+    if (!remaining.size) return
+    const id = order.find(id => remaining.has(id) && availability.get(id) === 'ready')
+    if (id) {
+      remaining.delete(id)
+      return workpieceCatalogue.find(definition => definition.id === id)
+    }
+    await new Promise<void>(resolve => {
+      const stop = subscribe(() => {
+        stop()
+        resolve()
+      })
+    })
+  }
+}

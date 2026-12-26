@@ -285,7 +285,7 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     ['Nesting dolls', 'Nested Russian dolls'], ['Magnets', 'Magnetic cube'], ['Disco ball', 'Disco ball'], ['Ice cube', 'Ice cube'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
-    await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024)
+    await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(256)
     await drop(label, [0, 0, 0.45])
     await expect(selection.getByText(name, { exact: true })).toBeVisible()
     await expect(selection.getByRole('button', { name: 'Move' })).toBeEnabled()
@@ -312,6 +312,25 @@ test('a slow tile does not delay placing other models', async ({ page }) => {
     release()
   }
   await expect(page.getByRole('button', { name: 'Tile', exact: true })).toBeEnabled()
+})
+
+test('pointing at a waiting object loads it ahead of the rest of the catalogue', async ({ page }) => {
+  const held: (() => void)[] = []
+  await page.route(/\.glb$/, async route => {
+    if (!/(press|hall|geode)[^/]*$/.test(route.request().url())) await new Promise<void>(resolve => held.push(resolve))
+    await route.continue()
+  })
+  await page.goto('/')
+  const geode = page.getByRole('complementary', { name: 'Catalogue' }).getByRole('button', { name: 'Geode', exact: true })
+  // The top of the catalogue takes every download slot.
+  await expect.poll(() => held.length).toBeGreaterThanOrEqual(4)
+  await expect(geode).toBeDisabled()
+  await geode.scrollIntoViewIfNeeded()
+  const box = (await geode.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(geode).toBeEnabled()
+  for (const release of held) release()
+  await expect(page.getByRole('button', { name: 'Can', exact: true })).toBeEnabled()
 })
 
 test('marks only the Shiba unavailable if its GLB fails to load', async ({ page }) => {
@@ -772,6 +791,31 @@ test('places loose poker chips as a single selection', async ({ page }) => {
   await expect(selection.getByText('11 objects')).toBeVisible()
   await selection.getByRole('button', { name: 'Delete' }).click()
   await expect(clear).toBeDisabled()
+})
+
+test.describe('on a sharp display', () => {
+  test.use({ deviceScaleFactor: 2 })
+
+  test('draws at the chosen quality and remembers it', async ({ page }) => {
+    const { canvas } = await sandbox(page)
+    const settings = page.getByRole('button', { name: 'Settings' })
+    const level = (name: string) => page.getByRole('group', { name: 'Quality' }).getByRole('button', { name })
+    const pixelRatio = () => canvas.evaluate((element: HTMLCanvasElement) => element.width / element.clientWidth)
+    await expect(level('High')).toBeHidden()
+    await settings.click()
+    await expect(level('High')).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(pixelRatio).toBeCloseTo(1.5, 1)
+    await level('Low').click()
+    await expect.poll(pixelRatio).toBeCloseTo(1, 1)
+    await page.keyboard.press('Escape')
+    await expect(level('Low')).toBeHidden()
+    await page.reload()
+    await settings.click()
+    await expect(level('Low')).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(pixelRatio).toBeCloseTo(1, 1)
+    await level('High').click()
+    await expect.poll(pixelRatio).toBeCloseTo(1.5, 1)
+  })
 })
 
 test('shows a loading message until the press is drawn', async ({ page }) => {

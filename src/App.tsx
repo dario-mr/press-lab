@@ -6,7 +6,9 @@ import { SceneControls } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
 import { PressControls, PressSetup } from './ui/PressControls'
 import { SelectionPanel } from './ui/SelectionPanel'
+import { Settings } from './ui/Settings'
 import type { GizmoMode, SandboxInteraction } from './scene/SandboxInteraction'
+import { savedQuality, saveQuality } from './rendering/quality'
 import { Workshop } from './scene/Workshop'
 import { PressSimulation } from './simulation/PressSimulation'
 
@@ -19,8 +21,9 @@ export default function App() {
   const [blockedAtGap, setBlockedAtGap] = useState<number>()
   const [snapping, setSnapping] = useState(false)
   const [mode, setMode] = useState<GizmoMode>('translate')
+  const [quality, setQuality] = useState(savedQuality)
   const interaction = useRef<SandboxInteraction>(null)
-  const { images, availableAssets } = useCatalogueThumbnails()
+  const { images, availability } = useCatalogueThumbnails()
   const selected = selectedId === undefined ? undefined : simulation?.workpieces.get(selectedId)
   const canResize = selectedIds.length === 1 && Boolean(selected?.canResize)
   const damagedSelection = selectedIds.length === 1 && selected?.damaged
@@ -127,6 +130,8 @@ export default function App() {
       if (key === '0') {
         sandbox?.resetCamera()
       } else if (key === 'escape') {
+        // It closes the settings first.
+        if (document.querySelector(':popover-open')) return
         if (!sandbox?.cancel()) sandbox?.select()
       } else if (selectedId !== undefined && !sandbox?.busy) {
         if (key === 'delete' || key === 'backspace') {
@@ -153,11 +158,15 @@ export default function App() {
       <header className="intro">
         <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
         <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded} clearScene={clearScene} />
+        <Settings quality={quality} setQuality={level => {
+          setQuality(level)
+          saveQuality(level)
+        }} />
       </header>
 
       <div className="workbench">
         <div className="workbench-sidebar">
-          <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availableAssets={availableAssets} start={(id, event) => {
+          <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availability={availability} start={(id, event) => {
             interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
           }} />
           <PressSetup simulation={simulation} readings={readings} refresh={refresh} />
@@ -167,7 +176,7 @@ export default function App() {
           <div className="viewport" aria-label="Interactive 3D hydraulic press">
             {simulation
               ? <Workshop simulation={simulation} interaction={interaction} selectedIds={selectedIds} select={select}
-                  refresh={refresh} mode={mode} snapping={snapping} />
+                  refresh={refresh} mode={mode} snapping={snapping} quality={quality} />
               : <div className="viewport-message" role={error ? 'alert' : 'status'}>
                 {error ? 'The physics engine could not start.' : 'Preparing the press…'}
               </div>}

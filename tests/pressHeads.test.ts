@@ -1,6 +1,7 @@
 import { init, Ray, type RigidBody, type RoundCylinder } from '@dimforge/rapier3d-compat'
-import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { bedFixtureIds } from '../src/simulation/bedFixtures'
 import { pressHeadIds, pressHeads, ramRadius, type PressHead } from '../src/simulation/pressHeads'
 import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -124,6 +125,21 @@ it('swaps heads part way down, keeping the tip unless something lies beneath it'
   expect(sim.snapshot().gap).toBeGreaterThanOrEqual(top)
   expect(sim.snapshot().gap).toBeLessThan(top + 0.02)
   expect(brick.fragments).toBeUndefined()
+})
+
+it('measures each broken piece once for a whole reading', () => {
+  const glass = sim.spawn('glass', { x: 0, z: 0 })!
+  run(60)
+  sim.move('lower')
+  for (let i = 0; i < 900 && !glass.fragments; i++) run(1)
+  sim.move('stop')
+  for (let i = 0; i < 60 && !sim.canSpawn; i++) run(1)
+  const measured = vi.spyOn(glass.fragments![0].body, 'translation')
+  const { fittableHeads, fittableFixtures } = sim.snapshot()
+  expect(measured).toHaveBeenCalledTimes(1)
+  // The shared measurement gives the same answers as separate ones.
+  expect(fittableHeads).toEqual(pressHeadIds.filter(head => sim.canFitHead(head)))
+  expect(fittableFixtures).toEqual(bedFixtureIds.filter(fixture => sim.canFitFixture(fixture)))
 })
 
 it('lets objects sit beside a narrow head where the carriage would be', () => {

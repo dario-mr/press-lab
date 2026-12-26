@@ -417,13 +417,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   .intro { padding-block: 8px; }
 }
 
-.intro, .scene-tools, .scene-heading, .saved-scene, .scene-dialog form {
+.intro, .scene-tools, .setting, .scene-heading, .saved-scene, .scene-dialog form {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .intro, .scene-heading { justify-content: space-between; }
-.scene-tools button, .scene-dialog input {
+.scene-tools { margin-left: auto; }
+.intro button, .scene-dialog input {
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -434,11 +435,26 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   padding: 6px 10px;
   cursor: pointer;
 }
-.scene-tools > button[aria-label] { padding: 7px; }
-.scene-tools svg { display: block; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.scene-tools button:disabled { opacity: 0.42; cursor: default; }
-.scene-tools button:hover:enabled { border-color: var(--amber); }
+.scene-tools > button[aria-label], .intro > button { padding: 7px; }
+.intro svg { display: block; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.intro button:disabled { opacity: 0.42; cursor: default; }
+.intro button:hover:enabled { border-color: var(--amber); }
 .scene-notice { font-size: 12px; color: var(--amber); }
+#settings {
+  padding: 12px;
+  color: inherit;
+  background: #1d262b;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 5px 18px #0006;
+}
+/* Opens below its button, or in the middle of the page in browsers without anchors. */
+@supports (top: anchor(bottom)) {
+  .intro > button { anchor-name: --settings; }
+  #settings { position-anchor: --settings; inset: anchor(bottom) anchor(right) auto auto; margin: 8px 0 0; }
+}
+.setting span { margin-right: 6px; color: var(--muted); font-size: 13px; }
+.setting button[aria-pressed=true] { color: var(--amber); border-color: var(--amber); background: #49371c; }
 .scene-dialog {
   width: min(440px, 94vw);
   max-height: 80dvh;
@@ -516,8 +532,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 }
 
 @media (max-width: 580px) {
-  .intro { padding-inline: 0; }
-  .brand { gap: 6px; font-size: 18px; }
+  .intro { padding-inline: 0; gap: 4px; }
+  /* The title takes all the shrinking, so it wraps before the buttons do. */
+  .brand { flex-shrink: 99999; gap: 6px; font-size: 18px; }
   .scene-tools { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
   .scene-notice { order: 1; flex-basis: 100%; text-align: right; }
   .press-actions { grid-template-columns: minmax(0, 1fr) 36px auto 36px 100px; gap: 4px; }

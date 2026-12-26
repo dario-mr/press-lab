@@ -254,6 +254,8 @@ Test it using deliberately delayed model responses.
 
 ## 🟡 2.7 Fragment workers have no failure recovery
 
+> ✅ **Fixed in Phase 2.** A failed worker is replaced and its outstanding pieces are sent again, twice at most. After that, pieces are meshed on the main thread. Work queued for a deleted object still runs, because a whole object takes about 150 ms.
+
 [pieces.ts — worker management](../src/rendering/pieces.ts#L78)
 
 The worker implementation handles successful messages, but there is no corresponding error handling, failed-request cleanup or retry policy.
@@ -428,6 +430,8 @@ I would add named conversion functions and document their invariants. A small am
 
 ## 4.1 The largest easy win is thumbnail optimization
 
+> ✅ **Done in Phase 2.** The thumbnails are 256 × 256 WebP files totalling 253 KB. A unit test limits each one to 32 KB.
+
 This was one of the more surprising findings.
 
 The catalogue contains **24 thumbnails, each 1024 × 1024 pixels**, totaling 16,685,572 bytes.
@@ -468,6 +472,8 @@ This is a substantial potential improvement with very little gameplay risk.
 ---
 
 ## 4.2 Startup is increasingly expensive
+
+> ✅ **Done in Phase 2.** The press and hall load first, then the catalogue in order, with requested objects ahead of the rest. At 25 Mbit/s the press appears after 3.3 s, down from 16.4 s. `pnpm benchmark:startup` measures it.
 
 The production build produced the following JavaScript chunks.
 
@@ -511,6 +517,8 @@ Measure the following before and after:
 
 ## 4.3 UI snapshots repeat expensive geometry calculations
 
+> ✅ **Done in Phase 2.** Each object is measured once per snapshot. Three broken glasses now take 0.9 ms, where one took 4.95 ms.
+
 This is a concrete optimization opportunity.
 
 `PressSimulation.snapshot()` calculates which heads and fixtures can be fitted. Those checks repeatedly calculate bounding boxes by traversing fragments and their vertices.
@@ -543,6 +551,8 @@ Later, consider caching across frames for sleeping objects.
 ---
 
 ## 4.4 The physics benchmark is healthy, but too narrow
+
+> ✅ **Done in Phase 2.** `pnpm benchmark` and `pnpm test:performance` cover every scenario below. Four stacked cans or three PET bottles run at about 0.6 of real time on an M2 Pro, because the clock drops the ticks that take too long.
 
 My three isolated runs produced the following p95 ranges.
 
@@ -577,6 +587,8 @@ The last metric matters because `SimulationClock` intentionally discards overdue
 ---
 
 ## 4.5 Audit memory lifetime over extended sessions
+
+> ✅ **Done in Phase 2.** `pnpm test:soak` crushes every catalogue object over 40 simulated and 48 browser cycles. No leak was found: memory, GPU objects and frame times level off once undo history is full. Undo and redo stay within about one scene of the history limit, because each step swaps one saved scene for another.
 
 Several optimizations deserve a dedicated resource-lifetime review.
 
@@ -773,6 +785,8 @@ This would make it much easier to determine whether a change improved the can wh
 I would use a small representative set for routine validation and the entire catalogue for periodic reviews.
 
 ## 6.3 Add adaptable rendering quality
+
+> ✅ **Done in Phase 2.** The settings menu offers High, Medium and Low. The app starts at High and remembers the choice on the device. The level never changes by itself.
 
 The bed reflection is visually valuable, but requires another rendering pass. Shadows, transmission, refractive materials and fragment detail can also become expensive on mobile devices.
 
@@ -1079,17 +1093,17 @@ I would organize the work into small, independently verifiable changes.
 | 6 | ✅ Protect asynchronous scene loading from stale results | Small | Low |
 | 7 | ✅ Gate deployment on passing checks | Small | Low |
 
-## Phase 2 — Performance and resilience
+## ✅ Phase 2 — Performance and resilience (done)
 
 | # | Task | Effort | Risk |
 |---|---|---|---|
-| 8 | Optimize distributed thumbnails | Small | Very low |
-| 9 | Reuse bounds during snapshot calculations | Small | Low |
-| 10 | Expand complex-scene benchmarks | Medium | Very low |
-| 11 | Add resource-lifetime soak tests | Medium | Very low |
-| 12 | Improve worker error handling | Medium | Low |
-| 13 | Prioritize startup and background preparation | Medium | Medium |
-| 14 | Introduce rendering quality levels | Medium | Medium |
+| 8 | ✅ Optimize distributed thumbnails | Small | Very low |
+| 9 | ✅ Reuse bounds during snapshot calculations | Small | Low |
+| 10 | ✅ Expand complex-scene benchmarks | Medium | Very low |
+| 11 | ✅ Add resource-lifetime soak tests | Medium | Very low |
+| 12 | ✅ Improve worker error handling | Medium | Low |
+| 13 | ✅ Prioritize startup and background preparation | Medium | Medium |
+| 14 | ✅ Introduce rendering quality levels | Medium | Medium |
 
 ## Phase 3 — Architecture
 
@@ -1131,10 +1145,10 @@ If we restrict this stabilization phase to ten actions, I would choose these, in
 1. ✅ **Fix deformable object placement and sharing.**
 2. ✅ **Guarantee that generated scene links can be reopened.**
 3. ✅ **Prevent deployment when verification fails.**
-4. **Reduce thumbnail size and decoded memory consumption.**
+4. ✅ **Reduce thumbnail size and decoded memory consumption.**
 5. ✅ **Fix world restoration and solver configuration consistency.**
-6. **Eliminate repeated bounding-box calculations within snapshots.**
-7. **Establish complex-scene performance and memory benchmarks.**
+6. ✅ **Eliminate repeated bounding-box calculations within snapshots.**
+7. ✅ **Establish complex-scene performance and memory benchmarks.**
 8. **Establish repeatable physical and visual calibration tests.**
 9. **Investigate object-dependent global solver settings.**
 10. **Begin extracting specialized behavior from the core simulation classes.**

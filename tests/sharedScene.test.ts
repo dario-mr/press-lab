@@ -63,10 +63,10 @@ function slide(piece: WorkpieceInstance, x: number, z: number) {
 async function expectReopened(tolerance = 0.012) {
   const scene = sim.shareScene()
   expect(sharingProblem(scene)).toBeUndefined()
-  const before = [...sim.workpieces.values()].map(boundsFor)
+  const before = [...sim.workpieces.values()].map(piece => boundsFor(piece))
   const decoded = (await decodeScene(await encodeScene(scene)))!
   expect(sim.loadSharedScene(decoded)).toBe(true)
-  const after = [...sim.workpieces.values()].map(boundsFor)
+  const after = [...sim.workpieces.values()].map(piece => boundsFor(piece))
   expect(after).toHaveLength(before.length)
   after.forEach((box, i) => {
     expect(Math.abs(box.min.y - before[i].min.y)).toBeLessThan(tolerance)
