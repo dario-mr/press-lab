@@ -234,7 +234,6 @@ it('lowers the press manually past the clearance that protects a run', () => {
 })
 
 it('lets a crushed can come to rest after the run, even while the press moves', () => {
-  // At the default speed this crush leaves a crossing that recovery cannot resolve.
   simulation.setSpeed(pressSettings.speed.initial)
   const can = place('can')
   runCycle(can)

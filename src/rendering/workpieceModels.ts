@@ -132,7 +132,9 @@ export function bindSurfaceDetail(
   // Polished metal and clear PET make even small jumps in the rotation of adjacent
   // solver triangles visible. Blend frames within a fraction of the object width
   // in rest space, so the two sides of a deep fold never pick each other up.
-  const radiusSq = blend ? (tree.bounds.getSize(new Vector3()).x * 0.1) ** 2 : 0
+  // Narrow the transition on aluminium so neighbouring facets reflect
+  // different parts of the room on either side of a crease.
+  const radiusSq = blend ? (tree.bounds.getSize(new Vector3()).x * (metal ? 0.04 : 0.1)) ** 2 : 0
   const candidates: CageFace[] = []
   const distances: number[] = []
   let nearestDistance = Infinity
@@ -226,7 +228,7 @@ export function bindSurfaceDetail(
             }
             wear?.setX(i, crease)
             if (crease > 0) {
-              crease = Math.min(0.85, crease)
+              crease = metal ? Math.min(1, crease * 1.6) : Math.min(0.85, crease)
               // Only metal pinches inward. Folded board would be pushed through itself.
               if (metal) point.addScaledVector(normal, -0.055 * triangle.a.distanceTo(triangle.b) * crease)
               const side = Math.sign(shadingNormal.dot(normal))

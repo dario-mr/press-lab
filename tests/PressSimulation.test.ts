@@ -370,7 +370,9 @@ it('buckles the can under manual pressure and leaves folds after unloading', () 
   expect(released.height!).toBeLessThan(initial.height! * 0.5)
   expect(released.compression!).toBeGreaterThan(50)
   expect(simulation.workpiece?.damage?.maxPlasticStrain).toBeGreaterThan(0.02)
-  expect(unloadedShell.creases).toBeGreaterThan(20)
+  // Most folds should stay sharp without excessive permanent edge stretch.
+  expect(unloadedShell.creases).toBeGreaterThan(loadedShell.creases * 0.8)
+  expect(simulation.workpiece?.damage?.maxPlasticStrain).toBeLessThan(0.5)
   expect(unloadedShell.crossings).toBeLessThan(12)
 
   simulation.reset()

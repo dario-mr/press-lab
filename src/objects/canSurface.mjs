@@ -47,5 +47,12 @@ export function canSurface() {
     faces.push(bottom, i, next, top, lid + next, lid + i)
   }
 
-  return { vertices, faces }
+  // Chords across the rolled seams keep the ends round as the wall folds.
+  const braces = []
+  for (const ring of [0, profile.length - 2]) {
+    for (let i = 0; i < segments; i++) {
+      braces.push(ring * segments + i, ring * segments + (i + segments / 4) % segments)
+    }
+  }
+  return { vertices, faces, braces }
 }
