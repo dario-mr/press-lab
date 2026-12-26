@@ -40,6 +40,7 @@ export function plainPiece({ parts, ...cell }: FragmentGeometry, id?: PieceId) {
   piece.setAttribute('restPosition', new Float32BufferAttribute(rest, 3))
   piece.computeVertexNormals()
   if (id === 'ice') {
+    piece.setAttribute('facetEdge', new BufferAttribute(new Float32Array(rest.length).fill(1), 3))
     piece.addGroup(0, cell.exteriorIndexCount, 0)
     piece.addGroup(cell.exteriorIndexCount, cell.indices.length - cell.exteriorIndexCount, 1)
     return piece.scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)

@@ -94,9 +94,9 @@ it('keeps the bottle cap rigid while the neck and shell distort', () => {
   }
 })
 
-it('cuts the display model into fragments that partition its surface and cap the fracture faces', () => {
-  const definition = contactFracture(workpieceDefinitions.tile, { head: 'flat', point: [0, 0, 0], rotation: [0, 0, 0, 1] })
-  if (definition.representation !== 'rigid') throw Error('Expected tile')
+it('cuts ice into shards with glints only on the borders of each cut', () => {
+  const definition = contactFracture(workpieceDefinitions.ice, { head: 'flat', point: [0, 0, 0], rotation: [0, 0, 0, 1] })
+  if (definition.representation !== 'rigid') throw Error('Expected ice')
   const { width, height, depth } = definition.dimensions
   const model = new BoxGeometry(width, height, depth).toNonIndexed()
   model.clearGroups()
@@ -116,6 +116,9 @@ it('cuts the display model into fragments that partition its surface and cap the
       const [outer, caps] = piece.groups
       expect(caps.materialIndex).toBe(1)
       expect(caps.count).toBeGreaterThan(0)
+      const edges = piece.attributes.facetEdge
+      expect(edges.count).toBe(outer.count + caps.count)
+      expect(edges.array.subarray(caps.start * 3)).toContain(0)
       // Every vertex steps toward the shard centre, opening the seam.
       const { position, restPosition } = piece.attributes
       const center = new Vector3().copy(fragment.center)
