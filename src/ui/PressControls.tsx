@@ -210,7 +210,7 @@ export function PressSetup({ simulation, readings, refresh }: Props) {
         {pressHeadIds.map(id => (
           <button key={id} className="secondary-button" type="button" aria-pressed={readings?.head === id}
             disabled={!canControl || !readings?.fittableHeads.includes(id)}
-            title={readings?.fittableHeads.includes(id) || readings?.head === id ? pressHeads[id].description : 'Something under the press leaves no room for this head'}
+            title={!readings?.canSpawn || readings.fittableHeads.includes(id) || readings.head === id ? pressHeads[id].description : 'Something under the press leaves no room for this head'}
             onClick={() => { simulation?.setHead(id); refresh() }}>
             <svg viewBox="0 0 20 18" aria-hidden="true"><path d={headIcons[id]} /></svg>
             {pressHeads[id].name}

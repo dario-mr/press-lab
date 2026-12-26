@@ -5,7 +5,7 @@ import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDef
 import { fixtureBounds, type BedFixture } from './bedFixtures'
 import { contactSkin, occupiedBounds, rigidOutline } from './placement'
 import { pressHeads, type PressHead } from './pressHeads'
-import { floorY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
+import { floorY, plateHalfHeight, plateHalfWidth, workshopReach } from './rig.mjs'
 
 const tolerance = 0.003
 const clearance = 0.008
@@ -156,7 +156,7 @@ export function validatePlacement(
 ) {
   const box = placedBounds(draft, pose, factor)
   if (box.isEmpty() || box.min.y < floorY - tolerance
-    || box.min.x < -32.5 || box.max.x > 32.5 || box.min.z < -32.5 || box.max.z > 32.5) return false
+    || box.min.x < -workshopReach || box.max.x > workshopReach || box.min.z < -workshopReach || box.max.z > workshopReach) return false
   if (fixedObstacles.some((obstacle) => intersects(box, obstacle))) return false
   if (fixtureBounds(press.fixture).some((fixture) => intersects(box, fixture))) return false
   const { gap, head } = press

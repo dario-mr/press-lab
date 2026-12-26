@@ -80,6 +80,7 @@ export class PressSimulation {
 
   private restore(scene: SceneState) {
     const next = restoreScene(scene)
+    this.configureSolver(next.world)
     const previous = this.trial
     this.trial = next
     this.plateY = next.plate.translation().y
@@ -139,6 +140,7 @@ export class PressSimulation {
   private remember(before: SceneState) {
     this.history.record(before)
     this.recording = undefined
+    this.revision++
   }
 
   private checkpoint() {
@@ -321,15 +323,11 @@ export class PressSimulation {
     let bottom = Infinity
     for (const id of ids) {
       const piece = this.workpieces.get(id)
-      const pose = piece?.pose
+      const pose = piece?.authoredPose
       if (!piece || !pose) return
       const draft = createPlacementDraft(piece.definition, pose)
-      // Soft bodies report their centre of mass, while new shells are
-      // authored from the base. Align the copy with the visible bounds.
-      const offset = boundsFor(piece).getCenter(new Vector3()).sub(placedBounds(draft, pose).getCenter(new Vector3()))
-      const initialPose = { position: offset.add(pose.position), orientation: pose.orientation }
-      drafts.push({ ...draft, initialPose })
-      bottom = Math.min(bottom, placedBounds(draft, initialPose).min.y)
+      drafts.push(draft)
+      bottom = Math.min(bottom, placedBounds(draft, pose).min.y)
     }
     // Search for a common translation, trying the bed before the floor.
     for (const surface of [0, floorY]) {
@@ -360,7 +358,7 @@ export class PressSimulation {
   }
 
   duplicatePlacement(source: WorkpieceInstance) {
-    const pose = source.pose
+    const pose = source.authoredPose
     if (!pose || this.workpieces.get(source.id) !== source) return
     if (!this.canSpawn) return
     const draft = this.startDraft(createPlacementDraft(source.definition, pose))
@@ -519,7 +517,7 @@ export class PressSimulation {
     return experimentOpenGap - this.press.headDepth
   }
 
-  // An open press stays open. Mid-stroke a new head keeps the tip where it is and rises only clear
+  // An open press stays open. Part way down a new head keeps the tip where it is and rises only clear
   // of anything beneath it. Undefined when even the fully open position would not clear.
   private headTip(head: PressHead) {
     const { depth, footprint: [halfX, halfZ] } = pressHeads[head]
@@ -548,7 +546,7 @@ export class PressSimulation {
   }
 
   canFitHead(head: PressHead) {
-    return !this.disposed && !this.draft && !this.replay && !this.cycleActive && this.headTip(head) !== undefined
+    return this.canSpawn && this.headTip(head) !== undefined
   }
 
   setHead(head: PressHead) {
@@ -592,8 +590,7 @@ export class PressSimulation {
       next.controller.fitHead(settings.head)
       // A specimen test settles on the plain bed.
       if (experiment) next.controller.fitFixture(settings.fixture)
-      next.world.timestep = fixedStep / this.substeps
-      next.world.numSolverIterations = this.solverIterations
+      this.configureSolver(next.world)
       plateY = next.plate.translation().y
       const instance = next.workpieces.values().next().value
       if (instance && !this.experiment && specimen === this.specimen && this.workpiece) {
@@ -678,15 +675,21 @@ export class PressSimulation {
     this.clock.resetMetrics()
   }
 
+  // The session owns these settings; a replaced world starts with its own.
+  private configureSolver(world: World) {
+    world.timestep = fixedStep / this.substeps
+    world.numSolverIterations = this.solverIterations
+  }
+
   setSubsteps(substeps: Substeps) {
     this.substeps = substeps
-    this.trial.world.timestep = fixedStep / substeps
+    this.configureSolver(this.trial.world)
     this.clock.resetMetrics()
   }
 
   setSolverIterations(iterations: SolverIterations) {
     this.solverIterations = iterations
-    this.trial.world.numSolverIterations = iterations
+    this.configureSolver(this.trial.world)
     this.clock.resetMetrics()
   }
 

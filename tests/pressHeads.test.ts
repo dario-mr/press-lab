@@ -77,7 +77,24 @@ it.each<[PressHead, boolean]>([['flat', false], ['cylinder', false], ['wedge', t
     }
   })
 
-it('swaps heads mid-stroke, keeping the tip unless something lies beneath it', () => {
+it('changes heads only while the press is stationary', () => {
+  sim.move('lower')
+  run(60)
+  const { gap, fittableHeads } = sim.snapshot()
+  expect(fittableHeads).toEqual([])
+  sim.setHead('point')
+  expect(sim.press.head).toBe('flat')
+  expect(sim.press.command).toBe('lower')
+  expect(run(1).gap).toBeLessThan(gap)
+
+  sim.resetPress()
+  run(5)
+  expect(sim.snapshot().fittableHeads).toEqual([])
+  returnRam(sim)
+  expect(sim.snapshot().fittableHeads).toEqual(pressHeadIds)
+})
+
+it('swaps heads part way down, keeping the tip unless something lies beneath it', () => {
   sim.move('lower')
   run(60)
   sim.move('stop')
@@ -99,6 +116,8 @@ it('swaps heads mid-stroke, keeping the tip unless something lies beneath it', (
   for (let i = 0; i < 900 && sim.snapshot().phase !== 'Force limited'; i++) run(1)
   const top = occupiedBounds(brick).max.y
   expect(sim.snapshot().gap).toBeCloseTo(top, 1)
+  sim.move('stop')
+  run(10)
   sim.setHead('point')
   expect(sim.press.head).toBe('point')
   // The point rests clear of the brick instead of appearing inside it.

@@ -518,7 +518,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 @media (max-width: 580px) {
   .intro { padding-inline: 0; }
   .brand { gap: 6px; font-size: 18px; }
-  .scene-tools { gap: 4px; }
+  .scene-tools { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .scene-notice { order: 1; flex-basis: 100%; text-align: right; }
   .press-actions { grid-template-columns: minmax(0, 1fr) 36px auto 36px 100px; gap: 4px; }
   .playback-speed { margin-left: 3px; }
   .press-buttons { gap: 4px; }

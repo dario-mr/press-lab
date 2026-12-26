@@ -1,5 +1,5 @@
-import { init } from '@dimforge/rapier3d-compat'
-import { beforeAll, beforeEach, afterEach, expect, it } from 'vitest'
+import { init, World } from '@dimforge/rapier3d-compat'
+import { beforeAll, beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import { returnRam } from './returnRam'
@@ -153,4 +153,50 @@ it.each(['melon', 'apple'] as const)('restores a dented %s before the first spli
   expect(sim.workpiece?.rindContact).toEqual(fruit.rindContact)
   expect(sim.workpiece?.height).toBe(height)
   if (id === 'melon') expect(sim.workpiece?.loadCollider?.radius()).toBeCloseTo(height / 2, 5)
+})
+
+it('keeps the solver settings through undo, redo, loading, sharing and replay', () => {
+  sim.spawn('tile', { x: 0, z: 0 })
+  sim.setSubsteps(3)
+  sim.setSolverIterations(8)
+  const step = vi.spyOn(World.prototype, 'step')
+  function expectSettings() {
+    step.mockClear()
+    sim.move('lower')
+    run(2)
+    expect(step).toHaveBeenCalledTimes(6)
+    const world = step.mock.contexts[0] as World
+    expect(world.timestep).toBeCloseTo(fixedStep / 3, 8)
+    expect(world.numSolverIterations).toBe(8)
+    sim.move('stop')
+    run(20)
+  }
+  try {
+    const scene = sim.saveScene()
+    const shared = sim.shareScene()
+    sim.travelHistory('undo')
+    expectSettings()
+    sim.travelHistory('undo')
+    sim.travelHistory('redo')
+    expectSettings()
+    // Scenes saved under other settings still run under the current ones.
+    sim.setSubsteps(1)
+    const plain = sim.saveScene()
+    sim.setSubsteps(3)
+    for (const saved of [scene, plain]) {
+      expect(sim.loadScene(saved)).toBe(true)
+      expectSettings()
+    }
+    expect(sim.loadSharedScene(shared)).toBe(true)
+    expectSettings()
+    sim.startReplay()
+    expect(sim.replaying).toBe(true)
+    step.mockClear()
+    sim.advance(fixedStep * 4)
+    expect((step.mock.contexts[0] as World).timestep).toBeCloseTo(fixedStep / 3, 8)
+    sim.stopReplay()
+    expectSettings()
+  } finally {
+    step.mockRestore()
+  }
 })

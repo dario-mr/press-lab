@@ -4,8 +4,8 @@ import { framePress, homePosition, homeTarget } from '../src/scene/pressView'
 
 type Point = [number, number, number]
 
-async function sandbox(page: Page) {
-  await page.goto('/')
+async function sandbox(page: Page, url = '/') {
+  await page.goto(url)
   const canvas = page.locator('.viewport canvas')
   const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
   const selection = page.getByRole('region', { name: 'Selected object' })
@@ -208,13 +208,14 @@ test('compiles every shader before it is needed', async ({ page }) => {
   expect(failures).toEqual([])
 })
 
-test('lifts a catalogue preview when only its edge overlaps another object', async ({ page }) => {
+test('lifts a catalogue preview when only its edges overlap other objects', async ({ page }) => {
   const { drop, selection, project } = await sandbox(page)
-  await drop('Brick', [0, 0, 0.4])
-  // The pointer is beyond the brick's right edge, but the can extends over it.
-  await drop('Can', [0.47, 0, 0.4])
+  await drop('Brick', [-0.48, 0, 0.4])
+  await drop('Brick', [0.48, 0, 0.4])
+  // The pointer reaches the bed between the bricks, but the can extends over both. On one it would topple.
+  await drop('Can', [0, 0, 0.4])
   await page.keyboard.press('Escape')
-  await page.mouse.click(...project([0.47, 0.9, 0.4]))
+  await page.mouse.click(...project([0, 0.9, 0.4]))
   await expect(selection.getByText('Aluminium can')).toBeVisible()
 })
 
@@ -618,6 +619,52 @@ test('selects, duplicates, deletes and restores a group across reloads', async (
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(clear).toBeDisabled()
   expect(errors).toEqual([])
+})
+
+test('opens only the latest shared link, and never over newer work', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const copyLink = async () => {
+    await page.getByRole('button', { name: 'Share this scene as a link' }).click()
+    await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible()
+    return page.evaluate(() => navigator.clipboard.readText())
+  }
+  const first = await sandbox(page)
+  await first.drop('Brick', [-0.4, 0, 0.4])
+  const brickLink = await copyLink()
+  await first.drop('Tile', [0.5, 0, 0.4])
+  await expect(page.getByRole('button', { name: 'Share this scene as a link' })).toBeVisible()
+  const tileLink = await copyLink()
+
+  let release = () => {}
+  await page.route(/\/tile(?:-[^/]+)?\.glb$/, async route => {
+    await new Promise<void>(resolve => { release = resolve })
+    await route.continue()
+  })
+  const undo = page.getByRole('button', { name: 'Undo' })
+  const tile = page.getByRole('button', { name: 'Tile', exact: true })
+  const notice = page.getByText('The scene changed while the link was loading.')
+
+  // The first link waits for its tile while a second one opens.
+  await page.goto('about:blank')
+  const { clear } = await sandbox(page, tileLink)
+  await expect(clear).toBeDisabled()
+  await page.evaluate(hash => { location.hash = hash }, new URL(brickLink).hash)
+  await expect(clear).toBeEnabled()
+  release()
+  await expect(tile).toBeEnabled()
+  await expect(notice).toBeHidden()
+  await undo.click()
+  await expect(clear).toBeDisabled()
+  await expect(undo).toBeDisabled()
+
+  await page.goto('about:blank')
+  const { drop } = await sandbox(page, tileLink)
+  await drop('Brick', [0, 0, 0.4])
+  release()
+  await expect(notice).toBeVisible()
+  await undo.click()
+  await expect(clear).toBeDisabled()
+  await expect(undo).toBeDisabled()
 })
 
 test('keeps desktop panels inside the sidebar at laptop and desktop heights', async ({ page }) => {

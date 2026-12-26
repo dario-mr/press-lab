@@ -236,3 +236,22 @@ it('fractures a lower brick through a ball and solves contacts between its fragm
   expect(ball.lifecycle).toBe('disposed')
   expect(simulation.snapshot()).toMatchObject({ workpieceCount: 0, fragmentCount: 0, atTop: true })
 })
+
+// Known bug: a tile stiffens the contacts of the whole world. Turn this into a plain test once that is fixed.
+it.fails('breaks a brick at the same gap whether or not a tile stands far away', () => {
+  function gapAtFracture(withTile: boolean) {
+    simulation.reset('empty')
+    const brick = simulation.spawn('brick', { x: 0, z: 0 })!
+    if (withTile) {
+      const draft = simulation.beginCataloguePlacement('tile')!
+      const distant = { ...draft.initialPose, position: { x: 6, y: 0, z: 6 } }
+      if (!simulation.applyPlacement(draft, simulation.alignDraft(draft, distant))) throw new Error('The tile was not placed')
+    }
+    run(120)
+    simulation.move('lower')
+    for (let i = 0; i < 900 && !brick.fragments; i++) run(1)
+    if (!brick.fragments) throw new Error('The brick did not break')
+    return simulation.press.gap
+  }
+  expect(Math.abs(gapAtFracture(true) - gapAtFracture(false))).toBeLessThan(0.002)
+})

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAssets'
 import { sceneFormat, type SceneState } from '../simulation/sceneState'
-import { decodeScene, encodeScene } from '../simulation/sharedScene'
+import { decodeScene, encodeScene, sharingProblem } from '../simulation/sharedScene'
 
 const shareKey = '#scene='
 
@@ -43,6 +43,8 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
   const [deleting, setDeleting] = useState<string>()
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState('')
+  // Counts the links opened. A newer one overrules any load still in progress.
+  const requests = useRef(0)
   const enabled = readings?.canSpawn
 
   // A shared link opens straight into its scene; the hash is dropped so later edits are not mistaken for it.
@@ -54,14 +56,22 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
       const code = location.hash.slice(shareKey.length)
       window.history.replaceState(null, '', location.pathname + location.search)
       setNotice('')
-      const scene = await decodeScene(code)
+      const request = ++requests.current
+      const revision = simulation!.sceneRevision
       try {
+        const scene = await decodeScene(code)
         if (!scene) throw new Error('Invalid link')
         await loadAssets(scene.pieces.map(piece => piece.id))
+        if (request !== requests.current) return
+        // Work done in the meantime is newer than the link.
+        if (simulation!.sceneRevision !== revision) {
+          setNotice('The scene changed while the link was loading. Open it again.')
+          return
+        }
         if (!simulation!.loadSharedScene(scene)) throw new Error('Scene unavailable')
         loaded()
       } catch {
-        setNotice('This shared scene could not be opened.')
+        if (request === requests.current) setNotice('This shared scene could not be opened.')
       }
     }
     void openShared()
@@ -71,8 +81,12 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
 
   async function share() {
     if (!simulation) return
-    const url = `${location.origin}${location.pathname}${location.search}${shareKey}${await encodeScene(simulation.shareScene())}`
+    const scene = simulation.shareScene()
+    const problem = sharingProblem(scene)
+    setNotice(problem ?? '')
+    if (problem) return
     try {
+      const url = `${location.origin}${location.pathname}${location.search}${shareKey}${await encodeScene(scene)}`
       await navigator.clipboard.writeText(url)
       setCopied('Link copied')
     } catch {
@@ -156,13 +170,14 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
             })}>Confirm delete</button>
           </> : <>
             <button disabled={busy} aria-label={`Load ${key}`} onClick={() => void run(async () => {
+              const request = requests.current
               const scene = await storage<SceneState>(store => store.get(key))
               if (scene.format !== sceneFormat) {
                 setError('This scene was saved in an incompatible format.')
                 return
               }
               await loadAssets(scene.pieces.map(piece => piece.id))
-              if (!dialog.current?.open) return
+              if (!dialog.current?.open || request !== requests.current) return
               if (!simulation?.loadScene(scene)) throw new Error('Scene unavailable')
               loaded()
               dialog.current?.close()

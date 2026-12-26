@@ -1,7 +1,7 @@
 import { holdsStalk, pushStalk, type StalkDirection } from './appleStalk'
 import { foldDamage } from './foldDamage'
 import type { Collider, World } from '@dimforge/rapier3d-compat'
-import { Quaternion, Vector3 } from 'three'
+import { Box3, Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
 import { createFragments, hingeLid, type RigidFragment } from './fracturePhysics'
@@ -98,6 +98,7 @@ export class WorkpieceInstance {
     private binding: WorkpiecePhysics | undefined,
     private state: Lifecycle,
     // Manual edits move the replacement point without changing the solver's rest frame.
+    // Like the spawn pose, it is an authored pose, never the live one.
     private placement = spawnPose,
   ) {}
 
@@ -235,6 +236,27 @@ export class WorkpieceInstance {
         : this.spawnPose.orientation)
       return { position: physics.body.centerOfMass(), orientation }
     }
+  }
+
+  /**
+   * The pose that authors a fresh copy where this object stands. The live pose of a soft body is
+   * its centre of mass, while new ones are authored about the origin of their geometry.
+   */
+  get authoredPose(): WorkpiecePose | undefined {
+    const { pose, surface } = this
+    if (!pose || !surface) return pose
+    const { positions, restPositions } = surface
+    const turn = new Quaternion().copy(pose.orientation)
+    const point = new Vector3()
+    const fresh = new Box3()
+    for (let i = 0; i < restPositions.length; i += 3) {
+      fresh.expandByPoint(point.fromArray(restPositions, i).applyQuaternion(turn))
+    }
+    const now = new Box3().setFromArray(positions)
+    const position = now.getCenter(new Vector3()).sub(fresh.getCenter(point))
+    // A crushed object has lost height, but its replacement stands on the same support.
+    position.y = now.min.y - fresh.min.y
+    return { position, orientation: pose.orientation }
   }
 
   private get compressedHeight() {
@@ -523,7 +545,7 @@ export class WorkpieceInstance {
       }
       physics.body.wakeUp()
     }
-    this.placement = copyPose(target)
+    this.placement = copyPose(physics.kind === 'rigid' ? target : this.authoredPose ?? target)
     this.clearVelocity()
     this.secondsAboveThreshold = 0
   }

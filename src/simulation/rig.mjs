@@ -7,6 +7,8 @@ export const openPlateY = 1.5
 export const closedPlateY = 0.18
 export const plateHalfWidth = 1
 export const floorY = -0.65
+/** How far the workshop floor reaches from the press, and so where objects can stand. */
+export const workshopReach = 32.5
 export const defaultForce = 2500
 export const columnX = 1.19
 
@@ -43,7 +45,7 @@ export function createRig(minGap = closedPlateY - plateHalfHeight) {
   const ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
   world.createCollider(RAPIER.ColliderDesc.cuboid(plateHalfWidth, 0.1, 1).setTranslation(0, -0.1, 0), ground)
   // Max outranks the Min rule on slippery fragments, so debris that reaches the floor stops.
-  world.createCollider(RAPIER.ColliderDesc.cuboid(32.5, 0.1, 32.5).setTranslation(0, floorY - 0.1, 0)
+  world.createCollider(RAPIER.ColliderDesc.cuboid(workshopReach, 0.1, workshopReach).setTranslation(0, floorY - 0.1, 0)
     .setFriction(0.7).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Max), ground)
   world.createCollider(frameCollider(pressFrame.plinth)
     .setFriction(0.7).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Max), ground)
