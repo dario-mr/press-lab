@@ -4,7 +4,7 @@ import { defaultCatalogueScale, findWorkpiece, scaledWorkpiece, workpieceScaleLi
 import { findPlacement } from './placement'
 import {
   createPlacementDraft, createResizeDraft, keepDraftBottom, lowerOntoSupport, placedBounds, supportedBottom,
-  translatedPose, validatePlacement, type PlacementDraft,
+  translatedPose, validatePlacement, placementIssue, type PlacementDraft, type PlacementIssue,
 } from './placementDraft'
 import type { PressController } from './PressController'
 import { floorY, plateHalfDepth, plateHalfWidth } from './rig.mjs'
@@ -99,7 +99,7 @@ export class PlacementController {
         const x = pose.position.x + Math.cos(angle) * spacing * ring
         const z = pose.position.z + Math.sin(angle) * spacing * ring
         const candidate = lowerOntoSupport(draft, { position: { x, y: 0, z }, orientation: pose.orientation }, [], bed)
-        if (this.validate(draft, candidate)) return { draft, pose: candidate }
+        if (!this.issue(draft, candidate)) return { draft, pose: candidate }
       }
     }
     return { draft }
@@ -139,17 +139,21 @@ export class PlacementController {
     }
   }
 
-  validate(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
-    if (this.open !== draft || !Number.isFinite(factor) || (factor !== 1 && !draft.resizeCenter)) return false
+  issue(draft: PlacementDraft, pose: WorkpiecePose, factor = 1): PlacementIssue | undefined {
+    if (this.open !== draft || !Number.isFinite(factor) || (factor !== 1 && !draft.resizeCenter)) return 'invalid'
     const { workpieces, press } = this.bench
     if (draft.companions) {
       const group = [draft, ...draft.companions]
       const others = [...workpieces.values()].filter(item => !group.some(d => d.source === item))
-      return group.every(item => validatePlacement(item, translatedPose(draft, pose, item), press, others))
+      for (const item of group) {
+        const issue = placementIssue(item, translatedPose(draft, pose, item), press, others)
+        if (issue) return issue
+      }
+      return
     }
     const size = (draft.definition.size?.factor ?? 1) * factor
-    return size >= workpieceScaleLimits.min && size <= workpieceScaleLimits.max
-      && validatePlacement(draft, pose, press, workpieces.values(), factor)
+    if (size < workpieceScaleLimits.min || size > workpieceScaleLimits.max) return 'size'
+    return placementIssue(draft, pose, press, workpieces.values(), factor)
   }
 
   align(draft: PlacementDraft, pose: WorkpiecePose) {

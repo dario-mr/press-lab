@@ -49,6 +49,8 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
   // Counts the links opened. A newer one overrules any load still in progress.
   const requests = useRef(0)
   const enabled = readings?.canSpawn
+  const blocked = readings?.placing ? 'Finish placement first' : readings?.replaying ? 'Stop replay first'
+    : !enabled ? 'Wait for the press to stop' : undefined
 
   // A shared link opens straight into its scene; the hash is dropped so later edits are not mistaken for it.
   // Pasting a link into an open tab changes only the hash, without a reload.
@@ -119,35 +121,36 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
 
   return (
     <div className="scene-tools">
-      <button disabled={!enabled || !readings.canUndo} aria-keyshortcuts="Meta+Z Control+Z" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"
+      <button disabled={!enabled || !readings.canUndo} aria-keyshortcuts="Meta+Z Control+Z" title={blocked ?? (readings?.canUndo ? 'Undo (Ctrl/Cmd+Z)' : 'No edits to undo')} aria-label="Undo"
         onClick={() => history('undo')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h11a6 6 0 0 1 6 6v2" /></svg>
       </button>
-      <button disabled={!enabled || !readings.canRedo} title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo"
+      <button disabled={!enabled || !readings.canRedo} title={blocked ?? (readings?.canRedo ? 'Redo (Ctrl/Cmd+Shift+Z)' : 'No edits to redo')} aria-label="Redo"
         onClick={() => history('redo')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m5-6H9a6 6 0 0 0-6 6v2" /></svg>
       </button>
-      <button type="button" aria-label="Clear scene" title="Clear scene"
-        disabled={!readings || (!readings.workpieceCount && !readings.soiled && !readings.placing && readings.atTop)} onClick={clearScene}>
+      <button type="button" aria-label="Clear scene" title={readings?.replaying ? 'Stop replay first' : 'Remove all objects and residue and reset the press'}
+        disabled={!readings || readings.replaying || (!readings.workpieceCount && !readings.soiled && !readings.placing && readings.atTop)} onClick={clearScene}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
         </svg>
       </button>
       {notice && <span role="status" className="scene-notice">{notice}</span>}
-      <button disabled={!readings?.workpieceCount} aria-label={copied || 'Share this scene as a link'} title="Share this scene as a link"
+      <button disabled={!readings?.workpieceCount} aria-label={copied || 'Share this scene as a link'} title={readings?.workpieceCount ? 'Copy a link to the setup before crushing' : 'Add an object to share a setup'}
+        aria-description="The link recreates the setup before crushing."
         onClick={() => void share()}>
         {copied || <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
           <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
         </svg>}
       </button>
-      <button disabled={!enabled || busy} title="Save or load scenes" onClick={open}>Scenes</button>
+      <button disabled={!enabled || busy} title={blocked ?? 'Save or load the current physical scene on this device'} onClick={open}>Scenes</button>
       <dialog ref={dialog} aria-labelledby="scene-title" className="scene-dialog">
         <div className="scene-heading">
           <h2 id="scene-title">Scenes</h2>
           <button aria-label="Close scenes" onClick={() => dialog.current?.close()}>×</button>
         </div>
-        <p>Saved on this device.</p>
+        <p>Save the current scene on this device, including damage and debris. Share links recreate the setup before crushing.</p>
         <form onSubmit={event => {
           event.preventDefault()
           if (!simulation || !name.trim() || busy) return

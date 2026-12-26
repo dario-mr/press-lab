@@ -10,6 +10,8 @@ export function RotationInput({ disabled, rotate }: {
   const [degrees, setDegrees] = useState('90')
   const [blocked, setBlocked] = useState(false)
   const angle = Number(degrees)
+  const reason = disabled ? 'Stop the press and finish placement or replay first'
+    : !Number.isFinite(angle) || angle % 360 === 0 ? 'Enter an angle that changes the orientation' : undefined
   return (
     <form aria-label="Precise rotation" onSubmit={event => {
       event.preventDefault()
@@ -25,7 +27,7 @@ export function RotationInput({ disabled, rotate }: {
           onChange={event => setDegrees(event.target.value)} />
         °
       </label>
-      <button disabled={disabled || !Number.isFinite(angle) || angle % 360 === 0}>Turn</button>
+      <button disabled={Boolean(reason)} title={reason}>Turn</button>
       {blocked && <span role="alert">No room to turn here</span>}
     </form>
   )

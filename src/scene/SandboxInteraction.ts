@@ -12,13 +12,25 @@ import { workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../o
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { alignPlacement } from '../simulation/alignment'
 import type { PressSimulation } from '../simulation/PressSimulation'
-import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, supportedBottom, type PlacementDraft } from '../simulation/placementDraft'
+import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, supportedBottom, type PlacementDraft, type PlacementIssue } from '../simulation/placementDraft'
 import { floorY, plateHalfDepth, plateHalfWidth } from '../simulation/rig.mjs'
 import type { ParticleDisplay } from '../rendering/fractureParticles'
 import { VacuumVortex, vortexMouth } from '../rendering/vacuumVortex'
 import { disposePreview, materialLayers, previewMesh } from '../rendering/workpieceVisual'
 
 export type GizmoMode = 'translate' | 'rotate' | 'scale'
+
+const placementMessages: Record<PlacementIssue, string> = {
+  outside: 'Keep the object inside the workshop and above the floor.',
+  frame: 'Move clear of the press frame.',
+  fixture: 'Move clear of the bed fixture.',
+  ram: 'Too little clearance. Raise the press or move the object.',
+  occupied: 'Another object is in the way.',
+  size: 'Choose a size between 50% and 200%.',
+  invalid: 'Choose another position or angle.',
+}
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 type Pointer = { clientX: number; clientY: number }
 type Capture = { id: number; element: HTMLElement }
@@ -31,6 +43,7 @@ type Drag = {
   lastValid?: { pose: WorkpiecePose; factor: number }
 } & (
   | { kind: 'new'; capture?: Capture }
+  | { kind: 'keyboard'; capture?: never }
   | { kind: 'move'; capture: Capture; grab: Grab }
   | { kind: 'gizmo'; capture: Capture; mode: GizmoMode; initialBottom: number }
 )
@@ -82,6 +95,7 @@ export class SandboxInteraction {
 
   connect() {
     this.blockedMarker.className = 'blocked-marker'
+    this.blockedMarker.setAttribute('role', 'status')
     this.canvas.after(this.blockedMarker)
     this.guides.visible = false
     this.guides.frustumCulled = false
@@ -138,7 +152,7 @@ export class SandboxInteraction {
     if (this.simulation.replaying) return
     const source = this.workpieces.current
     // Copy the pieces before the simulation lets them go.
-    const seconds = source ? this.vortex.start(source, this.particles.spills()) : 0
+    const seconds = source && !reducedMotion() ? this.vortex.start(source, this.particles.spills()) : 0
     this.simulation.clear()
     if (seconds) soundEngine.vacuum(seconds, vortexMouth)
     this.invalidate()
@@ -170,7 +184,7 @@ export class SandboxInteraction {
     const move = this.cameraMove
     const orbit = this.orbit.current
     if (!move || !orbit) return
-    const t = MathUtils.smoothstep(performance.now() - move.time, 0, 320)
+    const t = reducedMotion() ? 1 : MathUtils.smoothstep(performance.now() - move.time, 0, 320)
     orbit.target.lerpVectors(move.start, move.end, t)
     this.camera.position.lerpVectors(move.from, move.to, t)
     orbit.update()
@@ -184,6 +198,13 @@ export class SandboxInteraction {
     } else {
       this.selectMany(id === undefined ? [] : [id])
     }
+  }
+
+  cycleSelection(direction: 1 | -1) {
+    const ids = [...this.simulation.workpieces.keys()]
+    if (!ids.length || this.busy) return
+    const index = this.selectedId === undefined ? -1 : ids.indexOf(this.selectedId)
+    this.select(index < 0 ? ids.at(direction > 0 ? 0 : -1) : ids[(index + direction + ids.length) % ids.length])
   }
 
   private selectMany(ids: number[]) {
@@ -338,7 +359,58 @@ export class SandboxInteraction {
       return mesh
     })
     this.enableOrbit(false)
+    if (drag.kind === 'new' && !drag.capture) this.nudge(drag, 0, 0)
     this.refresh()
+  }
+
+  // Shift starts an edit without taking the unmodified arrow keys away from the press.
+  placementKey(event: KeyboardEvent, mode: GizmoMode) {
+    const key = event.key
+    const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft')
+    const dz = Number(key === 'ArrowDown') - Number(key === 'ArrowUp')
+    if (!this.drag && !this.pressed && event.shiftKey && this.selection.length === 1 && this.selectedId !== undefined) {
+      const draft = mode === 'scale' && dz ? this.simulation.beginResize(this.selectedId)
+        : mode === 'translate' && (dx || dz) ? this.simulation.beginPlacement(this.selectedId) : undefined
+      if (draft) this.open({ kind: 'keyboard', draft, mesh: previewMesh(draft) })
+    }
+
+    const drag = this.drag
+    if (!drag || drag.capture) return false
+    if (key === 'Tab') {
+      this.cancel()
+      return false
+    }
+    if (key === 'Enter' || key === ' ') {
+      if (!event.repeat && drag.lastValid) this.finish(true)
+    } else if (dx || dz) {
+      if (drag.draft.resizeCenter) {
+        if (dz) this.resizeByKey(drag, -dz)
+      } else {
+        const step = event.shiftKey ? 0.01 : 0.1
+        this.nudge(drag, dx * step, dz * step)
+      }
+    } else return false
+    event.preventDefault()
+    return true
+  }
+
+  private resizeByKey(drag: Drag, direction: number) {
+    const { draft, mesh } = drag
+    const base = draft.definition.size?.factor ?? 1
+    const size = MathUtils.clamp(base * mesh.scale.x + direction * 0.05, workpieceScaleLimits.min, workpieceScaleLimits.max)
+    const factor = size / base
+    const bottom = placedBounds(draft, draft.initialPose).min.y
+    const pose = keepDraftBottom(draft, draft.initialPose, bottom, factor)
+    this.show(pose, true, factor, `Size ${Math.round(size * 100)}% · ↑ ↓ to resize`)
+  }
+
+  private nudge(drag: Drag, dx: number, dz: number) {
+    const { position, orientation } = drag.pose ?? drag.draft.initialPose
+    const x = position.x + dx
+    const z = position.z + dz
+    const pose = this.simulation.alignDraft(drag.draft, { position: { x, y: 0, z }, orientation })
+    this.guides.visible = false
+    this.show(pose, true, 1, `X ${x.toFixed(2)}  Z ${z.toFixed(2)} m · Arrows to move`)
   }
 
   private place(drag: Drag, pose: WorkpiecePose, support?: WorkpieceInstance, allowed = true) {
@@ -370,12 +442,14 @@ export class SandboxInteraction {
     this.show(target)
   }
 
-  private show(pose: WorkpiecePose, allowed = true, factor = 1) {
+  private show(pose: WorkpiecePose, allowed = true, factor = 1, keyboardHint?: string) {
     const drag = this.drag
     if (!drag) return
-    const valid = allowed && this.simulation.validateDraft(drag.draft, pose, factor)
+    const issue = this.simulation.placementIssue(drag.draft, pose, factor)
+    const valid = allowed && !issue
     drag.pose = pose
     if (valid) drag.lastValid = { pose, factor }
+    else if (keyboardHint) drag.lastValid = undefined
     const { mesh } = drag
     this.invalidate()
     mesh.visible = true
@@ -386,10 +460,14 @@ export class SandboxInteraction {
       material.emissive.set(valid ? '#ffc74d' : '#ff2929')
       material.emissiveIntensity = valid ? 0.13 : 0.88
     }
-    if (!valid) {
+    const reason = issue ? placementMessages[issue] : allowed ? '' : 'Aim at the bed or floor, away from the press.'
+    const message = keyboardHint ? `${reason || 'Enter to apply'} · ${keyboardHint} · Esc to cancel` : reason
+    this.blockedMarker.toggleAttribute('data-keyboard', Boolean(keyboardHint))
+    if (this.blockedMarker.textContent !== message) this.blockedMarker.textContent = message
+    if (!valid && !keyboardHint) {
       const centre = mesh.position.clone().project(this.camera)
-      this.blockedMarker.style.left = `${(1 + centre.x) * 50}%`
-      this.blockedMarker.style.top = `${(1 - centre.y) * 50}%`
+      this.blockedMarker.style.setProperty('--x', `${(1 + centre.x) * 50}%`)
+      this.blockedMarker.style.setProperty('--y', `${(1 - centre.y) * 50}%`)
     }
     this.canvas.dataset.placement = valid ? 'valid' : 'invalid'
     this.updatePivot()
@@ -410,7 +488,7 @@ export class SandboxInteraction {
     })
     drag.mesh.removeFromParent()
     disposePreview(drag.mesh)
-    delete this.canvas.dataset.placement
+    this.clearMarker()
 
     if (drag.capture?.element.hasPointerCapture(drag.capture.id)) {
       drag.capture.element.releasePointerCapture(drag.capture.id)
@@ -469,7 +547,7 @@ export class SandboxInteraction {
 
   private updatePlacement(event: Pointer) {
     const drag = this.drag
-    if (!drag || drag.kind === 'gizmo') return
+    if (!drag || drag.kind === 'gizmo' || drag.kind === 'keyboard') return
     if (!this.aim(event)) {
       if (drag.kind === 'new') this.hideNewPreview(drag)
       return
@@ -516,12 +594,18 @@ export class SandboxInteraction {
     }
   }
 
+  private clearMarker() {
+    this.blockedMarker.textContent = ''
+    delete this.blockedMarker.dataset.keyboard
+    delete this.canvas.dataset.placement
+  }
+
   private hideNewPreview(drag: Extract<Drag, { kind: 'new' }>) {
     this.invalidate()
     this.guides.visible = false
     drag.mesh.visible = false
     drag.lastValid = undefined
-    delete this.canvas.dataset.placement
+    this.clearMarker()
   }
 
   private down = (event: PointerEvent) => {
@@ -569,6 +653,10 @@ export class SandboxInteraction {
     const press = this.pressed
     const drag = this.drag
     if (drag?.kind === 'gizmo') return
+    if (drag?.kind === 'keyboard') {
+      this.cancel()
+      return
+    }
     if (drag && (drag.capture?.id === event.pointerId || (!drag.capture && event.button === 0))) {
       this.updatePlacement(event)
       this.finish(true)

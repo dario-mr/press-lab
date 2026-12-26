@@ -163,25 +163,32 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
 .viewport canvas[data-placement="valid"] { cursor: crosshair; }
 .viewport canvas[data-placement="invalid"] { cursor: not-allowed; }
 .blocked-marker {
-  display: none;
   position: absolute;
-  transform: translate(-50%, -50%);
   pointer-events: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #192125ed;
-  color: #f3efe3;
-  box-shadow: inset 0 0 0 2px currentColor, 0 0 0 1px #192125;
+  left: clamp(120px, var(--x), 100% - 120px);
+  top: clamp(84px, var(--y) - 24px, 100% - 68px);
+  transform: translate(-50%, -100%);
+  width: max-content;
+  max-width: min(226px, 94%);
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #131a1ef5;
+  color: #ffb6ac;
+  border: 1px solid #ae655d;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
-.viewport canvas[data-placement="invalid"] + .blocked-marker { display: block; }
-.blocked-marker::after {
-  content: "";
-  position: absolute;
-  inset: 45% 6%;
-  background: currentColor;
-  transform: rotate(45deg);
+.blocked-marker:empty { display: none; }
+.blocked-marker[data-keyboard] {
+  left: 50%;
+  top: auto;
+  bottom: calc(var(--bar-height) + 2 * var(--bar-gap));
+  transform: translateX(-50%);
+  max-width: 94%;
 }
+canvas[data-placement="valid"] + .blocked-marker { color: #ffda7c; border-color: #997839; }
 .viewport-message { position: absolute; inset: 0; display: grid; place-items: center; background: #283539; color: #d6dfdd; pointer-events: none; }
 
 .selection {
@@ -286,7 +293,7 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
 
 .secondary-button:hover:enabled:not([data-active="true"], [aria-pressed="true"]) { background: #354249; }
 button:disabled, input:disabled { opacity: 0.52; cursor: default; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
 .press-control {
   position: absolute;
@@ -450,7 +457,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 }
 /* Opens below its button, or in the middle of the page in browsers without anchors. */
 @supports (top: anchor(bottom)) {
-  .intro > button { anchor-name: --settings; }
+  .intro > button[popovertarget="settings"] { anchor-name: --settings; }
   #settings { position-anchor: --settings; inset: anchor(bottom) anchor(right) auto auto; margin: 8px 0 0; }
 }
 .setting { display: flex; align-items: center; gap: 6px; font-size: 13px; }
@@ -567,4 +574,38 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 /* Smaller fields trigger automatic zoom on focus in mobile Safari. */
 @media (pointer: coarse) {
   .scene-dialog input, .placement-tools input, .placement-tools select { font-size: 16px; }
+}
+
+.intro .shortcut-button {
+  flex: none;
+  width: 33px;
+  height: 33px;
+  padding: 0;
+  font-size: 16px;
+  border-radius: 50%;
+}
+.shortcut-guide { width: min(475px, 94vw); }
+.shortcut-guide h3 { margin: 15px 0 6px; font-size: 13px; color: var(--amber); }
+.shortcut-guide dl { margin: 0; font-size: 13px; }
+.shortcut-guide dl div, .shortcut-guide dd { display: flex; align-items: center; gap: 5px; }
+.shortcut-guide dl div { justify-content: space-between; padding: 3px 0; }
+.shortcut-guide dd { flex-wrap: wrap; justify-content: flex-end; margin: 0; }
+.shortcut-guide kbd {
+  background: #2b383e;
+  border: 1px solid #47575f;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 6px;
+  font: 600 12px/1.5 system-ui, sans-serif;
+  white-space: nowrap;
+}
+.shortcut-guide p { margin-bottom: 0; }
+
+@media (max-width: 430px) {
+  .brand { font-size: 16px; }
+  .press-mark { display: none; }
+  .scene-tools > button[aria-label], .intro > button:not(.shortcut-button) { padding: 6px; }
+  .scene-tools > button:not([aria-label]) { padding-inline: 6px; }
+  .shortcut-guide { padding: 14px; }
+  .shortcut-guide dl div { padding: 2px 0; }
 }

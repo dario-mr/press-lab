@@ -47,6 +47,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
   const hold = useRef<Hold>(null)
   const canControl = Boolean(simulation && readings && !readings.placing)
   const canDrive = canControl && !readings?.replaying
+  const blocked = readings?.placing ? 'Finish placing the object first' : readings?.replaying ? 'Stop replay first' : undefined
   const rate = readings?.simulationSpeed ?? 1
   const [label, multiplier] = playbackLabels[rate]
   const endHold = useCallback((button?: HTMLButtonElement, input?: Hold['input']) => {
@@ -128,12 +129,12 @@ export function PressControls({ simulation, readings, refresh }: Props) {
       onLostPointerCapture: (event) => endHold(event.currentTarget, event.pointerId),
       onContextMenu: (event) => event.preventDefault(),
       onKeyDown(event) {
-        if (event.key !== 'Enter') return
+        if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
         if (!event.repeat) startHold(direction, event.currentTarget, event.key)
       },
       onKeyUp(event) {
-        if (event.key !== 'Enter') return
+        if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
         endHold(event.currentTarget, event.key)
       },
@@ -146,18 +147,18 @@ export function PressControls({ simulation, readings, refresh }: Props) {
       <div className="press-actions">
         <div className="action-row press-buttons">
           <button ref={lowerButton} className="secondary-button lower-button hold-button" type="button"
-            aria-keyshortcuts="ArrowDown S" title="Hold to lower (↓ or S key)" disabled={!canDrive || readings?.atBottom}
+            aria-keyshortcuts="ArrowDown S" title={blocked ?? (readings?.atBottom ? 'Already at the bottom' : 'Hold ↓ or S, or focus and hold Space or Enter')} disabled={!canDrive || readings?.atBottom}
             data-active={readings?.command === 'lower'} {...holdButton('lower')}>
             <span aria-hidden="true">↓</span> Lower
           </button>
           <button ref={raiseButton} className="secondary-button hold-button" type="button"
-            aria-keyshortcuts="ArrowUp W" title="Hold to raise (↑ or W key)" disabled={!canDrive || readings?.atTop}
+            aria-keyshortcuts="ArrowUp W" title={blocked ?? (readings?.atTop ? 'Already at the top' : 'Hold ↑ or W, or focus and hold Space or Enter')} disabled={!canDrive || readings?.atTop}
             data-active={readings?.command === 'raise'} {...holdButton('raise')}>
             <span aria-hidden="true">↑</span> Raise
           </button>
         </div>
         <button className="secondary-button" type="button" disabled={!canDrive || readings?.atTop}
-          aria-label="Reset press" title="Send press to top" onClick={() => {
+          aria-label="Reset press" title={blocked ?? (readings?.atTop ? 'Press is already raised' : 'Raise the ram fully and keep the objects in place')} onClick={() => {
             hold.current = null
             simulation?.resetPress()
             refresh()
@@ -170,7 +171,9 @@ export function PressControls({ simulation, readings, refresh }: Props) {
         <span className="press-separator" aria-hidden="true" />
         <button className="secondary-button" type="button" disabled={!readings?.replaying && !readings?.canReplay}
           aria-label={readings?.replaying ? 'Stop replay' : 'Replay last crush'}
-          title={readings?.replaying ? 'Stop replay' : 'Replay the last crush in slow motion'} onClick={() => {
+          title={readings?.replaying ? 'Return to the scene after the crush' : readings?.canReplay
+            ? 'Watch the last crush in slow motion, then return to this scene'
+            : blocked ?? 'Lower the press from the top and stop it to replay a crush'} onClick={() => {
             if (readings?.replaying) simulation?.stopReplay()
             else simulation?.startReplay()
             refresh()
@@ -196,6 +199,8 @@ export function PressControls({ simulation, readings, refresh }: Props) {
 export function PressSetup({ simulation, readings, refresh }: Props) {
   const { speed, force } = pressSettings
   const canControl = Boolean(simulation && readings && !readings.placing && !readings.replaying)
+  const setupBlocked = readings?.placing ? 'Finish placement first' : readings?.replaying ? 'Stop replay first'
+    : !readings?.canSpawn ? 'Wait for the press to stop' : undefined
   const speedValue = readings?.speed ?? speed.initial
   const forceValue = readings?.maxForce ?? force.initial
 
@@ -206,7 +211,7 @@ export function PressSetup({ simulation, readings, refresh }: Props) {
         {pressHeadIds.map(id => (
           <button key={id} className="secondary-button" type="button" aria-pressed={readings?.head === id}
             disabled={!canControl || !readings?.fittableHeads.includes(id)}
-            title={!readings?.canSpawn || readings.fittableHeads.includes(id) || readings.head === id ? pressHeads[id].description : 'Something under the press leaves no room for this head'}
+            title={setupBlocked ?? (readings?.fittableHeads.includes(id) || readings?.head === id ? pressHeads[id].description : 'Something under the press leaves no room for this head')}
             onClick={() => { simulation?.setHead(id); refresh() }}>
             <svg viewBox="0 0 20 18" aria-hidden="true"><path d={headIcons[id]} /></svg>
             {pressHeads[id].name}
@@ -217,7 +222,7 @@ export function PressSetup({ simulation, readings, refresh }: Props) {
         {bedFixtureIds.map(id => (
           <button key={id} className="secondary-button" type="button" aria-pressed={readings?.fixture === id}
             disabled={!canControl || !readings?.fittableFixtures.includes(id)}
-            title={readings?.fittableFixtures.includes(id) || readings?.fixture === id ? bedFixtures[id].description : 'Clear the middle of the bed to fit this fixture'}
+            title={setupBlocked ?? (readings?.fittableFixtures.includes(id) || readings?.fixture === id ? bedFixtures[id].description : 'Clear the middle of the bed to fit this fixture')}
             onClick={() => { simulation?.setFixture(id); refresh() }}>
             <svg viewBox="0 0 20 18" aria-hidden="true"><path d={fixtureIcons[id]} /></svg>
             {bedFixtures[id].name}

@@ -40,6 +40,10 @@ it('pauses the world during a preview, rejects unsafe placements, and cancels wi
   const draft = start(ball.id)
   const overlapping = position(draft, 0, 0.45, -0.55)
   expect(simulation.snapshot()).toMatchObject({ placing: true, command: 'stop', canSpawn: false })
+  expect(simulation.placementIssue(draft, position(draft, 0, 0.65, -0.55))).toBe('occupied')
+  expect(simulation.placementIssue(draft, position(draft, 0, 1.65, 0))).toBe('ram')
+  expect(simulation.placementIssue(draft, position(draft, 1.15, 0.5, 0))).toBe('frame')
+  expect(simulation.placementIssue(draft, position(draft, 100, 0, 0))).toBe('outside')
   expect(simulation.applyPlacement(draft, overlapping)).toBeUndefined()
   expect(simulation.validateDraft(draft, position(draft, 0, 2, 0))).toBe(false)
   expect(simulation.validateDraft(draft, position(draft, 0, -0.5, 0))).toBe(false)
@@ -154,7 +158,7 @@ it('places a duplicate nearby with independent physics and the selected orientat
 
 it('offers a cancellable duplicate preview when all nearby candidates are obstructed', () => {
   const original = simulation.spawn('brick')!
-  const validate = vi.spyOn(PlacementController.prototype, 'validate').mockReturnValue(false)
+  const validate = vi.spyOn(PlacementController.prototype, 'issue').mockReturnValue('occupied')
   const result = simulation.duplicatePlacement(original)
   expect(result?.instance).toBeUndefined()
   expect(result?.draft).toBeDefined()

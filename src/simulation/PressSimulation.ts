@@ -280,7 +280,11 @@ export class PressSimulation {
   }
 
   validateDraft(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
-    return this.placements.validate(draft, pose, factor)
+    return !this.placementIssue(draft, pose, factor)
+  }
+
+  placementIssue(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
+    return this.placements.issue(draft, pose, factor)
   }
 
   alignDraft(draft: PlacementDraft, pose: WorkpiecePose) {
@@ -288,7 +292,7 @@ export class PressSimulation {
   }
 
   applyPlacement(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
-    if (!this.placements.validate(draft, pose, factor)) return
+    if (!this.validateDraft(draft, pose, factor)) return
     let instance = draft.source
     if (instance && draft.resizeCenter && factor === 1) {
       this.placements.close()

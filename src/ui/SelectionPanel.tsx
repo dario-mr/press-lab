@@ -40,7 +40,7 @@ function ActionButton({ action, disabled = false, pressed, onClick, detail }: {
   return (
     <span className="selection-action">
       <button type="button" className="selection-icon-button" data-destructive={action === 'delete' || undefined}
-        aria-label={name} aria-keyshortcuts={keys} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+        aria-label={name} aria-description={detail} aria-keyshortcuts={keys} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
           strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{icon}</svg>
       </button>
@@ -66,7 +66,9 @@ export function SelectionPanel({ selected, count, active, thumbnail, canEdit, ca
   deselect: () => void
 }) {
   if (!selected) return null
-  const transformationDisabled = !canEdit || !active
+  const editReason = !canEdit ? 'Stop the press and finish placement or replay first' : undefined
+  const transformReason = editReason ?? (!active ? 'Restore broken objects first' : undefined)
+  const transformationDisabled = Boolean(transformReason)
   const activeMode = mode === 'scale' && !canResize ? 'translate' : mode
 
   return (
@@ -75,22 +77,22 @@ export function SelectionPanel({ selected, count, active, thumbnail, canEdit, ca
         <WorkpieceThumbnail src={thumbnail} />
         <div>
           <h2 className="selection-label" id="selected-object-title">Selected object</h2>
-          <strong className="selection-name">{count > 1 ? `${count} objects` : selected.definition.name}</strong>
+          <strong className="selection-name" aria-live="polite">{count > 1 ? `${count} objects` : selected.definition.name}</strong>
         </div>
         <ActionButton action="deselect" onClick={deselect} />
       </div>
       <div className="selection-toolbar" role="group" aria-label="Object actions">
         <div className="selection-modes" role="group" aria-label="Transformation modes">
-          <ActionButton action="move" disabled={transformationDisabled} pressed={active && activeMode === 'translate'}
+          <ActionButton action="move" detail={transformReason} disabled={transformationDisabled} pressed={active && activeMode === 'translate'}
             onClick={() => setMode('translate')} />
-          <ActionButton action="rotate" disabled={transformationDisabled || count > 1} pressed={active && activeMode === 'rotate'}
+          <ActionButton action="rotate" detail={transformReason ?? (count > 1 ? 'Select one object to rotate' : undefined)} disabled={transformationDisabled || count > 1} pressed={active && activeMode === 'rotate'}
             onClick={() => setMode('rotate')} />
           <ActionButton action="resize" disabled={transformationDisabled || !canResize} pressed={active && activeMode === 'scale'}
-            onClick={() => setMode('scale')} detail={count > 1 ? 'Select one object to resize' : active && !canResize ? 'Unavailable for damaged objects' : undefined} />
+            onClick={() => setMode('scale')} detail={transformReason ?? (count > 1 ? 'Select one object to resize' : !canResize ? 'Restore the damaged object before resizing' : undefined)} />
         </div>
         <div className="selection-commands" role="group" aria-label="Object commands">
-          <ActionButton action="duplicate" disabled={transformationDisabled} onClick={duplicate} />
-          <ActionButton action="delete" disabled={!canEdit} onClick={remove} />
+          <ActionButton action="duplicate" detail={transformReason} disabled={transformationDisabled} onClick={duplicate} />
+          <ActionButton action="delete" detail={editReason} disabled={!canEdit} onClick={remove} />
         </div>
       </div>
     </section>

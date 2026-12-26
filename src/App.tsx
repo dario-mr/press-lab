@@ -6,6 +6,7 @@ import { SceneControls } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
 import { PressControls, PressSetup } from './ui/PressControls'
 import { SelectionPanel } from './ui/SelectionPanel'
+import { ShortcutGuide } from './ui/ShortcutGuide'
 import { Settings } from './ui/Settings'
 import type { GizmoMode, SandboxInteraction } from './scene/SandboxInteraction'
 import { savedQuality, saveQuality } from './rendering/quality'
@@ -22,6 +23,7 @@ export default function App() {
   const [snapping, setSnapping] = useState(false)
   const [mode, setMode] = useState<GizmoMode>('translate')
   const [quality, setQuality] = useState(savedQuality)
+  const shortcuts = useRef<HTMLDialogElement>(null)
   const interaction = useRef<SandboxInteraction>(null)
   const { images, availability } = useCatalogueThumbnails()
   const selected = selectedId === undefined ? undefined : simulation?.workpieces.get(selectedId)
@@ -116,6 +118,7 @@ export default function App() {
       const sandbox = interaction.current
       if (document.activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
       const key = event.key.toLowerCase()
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && sandbox?.placementKey(event, mode)) return
       if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y')) {
         event.preventDefault()
         if (!event.repeat) history(key === 'y' || event.shiftKey ? 'redo' : 'undo')
@@ -127,7 +130,12 @@ export default function App() {
         return
       }
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
-      if (key === '0') {
+      if (key === '?' && !sandbox?.busy) {
+        event.preventDefault()
+        shortcuts.current?.showModal()
+      } else if ((key === '[' || key === ']') && simulation?.canSpawn) {
+        sandbox?.cycleSelection(key === ']' ? 1 : -1)
+      } else if (key === '0') {
         sandbox?.resetCamera()
       } else if (key === 'escape') {
         // It closes the settings first.
@@ -146,7 +154,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [canResize, history, remove, selectedId, selectedIds, simulation])
+  }, [canResize, history, mode, remove, selectedId, selectedIds, simulation])
 
   return (
     <main className="lab" onPointerDownCapture={event => {
@@ -158,6 +166,7 @@ export default function App() {
       <header className="intro">
         <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
         <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded} clearScene={clearScene} />
+        <ShortcutGuide dialog={shortcuts} />
         <Settings quality={quality} setQuality={level => {
           setQuality(level)
           saveQuality(level)
@@ -204,7 +213,7 @@ export default function App() {
           {!readings?.placing && damagedSelection && (
             <div className="placement-tools restore-tools">
               <button type="button" disabled={!readings?.canSpawn} onClick={restoreSelected}
-                title="Restore a fresh copy at the last placed position, rotation and size">
+                title="Replace this damaged object at its last placed position, rotation and size">
                 Restore object
               </button>
               {blockedAtGap !== undefined && blockedAtGap === readings?.gap && (

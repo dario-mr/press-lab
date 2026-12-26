@@ -861,6 +861,8 @@ Potential refinements include:
 
 ## 7.1 Improve feedback when placement fails
 
+> ✅ **Done in Phase 5.** Pointer and keyboard previews report what blocks the placement. Keyboard edits require a valid position when confirmed. Dragging an existing object still remembers the last valid position.
+
 The application currently contains sophisticated placement validation. Much of its reasoning is invisible to the user.
 
 I would change the validation result internally from a simple boolean to something that can also explain rejection.
@@ -880,6 +882,8 @@ This would make the existing system feel more predictable without adding much pe
 
 ## 7.2 Make useful controls easier to discover
 
+> ✅ **Done in Phase 5.** The header help button and `?` open the shortcut guide. The catalogue gives placement instructions on demand.
+
 The README documents several powerful features that are easy to miss inside the application.
 
 - Shift-click selection.
@@ -896,6 +900,8 @@ A compact shortcut panel activated with `?` would be worthwhile.
 I would also consider a dismissible first-use hint for catalogue placement and press operation.
 
 ## 7.3 Clarify the scene operations
+
+> ✅ **Done in Phase 5.** Scene controls and the save dialog distinguish saved damage from shared setups. See [Saving and sharing](../README.md#saving-and-sharing).
 
 The application has several related operations with substantially different semantics.
 
@@ -929,15 +935,17 @@ These are low-risk improvements and especially useful for a browser application 
 
 ## 7.5 Accessibility
 
+> ✅ **Phase 5 pass complete.** See the [keyboard paths](../README.md#shortcuts) for placing, selecting and editing individual objects. Disabled tools explain common constraints. Reduced motion skips camera interpolation and the decorative clearing vortex. Group selection still uses Shift-click.
+
 The existing use of semantic buttons, ARIA labels, dialogs and keyboard shortcuts is a good starting point.
 
 Areas worth improving:
 
 - ✅ Focused sliders keep native arrow-key behavior. The Settings popover suppresses global shortcuts while open.
-- Hold buttons implement Enter explicitly, while Space deserves equivalent consideration.
-- Keyboard-only catalogue placement needs a complete, predictable path.
-- Disabled tools should communicate why they are unavailable.
-- Reduced-motion preferences could affect decorative effects and camera transitions.
+- ✅ Focused press buttons support Enter and Space.
+- ✅ Keyboard placement includes a live preview, confirmation and cancellation.
+- ✅ Tooltips and accessible descriptions explain common disabled states.
+- ✅ Camera and clearing effects respect reduced-motion preferences.
 
 [PressControls.tsx](../src/ui/PressControls.tsx#L31)
 
@@ -1172,11 +1180,11 @@ I would organize the work into small, independently verifiable changes.
 
 ## Phase 5 — Experience
 
-- Better placement feedback.
-- Shortcut discovery.
+- ✅ Better placement feedback.
+- ✅ Shortcut discovery.
 - ✅ Audio controls.
-- Accessibility improvements.
-- Clearer sharing and restoration semantics.
+- ✅ Accessibility improvements.
+- ✅ Clearer sharing and restoration semantics.
 - Optional experimental instrumentation.
 
 ---

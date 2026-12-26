@@ -152,15 +152,22 @@ export function supportedBottom(source: WorkpieceInstance, items: Iterable<Workp
   return bottom < height - tolerance ? height + clearance : bottom
 }
 
-export function validatePlacement(
+export type PlacementIssue = 'outside' | 'frame' | 'fixture' | 'ram' | 'occupied' | 'size' | 'invalid'
+
+export function validatePlacement(...args: Parameters<typeof placementIssue>) {
+  return placementIssue(...args) === undefined
+}
+
+export function placementIssue(
   draft: PlacementDraft, pose: WorkpiecePose, press: { gap: number; head: PressHead; fixture: BedFixture },
   items: Iterable<WorkpieceInstance>, factor = 1,
-) {
+): PlacementIssue | undefined {
   const box = placedBounds(draft, pose, factor)
-  if (box.isEmpty() || box.min.y < floorY - tolerance
-    || box.min.x < -workshopReach || box.max.x > workshopReach || box.min.z < -workshopReach || box.max.z > workshopReach) return false
-  if (fixedObstacles.some((obstacle) => intersects(box, obstacle))) return false
-  if (fixtureBounds(press.fixture).some((fixture) => intersects(box, fixture))) return false
+  if (box.isEmpty()) return 'invalid'
+  if (box.min.y < floorY - tolerance
+    || box.min.x < -workshopReach || box.max.x > workshopReach || box.min.z < -workshopReach || box.max.z > workshopReach) return 'outside'
+  if (fixedObstacles.some((obstacle) => intersects(box, obstacle))) return 'frame'
+  if (fixtureBounds(press.fixture).some((fixture) => intersects(box, fixture))) return 'fixture'
   const { gap, head } = press
   const { depth, footprint: [halfX, halfZ] } = pressHeads[head]
   const ramEnd = gap + depth + 2 * plateHalfHeight
@@ -169,11 +176,10 @@ export function validatePlacement(
     obstacle([-ramClearance, ramEnd, -ramClearance], [ramClearance, crossbeamBottom, ramClearance]),
   ]
   if (head === 'flat') movingObstacles.push(partBounds(carriage, 0, gap + plateHalfHeight))
-  if (movingObstacles.some((obstacle) => intersects(box, obstacle))) return false
+  if (movingObstacles.some((obstacle) => intersects(box, obstacle))) return 'ram'
   for (const other of items) {
-    if (other !== draft.source && intersects(box, boundsFor(other))) return false
+    if (other !== draft.source && intersects(box, boundsFor(other))) return 'occupied'
   }
-  return true
 }
 
 export function lowerOntoSupport(
