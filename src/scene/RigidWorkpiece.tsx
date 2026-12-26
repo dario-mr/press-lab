@@ -5,10 +5,10 @@ import type { BufferGeometry, Mesh } from 'three'
 import type { StalkDirection } from '../objects/appleStalk'
 import type { ToolContact } from '../objects/contactFracture'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { meshesAhead, type WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
 import { surfaceCracks } from '../rendering/cracks'
 import { dentFruit, shapeApple, type Squeeze } from '../rendering/fruitDent'
-import { fragmentBatches } from '../rendering/fractureDisplay'
+import { fragmentBatches, usesPieceWorker } from '../rendering/fractureDisplay'
 import { fragmentMaterials, materialLayers, outlines, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function BodyMesh({ body, active, hold, geometry, children }: {
@@ -47,7 +47,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   const hit = !fragments && pattern ? workpiece.crackContact : undefined
   const cracks = useMemo(() => hit && surfaceCracks(fractureDefinition, hit), [fractureDefinition, hit])
   useEffect(() => () => cracks?.dispose(), [cracks])
-  const prepare = !!fragments || meshesAhead(definition)
+  const prepare = !!fragments || usesPieceWorker(definition)
   const fragmentMaterial = useMemo(() => prepare && pattern ? fragmentMaterials(definition, appearance) : undefined,
     [prepare, pattern, definition, appearance])
   // Build the batch once the physics step has resolved the contact geometry. A brick's is known before it breaks.

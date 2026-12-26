@@ -14,15 +14,16 @@ const pieces = new WeakMap<FragmentGeometry, BufferGeometry>()
 export function meshedPiece(id: PieceId, request: PieceRequest) {
   let piece = pieces.get(request.cell)
   if (!piece) {
-    piece = meshPiece(id, request, id === 'apple' ? appleModel() : undefined)
+    piece = meshPiece(id, request, cutModel(id))
     pieces.set(request.cell, piece)
   }
   return piece
 }
 
-function appleModel() {
-  const { apple } = workpieceDefinitions
-  return { ...cuttableModel(apple), dimensions: apple.dimensions }
+function cutModel(id: PieceId) {
+  if (id !== 'apple' && id !== 'ice') return
+  const definition = workpieceDefinitions[id]
+  return { ...cuttableModel(definition), dimensions: definition.dimensions }
 }
 
 /** The bare cell, shown for the few frames until its rough piece arrives from the worker. */
@@ -38,6 +39,11 @@ export function plainPiece({ parts, ...cell }: FragmentGeometry, id?: PieceId) {
   piece.setAttribute('position', new Float32BufferAttribute(positions, 3))
   piece.setAttribute('restPosition', new Float32BufferAttribute(rest, 3))
   piece.computeVertexNormals()
+  if (id === 'ice') {
+    piece.addGroup(0, cell.exteriorIndexCount, 0)
+    piece.addGroup(cell.exteriorIndexCount, cell.indices.length - cell.exteriorIndexCount, 1)
+    return piece.scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
+  }
   if (id === 'apple') {
     // Somewhere on the cheek, until the real peel arrives.
     piece.setAttribute('uv', new BufferAttribute(new Float32Array(rest.length / 3 * 2).fill(0.5), 2))
@@ -50,7 +56,11 @@ export function plainPiece({ parts, ...cell }: FragmentGeometry, id?: PieceId) {
 }
 
 // Vertices and indices that hold most breaks without growing.
-const capacity = { masonry: [120_000, 720_000], 0: [100_000, 0], 1: [5_000, 0], 2: [170_000, 0] } as Record<number | 'masonry', [number, number]>
+const capacity: Record<string, [number, number][]> = {
+  masonry: [[120_000, 720_000]],
+  apple: [[100_000, 0], [5_000, 0], [170_000, 0]],
+  ice: [[90_000, 0], [16_000, 0]],
+}
 
 // The part of a piece drawn with one material. Batches copy these views into their own buffers.
 function layerOf(piece: BufferGeometry, layer: number) {
@@ -66,7 +76,7 @@ function layerOf(piece: BufferGeometry, layer: number) {
 
 let workers: Worker[] | undefined
 let requested = 0
-let modelSent = false
+const sentModels = new Set<PieceId>()
 const waiting = new Map<number, FragmentGeometry>()
 
 function startWorker() {
@@ -89,10 +99,11 @@ function requestPieces(id: PieceId, requests: readonly PieceRequest[], split: 0 
   // Tests run without workers.
   if (typeof Worker === 'undefined') return
   workers ??= [startWorker(), startWorker()]
-  if (id === 'apple' && !modelSent) {
-    modelSent = true
-    const { model, dimensions } = appleModel()
-    for (const worker of workers) worker.postMessage({ model: pack(model), dimensions } satisfies PackedModel)
+  const source = !sentModels.has(id) && cutModel(id)
+  if (source) {
+    sentModels.add(id)
+    const { model, dimensions } = source
+    for (const worker of workers) worker.postMessage({ id, model: pack(model), dimensions } satisfies PackedModel)
   }
   const missing = requests.filter(({ cell }) => !pieces.has(cell))
   missing.forEach(({ cell }, i) => waiting.set(requested + i, cell))
@@ -135,7 +146,7 @@ export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStand
   const request = (split: 0 | 1) => requestPieces(id, queues[split].map(i => sources[i]), split)
   const group = new Group()
   const batches = materials.map((material, layer) => {
-    const batch = new BatchedMesh(cells.length, ...capacity[id === 'apple' ? layer : 'masonry'], material)
+    const batch = new BatchedMesh(cells.length, ...(capacity[id] ?? capacity.masonry)[layer], material)
     batch.castShadow = batch.receiveShadow = true
     batch.frustumCulled = false
     batch.sortObjects = false

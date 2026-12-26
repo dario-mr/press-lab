@@ -1,18 +1,23 @@
 import { BufferAttribute, BufferGeometry, type TypedArray } from 'three'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { fragmentDisplayGeometry } from './fragmentGeometry'
 import { appleBlades, applePiece } from './apple'
 import type { TriangleBlocks } from './clipGeometry'
 import { meshPiece as meshMasonry, type MasonryId } from './masonryPiece'
 
-export type PieceId = MasonryId | 'apple'
+export type PieceId = MasonryId | 'apple' | 'ice'
 /** One piece, and the half of a wedge cut that it comes from. */
 export interface PieceRequest { cell: FragmentGeometry; half?: FragmentGeometry }
 type Size = WorkpieceDefinition['dimensions']
 interface CutModel { model: BufferGeometry; blocks: TriangleBlocks; dimensions: Size }
 
-/** One detailed piece in its body frame. The apple's are cut from its display model. */
+/** One detailed piece in its body frame. Apple and ice retain their original outer skin. */
 export function meshPiece(id: PieceId, { cell, half }: PieceRequest, cutFrom?: CutModel) {
+  if (id === 'ice') {
+    const { model, blocks, dimensions } = cutFrom!
+    return fragmentDisplayGeometry(model, cell, dimensions, 1, blocks)
+  }
   if (id === 'apple') {
     const { model, blocks, dimensions } = cutFrom!
     return applePiece(model, blocks, cell, dimensions, 2, half ? appleBlades(half) : [])
@@ -34,7 +39,7 @@ export function pack({ attributes, groups, index }: BufferGeometry) {
   }
 }
 
-export type PackedModel = { model: ReturnType<typeof pack>; dimensions: Size }
+export type PackedModel = { id: PieceId; model: ReturnType<typeof pack>; dimensions: Size }
 
 export function unpack({ attributes, groups, index }: ReturnType<typeof pack>) {
   const geometry = new BufferGeometry()

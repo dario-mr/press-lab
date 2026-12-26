@@ -5,8 +5,6 @@ import { flatten } from '../objects/cuboidFracture'
 import { meshesAhead, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { curvedPiece } from './catalogueModels'
 import { plankPiece } from './crate'
-import { cuttableModel } from './cuttableModel'
-import { fragmentDisplayGeometry } from './fragmentGeometry'
 import { pieceBatch, preparePieces } from './pieces'
 import { precutPieces } from './workpieceAssets'
 
@@ -14,14 +12,11 @@ import { precutPieces } from './workpieceAssets'
 // the same template is reused at a different scale.
 const templates = new WeakMap<WorkpieceDefinition, BufferGeometry[]>()
 
-// Shapes whose pieces are built from their fracture cells instead of cut from the display model.
-const builtPieces = ['disco', 'magnets', 'dolls', 'geode', 'piggy', 'laptop', 'sphere', 'glass', 'egg', 'bulb', 'mug', 'crate']
+/** Ice starts meshing at the first visible crack, once its contact is fixed. */
+export const usesPieceWorker = (definition: WorkpieceDefinition) => meshesAhead(definition) || definition.id === 'ice'
 
-/** Prepares the model that the piece's fractures are cut from, ahead of its first crush. */
 export function prepareFractureModel(definition: WorkpieceDefinition) {
-  if (definition.representation !== 'rigid' || !definition.material.fracture) return
-  if (meshesAhead(definition)) preparePieces(definition)
-  else if (!builtPieces.includes(definition.geometry)) cuttableModel(definition)
+  if (usesPieceWorker(definition)) preparePieces(definition)
 }
 
 function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
@@ -36,17 +31,14 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
       template = precutPieces(base.geometry)
     } else if (base.geometry === 'crate') {
       template = cells.map(cell => plankPiece(cell, capMaterial))
-    } else if (builtPieces.includes(base.geometry)) {
-      template = cells.map(cell => curvedPiece(cell, capMaterial, base))
     } else {
-      const { model, blocks } = cuttableModel(base)
-      template = cells.map(cell => fragmentDisplayGeometry(model, cell, base.dimensions, capMaterial, blocks))
+      template = cells.map(cell => curvedPiece(cell, capMaterial, base))
     }
     templates.set(base, template)
   }
   const scale = definition.size?.factor ?? 1
-  // No finish reads the laptop's rest frame, so its many parts can share one size.
-  const matrixScale = base.geometry === 'laptop' ? scale : 1
+  // These baked finishes use UVs. Reuse their vertex buffers at every scale.
+  const matrixScale = ['laptop', 'piggy', 'disco'].includes(base.geometry) ? scale : 1
   const pieces = scale === matrixScale ? template : template.map(source => {
     const piece = source.clone().scale(scale, scale, scale)
     const rest = piece.attributes.restPosition.array
@@ -64,7 +56,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
 // so secondary fractures only switch visibility and update rigid transforms.
 export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[]) {
   if (definition.id === 'magnets') return looseMagnets(definition.dimensions.width, materials[0])
-  if (meshesAhead(definition)) return pieceBatch(definition, materials)
+  if (usesPieceWorker(definition)) return pieceBatch(definition, materials)
   const display = fracturePieces(definition, materials.length - 1)
   if (!display) return
   const { pieces, indices, cells, grouped, matrixScale } = display
