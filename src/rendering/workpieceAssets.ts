@@ -101,6 +101,44 @@ export function hasImportedModel(id: string) {
   return id in sources
 }
 
+// A shared vertex on two different exterior patches lies on their seam.
+// Index the baked skin once at load time, before any pieces are moving.
+interface Joint { neighbour?: FragmentGeometry; point: Vector3 }
+const joints = new WeakMap<FragmentGeometry, Joint[]>()
+
+export function surfaceJoints(cell: FragmentGeometry) { return joints.get(cell) }
+
+function indexJoints(pieces: BufferGeometry[], cells: readonly FragmentGeometry[], materials: MeshStandardMaterial[]) {
+  const skins = materials.map(m => m.name === 'Rock' || m.name.startsWith('Lacquer') || m.name === 'Broken screen')
+  if (!skins.includes(true)) return
+  const seen = new Map<number, number>()
+  pieces.forEach((piece, i) => {
+    const cell = cells[i]
+    const connections: Joint[] = []
+    joints.set(cell, connections)
+    const points = piece.attributes.restPosition
+    for (const { materialIndex, start, count } of piece.groups) {
+      if (!skins[materialIndex!]) continue
+      // The laptop panes have a baked hairline gap. Their cut polygon
+      // corners already lie on the exposed rims and cannot weld together.
+      const pane = cell.laptop === 'screen'
+      for (let j = start; j < start + count; j++) {
+        const x = points.getX(j), y = points.getY(j), z = points.getZ(j)
+        const key = (Math.round(x * 32768) * 131072 + Math.round(y * 32768)) * 131072 + Math.round(z * 32768)
+        const other = seen.get(key)
+        if (pane && other !== i) {
+          connections.push({ point: new Vector3(x, y, z) })
+          seen.set(key, i)
+        } else if (other === undefined) seen.set(key, i)
+        else if (other >= 0 && other !== i) {
+          connections.push({ neighbour: cells[other], point: new Vector3(x, y, z) })
+          seen.set(key, -1)
+        }
+      }
+    }
+  })
+}
+
 // Group the exterior by material and keep one mesh per smallest fragment.
 // Larger pieces reuse those meshes while the fragments still move together.
 function precutAsset(
@@ -150,6 +188,7 @@ function precutAsset(
     return mesh
   })
   const { width, height, depth } = size
+  indexJoints(pieces, cells, materials)
   return { geometry, materials, pieces, size: new Vector3(width, height, depth) }
 }
 
@@ -157,8 +196,8 @@ function precutAsset(
 export function bankBreaks() {
   const { materials, pieces } = getAsset('piggy')
   const cut = materials.findIndex(material => material.name === 'Break')
-  return pieces!.flatMap(piece => piece.groups.filter(group => group.materialIndex === cut)
-    .map(({ start, count }) => piece.attributes.restPosition.array.subarray(start * 3, (start + count) * 3)))
+  return pieces!.flatMap((piece, index) => piece.groups.filter(group => group.materialIndex === cut)
+    .map(({ start, count }) => ({ index, faces: piece.attributes.restPosition.array.subarray(start * 3, (start + count) * 3) })))
 }
 
 export function precutPieces(id: 'disco' | 'dolls' | 'geode' | 'laptop' | 'piggy') {

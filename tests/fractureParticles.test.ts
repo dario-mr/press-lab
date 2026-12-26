@@ -1,6 +1,8 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { PerspectiveCamera, type Mesh } from 'three'
+import { Line3, PerspectiveCamera, Quaternion, Vector3, type Mesh } from 'three'
+import { scaledWorkpiece } from '../src/objects/workpieceDefinitions'
+import { crackEdges, edgeStride } from '../src/rendering/crackEdges'
 import { FractureParticles, ParticleDisplay } from '../src/rendering/fractureParticles'
 import { VacuumVortex } from '../src/rendering/vacuumVortex'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -39,6 +41,51 @@ it.each([
   expect(advance(fixedStep)).toBe(count)
   simulation.clear()
   expect(advance(0)).toBe(0)
+})
+
+it.each(['glass', 'mug', 'ice', 'concrete'] as const)('starts %s debris on the scaled, rotated preview seams', id => {
+  const effects = new FractureParticles()
+  const piece = simulation.spawn(id, { x: 0.1, z: 0 })!
+  const scale = 0.73
+  const position = new Vector3(0.1, 0.8, -0.2)
+  const orientation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.61)
+  expect(piece.resize(scaledWorkpiece(piece.definition, scale), { position, orientation })).toBe(true)
+  piece.observeCompression(1e5, 1)
+  const edges = crackEdges(piece.fractureDefinition)
+  effects.advance(simulation.workpieces, simulation.plateY, 0, simulation.residue)
+  expect(effects.particles.length).toBeGreaterThan(0)
+  const line = new Line3(), nearest = new Vector3()
+  const inverse = orientation.clone().invert()
+  for (const particle of effects.particles) {
+    const p = particle.position.clone().sub(position).applyQuaternion(inverse).divideScalar(scale)
+    let distance = Infinity
+    for (let i = 0; i < edges.length; i += edgeStride) {
+      line.start.fromArray(edges, i)
+      line.end.fromArray(edges, i + 3)
+      distance = Math.min(distance, line.closestPointToPoint(p, true, nearest).distanceTo(p))
+    }
+    expect(distance).toBeLessThan(1e-5)
+  }
+})
+
+it.each(['glass', 'bulb', 'crate', 'concrete'] as const)('sheds only small %s debris on a second split', id => {
+  const piece = simulation.spawn(id, { x: 0, z: 0 })!
+  const effects = new FractureParticles()
+  const advance = () => effects.advance(simulation.workpieces, simulation.plateY, 0, simulation.residue)
+  piece.observeCompression(1e5, 1)
+  const first = advance()
+  const coarse = effects.particles.filter(p => !p.fine && p.kind !== 'dust')
+  expect(coarse.length).toBeGreaterThan(0)
+  const parent = piece.fragments!.find(f => !f.geometry.bulbBase && f.geometry.children)!
+  parent.body.setTranslation({ x: 3, y: 1, z: 0 }, true)
+  expect(piece.splitShard(parent, 1e5)).toBe(true)
+  const count = advance()
+  const later = effects.particles.slice(first)
+  const chips = later.filter(p => p.kind !== 'dust')
+  expect(chips.length).toBeGreaterThan(0)
+  expect(chips.every(p => p.fine && p.size < Math.min(...coarse.map(c => c.size)))).toBe(true)
+  expect(later.every(p => p.position.x > 1.5)).toBe(true)
+  expect(advance()).toBe(count)
 })
 
 it('sprays laptop glass as the display cracks, then battery sparks as the case bursts', () => {

@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, DataTexture, DoubleSide, LatheGeometry, LinearFilter, Vector2, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, PlaneGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace,
   TetrahedronGeometry, Vector3, type Camera,
 } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
@@ -8,6 +8,7 @@ import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import type { Residue } from '../simulation/trial'
 import { floorY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
+import { debrisSites } from './debrisSeams'
 import { surfaceNoise } from './surfaceNoise'
 
 type Kind = 'dust' | 'chip' | 'glass' | 'spark' | 'juice' | 'splinter' | 'yolk'
@@ -76,6 +77,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
 
 interface Particle {
   owner: WorkpieceInstance
+  fine?: boolean
   landedAt?: number
   kind: Kind
   color: Color
@@ -172,31 +174,47 @@ export class FractureParticles {
         && current.length > (laptop ? 2 : 0))
       // A laptop's hinge gives first. Its glass sprays as the display cracks, and its battery sparks as the case bursts.
       const firstBreak = laptop ? previous?.length === 2 || sources.some(shard => shard.geometry.laptop === 'part') : !previous
+      if (!sources.length || particles.length >= capacity) continue
+      const sample = debrisSites(piece.fractureDefinition, sources, previous)
       for (const spray of palette) {
         if (!firstBreak && spray.kind === 'spark') continue
         const from = laptop ? sources.filter(shard => shard.geometry.laptop === (spray.kind === 'spark' ? 'part' : 'screen')) : sources
         if (!from.length) continue
         const range = ranges[spray.kind]
         const count = firstBreak ? spray.count : Math.min(7, from.length)
+        const solid = spray.kind !== 'juice' && spray.kind !== 'spark'
+        const dust = spray.kind === 'dust'
+        const melon = piece.definition.id === 'melon'
+        const scale = (piece.definition.size?.factor ?? 1) * (piece.definition.id === 'glass' ? 0.62 : 1)
         for (let i = 0; i < count && particles.length < capacity; i++) {
-          const body = from[i % from.length].body
-          const dust = spray.kind === 'dust'
+          const site = solid && sample ? sample() : undefined
+          if (solid && sample && !site) break
+          const body = (site?.shard ?? from[i % from.length]).body
+          // Reserve part of the existing burst for fines. A later split
+          // sheds a few short-lived slivers instead of another full spray.
+          const fine = solid && !dust && (!firstBreak || i % 3 === 2)
           // Juice follows the opening seams. Smaller drops travel furthest.
-          const melon = piece.definition.id === 'melon'
           const motion = body.linvel()
           const angle = melon && firstBreak
             ? Math.atan2(motion.x, motion.z) + between(-0.48, 0.48)
             : between(0, Math.PI * 2)
-          const speed = between(range.speed[0], range.speed[1])
+          const speed = between(range.speed[0], range.speed[1]) * (fine ? 0.53 : site ? 0.74 : 1)
           const velocity = new Vector3(Math.sin(angle) * speed, between(0.2, dust ? 0.7 : 2), Math.cos(angle) * speed)
-          velocity.addScaledVector(motion, 0.22)
+          if (site) {
+            velocity.multiplyScalar(0.45).addScaledVector(site.outward, speed * 0.7)
+            velocity.addScaledVector(motion, 0.55)
+          } else velocity.addScaledVector(motion, 0.22)
           const size = melon ? between(0.004, 0.023 - 0.004 * speed) : between(range.size[0], range.size[1])
+          let relativeSize = site ? 0.78 : 1
+          if (fine) relativeSize = 0.28
+          else if (dust && site) relativeSize = firstBreak ? 0.74 : 0.42
           particles.push({
-            owner: piece, kind: spray.kind, age: 0,
-            position: new Vector3().copy(body.translation()), velocity,
+            owner: piece, kind: spray.kind, age: 0, fine,
+            position: site?.position ?? new Vector3().copy(body.translation()), velocity,
             color: new Color(spray.color).multiplyScalar(between(0.7, 1.35)),
-            lifetime: between(range.lifetime[0], range.lifetime[1]),
-            size: size * (piece.definition.size?.factor ?? 1) * (piece.definition.id === 'glass' ? 0.62 : 1), spin: between(-18, 18),
+            lifetime: between(range.lifetime[0], range.lifetime[1]) * (fine ? 0.62 : 1),
+            size: size * scale * relativeSize,
+            spin: between(-18, 18) * (fine ? 1.65 : 1),
           })
         }
       }
@@ -381,6 +399,20 @@ function albumen() {
   }), capacity)
 }
 
+// Six uneven corners give a tumbling chip a changing silhouette. All
+// ceramic and stone particles share this eight-triangle mesh.
+function chipGeometry() {
+  const mesh = new OctahedronGeometry(1)
+  const p = mesh.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > 0) p.setXYZ(i, 0.32, 0.65, -0.21)
+    else if (p.getZ(i) > 0) p.setXYZ(i, -0.23, 0.16, 0.7)
+    else if (p.getX(i) < 0) p.setXYZ(i, -0.69, -0.2, -0.15)
+  }
+  mesh.computeVertexNormals()
+  return mesh.scale(0.68, 0.68, 0.68)
+}
+
 export class ParticleDisplay {
   readonly group = new Group()
   private readonly simulation = new FractureParticles()
@@ -389,7 +421,7 @@ export class ParticleDisplay {
   private readonly tint = new Color()
   private readonly dust = dustBatch()
   private readonly film = new DustFilm()
-  private readonly chips = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
+  private readonly chips = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
   private readonly glass = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.12, metalness: 0.45 }), capacity)
   private readonly juice = new InstancedMesh(new SphereGeometry(1, 32, 8), new MeshStandardMaterial({
     roughness: 0.14, transparent: true, opacity: 0.6, depthWrite: false,
@@ -438,7 +470,7 @@ export class ParticleDisplay {
       if (p.kind === 'dust') {
         object.quaternion.copy(camera.quaternion)
         object.scale.setScalar(p.size * (0.45 + 1.65 * t))
-        mesh.geometry.attributes.opacity.setX(i, 0.49 * (1 - t) ** 2)
+        mesh.geometry.attributes.opacity.setX(i, 0.32 * (1 - t) ** 2)
       } else if (p.kind === 'yolk') {
         // Half the sphere sits below the surface, leaving a low glossy dome.
         const settle = p.landedAt === undefined ? 0 : Math.min(1, (p.age - p.landedAt) / 0.15)
@@ -465,7 +497,9 @@ export class ParticleDisplay {
       } else {
         const angle = p.spin * (1 + p.age)
         object.rotation.set(angle, angle * 1.7, angle * 0.3)
-        if (p.kind === 'glass') object.scale.set(size * 0.16, size * 0.42, size * 1.65)
+        if (p.fine && p.kind === 'glass') object.scale.set(size * 0.08, size * 0.85, size * 1.3)
+        else if (p.fine && p.kind === 'chip') object.scale.set(size * 0.28, size * 0.54, size * 1.2)
+        else if (p.kind === 'glass') object.scale.set(size * 0.16, size * 0.42, size * 1.65)
         else if (p.kind === 'splinter') object.scale.set(size * 0.13, size * 0.23, size * 2.8)
         else object.scale.set(size, size * 0.65, size * 0.8)
       }

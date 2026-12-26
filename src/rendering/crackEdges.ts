@@ -1,15 +1,16 @@
 import { Vector3 } from 'three'
 import { brickSections, concreteCores } from '../objects/brickCores'
+import type { FragmentGeometry } from '../objects/cuboidFracture'
 import { isMasonry, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { chipRims } from './catalogueModels'
 import { solids, type MasonryId } from './masonryPiece'
 import { bankBreaks } from './workpieceAssets'
 
-interface Edge { a: Vector3; b: Vector3; normal: Vector3 }
+interface Edge { a: Vector3; b: Vector3; normal: Vector3; owner: number }
 
 // A piece's cut triangles meet along internal edges twice. Only their open
 // perimeter touches the intact skin. Weld duplicated vertices at UV seams.
-function perimeter(faces: ArrayLike<number>, points: Map<number, number>, result: Map<number, Edge>, join?: number) {
+function perimeter(faces: ArrayLike<number>, points: Map<number, number>, result: Map<number, Edge>, owner: number, join?: number) {
   const open = new Map<number, Edge>()
   const index = (p: Vector3) => {
     const key = (Math.round(p.x * 32768) * 131072 + Math.round(p.y * 32768)) * 131072 + Math.round(p.z * 32768)
@@ -20,7 +21,7 @@ function perimeter(faces: ArrayLike<number>, points: Map<number, number>, result
   function edge(a: Vector3, b: Vector3, i: number, j: number, normal: Vector3) {
     if (i === j) return
     const key = Math.min(i, j) * 1048576 + Math.max(i, j)
-    if (!result.has(key) && !open.delete(key)) open.set(key, { a, b, normal })
+    if (!result.has(key) && !open.delete(key)) open.set(key, { a, b, normal, owner })
   }
   for (let i = 0; i < faces.length; i += 9) {
     const a = new Vector3().fromArray(faces, i)
@@ -41,39 +42,59 @@ function perimeter(faces: ArrayLike<number>, points: Map<number, number>, result
 // Only the first generation opens now. Secondary cuts remain inside a shard.
 // Interleave endpoints with the cut normal for view-dependent highlights.
 export const edgeStride = 9
+interface Seams { lines: number[]; owners: number[] }
+// Hand the preview to the particle system at rupture, without re-tracing it.
+const previews = new WeakMap<WorkpieceDefinition, Seams>()
+
 export function crackEdges(definition: WorkpieceDefinition) {
+  const seams = traceSeams(definition)
+  previews.set(definition, seams)
+  return seams.lines
+}
+
+export function openingSeams(definition: WorkpieceDefinition, children?: readonly FragmentGeometry[]) {
+  if (children) return traceSeams(definition, children)
+  const seams = previews.get(definition) ?? traceSeams(definition)
+  previews.delete(definition)
+  return seams
+}
+
+function traceSeams(definition: WorkpieceDefinition, children?: readonly FragmentGeometry[]): Seams {
   const base = definition.size?.definition ?? definition
   const edges = new Map<number, Edge>()
   const points = new Map<number, number>()
-  if (base.representation !== 'rigid' || !base.fracturePattern) return []
+  if (base.representation !== 'rigid' || !base.fracturePattern) return { lines: [], owners: [] }
   if (base.id === 'piggy') {
-    for (const faces of bankBreaks()) perimeter(faces, points, edges)
+    for (const { index, faces } of bankBreaks()) perimeter(faces, points, edges, index)
   } else {
-    const join = base.geometry === 'cored-brick' && base.fracturePattern.some(cell => cell.parts)
+    const join = !children && base.geometry === 'cored-brick' && base.fracturePattern.some(cell => cell.parts)
       ? brickSections(base.dimensions, base.id === 'concrete' ? concreteCores : undefined)[2].depth / 2 : undefined
-    for (const cell of base.fracturePattern) {
+    const scale = children ? definition.size?.factor ?? 1 : 1
+    for (const [owner, cell] of (children ?? base.fracturePattern).entries()) {
       if (cell.bulbBase) continue
       const { indices, vertices, exteriorIndexCount, center } = cell
-      const faces = new Float32Array((indices.length - exteriorIndexCount) * 3)
-      for (let i = exteriorIndexCount, j = 0; i < indices.length; i++) {
+      const start = children ? cell.freshCutIndex : exteriorIndexCount
+      if (start === undefined || start === indices.length) continue
+      const faces = new Float32Array((indices.length - start) * 3)
+      for (let i = start, j = 0; i < indices.length; i++) {
         const v = 3 * indices[i]
-        faces[j++] = vertices[v] + center.x
-        faces[j++] = vertices[v + 1] + center.y
-        faces[j++] = vertices[v + 2] + center.z
+        faces[j++] = (vertices[v] + center.x) / scale
+        faces[j++] = (vertices[v + 1] + center.y) / scale
+        faces[j++] = (vertices[v + 2] + center.z) / scale
       }
       const { width, depth } = base.dimensions
-      if (base.id === 'glass' || base.id === 'bulb' || (base.id === 'mug' && center.x <= depth - width / 2)) {
+      if (base.id === 'egg' || base.id === 'glass' || base.id === 'bulb' || (base.id === 'mug' && center.x / scale <= depth - width / 2)) {
         chipRims(faces, base.id, base.dimensions)
       }
-      perimeter(faces, points, edges, join)
+      perimeter(faces, points, edges, owner, join)
     }
   }
 
   const masonry = isMasonry(base) && solids[base.id as MasonryId]
   const ice = base.id === 'ice' && base.dimensions.width
-  const lines: number[] = []
+  const lines: number[] = [], owners: number[] = []
   const p = new Vector3(), last = new Vector3(), nearest = new Vector3()
-  for (const { a, b, normal } of edges.values()) {
+  for (const { a, b, normal, owner } of edges.values()) {
     // Match the sign of the shared relief field on opposite masonry faces.
     const side = Math.sign(Math.abs(normal.x) > 1e-6 ? normal.x : Math.abs(normal.y) > 1e-6 ? normal.y : normal.z)
     const steps = masonry || ice ? Math.max(1, Math.ceil(a.distanceTo(b) / 0.02)) : 1
@@ -87,7 +108,7 @@ export function crackEdges(definition: WorkpieceDefinition) {
         const { x, y, z } = p
         const { skin } = masonry
         const d = skin(x, y, z)
-        if (d > 0.004 || d < -0.005) {
+        if (d > 0.004 || (!children && d < -0.005)) {
           const h = 0.001
           nearest.set(skin(x + h, y, z) - d, skin(x, y + h, z) - d, skin(x, y, z + h) - d)
           p.addScaledVector(nearest.normalize(), -d)
@@ -95,11 +116,14 @@ export function crackEdges(definition: WorkpieceDefinition) {
       } else if (ice) {
         // The collision cube has sharp corners. Follow the rounded ice instead.
         nearest.copy(p).clampScalar(-0.414 * ice, 0.414 * ice)
-        p.sub(nearest).setLength(0.086 * ice).add(nearest)
+        if (!children || p.distanceToSquared(nearest) > (0.086 * ice) ** 2) p.sub(nearest).setLength(0.086 * ice).add(nearest)
       }
-      if (i) lines.push(last.x, last.y, last.z, p.x, p.y, p.z, normal.x, normal.y, normal.z)
+      if (i) {
+        lines.push(last.x, last.y, last.z, p.x, p.y, p.z, normal.x, normal.y, normal.z)
+        owners.push(owner)
+      }
       last.copy(p)
     }
   }
-  return lines
+  return { lines, owners }
 }

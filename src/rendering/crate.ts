@@ -39,7 +39,7 @@ const steps = (count: number, inset: number) =>
 
 // Follow the fibres from end to end. Outside faces stay planar around a
 // ragged break because the splinters only move points along the grain.
-function plankTriangles({ board, along, across }: Plank, loose: boolean, add: (points: Point[], kind: number, fresh: boolean) => void) {
+function plankGrid({ board, along, across }: Plank) {
   const [length, breadth, thickness] = crateBoards[board].size
   const broken = [along[0] > -length / 2 + 1e-6, along[1] < length / 2 - 1e-6]
   const split = [across[0] > -breadth / 2 + 1e-6, across[1] < breadth / 2 - 1e-6]
@@ -49,17 +49,18 @@ function plankTriangles({ board, along, across }: Plank, loose: boolean, add: (p
   const vs = steps(ragged ? 4 : 1, 0.1)
   const U = us.length, V = vs.length
   const middle = (along[0] + along[1]) / 2
-  const fibres = us.map(u => vs.map(v => {
-    const y = across[0] + span * u, z = (v - 0.5) * thickness
+  const fibres: number[][] = []
+  function ends(u: number, v: number) {
+    const y = across[0] + span * us[u], z = (vs[v] - 0.5) * thickness
     return [
       broken[0] ? Math.min(middle, along[0] + splinter(y, z, along[0], board)) : along[0],
       broken[1] ? Math.max(middle, along[1] + splinter(y, z, along[1], board)) : along[1],
     ]
-  }))
+  }
 
   function point(u: number, v: number, s: number, inset = 0): Point {
     let z = (vs[v] - 0.5) * thickness
-    const [from, to] = fibres[u][v]
+    const [from, to] = fibres[u * V + v] ??= ends(u, v)
     const x = from + (to - from) * s
     let y = across[0] + span * us[u]
     const side = u === 0 ? 0 : u === U - 1 ? 1 : undefined
@@ -73,15 +74,41 @@ function plankTriangles({ board, along, across }: Plank, loose: boolean, add: (p
     return [x, y - inset * (us[u] * 2 - 1), z - inset * (vs[v] * 2 - 1)]
   }
 
+  // Ease the sawn ends. Broken fibres run right up to the tear.
+  const ease = 0.045 / (along[1] - along[0])
+  const start = broken[0] ? 0 : ease, stop = broken[1] ? 1 : 1 - ease
+  return { U, V, broken, split, point, start, stop }
+}
+
+// Sample only vertices of the torn end or split side. Avoid building a
+// second plank mesh just to locate the few fibres that come loose.
+export function plankRim(plank: Plank, parent?: Plank) {
+  const { U, V, broken, split, point, start, stop } = plankGrid(plank)
+  const { along, across, out, center } = crateBoards[plank.board]
+  const rim: Vector3[] = []
+  function add([x, y, z]: Point) {
+    rim.push(new Vector3().addScaledVector(along, x).addScaledVector(across, y)
+      .addScaledVector(out, z).divideScalar(crateUnit).add(center))
+  }
+  for (const side of [0, 1]) for (const v of [0, V - 1]) {
+    if (broken[side] && plank.along[side] !== parent?.along[side]) {
+      for (let u = 0; u < U; u++) add(point(u, v, side))
+    }
+    if (split[side] && plank.across[side] !== parent?.across[side]) {
+      for (let i = 0; i <= 6; i++) add(point(side * (U - 1), v, start + (stop - start) * i / 6))
+    }
+  }
+  return rim
+}
+
+function plankTriangles(plank: Plank, loose: boolean, add: (points: Point[], kind: number, fresh: boolean) => void) {
+  const { U, V, broken, split, point, start, stop } = plankGrid(plank)
   const loop: [number, number][] = []
   for (let u = 0; u < U - 1; u++) loop.push([u, 0])
   for (let v = 0; v < V - 1; v++) loop.push([U - 1, v])
   for (let u = U - 1; u > 0; u--) loop.push([u, V - 1])
   for (let v = V - 1; v > 0; v--) loop.push([0, v])
 
-  // Ease the sawn ends. Broken fibres run right up to the tear.
-  const ease = 0.045 / (along[1] - along[0])
-  const start = broken[0] ? 0 : ease, stop = broken[1] ? 1 : 1 - ease
   loop.forEach(([u, v], j) => {
     const [nextU, nextV] = loop[(j + 1) % loop.length]
     const edge = (side: number) => side ? U - 1 : 0
@@ -98,7 +125,7 @@ function plankTriangles({ board, along, across }: Plank, loose: boolean, add: (p
   for (const end of [0, 1]) {
     const polygon = (points: Point[], kind: number) => add(end ? points : points.reverse(), kind, broken[end])
     if (broken[end]) {
-      const face = us.map((_, u) => vs.map((_, v) => point(u, v, end)))
+      const face = Array.from({ length: U }, (_, u) => Array.from({ length: V }, (_, v) => point(u, v, end)))
       for (let v = 0; v < V - 1; v++) {
         for (let u = 0; u < U - 1; u++) polygon([face[u][v], face[u + 1][v], face[u + 1][v + 1], face[u][v + 1]], surface.end)
       }

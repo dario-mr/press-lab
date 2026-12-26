@@ -5,7 +5,7 @@ import type { FragmentGeometry } from './cuboidFracture'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
 type Size = WorkpieceDefinition['dimensions']
-type Face = { points: Vector3[]; skin: boolean }
+type Face = { points: Vector3[]; skin: boolean; fresh?: boolean }
 
 export function randomSequence(seed: number) {
   return () => {
@@ -44,7 +44,7 @@ function average(points: Vector3[]) {
   return points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length)
 }
 
-function cutSolid(faces: Face[], normal: Vector3, distance: number) {
+function cutSolid(faces: Face[], normal: Vector3, distance: number, fresh = false) {
   const rim: Vector3[] = []
   const result: Face[] = []
   const { x, y, z } = normal
@@ -75,8 +75,8 @@ function cutSolid(faces: Face[], normal: Vector3, distance: number) {
     const folded = rim.some((p, i) => i > 0 && i < rim.length - 1 &&
       edge.subVectors(p, rim[0]).cross(radial.subVectors(rim[i + 1], rim[0])).dot(normal) < -1e-12)
     if (folded) {
-      rim.forEach((p, i) => result.push({ points: [center, p, rim[(i + 1) % rim.length]], skin: false }))
-    } else result.push({ points: rim, skin: false })
+      rim.forEach((p, i) => result.push({ points: [center, p, rim[(i + 1) % rim.length]], skin: false, fresh }))
+    } else result.push({ points: rim, skin: false, fresh })
   }
   return result
 }
@@ -89,7 +89,9 @@ function fragment(faces: Face[]): FragmentGeometry {
   let x = 0
   let y = 0
   let z = 0
-  for (const { points, skin } of faces) {
+  let freshCuts: number[] | undefined
+  for (const { points, skin, fresh } of faces) {
+    const indices = skin ? outer : fresh ? (freshCuts ??= []) : cuts
     const offset = vertices.length / 3
     for (const point of points) vertices.push(point.x, point.y, point.z)
     const a = points[0]
@@ -104,7 +106,6 @@ function fragment(faces: Face[]): FragmentGeometry {
       x += (a.x + b.x + c.x) * (tetra / 4)
       y += (a.y + b.y + c.y) * (tetra / 4)
       z += (a.z + b.z + c.z) * (tetra / 4)
-      const indices = skin ? outer : cuts
       indices.push(offset, offset + i, offset + i + 1)
     }
   }
@@ -114,7 +115,11 @@ function fragment(faces: Face[]): FragmentGeometry {
     vertices[i + 1] -= center.y
     vertices[i + 2] -= center.z
   }
-  return { center, volume, indices: outer.concat(cuts), exteriorIndexCount: outer.length, vertices }
+  // Group new caps last without changing the order used to integrate volume.
+  const indices = outer.concat(cuts)
+  const freshCutIndex = freshCuts && indices.length
+  if (freshCuts) indices.push(...freshCuts)
+  return { center, volume, freshCutIndex, indices, exteriorIndexCount: outer.length, vertices }
 }
 
 // Reuse the solid clipper on the original triangulation. Keep skin and
@@ -137,8 +142,8 @@ export const splitSolid: Split<FragmentGeometry> = (cell, normal, distance) => {
   for (let i = 0; i < indices.length; i += 3) {
     faces.push({ points: [points[indices[i]], points[indices[i + 1]], points[indices[i + 2]]], skin: i < cell.exteriorIndexCount })
   }
-  const a = fragment(cutSolid(faces, normal, distance))
-  const b = fragment(cutSolid(faces, normal.clone().negate(), -distance))
+  const a = fragment(cutSolid(faces, normal, distance, true))
+  const b = fragment(cutSolid(faces, normal.clone().negate(), -distance, true))
   // Skip grazing cuts and non-convex sections that cannot form a closed cap.
   if (!(Math.min(a.volume, b.volume) > Math.max(0.000002, cell.volume * 0.035)
     && Math.abs(a.volume + b.volume - cell.volume) < cell.volume * 1e-5)) return
@@ -285,7 +290,7 @@ export function cutProfilePattern(
     }
     return faces
   }
-  function wall(polygon: Vector3[]): FragmentGeometry {
+  function wall(polygon: Vector3[], split?: Vector3, offset = 0): FragmentGeometry {
     const faces = floor ? floorRing(polygon) : []
     // Tessellate in the flat pattern first. Every shard then follows the
     // shoulder, lip and curved wall, even when it spans several profile rings.
@@ -324,7 +329,9 @@ export function cutProfilePattern(
           // both sides of the seam so neighbouring volumes cancel exactly.
           const quad = [outer[j], outer[k], inner[k], inner[j]]
           if (panel[j].y > panel[k].y) quad.push(quad.shift()!)
-          faces.push({ points: quad, skin: end })
+          const fresh = split && Math.abs(split.dot(panel[j]) - offset) < 1e-8 &&
+            Math.abs(split.dot(panel[k]) - offset) < 1e-8
+          faces.push({ points: quad, skin: end, fresh })
         }
       }
     }
@@ -337,7 +344,10 @@ export function cutProfilePattern(
     const angle = random() * Math.PI
     const normal = new Vector3(Math.cos(angle), Math.sin(angle), 0)
     const distance = normal.dot(average(polygon))
-    const children = [1, -1].map(sign => build(clip(polygon, normal.clone().multiplyScalar(sign), distance * sign), depth - 1))
+    const children = [1, -1].map(sign => {
+      const part = clip(polygon, normal.clone().multiplyScalar(sign), distance * sign)
+      return build(part, depth - 1, wall(part, normal, distance))
+    })
     return { ...cell, children }
   }
   function snap(cell: FragmentGeometry, depth: number): FragmentGeometry {

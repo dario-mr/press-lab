@@ -20,6 +20,8 @@ export interface FragmentGeometry {
   readonly vertices: readonly number[]
   readonly indices: readonly number[]
   readonly exteriorIndexCount: number
+  /** Start of the newest cap in indices, after inherited fracture faces. */
+  readonly freshCutIndex?: number
 }
 
 interface Plane {
