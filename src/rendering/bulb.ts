@@ -5,11 +5,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { socketTop } from '../objects/bulb'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { dropFlatTriangles } from './flatTriangles'
 
 type Size = WorkpieceDefinition['dimensions']
 
 function turn({ width, height }: Size, rings: number[][], sides = 48) {
-  return new LatheGeometry(rings.map(([r, y]) => new Vector2(r * width, y * height)), sides)
+  // Rings that end on the axis close in a point.
+  return dropFlatTriangles(new LatheGeometry(rings.map(([r, y]) => new Vector2(r * width, y * height)), sides))
 }
 
 export function screw(size: Size) {

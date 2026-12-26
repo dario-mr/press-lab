@@ -48,7 +48,7 @@ interface Source {
   readonly capMaterial?: string
 }
 
-const sources: Readonly<Record<string, Source>> = {
+export const sources: Readonly<Record<string, Source>> = {
   ice: { url: iceUrl },
   disco: { url: discoUrl },
   dolls: { url: dollsUrl },

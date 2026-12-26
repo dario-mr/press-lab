@@ -1,6 +1,7 @@
 import { Box3, BufferGeometry, CanvasTexture, Float32BufferAttribute, SRGBColorSpace, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { cartonSize } from '../objects/catalogueSolids'
+import { dropFlatTriangles } from './flatTriangles'
 import { bindSurfaceDetail } from './workpieceModels'
 
 // Radius of a score. The studio build is scripts/preview/carton.py.
@@ -41,6 +42,8 @@ function sheet(rows: Station[][]) {
   geometry.setAttribute('position', new Float32BufferAttribute(stations.flatMap(({ at }) => at), 3))
   geometry.setAttribute('stock', new Float32BufferAttribute(stations.flatMap(({ stock }) => stock), 2))
   geometry.setIndex(index)
+  // The corners of a flap's first row coincide.
+  dropFlatTriangles(geometry)
   geometry.computeVertexNormals()
   return geometry
 }

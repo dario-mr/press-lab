@@ -1005,6 +1005,8 @@ I would use deterministic, parameterized tests before introducing an additional 
 
 ## 8.4 Add a static catalogue audit
 
+> ✅ **Done after Phase 4** as [a test](../tests/assets.test.ts), so it blocks a broken deployment. It checks for unused or oversized files, silent or missing sounds, faulty geometry in models and broken pieces, and models that don't fit their object. It found missing normals on the bulb and the cardboard box, now fixed. The Shiba's model is 14% wider than its body, which squeezes it a little on screen. That is left as a known exception.
+
 A simple validation script could verify:
 
 - Missing thumbnails.
