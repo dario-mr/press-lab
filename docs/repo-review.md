@@ -763,7 +763,7 @@ This would give the product a stronger experimental identity and make it easier 
 
 ## 5.5 Improve realism through secondary details
 
-> ✅ **Done in Phase 4** for the low-risk rows that were missing: a contact sound for objects that break, dust from the first cracks, and a hydraulic sound that follows the load. Cracking already sounded different from breaking. Creases, fragment rolling, debris on residue, machine vibration and indentation before puncture are left out.
+> ✅ **Done in Phase 4** for the low-risk rows that were missing: a contact sound for objects that break (since removed), dust from the first cracks, and a hydraulic sound that follows the load. Cracking already sounded different from breaking. Creases, fragment rolling, debris on residue, machine vibration and indentation before puncture are left out.
 
 Once physical consistency is established, I would prioritize these visual and acoustic refinements.
 

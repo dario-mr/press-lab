@@ -233,12 +233,12 @@ export class PressSimulation {
     return instance
   }
 
-  private finishEdit(instance: WorkpieceInstance) {
+  private finishEdit(instance: WorkpieceInstance, setDown = true) {
     this.configureExperiment(true)
     this.stroke.reset()
     this.stroke.settle()
     this.revision++
-    this.sounds.placed(instance)
+    this.sounds.placed(instance, setDown)
   }
 
   beginCataloguePlacement(id: WorkpieceId) {
@@ -300,10 +300,13 @@ export class PressSimulation {
     }
     const before = this.experiment && this.saveScene()
     if (instance) {
+      // Let go in the air, an object only sounds when it lands. A valid pose with something just below it is set down.
+      const below = { ...pose, position: { ...pose.position, y: pose.position.y - 0.03 } }
+      const setDown = !this.validateDraft(draft, below, factor)
       if (!this.placements.moveSource(draft, instance, pose, factor)) return
       this.trial.world.propagateModifiedBodyPositionsToColliders()
       for (const workpiece of this.workpieces.values()) workpiece.wakeUp()
-      this.finishEdit(instance)
+      this.finishEdit(instance, setDown)
     } else {
       instance = this.addWorkpiece(draft.definition, pose)
     }
@@ -627,13 +630,14 @@ export class PressSimulation {
     this.steps++
     this.contacts.update(this.trial.world, this.workpieces, this.press)
     const { singleLoad, changed } = stepCompression(this.trial, this.events, this.contacts.substeps)
-    this.debris.observe(this.workpieces.values(), this.press.command !== 'stop' || this.cycleActive)
+    const pressing = this.press.command !== 'stop' || this.cycleActive
+    this.debris.observe(this.workpieces.values(), pressing)
     this.contactLoad = singleLoad
     this.revision += changed
     // One crack a frame, or objects touched together would stall it.
     if (this.steps % 2 && [...this.workpieces.values()].some(workpiece => workpiece.crackAhead())) this.revision++
     for (const workpiece of this.workpieces.values()) workpiece.update(this.press.command !== 'stop')
-    this.sounds.observeMotion(this.workpieces.values(), fixedStep)
+    this.sounds.observeMotion(this.workpieces.values(), fixedStep, pressing)
 
     this.stroke.step(this.press)
     this.press.measureThrust()

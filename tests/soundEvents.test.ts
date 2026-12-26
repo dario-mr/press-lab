@@ -74,19 +74,13 @@ it('strains the hydraulics with the force it needs, before the press comes to a 
   expect(strains.filter(strain => strain > 0.2 && strain < 0.9).length).toBeGreaterThan(20)
 })
 
-it.each(['brick', 'mug'] as const)('touches a %s once each time the press comes down on it', id => {
+it.each(['brick', 'tile', 'glass', 'mug', 'egg', 'dolls', 'ice'] as const)('keeps the press silent on a %s until it starts to give', id => {
   simulation.spawn(id, { x: 0, z: 0 })
   run(120)
-  const touches = () => heard.filter(event => event.kind === 'touch').length
-  expect(touches()).toBe(0)
-  simulation.setMaxForce(100)
-  for (const stroke of [1, 2]) {
-    simulation.move('lower')
-    run(420)
-    expect(touches()).toBe(stroke)
-    simulation.resetPress()
-    returnRam(simulation)
-  }
+  heard.length = 0
+  simulation.move('lower')
+  for (let i = 0; i < 540 && !heard.length; i++) run(1)
+  expect(heard.map(event => event.kind)).toEqual(['crack'])
 })
 
 it('knocks concrete pieces together without the ringing brick and stone clips', () => {
@@ -223,6 +217,24 @@ it.each(['ball', 'spring'] as const)('distinguishes placing a %s from its landin
   const impacts = heard.filter(event => event.kind === 'impact')
   expect(impacts.map(event => event.material)).toEqual([material, material])
   expect(impacts[1].intensity).toBeLessThan(impacts[0].intensity)
+})
+
+it.each(['melon', 'brick'] as const)('sounds a moved %s when it is set down or lands, not when it is let go in the air', (id) => {
+  const piece = simulation.spawn(id, { x: 0, z: 0 })!
+  const aside = simulation.beginCataloguePlacement('brick')!
+  const other = simulation.applyPlacement(aside, simulation.alignDraft(aside, { ...aside.initialPose, position: { x: 3, y: 0, z: 0 } }))!
+  run(120)
+  const move = (ids: number[], x: number, y: number) => {
+    heard.length = 0
+    const draft = simulation.beginGroupMove(ids[0], ids)!
+    const { position } = draft.initialPose
+    expect(simulation.applyPlacement(draft, { ...draft.initialPose, position: { x: position.x + x, y: position.y + y, z: position.z } })).toBeDefined()
+    run(120)
+    return heard.map(event => event.kind)
+  }
+  expect(move([piece.id], 0.1, 0)).toEqual(['place'])
+  expect(move([piece.id], 0, 0.5)[0]).toBe('impact')
+  expect(move([piece.id, other.id], 0.1, 0.5)).not.toContain('place')
 })
 
 // From these heights the second bounce squashes the coil just before its landing is noticed.
