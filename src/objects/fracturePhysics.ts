@@ -6,27 +6,13 @@ import { Quaternion, Vector3 } from 'three'
 import { CollisionHull } from './CollisionHull'
 import { discoShellCollider } from './discoBall'
 import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
-import { laptopBurst } from './laptop'
+import { hingeLid, laptopBurst } from './laptop'
 import type { RigidMaterial } from './materials'
 
 export interface RigidFragment {
   readonly geometry: FragmentGeometry
   readonly body: RigidBody
   readonly collider: Collider
-}
-
-/** Both bodies retain the original coordinate axes. Their vertices already include the inclination of the open lid. */
-export function hingeLid(world: World, deck: RigidFragment, lid: RigidFragment) {
-  lid.collider.setFriction(0.06)
-  deck.collider.setFriction(0.85)
-  const pivot = new Vector3().copy(deck.geometry.center)
-  pivot.z += Math.min(...deck.geometry.vertices.filter((_, i) => i % 3 === 2))
-  const hinge = world.createImpulseJoint(JointData.revolute(
-    pivot.clone().sub(deck.geometry.center), pivot.clone().sub(lid.geometry.center), { x: 1, y: 0, z: 0 },
-  ), deck.body, lid.body, true) as RevoluteImpulseJoint
-  hinge.setContactsEnabled(false)
-  hinge.setLimits(-0.55, 0.08)
-  hinge.configureMotorVelocity(0, 3)
 }
 
 export function createFragments(

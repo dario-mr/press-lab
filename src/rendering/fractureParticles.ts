@@ -7,7 +7,7 @@ import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import type { Residue } from '../simulation/trial'
-import { floorY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
+import { floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 import { debrisSites } from './debrisSeams'
 import { surfaceNoise } from './surfaceNoise'
 
@@ -138,7 +138,7 @@ export class FractureParticles {
       p.velocity.y += (dust ? 0.38 : -9.81) * dt
       const previousY = p.position.y
       const pos = p.position.addScaledVector(p.velocity, dt)
-      const onBed = Math.abs(pos.x) < plateHalfWidth && Math.abs(pos.z) < 1 && previousY >= 0
+      const onBed = Math.abs(pos.x) < plateHalfWidth && Math.abs(pos.z) < plateHalfDepth && previousY >= 0
       const floor = onBed ? 0 : floorY
       if (onBed && pos.y > plateY - plateHalfHeight) {
         pos.y = plateY - plateHalfHeight

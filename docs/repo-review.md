@@ -77,10 +77,10 @@ There is already a compensating calculation for duplication, which reinforces th
 
 **Relevant code**
 
-- [WorkpieceInstance.ts — pose](../src/objects/WorkpieceInstance.ts#L228)
-- [WorkpieceInstance.ts — reposition](../src/objects/WorkpieceInstance.ts#L498)
-- [PressSimulation.ts — sharing](../src/simulation/PressSimulation.ts#L105)
-- [PressSimulation.ts — duplication](../src/simulation/PressSimulation.ts#L312)
+- [WorkpieceInstance.ts — pose](../src/objects/WorkpieceInstance.ts#L235)
+- [WorkpieceInstance.ts — reposition](../src/objects/WorkpieceInstance.ts#L488)
+- [PressSimulation.ts — sharing](../src/simulation/PressSimulation.ts#L91)
+- [PressSimulation.ts — duplication](../src/simulation/PressSimulation.ts#L253)
 
 **Recommendation**
 
@@ -141,7 +141,7 @@ A useful invariant for this project would be that every link successfully produc
 
 The presence of a ceramic tile anywhere in the scene changes global Rapier contact settings.
 
-[PressSimulation.ts — updateRigidContacts](../src/simulation/PressSimulation.ts#L760)
+[ContactPolicy.ts — updateRigid](../src/simulation/ContactPolicy.ts#L42)
 
 | Solver parameter | Without tile | With tile |
 |---|---:|---:|
@@ -196,8 +196,8 @@ The experimental settings are not currently exposed in the main UI, which limits
 
 **Relevant code**
 
-- [PressSimulation.ts — restore](../src/simulation/PressSimulation.ts#L81)
-- [PressSimulation.ts — solver settings](../src/simulation/PressSimulation.ts#L681)
+- [PressSimulation.ts — restore](../src/simulation/PressSimulation.ts#L66)
+- [PressSimulation.ts — solver settings](../src/simulation/PressSimulation.ts#L543)
 - [sceneState.ts](../src/simulation/sceneState.ts#L29)
 
 **Recommendation**
@@ -222,7 +222,7 @@ Changing to the point head moved the tip from a gap of 1.920 m to 1.760 m and im
 
 This creates a discontinuity in a system otherwise designed around continuous physical motion.
 
-[PressSimulation.ts — canFitHead](../src/simulation/PressSimulation.ts#L550)
+[PressSimulation.ts — canFitHead](../src/simulation/PressSimulation.ts#L417)
 
 **Recommendation**
 
@@ -312,6 +312,8 @@ Line counts alone are not a problem. The concern is how many independent reasons
 
 ## 3.2 Keep `PressSimulation` as the public interface
 
+> ✅ **Done in Phase 3.** Replay, contact policy and placement have their own classes behind the same interface. World replacement stays in `PressSimulation`, because it touches almost every part of it and `sceneState.ts` already does the saving and restoring.
+
 I would retain its existing interface and gradually extract cohesive responsibilities behind it.
 
 ```text
@@ -342,6 +344,8 @@ The existing API would remain the entry point for the UI and tests. Each extract
 I would avoid adding a framework, dependency injection library or generalized entity-component system. The existing modules and TypeScript types are sufficient.
 
 ## 3.3 Move specialized behavior closer to its object
+
+> ✅ **Done in Phase 3** for every row below. Most of it became data in the definitions and materials. The laptop, bulb, dolls and disco ball share a small [FracturePolicy](../src/objects/fracturePolicy.ts), and the apple keeps its own state. The [architecture notes](architecture.md#behaviour-of-a-single-object) list the few checks that remain elsewhere.
 
 Some examples of object-specific knowledge in generic systems include:
 
@@ -392,6 +396,8 @@ Changes to the generic simulation engine should be exceptional.
 
 ## 3.4 Establish one source of truth for physical dimensions
 
+> ✅ **Done in Phase 3.** Obstacles come from `rig.mjs`. The old boxes predated the current press model, so objects can now stand about 5 cm closer to the columns, and the beam above the flat plate no longer overlaps them.
+
 An example is the press frame.
 
 [rig.mjs](../src/simulation/rig.mjs#L13) defines its physical dimensions, while [placementDraft.ts](../src/simulation/placementDraft.ts#L102) independently defines obstacle boxes with hard-coded coordinates.
@@ -407,6 +413,8 @@ This is particularly worthwhile after the recent improvements to piston movement
 ---
 
 ## 3.5 Separate authoring, physics and visual coordinate systems
+
+> ✅ **Done in Phase 3** as documentation. The [architecture notes](architecture.md#coordinates) name each space, its conversion functions and the rules between them. Separate types were left out: the conversions already exist, and tests cover the bug that prompted this.
 
 The confirmed deformable placement bug is a symptom of a broader issue.
 
@@ -537,7 +545,7 @@ For the glass case, reading the application state was considerably more expensiv
 
 **Relevant code**
 
-- [PressSimulation.ts — snapshot](../src/simulation/PressSimulation.ts#L826)
+- [PressSimulation.ts — snapshot](../src/simulation/PressSimulation.ts#L647)
 - [placement.ts — occupiedBounds](../src/simulation/placement.ts#L33)
 
 **Recommendation**
@@ -1105,16 +1113,16 @@ I would organize the work into small, independently verifiable changes.
 | 13 | ✅ Prioritize startup and background preparation | Medium | Medium |
 | 14 | ✅ Introduce rendering quality levels | Medium | Medium |
 
-## Phase 3 — Architecture
+## ✅ Phase 3 — Architecture (done)
 
 | # | Task | Effort | Risk |
 |---|---|---|---|
-| 15 | Document architecture and coordinate systems | Small | Very low |
-| 16 | Centralize rig and placement dimensions | Medium | Low |
-| 17 | Extract replay management | Medium | Low |
-| 18 | Extract contact policy management | Medium | Low |
-| 19 | Extract placement management | Medium | Medium |
-| 20 | Consolidate specialized object behavior | Larger | Medium |
+| 15 | ✅ Document architecture and coordinate systems | Small | Very low |
+| 16 | ✅ Centralize rig and placement dimensions | Medium | Low |
+| 17 | ✅ Extract replay management | Medium | Low |
+| 18 | ✅ Extract contact policy management | Medium | Low |
+| 19 | ✅ Extract placement management | Medium | Medium |
+| 20 | ✅ Consolidate specialized object behavior | Larger | Medium |
 
 ## Phase 4 — Physics and realism
 
@@ -1151,7 +1159,7 @@ If we restrict this stabilization phase to ten actions, I would choose these, in
 7. ✅ **Establish complex-scene performance and memory benchmarks.**
 8. **Establish repeatable physical and visual calibration tests.**
 9. **Investigate object-dependent global solver settings.**
-10. **Begin extracting specialized behavior from the core simulation classes.**
+10. ✅ **Begin extracting specialized behavior from the core simulation classes.**
 
 ---
 

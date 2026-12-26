@@ -2,6 +2,7 @@ import { World, type PrismaticImpulseJoint } from '@dimforge/rapier3d-compat'
 import { stackParts } from '../objects/stackParts'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { findWorkpiece, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
+import { setCrossingRecovery } from './ContactPolicy'
 import { PressController } from './PressController'
 import { createRig } from './rig.mjs'
 
@@ -18,16 +19,6 @@ export interface Trial extends ReturnType<typeof createRig> {
   controller: PressController
   workpieces: Map<number, WorkpieceInstance>
   residue: Residue
-}
-
-export function setCrossingRecovery(world: World, enabled: boolean) {
-  const recovery = world.integrationParameters.softBodiesRecovery
-  // Plastic folds cannot spring apart like elastic cells. Keep their self
-  // contacts active on release even after the platen stops guiding recovery.
-  recovery.selfStandDown = false
-  recovery.crossingRepulsion = enabled
-  recovery.crossingRepulsionSelfGuide = enabled
-  world.integrationParameters.softBodiesRecovery = recovery
 }
 
 export function createWorkpieceRig(definition?: WorkpieceDefinition) {

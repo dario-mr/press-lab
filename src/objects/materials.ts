@@ -50,6 +50,10 @@ export interface WireMaterial {
 export interface RigidMaterial {
   readonly friction: number
   readonly restitution?: number
+  /** Calms whole bodies that would otherwise rattle against each other. */
+  readonly damping?: { readonly linear: number; readonly angular: number; readonly solverPasses: number }
+  /** For bodies too light for the ram, which would sink into each other instead of breaking. Affects the whole scene. */
+  readonly stiffContacts?: boolean
   readonly fracture?: {
     readonly forceThreshold: number
     readonly sustainedSeconds: number
@@ -63,6 +67,8 @@ export interface RigidMaterial {
     readonly secondaryForce?: number
     /** How long a loose piece must carry its breaking load before it splits again. Defaults to one tick. */
     readonly secondarySeconds?: number
+    /** Loose pieces smaller than this hold out longer, by the square root of how much smaller they are. In cubic metres. */
+    readonly toughBelow?: number
     readonly secondaryReleaseRate?: number
   }
 }
@@ -113,7 +119,9 @@ export const aluminium = shell({
 
 // Very low chip-to-chip friction lets the offset layers slip before the ram pins them.
 // The bed and floor still contribute their own higher friction.
-export const casinoClay = rigid({ friction: 0.001, restitution: 0.08 })
+export const casinoClay = rigid({
+  friction: 0.001, restitution: 0.08, damping: { linear: 0.35, angular: 1.2, solverPasses: 2 },
+})
 export const rigidTestMaterial = rigid({ friction: 0.7 })
 
 export const firedClay = rigid({
@@ -156,7 +164,8 @@ export const bottlePlastic = shell({
 export const glazedCeramic = rigid({
   friction: 0.48,
   restitution: 0.025,
-  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.08, fragmentFriction: 0.28, pieceScale: 0.985, releaseRate: 3.5, secondaryForce: 55, secondarySeconds: 0.4 }),
+  stiffContacts: true,
+  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.08, fragmentFriction: 0.28, pieceScale: 0.985, releaseRate: 3.5, secondaryForce: 55, secondarySeconds: 0.4, toughBelow: 0.004 }),
 })
 
 export const cardboard = shell({

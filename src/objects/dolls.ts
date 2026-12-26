@@ -2,6 +2,7 @@ import dolls from '../assets/models/dolls.json'
 import { CollisionHull } from './CollisionHull'
 import type { Collider } from './colliders'
 import type { FragmentGeometry } from './cuboidFracture'
+import type { FracturePolicy } from './fracturePolicy'
 
 const { shells, cells } = dolls
 export const outerPieceCount = shells[1].start
@@ -44,3 +45,12 @@ function contents(level: number): FragmentGeometry[] {
 }
 
 export const dollPattern = contents(0)
+
+export const dollFracture: FracturePolicy = {
+  splitForce({ piece: { geometry: { dollScale } }, head }, force) {
+    if (dollScale === undefined || force === undefined) return force
+    // Falling splinters and the landing impact must not open the next doll.
+    // A nested doll has less wall area carrying the same ram load.
+    return head && force * dollScale ** 2
+  },
+}

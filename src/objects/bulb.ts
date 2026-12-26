@@ -1,4 +1,5 @@
 import type { FragmentGeometry } from './cuboidFracture'
+import type { FracturePolicy } from './fracturePolicy'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
 export const socketTop = -0.26
@@ -34,4 +35,11 @@ export function bulbBase({ width, height }: Size): FragmentGeometry {
   const folded: FragmentGeometry = { ...cylinder(-0.5, -0.443, 0.26), volume, bulbBase: 'folded' }
   const bare: FragmentGeometry = { ...cap, volume, bulbBase: 'bare', children: [folded] }
   return { ...cap, volume: volume + detached.volume, bulbBase: 'stem', parts: [cap, stem], children: [bare, detached] }
+}
+
+/** The stem snaps first. The bare screw then takes far more to fold than the glass does. */
+export const bulbFracture: FracturePolicy = {
+  splitForce({ piece: { geometry: { bulbBase } } }, force) {
+    return bulbBase === 'stem' ? 28 : bulbBase === 'bare' ? 215 : force
+  },
 }

@@ -1,5 +1,8 @@
 import { fixedStep } from './rig.mjs'
 
+export const simulationSpeeds = [0.25, 0.5, 1] as const
+export type SimulationSpeed = typeof simulationSpeeds[number]
+
 const solverFrameBudgetMs = 12
 
 export class SimulationClock {

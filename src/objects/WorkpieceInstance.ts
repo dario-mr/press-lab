@@ -1,12 +1,13 @@
-import { holdsStalk, pushStalk, type StalkDirection } from './appleStalk'
+import { Apple, deepestContact } from './apple'
 import { foldDamage } from './foldDamage'
 import type { Collider, World } from '@dimforge/rapier3d-compat'
 import { Box3, Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
-import { createFragments, hingeLid, type RigidFragment } from './fracturePhysics'
+import { createFragments, type RigidFragment } from './fracturePhysics'
 import { meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
+import type { PressHead } from '../simulation/pressHeads'
 
 export interface DeformableSurface {
   readonly id: number
@@ -86,8 +87,6 @@ export class WorkpieceInstance {
   private rigidFragments?: readonly RigidFragment[]
   private secondsAboveThreshold = 0
   private crackExtent = 0
-  /** Ticks since the apple broke. */
-  private brokenFor = 0
   private shellBuckled = false
   private placedOrientation?: WorkpiecePose['orientation']
 
@@ -100,7 +99,9 @@ export class WorkpieceInstance {
     // Manual edits move the replacement point without changing the solver's rest frame.
     // Like the spawn pose, it is an authored pose, never the live one.
     private placement = spawnPose,
-  ) {}
+  ) {
+    if (currentDefinition.id === 'apple') this.apple = new Apple()
+  }
 
   static spawn(world: World, definition: WorkpieceDefinition, pose = definition.defaultPose) {
     const placement = copyPose(pose)
@@ -134,7 +135,7 @@ export class WorkpieceInstance {
       handles: this.handles, rest: this.surface?.restPositions,
       spawnPose: copyPose(this.spawnPose), placement: copyPose(this.placement),
       impact: this.impact, buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
-      yolk: this.yolk && { ...this.yolk }, stalk: this.stalk, brokenFor: this.brokenFor,
+      yolk: this.yolk && { ...this.yolk }, stalk: this.apple?.stalk, brokenFor: this.apple?.brokenFor ?? 0,
       fragments: this.rigidFragments?.map(shard => ({
         body: shard.body.handle, collider: shard.collider.handle, index: cells!.indexOf(shard.geometry),
         loadedFor: this.shardSeconds.get(shard) || undefined,
@@ -151,8 +152,10 @@ export class WorkpieceInstance {
     instance.crackExtent = state.cracking
     instance.secondsAboveThreshold = state.loadedFor
     instance.yolk = state.yolk
-    instance.stalk = state.stalk
-    instance.brokenFor = state.brokenFor
+    if (instance.apple) {
+      instance.apple.stalk = state.stalk
+      instance.apple.brokenFor = state.brokenFor
+    }
     instance.impact = state.impact
     if (state.fragments) {
       if (!state.impact) throw new Error('Missing fracture contact')
@@ -183,8 +186,8 @@ export class WorkpieceInstance {
   restoredFragments?: readonly RigidFragment[]
   // Where a broken egg's yolk settled, so it survives undo and saved scenes.
   yolk?: { x: number; y: number; z: number; flattening: number }
-  /** Where the apple's stalk points once something has bent it. */
-  stalk?: StalkDirection
+  /** The stalk and the squeezed flesh of an apple. */
+  readonly apple?: Apple
 
   get lastPlacement() { return this.placement }
   get damaged() {
@@ -201,6 +204,9 @@ export class WorkpieceInstance {
     return yields && !this.fragments ? this.impact : undefined
   }
   get cracking() { return this.crackExtent }
+  get fracturePolicy() {
+    return this.definition.representation === 'rigid' ? this.definition.fracturePolicy : undefined
+  }
   get fragments() { return this.rigidFragments }
 
   get awake() {
@@ -348,7 +354,7 @@ export class WorkpieceInstance {
     return { maxPlasticStrain, totalPlasticStrain, fractured: false }
   }
 
-  updateBuckling() {
+  private updateBuckling() {
     const { definition, binding } = this
     if (this.shellBuckled || definition.representation !== 'thin-shell' || binding?.kind !== 'deformable') return
     const buckling = definition.material.buckling
@@ -371,46 +377,24 @@ export class WorkpieceInstance {
     }
   }
 
-  splitShard(shard: RigidFragment, force: number, directPunch = false, seconds = Infinity) {
-    const { fractureDefinition: definition, rigidFragments } = this
-    const { children } = shard.geometry
-    if (!rigidFragments?.includes(shard) || !children || definition.representation !== 'rigid') return false
+  /** Load a loose piece, under this head if one touches it. It splits once it has carried enough for long enough. */
+  splitShard(shard: RigidFragment, force: number, head?: PressHead, seconds = Infinity) {
+    const { fractureDefinition: definition, rigidFragments: pieces, fracturePolicy: policy } = this
+    const { children, volume } = shard.geometry
+    if (!pieces?.includes(shard) || !children || definition.representation !== 'rigid') return false
     const scale = definition.size?.factor ?? 1
-    let threshold = definition.material.fracture?.secondaryForce
-    // A nested doll has less wall area carrying the same ram load.
-    if (threshold && shard.geometry.dollScale !== undefined) {
-      threshold *= shard.geometry.dollScale ** 2
-    }
-    if (shard.geometry.bulbBase === 'stem') threshold = 28
-    if (shard.geometry.bulbBase === 'bare') threshold = 215
-    if (definition.geometry === 'laptop') {
-      const [deck, lid] = definition.fracturePattern!
-      if (shard.geometry === deck) {
-        if (!directPunch && rigidFragments.some(({ geometry }) => geometry === lid || geometry === lid.children![0])) return false
-        threshold = directPunch ? 600 : 200
-      } else if (shard.geometry.laptop === 'screen') {
-        // The hinge takes up travel unless a punch has already broken the deck. Its glass
-        // cracks on the way, and the shell tears at the end stop.
-        const base = rigidFragments.find(part => part.geometry === deck)
-        const travel = shard.geometry === lid ? 0.24 : 0.51
-        if (base && new Quaternion().copy(base.body.rotation()).angleTo(new Quaternion().copy(shard.body.rotation())) < travel) return false
-        threshold = 210
-      } else if (!directPunch) return false // A plate flattens the torn case. Only a narrow tool tears it further.
-    }
-    // Small ceramic shards hold out longer.
-    if (threshold && definition.id === 'tile') threshold *= Math.sqrt(Math.max(1, 0.004 * scale ** 3 / shard.geometry.volume))
+    const { secondaryForce, secondarySeconds = 0, toughBelow } = definition.material.fracture!
+    const broken = { piece: shard, pieces, pattern: definition.fracturePattern! }
+    let threshold = policy?.splitForce ? policy.splitForce({ ...broken, head }, secondaryForce) : secondaryForce
+    if (threshold && toughBelow) threshold *= Math.sqrt(Math.max(1, toughBelow * scale ** 3 / volume))
     const loaded = threshold && force >= threshold * scale ** 2 ? (this.shardSeconds.get(shard) ?? 0) + seconds : 0
     this.shardSeconds.set(shard, loaded)
-    if (!loaded || loaded < (definition.material.fracture?.secondarySeconds ?? 0)) return false
+    if (!loaded || loaded < secondarySeconds) return false
     const parts = createFragments(this.world, shard.body, children, definition.material, shard.geometry)
     this.world.removeRigidBody(shard.body)
-    this.rigidFragments = rigidFragments.flatMap(item => item === shard ? parts : [item])
-    if (definition.geometry === 'laptop') {
-      const [deck, lid] = definition.fracturePattern!.map(cell => rigidFragments.find(part => part.geometry === cell))
-      // Tearing the board out from under the display cracks it and cuts its power.
-      if (shard === deck && lid) this.splitShard(lid, Infinity)
-      else if (shard === lid && deck) hingeLid(this.world, deck, parts[0])
-    }
+    this.rigidFragments = pieces.flatMap(item => item === shard ? parts : [item])
+    const next = policy?.afterSplit?.(this.world, broken, parts)
+    if (next) this.splitShard(next, Infinity)
     return true
   }
 
@@ -442,7 +426,7 @@ export class WorkpieceInstance {
       this.impact = touch()
       this.cutDefinition = undefined
     }
-    if (definition.id === 'apple' && this.impact && contact) this.followHead(contact())
+    if (this.apple && this.impact && contact) this.impact = deepestContact(this.impact, contact())
     if (progress < 1 && (!fracture.compressionBeforeSplit || this.crackExtent <= previous)) return
 
     const impact = (ahead || brittle) && this.impact ? this.impact : touch()
@@ -472,27 +456,11 @@ export class WorkpieceInstance {
     return true
   }
 
-  // The apple is so light that the head sinks in further than its collider gives. Remember how far.
-  private followHead(contact: ToolContact | undefined) {
-    const { impact } = this
-    if (!contact?.tip || !impact) return
-    const axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion().fromArray(impact.rotation))
-    const depth = (at: ToolContact) => axis.dot(new Vector3().fromArray(at.tip ?? at.point))
-    if (!impact.tip || depth(contact) < depth(impact)) this.impact = { ...impact, tip: contact.tip }
-  }
-
-  /** How much of its squeeze the broken apple still holds. Its pieces spring back within moments. */
-  get squeezed() { return this.rigidFragments ? Math.max(0, 1 - this.brokenFor / 18) ** 2 : 1 }
-
-  /** Bends the apple's stalk out of the way of the press and of other objects, and lets its pieces spring back. */
-  updateApple() {
-    const { definition, rigidFragments: pieces } = this
-    if (definition.id !== 'apple' || this.state === 'spawned') return
-    if (pieces) this.brokenFor++
-    const size = definition.dimensions
-    const piece = pieces?.find(({ geometry }) => holdsStalk(geometry, size))
-    const body = pieces ? piece?.body : this.binding?.kind === 'rigid' ? this.binding.body : undefined
-    if (body) this.stalk = pushStalk(this.world, body, pieces, piece?.geometry, size, this.stalk)
+  /** Keeps up with what the last tick did to the object. */
+  update(pressing: boolean) {
+    this.updateBuckling()
+    if (!this.apple || this.state === 'spawned' || !pressing && !this.awake) return
+    this.apple.update(this.world, this.definition.dimensions, this.binding?.kind === 'rigid' ? this.binding.body : undefined, this.rigidFragments)
   }
 
   activate() {
@@ -573,7 +541,7 @@ export class WorkpieceInstance {
       const indices = physics.body.meshIndices(physics.mesh)
       const skin = 3 * (indices.reduce((last, index) => Math.max(last, index), 0) + 1)
       surface = { id: this.id, positions, restPositions, indices, skin, revision: 0, minY: 0, maxY: 0 }
-      if (this.definition.id === 'can' || this.definition.id === 'carton') {
+      if (this.definition.representation === 'thin-shell' && this.definition.showsFolds) {
         surface.folds = foldDamage(restPositions, surface.indices)
       }
     }

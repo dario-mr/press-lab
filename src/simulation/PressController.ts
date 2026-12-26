@@ -20,6 +20,9 @@ const hold = { stiffness: 300_000, damping: 3000 }
 /** Taller than any coil that fits under the open press. */
 const ramReach = 1.6
 
+/** Keeps a tool from grinding on what lies right under it, such as a fixture's fixed body at the bottom stop. */
+export const toolClearance = 0.005
+
 export const openGap = openPlateY - plateHalfHeight
 export const closedGap = closedPlateY - plateHalfHeight
 
@@ -142,8 +145,7 @@ export class PressController {
 
   setTravelLimits(minGap: number, maxGap: number) {
     this.requestedMinGap = minGap
-    // A small margin keeps the tool from grinding on the fixture's fixed body at the bottom stop.
-    if (this.fixture !== 'none') minGap = Math.max(minGap, this.fixtureFloor + 0.005)
+    if (this.fixture !== 'none') minGap = Math.max(minGap, this.fixtureFloor + toolClearance)
     this.lowerGap = minGap
     this.upperGap = maxGap
     this.rig.joint.setLimits(minGap - openGap, maxGap - openGap)

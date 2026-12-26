@@ -189,10 +189,11 @@ export function createWorkpiecePhysics(world: World, definition: WorkpieceDefini
         body.setAngularDamping(definition.material.fracture.largePieceDamping)
         body.setAdditionalSolverIterations(4)
       }
-      if (definition.id === 'chips') {
-        body.setAdditionalSolverIterations(2)
-        body.setAngularDamping(1.2)
-        body.setLinearDamping(0.35)
+      const { damping } = definition.material
+      if (damping) {
+        body.setAdditionalSolverIterations(damping.solverPasses)
+        body.setAngularDamping(damping.angular)
+        body.setLinearDamping(damping.linear)
       }
       return { kind: 'rigid', body, collider }
     } catch (error) {

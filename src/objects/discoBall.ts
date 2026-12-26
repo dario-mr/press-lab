@@ -4,6 +4,7 @@ import disco from '../assets/models/disco.json'
 import { CollisionHull } from './CollisionHull'
 import type { Collider } from './colliders'
 import type { FragmentGeometry } from './cuboidFracture'
+import type { FracturePolicy } from './fracturePolicy'
 
 const [width, height, depth] = disco.size
 export const discoSize = Object.freeze({ width, height, depth })
@@ -71,4 +72,17 @@ export const discoCollider: Collider = size => {
   const scale = size.width / width
   const hull = new CollisionHull(Float32Array.from(intact, value => value * scale))
   return supportedShell([hull], [new Vector3()], new Vector3(), scale)
+}
+
+export const discoFracture: FracturePolicy = {
+  // A narrow punch fits inside the exposed rim. Let the weakened band
+  // buckle when the descending tip passes its midpoint, without adding a
+  // solid collision surface that would trap the loose glass above it.
+  collapsesAround({ geometry, body }, tip) {
+    if (geometry.disco !== 'shell' || !geometry.parts) return false
+    const local = tip.clone().sub(body.translation()).applyQuaternion(new Quaternion().copy(body.rotation()).invert())
+      .add(geometry.center)
+    const rim = geometry.parts[0].center
+    return local.y <= rim.y && Math.hypot(local.x, local.z) < Math.hypot(rim.x, rim.z)
+  },
 }

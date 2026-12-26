@@ -74,10 +74,10 @@ it('tears the case into smaller pieces only under a narrow tool', () => {
   laptop.observeCompression(1e5, 1)
   const [deck] = laptop.fragments!
   expect(laptop.splitShard(deck, 1e5)).toBe(false)
-  expect(laptop.splitShard(deck, 1e5, true)).toBe(true)
+  expect(laptop.splitShard(deck, 1e5, 'point')).toBe(true)
   // Losing the board cracks the display with it.
   expect(laptop.fragments!.filter(f => f.geometry.laptop === 'screen').length).toBeGreaterThan(1)
   const section = laptop.fragments!.find(f => f.geometry.laptop === 'case')!
   expect(laptop.splitShard(section, 1e5)).toBe(false)
-  expect(laptop.splitShard(section, 1e5, true)).toBe(true)
+  expect(laptop.splitShard(section, 1e5, 'point')).toBe(true)
 })

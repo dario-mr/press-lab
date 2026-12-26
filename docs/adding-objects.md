@@ -40,6 +40,7 @@ The hall around it comes from the [workshop generator](../scripts/preview/worksh
 
 - Export a lightweight GLB to `src/assets/models/`. Use Y up, long side along X, metallic-roughness materials and baked artwork without studio lighting. Register it in [workpieceAssets.ts](../src/rendering/workpieceAssets.ts). This loader merges meshes, so preserve part boundaries or load a reusable part separately.
 - Define dimensions, mass, pose, material, appearance and catalogue label in [workpieceDefinitions.ts](../src/objects/workpieceDefinitions.ts). Choose rigid bodies for loose parts, thin shells for folding, volumetric bodies for compression, or a wire for a coil. Check [colliders.ts](../src/objects/colliders.ts) and [workpiecePhysics.ts](../src/objects/workpiecePhysics.ts). For brittle objects, also design the fracture pattern and newly exposed surfaces.
+- Keep what makes the object special out of the shared simulation code. Try numbers in its material or definition first, then a [FracturePolicy](../src/objects/fracturePolicy.ts) in its own module. The [architecture notes](architecture.md#behaviour-of-a-single-object) explain the choice, and the [coordinate spaces](architecture.md#coordinates) that are easy to mix up.
 - For a stack, reuse [stackParts.ts](../src/objects/stackParts.ts) so the thumbnail, placement ghost and physical layout agree. Create one body per loose piece. Keep the drop as one undoable edit. Restore individual pieces without expanding them again.
 - Run `pnpm bake` and inspect the thumbnail. Check the diff for incidental changes to other thumbnails. Compare the model in the workshop at normal zoom and close up. Check contact alignment, shadows, texture stretching and the underside.
 
@@ -52,6 +53,7 @@ The hall around it comes from the [workshop generator](../scripts/preview/worksh
 | Light objects sink into each other or the bed under load | Contacts give in proportion to an object's weight. Raise the mass or break the object sooner. |
 | A flat-footed object rocks or creeps | Give it one level support face before raising the damping, as the [piggy bank](../src/objects/piggyBank.ts) does. Keep the fragment hulls independent. |
 | Broken pieces look smaller than the whole | Draw them at full size and shrink only their colliders with `pieceScale`. |
+| The display never stops after a crush, though the pile looks still | Contact jitter keeps the bodies awake. Say what counts as rest with `settling` in the definition. |
 | The frame that breaks an object freezes | Fix the crack when the load sets in and cut the pieces in [workers](../src/rendering/pieceWorker.ts), or cut them in Blender. |
 | The first crush after loading stutters | A shader compiled during play. Add the material to the [warm-up](../src/rendering/warmUp.ts). |
 

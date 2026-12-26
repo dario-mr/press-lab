@@ -1,5 +1,6 @@
-import { Quaternion, Vector3 } from 'three'
 import type { RigidBody, World } from '@dimforge/rapier3d-compat'
+import { Quaternion, Vector3 } from 'three'
+import type { ToolContact } from './contactFracture'
 import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
 import { cutPlanes } from './curvedFracture'
 import type { RigidFragment } from './fracturePhysics'
@@ -34,7 +35,7 @@ export function stalkBender(size: Size, direction: StalkDirection) {
 const holders = new WeakMap<FragmentGeometry, boolean>()
 
 /** Whether a piece of the broken fruit carries the stalk. */
-export function holdsStalk(cell: FragmentGeometry, size: Size) {
+function holdsStalk(cell: FragmentGeometry, size: Size) {
   let holds = holders.get(cell)
   if (holds === undefined) {
     const root = stalkRoot(size)
@@ -48,7 +49,7 @@ const thickness = 0.011
 const flattest = 0.3
 
 /** Pushes the stalk out of whatever has moved into it. It stays where it was pushed. */
-export function pushStalk(
+function pushStalk(
   world: World, body: RigidBody, pieces: readonly RigidFragment[] | undefined, cell: FragmentGeometry | undefined,
   size: Size, direction: StalkDirection | undefined,
 ): StalkDirection | undefined {
@@ -92,4 +93,31 @@ export function pushStalk(
   }
   if (!moved || direction && aim.distanceTo(new Vector3().fromArray(direction)) < 1e-4) return direction
   return aim.toArray()
+}
+
+/** What an apple goes through besides its fracture. */
+export class Apple {
+  /** Where the stalk points once something has bent it. */
+  stalk?: StalkDirection
+  /** Ticks since the apple broke. */
+  brokenFor = 0
+
+  /** How much of its squeeze the apple still holds. Its pieces spring back within moments. */
+  get squeezed() { return Math.max(0, 1 - this.brokenFor / 18) ** 2 }
+
+  /** Bends the stalk out of the way of the press and of other objects, and lets the pieces spring back. */
+  update(world: World, size: Size, whole: RigidBody | undefined, pieces: readonly RigidFragment[] | undefined) {
+    if (pieces) this.brokenFor++
+    const piece = pieces?.find(({ geometry }) => holdsStalk(geometry, size))
+    const body = pieces ? piece?.body : whole
+    if (body) this.stalk = pushStalk(world, body, pieces, piece?.geometry, size, this.stalk)
+  }
+}
+
+/** The apple is so light that the head sinks in further than its collider gives. Remember how far. */
+export function deepestContact(impact: ToolContact, contact: ToolContact | undefined): ToolContact {
+  if (!contact?.tip) return impact
+  const axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion().fromArray(impact.rotation))
+  const depth = (at: ToolContact) => axis.dot(new Vector3().fromArray(at.tip ?? at.point))
+  return !impact.tip || depth(contact) < depth(impact) ? { ...impact, tip: contact.tip } : impact
 }

@@ -1,0 +1,103 @@
+# Architecture
+
+Press Lab is one simulation object that owns the physics, and a React scene that draws it. The UI and the tests use the same entry point, [PressSimulation](../src/simulation/PressSimulation.ts).
+
+## Folders
+
+| Folder | Owns | May import |
+|---|---|---|
+| `objects` | What each object is: definition, material, shape, how it breaks, its live instance | Types and measurements of the press heads |
+| `simulation` | The press, the world, placement, history, replay, sound triggers. No React or drawing | `objects` |
+| `rendering` | Models, materials, cracks, debris and particles. Reads the simulation, never changes its physics | `objects`, `simulation` |
+| `audio` | Recorded sounds for the simulation's sound events | Types from `objects` and `simulation` |
+| `scene` | The React Three Fiber scene, the camera, dragging and the gizmo | Everything above |
+| `ui` | Panels and controls | Everything above |
+
+The one effect of drawing on the simulation is `residue`: the particles add the stains and dust that stay on the bench, so that scenes save them.
+
+## Inside the simulation
+
+`PressSimulation` decides when something may happen, records it for undo and passes the work on.
+
+| Module | Owns |
+|---|---|
+| [trial.ts](../src/simulation/trial.ts) | A Rapier world with its press and objects. Reset, undo and loading build a new one before they dispose the old one |
+| [PressController](../src/simulation/PressController.ts) | The ram, its limits, the fitted head and fixture |
+| [PressCycle](../src/simulation/PressCycle.ts) | The phases of a stroke |
+| [SimulationClock](../src/simulation/SimulationClock.ts) | Turning frame time into fixed ticks |
+| [ContactPolicy](../src/simulation/ContactPolicy.ts) | Every solver setting that changes after a world is built |
+| [compression.ts](../src/simulation/compression.ts) | One tick: solve, read the loads, break what gave way |
+| [PlacementController](../src/simulation/PlacementController.ts) | The open draft, and finding and checking where objects can go |
+| [ReplayController](../src/simulation/ReplayController.ts) | Recording a crush and playing it back |
+| [sceneState.ts](../src/simulation/sceneState.ts) | Saving and restoring a world, and undo history |
+| [DebrisMonitor](../src/simulation/DebrisMonitor.ts) | Whether anything still moves, so the display can stop |
+
+Rapier applies solver settings to the whole world, so an object that needs its own also changes the objects beside it. `ContactPolicy` keeps those cases in one place.
+
+## A frame
+
+1. The scene calls `simulation.advance(delta)`.
+2. The clock runs as many 1/120 s ticks as are due. It drops ticks that would take too long, so a heavy scene slows down instead of freezing.
+3. The scene updates particles and sound, then draws. When nothing moves, it stops asking for frames.
+
+Each tick:
+
+1. Send any replay input that is due.
+2. `ContactPolicy` adapts the solver to the objects.
+3. `stepCompression` steps the world, then breaks whatever carried too much. Bodies are only replaced after the solve.
+4. `DebrisMonitor` checks for motion.
+5. Each object updates what the solver doesn't know, such as buckling or an apple's stalk.
+6. Sounds are collected, and the press advances its stroke.
+
+The same start and inputs give the same result, which replay depends on. Keep the order in which bodies and colliders are created, and use no clock or unseeded random numbers in `objects` or `simulation` where they affect physics.
+
+## Coordinates
+
+Lengths are in metres, Y is up and X runs along the bed. The top of the bed is at y = 0 and the workshop floor at −0.65. The `gap` is the height of the lowest point of the fitted tool. The body of the plate is centred `plateHalfHeight` above that.
+
+Most of these spaces share the same types, so the compiler can't tell them apart. Convert with the functions below.
+
+| Space | Origin | Where it appears |
+|---|---|---|
+| World | Middle of the bed's top | Bodies, `surface.positions`, bounds |
+| Authored | The origin the object's geometry was made around: the centre of a rigid object, usually the foot of a shell | `definition.geometry()`, `defaultPose`, `lastPlacement`, `authoredPose` |
+| Live | The authored origin of a rigid object, or the centre of mass of a soft one | `workpiece.pose` |
+| Rest | Authored, before anything bent it | `surface.restPositions` |
+| Draft | The draft's `initialPose`. For a resize, the middle of the fresh shape | `draft.positions` |
+| Fragment | The piece's own `center`, which is measured from the whole object's origin | `FragmentGeometry.vertices` |
+| Tool contact | The object's origin, at its normal size | `ToolContact`, and the cuts made from it |
+
+| To go from | To | Use |
+|---|---|---|
+| A live object | The pose that makes a fresh copy there | `workpiece.authoredPose` |
+| A pose picked by the user | A moved object | `workpiece.reposition(pose)`, with a **live** pose |
+| A draft and a pose | World bounds | `placedBounds(draft, pose, factor)` |
+| The anchor of a group | Another member's pose | `translatedPose(anchor, pose, other)` |
+| An object | World bounds, with its contact skin | `boundsFor(workpiece)` |
+| A world contact | The unscaled object | `toolContact` in `compression.ts` |
+| A normal size | Another size | `scaledWorkpiece(definition, factor)`, `scaleFragment(cell, factor)` |
+| A resize pivot | The authored origin | `PlacementController.moveSource` |
+
+Rules that keep them apart:
+
+- Creating an object takes an authored pose. Moving one takes a live pose. They are equal for rigid objects only.
+- Only authored poses are shared or used to put back a damaged object. `lastPlacement` is always authored.
+- `scaledWorkpiece` always starts from the normal size, so scales don't multiply.
+- `ToolContact` stays at the normal size, so a saved crack still fits after a resize.
+- `restPositions` keep their order and values through a crush. Textures and folds depend on them.
+
+## Dimensions
+
+[rig.mjs](../src/simulation/rig.mjs) holds the size of the bed, plate, frame and floor. Colliders and placement obstacles both come from it. Head shapes are in [pressHeads.ts](../src/simulation/pressHeads.ts) and fixtures in [bedFixtures.ts](../src/simulation/bedFixtures.ts). The Blender model has to match all three.
+
+Where something should keep more distance than its shape needs, give the margin a name beside its use, like `ramClearance` or `toolClearance`.
+
+## Behaviour of a single object
+
+Take the first of these that is enough:
+
+1. **Numbers in its material or definition.** `fracture`, `damping`, `stiffContacts`, `press`, `settling` and `showsFolds` cover most objects. The simulation reads the field and never asks which object it is.
+2. **A [FracturePolicy](../src/objects/fracturePolicy.ts)** in the object's own module, when its pieces break again in a way numbers can't say. The laptop, bulb, dolls and disco ball have one.
+3. **State of its own**, like [Apple](../src/objects/apple.ts), when something lasts between ticks. Add it to `saveState` and `fromState`, or undo will lose it.
+
+A few checks on a named object remain in shared code: the cuts in `contactFracture.ts`, how pieces fly apart in `fracturePhysics.ts`, sound triggers in `soundEvents.ts`, and size corrections in `scaledWorkpiece`. Each has one or two users. Move one out when a further object needs it.

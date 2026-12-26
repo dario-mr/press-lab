@@ -1,5 +1,5 @@
 import { BatchedMesh, BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Object3D, Quaternion, Sphere, type MeshStandardMaterial } from 'three'
-import type { StalkDirection } from '../objects/appleStalk'
+import type { StalkDirection } from '../objects/apple'
 import { contactFracture } from '../objects/contactFracture'
 import { flatten, fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'

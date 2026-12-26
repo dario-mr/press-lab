@@ -7,11 +7,13 @@ import {
   type Collider,
 } from './colliders'
 import { crateCollider, crateSize } from './crate'
-import { discoCollider, discoSize } from './discoBall'
+import { bulbFracture } from './bulb'
+import { discoCollider, discoFracture, discoSize } from './discoBall'
 import { magnetSize } from './magneticBalls'
-import { dollCollider, dollSize } from './dolls'
+import { dollCollider, dollFracture, dollSize } from './dolls'
+import type { FracturePolicy } from './fracturePolicy'
 import { geodeCollider, geodeSize } from './geode'
-import { laptopCollider, laptopSize } from './laptop'
+import { laptopCollider, laptopFlatGap, laptopFracture, laptopSize } from './laptop'
 import { bankCollider, bankSize } from './piggyBank'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
@@ -32,6 +34,16 @@ export interface WorkpieceAppearance {
   readonly fractureColor?: string
 }
 
+export interface Settling {
+  /** Judge the whole object as well as its loose pieces. */
+  readonly whole?: 'always' | 'once damaged'
+  /** How far a loose piece may move, in metres, and turn, in radians. */
+  readonly travel?: number
+  readonly turn?: number
+  /** Slow creep also counts as rest: measure each sample from the one before, not from where the piece came to rest. */
+  readonly creeps?: boolean
+}
+
 interface DefinitionMetadata {
   readonly id: WorkpieceId
   readonly size?: { readonly definition: WorkpieceDefinition; readonly factor: number }
@@ -48,8 +60,16 @@ interface DefinitionMetadata {
   readonly press?: {
     readonly cycle?: { readonly label: string }
     readonly minGap?: number
+    /** Where the flat head stops instead. */
+    readonly flatMinGap?: number
+    /** These heads reach a low surface inside the object's bounds, so its height doesn't limit how far they go. */
+    readonly hollowFor?: 'any head' | 'narrow heads'
     readonly measureContactLoad?: boolean
   }
+  /** The size it has when dragged from the catalogue. Most objects start at `defaultCatalogueScale`. */
+  readonly catalogueScale?: number
+  /** For objects that contact jitter keeps awake: what counts as rest, so the display can stop. */
+  readonly settling?: Settling
 }
 
 export type WorkpieceDefinition = DefinitionMetadata & (
@@ -68,6 +88,8 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly material: ShellMaterial
     readonly selfContacts: boolean
     readonly crossingRecovery?: boolean
+    /** Keep a record of how sharply each edge has folded, for finishes that show creases. */
+    readonly showsFolds?: boolean
   }
   | {
     readonly representation: 'wire'
@@ -81,6 +103,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
+    readonly fracturePolicy?: FracturePolicy
   }
 )
 
@@ -127,6 +150,8 @@ const definitions = Object.freeze({
     ...aluminium,
     selfContacts: true,
     crossingRecovery: true,
+    showsFolds: true,
+    catalogueScale: 0.65,
   }),
   ball: Object.freeze({
     id: 'ball',
@@ -170,6 +195,8 @@ const definitions = Object.freeze({
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run spring test' }) }),
     geometry: springCoil,
     ...springSteel,
+    // A caught coil can stay awake.
+    settling: Object.freeze({ whole: 'always' }),
   }),
   bottle: Object.freeze({
     id: 'bottle',
@@ -185,6 +212,8 @@ const definitions = Object.freeze({
     ...bottlePlastic,
     selfContacts: true,
     crossingRecovery: true,
+    // Self-contact can keep a folded wall awake.
+    settling: Object.freeze({ whole: 'once damaged' }),
   }),
   tile: Object.freeze({
     id: 'tile',
@@ -231,7 +260,7 @@ const definitions = Object.freeze({
     defaultPose: upright(cardboard.material.particleRadius + 0.008),
     ...cardboard,
     geometry: cartonSurface,
-    selfContacts: true, crossingRecovery: true,
+    selfContacts: true, crossingRecovery: true, showsFolds: true,
     press: { minGap: 0.14, cycle: { label: 'Run carton test' } },
   }),
   melon: Object.freeze({
@@ -268,6 +297,7 @@ const definitions = Object.freeze({
     ...lampGlass,
     geometry: 'bulb',
     collider: profileCollider('bulb'),
+    fracturePolicy: bulbFracture,
     press: { minGap: 0.025, cycle: { label: 'Run bulb test' } },
   }),
   mug: Object.freeze({
@@ -279,7 +309,7 @@ const definitions = Object.freeze({
     ...stoneware,
     geometry: 'mug',
     collider: mugCollider,
-    press: { minGap: 0.025, cycle: { label: 'Run mug test' } },
+    press: Object.freeze({ minGap: 0.025, hollowFor: 'narrow heads', cycle: { label: 'Run mug test' } }),
   }),
   apple: Object.freeze({
     id: 'apple', name: 'Apple', catalogueName: 'Apple',
@@ -301,7 +331,9 @@ const definitions = Object.freeze({
     ...electronics,
     geometry: 'laptop',
     collider: laptopCollider,
-    press: { minGap: 0.025, cycle: { label: 'Run laptop test' } },
+    fracturePolicy: laptopFracture,
+    // The display gives way to the low deck under any head.
+    press: Object.freeze({ minGap: 0.025, flatMinGap: laptopFlatGap, hollowFor: 'any head', cycle: { label: 'Run laptop test' } }),
   }),
   concrete: Object.freeze({
     id: 'concrete', name: 'Concrete block', catalogueName: 'Block',
@@ -331,6 +363,8 @@ const definitions = Object.freeze({
     defaultPose: upright(chipSize.height / 2),
     appearance: { color: '#bf132b', metalness: 0, roughness: 0.45 },
     geometry: 'chip', collider: chipCollider,
+    // A loose chip pinned under the platen can jitter just like a shard.
+    settling: Object.freeze({ whole: 'always' }),
     ...casinoClay,
   }),
   piggy: Object.freeze({
@@ -359,7 +393,7 @@ const definitions = Object.freeze({
     category: 'wood', dimensions: dollSize, mass: 2.8,
     appearance: { color: '#bd2031', fractureColor: '#e1b481', metalness: 0, roughness: 0.34 },
     defaultPose: upright(dollSize.height / 2),
-    geometry: 'dolls', collider: dollCollider,
+    geometry: 'dolls', collider: dollCollider, fracturePolicy: dollFracture,
     press: { minGap: 0.025, cycle: { label: 'Crush the nesting dolls' } },
     ...linden,
   }),
@@ -370,6 +404,8 @@ const definitions = Object.freeze({
     appearance: { color: '#ffffff', metalness: 0.86, roughness: 0.18 },
     defaultPose: upright(magnetSize.height / 2),
     geometry: 'magnets', collider: boxCollider,
+    // Smooth balls can spin in place and creep as their neighbours tug.
+    settling: { travel: 0.004, turn: Math.PI, creeps: true },
     press: { minGap: 0.025, cycle: { label: 'Separate the magnets' } },
     ...platedMagnet,
   }),
@@ -379,7 +415,9 @@ const definitions = Object.freeze({
     category: 'glass', dimensions: discoSize, mass: 3.8,
     appearance: { color: '#c4d2de', metalness: 1, roughness: 0.09 },
     defaultPose: upright(discoSize.height / 2),
-    geometry: 'disco', collider: discoCollider,
+    geometry: 'disco', collider: discoCollider, fracturePolicy: discoFracture,
+    // Thin mirror strips make small corrections as the pile settles.
+    settling: { travel: 0.004, turn: 0.07, creeps: true },
     press: { minGap: 0.025, cycle: { label: 'Crush the disco ball' } },
     ...mirrorShell,
   }),
@@ -439,6 +477,7 @@ export function findWorkpiece(id: WorkpieceId | 'empty'): WorkpieceDefinition | 
 }
 
 export const workpieceScaleLimits = { min: 0.5, max: 2 }
+export const defaultCatalogueScale = 0.75
 
 export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number): WorkpieceDefinition {
   const base = definition.size?.definition ?? definition
@@ -455,7 +494,9 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
       position: { x: position.x * factor, y: position.y * factor, z: position.z * factor },
       orientation,
     },
-    press: base.press?.minGap === undefined ? base.press : { ...base.press, minGap: base.press.minGap * factor },
+    press: base.press?.minGap === undefined ? base.press : {
+      ...base.press, minGap: base.press.minGap * factor, flatMinGap: base.press.flatMinGap && base.press.flatMinGap * factor,
+    },
   }
 
   if (base.representation === 'rigid') {

@@ -2,14 +2,12 @@ import type { RigidBody } from '@dimforge/rapier3d-compat'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { BufferGeometry, Mesh } from 'three'
-import type { StalkDirection } from '../objects/appleStalk'
-import type { ToolContact } from '../objects/contactFracture'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
 import { surfaceCracks } from '../rendering/cracks'
-import { dentFruit, shapeApple, type Squeeze } from '../rendering/fruitDent'
+import { fruitShaper } from '../rendering/fruitDent'
 import { fragmentBatches, usesPieceWorker } from '../rendering/fractureDisplay'
-import { fragmentMaterials, materialLayers, outlines, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
+import { fragmentMaterials, materialLayers, rigidDisplayGeometry, selectionOutline, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function BodyMesh({ body, active, hold, geometry, children }: {
   body: RigidBody
@@ -54,25 +52,15 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   // Build the batch once the physics step has resolved the contact geometry. A brick's is known before it breaks.
   const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial, () => invalidate()),
     [fragmentMaterial, fractureDefinition, invalidate])
-  const lastDent = useRef<{ geometry?: BufferGeometry, height: number, contact?: ToolContact, stalk?: StalkDirection, squeeze?: Squeeze }>(undefined)
+  const shapeFruit = useMemo(() => fruitShaper(geometry, definition), [geometry, definition])
   useFrame(() => {
     cracks?.update(workpiece.cracking)
-    const contact = workpiece.rindContact
-    const height = workpiece.height
-    const { stalk } = workpiece
-    const shown = lastDent.current?.geometry === geometry ? lastDent.current : { height: definition.dimensions.height, contact: undefined, stalk: undefined }
-    if (height && definition.id === 'apple' && (contact !== shown.contact || stalk !== shown.stalk || height !== shown.height)) {
-      const squeeze = shapeApple(geometry, definition, height, contact, stalk)
-      lastDent.current = { geometry, height, contact, stalk, squeeze }
-    } else if (contact && height && height !== shown.height && definition.id !== 'apple') {
-      dentFruit(geometry, contact, definition.dimensions.height / 2, height, definition.size?.factor ?? 1)
-      lastDent.current = { geometry, height }
-    }
+    const squeeze = shapeFruit(workpiece)
     if (!display || fractureDefinition !== workpiece.fractureDefinition) return
-    const { fragments } = workpiece
+    const { fragments, apple } = workpiece
     if (!('prepare' in display)) {
       if (fragments) display.update(fragments)
-    } else if (fragments) display.update(fragments, stalk, workpiece.squeezed, lastDent.current?.squeeze)
+    } else if (fragments) display.update(fragments, apple?.stalk, apple?.squeezed, squeeze)
     else display.prepare()
   })
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -86,6 +74,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   }, [fragmentMaterial, selected])
 
   const physics = workpiece.physics
+  const outline = selectionOutline(definition)
   // Drawing the hidden pieces beside the whole object uploads them ahead of the break.
   return <>
     {display && <primitive object={display.group} />}
@@ -93,9 +82,9 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
       hold={() => workpiece.lifecycle === 'fractured' && !(display && fractureDefinition === workpiece.fractureDefinition)} geometry={geometry}>
       <primitive attach="material" object={material} />
       {cracks && <primitive object={cracks.mesh} />}
-      {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={definition.id === 'crate' ? undefined : geometry} scale={1.028}>
-        {definition.id === 'crate' && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
-        <primitive attach="material" object={definition.id === 'glass' ? outlines.glass : outlines.rigid} />
+      {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={outline.boxed ? undefined : geometry} scale={1.028}>
+        {outline.boxed && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
+        <primitive attach="material" object={outline.material} />
       </mesh>}
     </BodyMesh>}
   </>

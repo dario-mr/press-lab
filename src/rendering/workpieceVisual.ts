@@ -18,6 +18,10 @@ export const outlines = {
   glass: new MeshBasicMaterial({ ...outline, transparent: true }),
   deformable: new MeshBasicMaterial(outline),
 }
+/** The outline of a selected rigid object. One around each board of a crate would show between them, so it gets a box. */
+export const selectionOutline = ({ id }: WorkpieceDefinition) => ({
+  material: id === 'glass' ? outlines.glass : outlines.rigid, boxed: id === 'crate',
+})
 outlines.deformable.onBeforeCompile = shader => {
   shader.vertexShader = shader.vertexShader.replace(
     '#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.013;',

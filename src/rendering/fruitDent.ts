@@ -1,7 +1,8 @@
 import { Quaternion, Vector3, type BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute } from 'three'
 import type { ToolContact } from '../objects/contactFracture'
-import { stalkBender, type StalkDirection } from '../objects/appleStalk'
+import { stalkBender, type StalkDirection } from '../objects/apple'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { pressHeads, type PressHead } from '../simulation/pressHeads'
 import { findSeams, joinSeams } from './seams'
 
@@ -140,4 +141,23 @@ export function shapeApple(
   geometry.computeVertexNormals()
   joinSeams(geometry, rest.seams)
   return { rotation: contact.rotation, wide: 1 + bulge * 0.7, tall, shift }
+}
+
+/** Keeps a fruit's mesh in step with its squeeze, frame by frame. Returns the last stretch of an apple. */
+export function fruitShaper(geometry: BufferGeometry, definition: WorkpieceDefinition) {
+  const radius = definition.dimensions.height / 2
+  let shown: { height: number; contact?: ToolContact; stalk?: StalkDirection } = { height: 2 * radius }
+  let squeeze: Squeeze | undefined
+  return ({ height, rindContact: contact, apple }: WorkpieceInstance) => {
+    if (!height) return squeeze
+    const stalk = apple?.stalk
+    if (apple && (contact !== shown.contact || stalk !== shown.stalk || height !== shown.height)) {
+      squeeze = shapeApple(geometry, definition, height, contact, stalk)
+      shown = { height, contact, stalk }
+    } else if (!apple && contact && height !== shown.height) {
+      dentFruit(geometry, contact, radius, height, definition.size?.factor ?? 1)
+      shown = { height }
+    }
+    return squeeze
+  }
 }

@@ -5,10 +5,12 @@ import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDef
 import { fixtureBounds, type BedFixture } from './bedFixtures'
 import { contactSkin, occupiedBounds, rigidOutline } from './placement'
 import { pressHeads, type PressHead } from './pressHeads'
-import { floorY, plateHalfHeight, plateHalfWidth, workshopReach } from './rig.mjs'
+import { carriage, columnX, floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth, pressFrame, workshopReach } from './rig.mjs'
 
 const tolerance = 0.003
 const clearance = 0.008
+/** Room kept around the ram, enough for the flange that bolts the flat plate to it. */
+const ramClearance = 0.27
 
 export interface PlacementDraft {
   readonly definition: WorkpieceDefinition
@@ -89,27 +91,27 @@ export function placedBounds(draft: PlacementDraft, pose: WorkpiecePose, factor 
 
 function plateFootprint(box: Box3) {
   return box.min.x >= -plateHalfWidth - tolerance && box.max.x <= plateHalfWidth + tolerance
-    && box.min.z >= -1 - tolerance && box.max.z <= 1 + tolerance
+    && box.min.z >= -plateHalfDepth - tolerance && box.max.z <= plateHalfDepth + tolerance
 }
 
 function obstacle(min: [number, number, number], max: [number, number, number]) {
   return new Box3(new Vector3(...min), new Vector3(...max))
 }
 
-// The part of the press base under the bed is solid all the way to the floor.
-const bedSupport = obstacle([-plateHalfWidth, floorY, -1], [plateHalfWidth, 0, 1])
+function partBounds({ size, at }: typeof carriage, x = 0, y = 0) {
+  const [px, py, pz] = at
+  return new Box3().setFromCenterAndSize(new Vector3(px + x, py + y, pz), new Vector3(...size))
+}
 
-// Include the press frame and plinth, which are visual geometry outside the physics rig.
+// The part of the press base under the bed is solid all the way to the floor.
+const bedSupport = obstacle([-plateHalfWidth, floorY, -plateHalfDepth], [plateHalfWidth, 0, plateHalfDepth])
+
+const { column, collar, ...centredParts } = pressFrame
 const fixedObstacles = [
-  obstacle([-1.53, floorY, -1.11], [1.53, -0.475, 1.03]),
-  obstacle([-1.42, -0.505, -1], [1.42, -0.18, 1]),
-  obstacle([-plateHalfWidth, -0.2, -1], [plateHalfWidth, 0, 1]),
-  obstacle([-1.34, -0.185, -0.245], [-1.04, 2.485, 0.297]),
-  obstacle([1.04, -0.185, -0.245], [1.34, 2.485, 0.297]),
-  obstacle([-1.385, -0.18, -0.31], [-0.995, -0.02, 0.31]),
-  obstacle([0.995, -0.18, -0.31], [1.385, -0.02, 0.31]),
-  obstacle([-1.39, 2.275, -0.34], [1.39, 2.705, 0.34]),
+  ...Object.values(centredParts).map(part => partBounds(part)),
+  ...[-columnX, columnX].flatMap(x => [partBounds(column, x), partBounds(collar, x)]),
 ]
+const crossbeamBottom = partBounds(pressFrame.crossbeam).min.y
 
 function intersects(first: Box3, second: Box3) {
   return first.min.x < second.max.x - tolerance && first.max.x > second.min.x + tolerance
@@ -164,9 +166,9 @@ export function validatePlacement(
   const ramEnd = gap + depth + 2 * plateHalfHeight
   const movingObstacles = [
     obstacle([-halfX, gap, -halfZ], [halfX, ramEnd, halfZ]),
-    obstacle([-0.27, ramEnd, -0.27], [0.27, 2.39, 0.27]),
+    obstacle([-ramClearance, ramEnd, -ramClearance], [ramClearance, crossbeamBottom, ramClearance]),
   ]
-  if (head === 'flat') movingObstacles.push(obstacle([-1.245, gap + 0.025, -0.225], [1.245, gap + 0.25, 0.225]))
+  if (head === 'flat') movingObstacles.push(partBounds(carriage, 0, gap + plateHalfHeight))
   if (movingObstacles.some((obstacle) => intersects(box, obstacle))) return false
   for (const other of items) {
     if (other !== draft.source && intersects(box, boundsFor(other))) return false

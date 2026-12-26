@@ -199,7 +199,7 @@ it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('bends the stalk out of
   simulation.setHead(head)
   const apple = simulation.spawn('apple', { x: 0, z: 0 })!
   for (let i = 0; i < 60; i++) simulation.advance(fixedStep)
-  expect(apple.stalk).toBeUndefined()
+  expect(apple.apple!.stalk).toBeUndefined()
   const shown = whole.clone()
   const stalkStart = peel.attributes.position.count
   const straight = highest(shown.attributes.position, stalkStart)
@@ -207,26 +207,26 @@ it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('bends the stalk out of
   for (let i = 0; i < 900 && !apple.fragments; i++) {
     simulation.advance(fixedStep)
     const { pose, height } = apple
-    if (!apple.stalk || !pose || head !== 'flat') continue
-    shapeApple(shown, apple.definition, height!, apple.rindContact, apple.stalk)
+    if (!apple.apple!.stalk || !pose || head !== 'flat') continue
+    shapeApple(shown, apple.definition, height!, apple.rindContact, apple.apple!.stalk)
     // The plate only ever rests on the stalk.
     expect(pose.position.y + highest(shown.attributes.position, stalkStart)).toBeLessThan(simulation.snapshot().gap + 0.012)
   }
   expect(apple.lifecycle).toBe('fractured')
   // Its pieces start out squeezed, and have sprung back once the press is up.
-  expect(apple.squeezed).toBeGreaterThan(0.5)
-  const bent = apple.stalk!
+  expect(apple.apple!.squeezed).toBeGreaterThan(0.5)
+  const bent = apple.apple!.stalk!
   expect(Math.hypot(...bent)).toBeCloseTo(1, 5)
   shapeApple(shown, apple.definition, dimensions.height, undefined, bent)
   expect(highest(shown.attributes.position, stalkStart)).toBeLessThan(straight - 0.004)
   simulation.resetPress()
   for (let i = 0; i < 900 && !simulation.snapshot().atTop; i++) simulation.advance(fixedStep)
-  const left = apple.stalk
-  expect(apple.squeezed).toBe(0)
+  const left = apple.apple!.stalk
+  expect(apple.apple!.squeezed).toBe(0)
   const scene = structuredClone(simulation.saveScene())
   simulation.clear()
   expect(simulation.loadScene(scene)).toBe(true)
-  expect(simulation.workpiece!.stalk).toEqual(left)
+  expect(simulation.workpiece!.apple!.stalk).toEqual(left)
   simulation.dispose()
 })
 

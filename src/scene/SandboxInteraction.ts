@@ -13,7 +13,7 @@ import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { alignPlacement } from '../simulation/alignment'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { boundsFor, keepDraftBottom, liftOverSupports, lowerOntoSupport, placedBounds, supportedBottom, type PlacementDraft } from '../simulation/placementDraft'
-import { floorY, plateHalfWidth } from '../simulation/rig.mjs'
+import { floorY, plateHalfDepth, plateHalfWidth } from '../simulation/rig.mjs'
 import type { ParticleDisplay } from '../rendering/fractureParticles'
 import { VacuumVortex, vortexMouth } from '../rendering/vacuumVortex'
 import { disposePreview, materialLayers, previewMesh } from '../rendering/workpieceVisual'
@@ -486,13 +486,13 @@ export class SandboxInteraction {
     // Aim at a fixture's top where the ray crosses it, so pieces land on it where the pointer is.
     const [fixture] = this.simulation.bed
     const bedHeight = fixture && over(fixture.max.y, fixture.max.x, fixture.max.z, grab) ? fixture.max.y : 0
-    const bed = over(bedHeight, plateHalfWidth, 1)
+    const bed = over(bedHeight, plateHalfWidth, plateHalfDepth)
     const bedDistance = bed ? this.ray.ray.origin.distanceTo(bed) : Infinity
     const floor = this.onPlane(floorY)
     const distance = Math.min(bedDistance, floor ? this.ray.ray.origin.distanceTo(floor) : Infinity)
     const supportHit = hit && hit.hit.distance < Math.min(distance, rig?.distance ?? Infinity) ? hit : undefined
     const support = supportHit && this.simulation.workpieces.get(supportHit.id)
-    const height = support ? boundsFor(support).max.y : over(bedHeight, plateHalfWidth, 1, grab) ? bedHeight : floorY
+    const height = support ? boundsFor(support).max.y : over(bedHeight, plateHalfWidth, plateHalfDepth, grab) ? bedHeight : floorY
     const point = supportHit?.hit.point ?? this.onPlane(height + (grab?.heightAboveBase ?? 0))
     const obstructed = !support && rig && rig.distance < distance - 0.025
     if (!point) {

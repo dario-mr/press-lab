@@ -2,9 +2,9 @@ import { Box3, Vector3 } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpiecePose } from '../objects/workpieceDefinitions'
 import { boundsFor, placedBounds, translatedPose, type PlacementDraft } from './placementDraft'
-import { plateHalfWidth } from './rig.mjs'
+import { plateHalfDepth, plateHalfWidth } from './rig.mjs'
 
-const bed = new Box3(new Vector3(-plateHalfWidth, 0, -1), new Vector3(plateHalfWidth, 0, 1))
+const bed = new Box3(new Vector3(-plateHalfWidth, 0, -plateHalfDepth), new Vector3(plateHalfWidth, 0, plateHalfDepth))
 const snapDistance = 0.065
 const axes = ['x', 'z'] as const
 type Axis = typeof axes[number]

@@ -3,7 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { measureShell } from '../scripts/shell-diagnostics.mjs'
 import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { closedGap, openGap } from '../src/simulation/PressController'
-import { PressSimulation, simulationSpeeds } from '../src/simulation/PressSimulation'
+import { PressSimulation } from '../src/simulation/PressSimulation'
+import { simulationSpeeds } from '../src/simulation/SimulationClock'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import { returnRam } from './returnRam'
 

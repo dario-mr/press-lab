@@ -1,37 +1,26 @@
-import { Quaternion, Vector3, type Box3 } from 'three'
-import { EventQueue, type World } from '@dimforge/rapier3d-compat'
-import { SimulationClock } from './SimulationClock'
+import type { Box3 } from 'three'
+import { EventQueue } from '@dimforge/rapier3d-compat'
+import { SimulationClock, type SimulationSpeed } from './SimulationClock'
+import { ContactPolicy, type SolverIterations, type Substeps } from './ContactPolicy'
 import { DebrisMonitor } from './DebrisMonitor'
+import { PlacementController } from './PlacementController'
 import { PressCycle } from './PressCycle'
-import { laptopFlatGap } from '../objects/laptop'
+import { ReplayController } from './ReplayController'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceDefinitions, workpieceScaleLimits, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
-import { findPlacement, occupiedBounds, type Placement } from './placement'
+import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceDefinitions, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
+import { findPlacement, occupiedBounds, overBed, type Placement } from './placement'
 import { bedFixtureIds, fixtureBounds, fixtureFloor, type BedFixture } from './bedFixtures'
-import {
-  boundsFor, createPlacementDraft, createResizeDraft, keepDraftBottom, lowerOntoSupport,
-  placedBounds, supportedBottom, translatedPose, validatePlacement, type PlacementDraft,
-} from './placementDraft'
-import { closedGap, pressSettings, type PressCommand, type PressController } from './PressController'
+import { boundsFor, createPlacementDraft, validatePlacement, type PlacementDraft } from './placementDraft'
+import { closedGap, pressSettings, toolClearance, type PressCommand, type PressController } from './PressController'
 import { captureScene, restoreScene, SceneHistory, type SceneState } from './sceneState'
 import { stepCompression } from './compression'
 import { SoundMonitor, type MachineSound } from './soundEvents'
 import { pressHeadIds, pressHeads, type PressHead } from './pressHeads'
-import { defaultSolverIterations, fixedStep, floorY, openPlateY, plateHalfHeight, plateHalfWidth } from './rig.mjs'
-import { createTrial, disposeTrial, setCrossingRecovery, spawnStack, type Specimen } from './trial'
+import { fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
+import { createTrial, disposeTrial, spawnStack, type Specimen } from './trial'
 import type { SharedScene } from './sharedScene'
 
-export const simulationSpeeds = [0.25, 0.5, 1] as const
-type SimulationSpeed = typeof simulationSpeeds[number]
 const replaySpeed: SimulationSpeed = 0.25
-
-// Press inputs since a crush began, timed in simulation steps, so the crush can be run again from its start.
-type Recording = { scene: SceneState; start: number; inputs: { step: number; apply: () => void }[] }
-
-export const substepOptions = [1, 2, 3, 4] as const
-export const iterationOptions = [4, 5, 6, 7, 8] as const
-type Substeps = typeof substepOptions[number]
-type SolverIterations = typeof iterationOptions[number]
 
 const experimentOpenGap = 1.98
 
@@ -39,23 +28,19 @@ export class PressSimulation {
   private trial: ReturnType<typeof createTrial>
   private readonly events: EventQueue
   private experiment = false
-  private rigidContacts?: { world: World; stiff: boolean }
-  private shellContacts?: { world: World; mode: 'idle' | 'single' | 'crowded' }
-  private draft?: PlacementDraft
   private revision = 0
   private readonly history = new SceneHistory()
   private readonly stroke = new PressCycle()
   private readonly clock = new SimulationClock()
   private readonly debris = new DebrisMonitor()
+  private readonly contacts = new ContactPolicy()
+  private readonly replay = new ReplayController()
+  private readonly placements: PlacementController = new PlacementController(this, () => this.clock.discardPendingTime())
   private simulationSpeed: SimulationSpeed = 1
-  private substeps: Substeps = 1
-  private solverIterations: SolverIterations = defaultSolverIterations
   private referenceHeight?: number
   private disposed = false
   private sounds = new SoundMonitor()
   private steps = 0
-  private recording?: Recording
-  private replay?: { recording: Recording; start: number; next: number; end: SceneState; speed: SimulationSpeed }
   plateY = openPlateY
   contactLoad = 0
 
@@ -80,7 +65,7 @@ export class PressSimulation {
 
   private restore(scene: SceneState) {
     const next = restoreScene(scene)
-    this.configureSolver(next.world)
+    this.contacts.configure(next.world)
     const previous = this.trial
     this.trial = next
     this.plateY = next.plate.translation().y
@@ -134,12 +119,12 @@ export class PressSimulation {
   travelHistory(direction: 'undo' | 'redo') {
     if (!this.canSpawn) return
     this.history.step(direction, this.trial, scene => this.restore(scene))
-    this.recording = undefined
+    this.replay.recording = undefined
   }
 
   private remember(before: SceneState) {
     this.history.record(before)
-    this.recording = undefined
+    this.replay.recording = undefined
     this.revision++
   }
 
@@ -150,45 +135,29 @@ export class PressSimulation {
     return scene
   }
 
-  get canReplay() { return this.canSpawn && Boolean(this.recording) }
-  get replaying() { return Boolean(this.replay) }
+  get canReplay() { return this.canSpawn && Boolean(this.replay.recording) }
+  get replaying() { return this.replay.playing }
 
   /** Run the last crush again in slow motion, then put back the scene as it was before the replay. */
   startReplay() {
-    const recording = this.recording
+    const { recording } = this.replay
     if (!recording || !this.canReplay) return
     const end = this.saveScene()
     this.restore(recording.scene)
-    this.replay = { recording, start: this.steps, next: 0, end, speed: this.simulationSpeed }
+    this.replay.play(recording, this.steps, end, this.simulationSpeed)
     this.setSimulationSpeed(replaySpeed)
     this.updateReplay()
   }
 
   stopReplay() {
-    const replay = this.replay
+    const replay = this.replay.stop()
     if (!replay) return
-    this.replay = undefined
     this.restore(replay.end)
     this.setSimulationSpeed(replay.speed)
   }
 
   private updateReplay() {
-    const replay = this.replay
-    if (!replay) return
-    const { inputs } = replay.recording
-    // Idle time before an input took no steps, so an input is also due once everything has come to rest.
-    while (replay.next < inputs.length && (inputs[replay.next].step <= this.steps - replay.start || !this.running)) {
-      inputs[replay.next++].apply()
-    }
-    if (replay.next === inputs.length && !this.running) this.stopReplay()
-  }
-
-  // Inputs are ignored during a replay and recorded during a crush.
-  private input(apply: () => void) {
-    if (this.replay) return
-    const recording = this.recording
-    recording?.inputs.push({ step: this.steps - recording.start, apply })
-    apply()
+    if (this.replay.update(this.steps, () => this.running)) this.stopReplay()
   }
 
   get specimen() { return this.trial.specimen }
@@ -200,7 +169,7 @@ export class PressSimulation {
   get residue() { return this.trial.residue }
   get workpiece() { return this.workpieces.size === 1 ? this.workpieces.values().next().value : undefined }
   get sceneRevision() { return this.revision }
-  get placement() { return this.draft }
+  get placement() { return this.placements.draft }
   get surface() { return this.workpiece?.surface }
 
   get press() {
@@ -216,7 +185,7 @@ export class PressSimulation {
   get phase() { return this.stroke.phase(this.press) }
 
   get running() {
-    if (this.disposed || this.draft) return false
+    if (this.disposed || this.placement) return false
     return this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
       this.debris.hasMotion(this.workpieces.values())
   }
@@ -225,7 +194,7 @@ export class PressSimulation {
 
   get canSpawn() {
     // Objects can be arranged wherever the press has stopped; placements must fit below its plate.
-    return !this.disposed && !this.draft && !this.replay && !this.cycleActive && this.press.command === 'stop' && this.press.stopped
+    return !this.disposed && !this.placement && !this.replaying && !this.cycleActive && this.press.command === 'stop' && this.press.stopped
   }
 
   spawn(id: WorkpieceId, placement?: Placement): WorkpieceInstance | undefined {
@@ -266,155 +235,61 @@ export class PressSimulation {
   }
 
   beginCataloguePlacement(id: WorkpieceId) {
-    if (!this.canSpawn) return
-    const definition = findWorkpiece(id)
-    if (!definition) return
-    const model = scaledWorkpiece(definition, id === 'can' ? 0.65 : 0.75)
-    return this.startDraft(createPlacementDraft(model, model.defaultPose))
+    return this.placements.beginCatalogue(id)
   }
 
-  private startDraft(draft: PlacementDraft) {
-    this.draft = draft
-    this.clock.discardPendingTime()
-    return draft
-  }
-
-  beginPlacement(
-    target: number | WorkpieceId, at?: { x: number; z: number }, orientation?: WorkpiecePose['orientation'],
-  ): PlacementDraft | undefined {
-    if (!this.canSpawn) return
-    const source = typeof target === 'number' ? this.workpieces.get(target) : undefined
-    const definition = typeof target === 'number' ? source?.definition : findWorkpiece(target)
-    if (!definition || (source && source.lifecycle !== 'active')) return
-    const pose = source?.pose ?? (at ? {
-      position: { x: at.x, y: definition.defaultPose.position.y, z: at.z },
-      orientation: definition.defaultPose.orientation,
-    } : findPlacement(definition, this.workpieces, this.press.gap, this.bed) ?? definition.defaultPose)
-    const draft = createPlacementDraft(definition, { position: pose.position, orientation: orientation ?? pose.orientation }, source)
-    return this.startDraft(at || orientation
-      ? { ...draft, initialPose: lowerOntoSupport(draft, draft.initialPose, this.workpieces.values(), this.bed) }
-      : draft)
+  beginPlacement(target: number | WorkpieceId, at?: { x: number; z: number }, orientation?: WorkpiecePose['orientation']) {
+    return this.placements.begin(target, at, orientation)
   }
 
   beginResize(id: number) {
-    if (!this.canSpawn) return
-    const source = this.workpieces.get(id)
-    const pose = source?.pose
-    if (!source?.canResize || !pose) return
-    return this.startDraft(createResizeDraft(source, pose, this.workpieces.values(), this.bed))
+    return this.placements.beginResize(id)
   }
 
   beginGroupMove(anchor: number, ids: readonly number[]) {
-    if (!this.canSpawn || !ids.includes(anchor)) return
-    const drafts: PlacementDraft[] = []
-    for (const id of ids) {
-      const piece = this.workpieces.get(id)
-      const pose = piece?.pose
-      if (!piece || !pose) return
-      drafts.push(createPlacementDraft(piece.definition, pose, piece))
-    }
-    const first = drafts.find(item => item.source!.id === anchor)!
-    return this.startDraft({ ...first, companions: drafts.filter(item => item !== first) })
+    return this.placements.beginGroupMove(anchor, ids)
   }
 
   duplicateGroup(ids: readonly number[]) {
-    if (!this.canSpawn || !ids.length) return
-    const drafts: PlacementDraft[] = []
-    let bottom = Infinity
-    for (const id of ids) {
-      const piece = this.workpieces.get(id)
-      const pose = piece?.authoredPose
-      if (!piece || !pose) return
-      const draft = createPlacementDraft(piece.definition, pose)
-      drafts.push(draft)
-      bottom = Math.min(bottom, placedBounds(draft, pose).min.y)
-    }
-    // Search for a common translation, trying the bed before the floor.
-    for (const surface of [0, floorY]) {
-      for (let ring = 1; ring <= (surface === 0 ? 14 : 40); ring++) {
-        for (let direction = 0; direction < 12; direction++) {
-          const angle = direction * Math.PI / 6
-          const offset = new Vector3(Math.cos(angle) * ring * 0.15, surface + 0.008 - bottom, Math.sin(angle) * ring * 0.15)
-          const poses = drafts.map(({ initialPose }) => ({
-            position: offset.clone().add(initialPose.position), orientation: initialPose.orientation,
-          }))
-          if (!drafts.every((draft, i) => {
-            const box = placedBounds(draft, poses[i])
-            if (surface === 0 && (box.min.x < -plateHalfWidth || box.max.x > plateHalfWidth || box.min.z < -1 || box.max.z > 1)) return false
-            return validatePlacement(draft, poses[i], this.press, this.workpieces.values())
-          })) continue
-          const before = this.saveScene()
-          try {
-            const copies = drafts.map((draft, i) => this.addWorkpiece(draft.definition, poses[i]).id)
-            this.remember(before)
-            return copies
-          } catch (error) {
-            this.restore(before)
-            throw error
-          }
-        }
-      }
+    const copies = this.placements.findGroupCopies(ids)
+    if (!copies) return
+    const before = this.saveScene()
+    try {
+      const added = copies.map(({ definition, pose }) => this.addWorkpiece(definition, pose).id)
+      this.remember(before)
+      return added
+    } catch (error) {
+      this.restore(before)
+      throw error
     }
   }
 
+  /** Copy an object beside itself, or open a draft for the user to place where nothing nearby fits. */
   duplicatePlacement(source: WorkpieceInstance) {
-    const pose = source.authoredPose
-    if (!pose || this.workpieces.get(source.id) !== source) return
-    if (!this.canSpawn) return
-    const draft = this.startDraft(createPlacementDraft(source.definition, pose))
-    const { width, depth } = source.definition.dimensions
-    // Try nearby positions around the source, preferring the closest supported pose.
-    const spacing = Math.max(width, depth) / 4
-    for (let ring = 1; ring <= 8; ring++) {
-      for (let direction = 0; direction < 12; direction++) {
-        const angle = direction * Math.PI / 6
-        const x = pose.position.x + Math.cos(angle) * spacing * ring
-        const z = pose.position.z + Math.sin(angle) * spacing * ring
-        const candidate = lowerOntoSupport(draft, { position: { x, y: 0, z }, orientation: pose.orientation }, [], this.bed)
-        const instance = this.applyPlacement(draft, candidate)
-        if (instance) return { instance }
-      }
-    }
-    return { draft }
+    const copy = this.placements.beginCopy(source)
+    if (!copy) return
+    const instance = copy.pose && this.applyPlacement(copy.draft, copy.pose)
+    return instance ? { instance } : { draft: copy.draft }
   }
 
   validateDraft(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
-    if (this.draft !== draft || !Number.isFinite(factor) || (factor !== 1 && !draft.resizeCenter)) return false
-    if (draft.companions) {
-      const group = [draft, ...draft.companions]
-      const others = [...this.workpieces.values()].filter(item => !group.some(d => d.source === item))
-      return group.every(item => validatePlacement(item, translatedPose(draft, pose, item), this.press, others))
-    }
-    const size = (draft.definition.size?.factor ?? 1) * factor
-    return size >= workpieceScaleLimits.min && size <= workpieceScaleLimits.max
-      && validatePlacement(draft, pose, this.press, this.workpieces.values(), factor)
+    return this.placements.validate(draft, pose, factor)
   }
 
   alignDraft(draft: PlacementDraft, pose: WorkpiecePose) {
-    return lowerOntoSupport(draft, pose, this.workpieces.values(), this.bed)
+    return this.placements.align(draft, pose)
   }
 
   applyPlacement(draft: PlacementDraft, pose: WorkpiecePose, factor = 1) {
-    if (!this.validateDraft(draft, pose, factor)) return
-    const before = this.experiment && this.saveScene()
+    if (!this.placements.validate(draft, pose, factor)) return
     let instance = draft.source
+    if (instance && draft.resizeCenter && factor === 1) {
+      this.placements.close()
+      return instance
+    }
+    const before = this.experiment && this.saveScene()
     if (instance) {
-      if (draft.resizeCenter) {
-        if (factor === 1) {
-          this.draft = undefined
-          return instance
-        }
-        const definition = scaledWorkpiece(draft.definition, (draft.definition.size?.factor ?? 1) * factor)
-        const offset = draft.resizeCenter.clone().multiplyScalar(factor)
-          .applyQuaternion(new Quaternion().copy(pose.orientation))
-        const origin = new Vector3().copy(pose.position).sub(offset)
-        if (!instance.resize(definition, { ...pose, position: origin })) return
-      } else {
-        instance.reposition(pose)
-        for (const companion of draft.companions ?? []) {
-          companion.source!.reposition(translatedPose(draft, pose, companion))
-        }
-      }
+      if (!this.placements.moveSource(draft, instance, pose, factor)) return
       this.trial.world.propagateModifiedBodyPositionsToColliders()
       for (const workpiece of this.workpieces.values()) workpiece.wakeUp()
       this.finishEdit(instance)
@@ -422,7 +297,7 @@ export class PressSimulation {
       instance = this.addWorkpiece(draft.definition, pose)
     }
     if (before) this.remember(before)
-    this.draft = undefined
+    this.placements.close()
     return instance
   }
 
@@ -430,19 +305,13 @@ export class PressSimulation {
     if (!Number.isFinite(degrees) || degrees % 360 === 0) return false
     const draft = this.beginPlacement(id)
     if (!draft) return false
-    const direction = new Vector3()
-    direction[axis] = 1
-    const rotation = new Quaternion().setFromAxisAngle(direction, (degrees % 360) * Math.PI / 180)
-    const orientation = rotation.multiply(new Quaternion().copy(draft.initialPose.orientation))
-    const bottom = supportedBottom(draft.source!, this.workpieces.values(), this.bed)
-    const pose = keepDraftBottom(draft, { ...draft.initialPose, orientation }, bottom)
-    if (this.applyPlacement(draft, pose)) return true
-    this.cancelPlacement(draft)
+    if (this.applyPlacement(draft, this.placements.turn(draft, axis, degrees))) return true
+    this.placements.close()
     return false
   }
 
   cancelPlacement(draft: PlacementDraft) {
-    if (this.draft === draft) this.draft = undefined
+    if (this.placement === draft) this.placements.close()
   }
 
   restoreDamaged(id: number) {
@@ -468,7 +337,7 @@ export class PressSimulation {
   }
 
   removeMany(ids: readonly number[]) {
-    if (this.disposed || this.draft || this.replay) return false
+    if (this.disposed || this.placement || this.replaying) return false
     if (!ids.length || ids.some(id => !this.workpieces.has(id))) return false
     this.checkpoint()
     const openForPlacement = this.canSpawn
@@ -484,7 +353,7 @@ export class PressSimulation {
   }
 
   clear() {
-    if (this.disposed || this.draft || this.replay) return
+    if (this.disposed || this.placement || this.replaying) return
     const { gap } = this.press
     this.checkpoint()
     this.resetExperiment()
@@ -525,9 +394,9 @@ export class PressSimulation {
     let tip = this.press.atTop ? maxGap : Math.min(this.press.gap, maxGap)
     for (const piece of this.workpieces.values()) {
       const { min, max } = boundsFor(piece, measure)
-      if (max.x > -halfX && min.x < halfX && max.z > -halfZ && min.z < halfZ) tip = Math.max(tip, max.y + 0.005)
+      if (max.x > -halfX && min.x < halfX && max.z > -halfZ && min.z < halfZ) tip = Math.max(tip, max.y + toolClearance)
     }
-    tip = Math.max(tip, fixtureFloor(this.press.fixture, halfX, halfZ) + 0.005)
+    tip = Math.max(tip, fixtureFloor(this.press.fixture, halfX, halfZ) + toolClearance)
     return tip <= maxGap ? tip : undefined
   }
 
@@ -565,8 +434,7 @@ export class PressSimulation {
     let limit: number | undefined
     let overlaps = false
     for (const piece of this.workpieces.values()) {
-      const { min, max } = measure(piece)
-      if (max.x < -plateHalfWidth || min.x > plateHalfWidth || max.z < -1 || min.z > 1) continue
+      if (!overBed(measure(piece))) continue
       overlaps = true
       const clearance = piece.definition.press?.minGap
       if (clearance !== undefined) limit = Math.max(limit ?? clearance, clearance)
@@ -590,7 +458,7 @@ export class PressSimulation {
       next.controller.fitHead(settings.head)
       // A specimen test settles on the plain bed.
       if (experiment) next.controller.fitFixture(settings.fixture)
-      this.configureSolver(next.world)
+      this.contacts.configure(next.world)
       plateY = next.plate.translation().y
       const instance = next.workpieces.values().next().value
       if (instance && !this.experiment && specimen === this.specimen && this.workpiece) {
@@ -604,9 +472,9 @@ export class PressSimulation {
     }
     const previous = this.trial
     this.trial = next
-    this.draft = undefined
-    if (this.replay) this.simulationSpeed = this.replay.speed
-    this.replay = this.recording = undefined
+    this.placements.close()
+    this.simulationSpeed = this.replay.stop()?.speed ?? this.simulationSpeed
+    this.replay.recording = undefined
     this.plateY = plateY
     disposeTrial(previous)
     this.experiment = false
@@ -620,16 +488,15 @@ export class PressSimulation {
   }
 
   move(command: PressCommand) {
-    if (this.draft || this.replay) return
+    if (this.placement || this.replaying) return
     if (command !== 'stop' && this.press.command === 'stop') {
       // A crush starts when the press leaves the top; lowering again part way down continues it.
-      const recording = this.recording
+      const { recording } = this.replay
       const scene = this.checkpoint()
-      this.recording = scene && command === 'lower' && (!recording || this.press.atTop)
-        ? { scene, start: this.steps, inputs: [] }
-        : recording
+      if (scene && command === 'lower' && (!recording || this.press.atTop)) this.replay.record(scene, this.steps)
+      else this.replay.recording = recording
     }
-    this.input(() => this.drive(command))
+    this.replay.input(this.steps, () => this.drive(command))
   }
 
   private drive(command: PressCommand) {
@@ -641,17 +508,15 @@ export class PressSimulation {
       for (const piece of this.workpieces.values()) {
         const { definition } = piece
         if (definition.representation !== 'rigid' || !definition.material.fracture) continue
-        const { min, max } = occupiedBounds(piece)
-        // A narrow tool can reach a low surface inside the object's bounds,
-        // such as the floor of a cup. A laptop's display gives way to its low deck under any head.
-        const reachesFloor = definition.geometry === 'laptop' || (definition.geometry === 'mug' && this.press.head !== 'flat')
+        const box = occupiedBounds(piece)
+        const { minGap = closedGap, flatMinGap = minGap, hollowFor } = definition.press ?? {}
+        const flat = this.press.head === 'flat'
+        const reachesFloor = hollowFor === 'any head' || (hollowFor === 'narrow heads' && !flat)
         // Shards of a thin plate lie flat, even if another stands on edge or fell to the floor.
         const flatShards = piece.fragments && definition.dimensions.height < closedGap * 1.5
-        if ((!reachesFloor && !flatShards && (max.y > closedGap * 1.5 || min.y < -0.01)) || max.y < 0 || min.x > plateHalfWidth || max.x < -plateHalfWidth ||
-            min.z > 1 || max.z < -1) continue
-        const lowest = definition.geometry === 'laptop' && this.press.head === 'flat'
-          ? laptopFlatGap * (definition.size?.factor ?? 1) : definition.press?.minGap
-        gap = Math.min(gap, lowest ?? closedGap)
+        if (box.max.y < 0 || !overBed(box)) continue
+        if (!reachesFloor && !flatShards && (box.max.y > closedGap * 1.5 || box.min.y < -0.01)) continue
+        gap = Math.min(gap, flat ? flatMinGap : minGap)
       }
       this.press.setTravelLimits(gap, this.press.maxGap)
     }
@@ -659,11 +524,11 @@ export class PressSimulation {
   }
 
   setSpeed(speed: number) {
-    this.input(() => this.press.setSpeed(speed))
+    this.replay.input(this.steps, () => this.press.setSpeed(speed))
   }
 
   setMaxForce(force: number) {
-    this.input(() => {
+    this.replay.input(this.steps, () => {
       this.press.setMaxForce(force)
       this.stroke.hold()
     })
@@ -675,26 +540,20 @@ export class PressSimulation {
     this.clock.resetMetrics()
   }
 
-  // The session owns these settings; a replaced world starts with its own.
-  private configureSolver(world: World) {
-    world.timestep = fixedStep / this.substeps
-    world.numSolverIterations = this.solverIterations
-  }
-
   setSubsteps(substeps: Substeps) {
-    this.substeps = substeps
-    this.configureSolver(this.trial.world)
+    this.contacts.substeps = substeps
+    this.contacts.configure(this.trial.world)
     this.clock.resetMetrics()
   }
 
   setSolverIterations(iterations: SolverIterations) {
-    this.solverIterations = iterations
-    this.configureSolver(this.trial.world)
+    this.contacts.solverIterations = iterations
+    this.contacts.configure(this.trial.world)
     this.clock.resetMetrics()
   }
 
   resetPress() {
-    if (this.disposed || this.draft || this.replay) return
+    if (this.disposed || this.placement || this.replaying) return
     this.checkpoint()
     this.returnPress()
     this.clock.discardPendingTime()
@@ -719,7 +578,7 @@ export class PressSimulation {
 
   // Automatic specimen cycles are used by physics tests only.
   startCycle() {
-    if (this.disposed || this.draft || this.cycleActive || this.press.command !== 'stop') return
+    if (this.disposed || this.placement || this.cycleActive || this.press.command !== 'stop') return
     if (this.experiment) {
       if (!this.press.atTop) return
       const limit = this.strokeLimit()
@@ -733,58 +592,17 @@ export class PressSimulation {
     this.stroke.start(this.press)
   }
 
-  // Recovery untangles a shell while the platen folds or holds it. Elsewhere it can keep fighting
-  // a crossing it cannot resolve, which shows as endless vibration, so it only runs under contact.
-  private updateShellContacts() {
-    const { world } = this.trial
-    const loadGap = this.press.gap - 0.03
-    let shells = 0
-    let loaded = false
-    for (const { definition, surface } of this.workpieces.values()) {
-      if (definition.representation !== 'thin-shell' || !definition.crossingRecovery) continue
-      if (!surface) continue
-      shells++
-      if (surface.maxY >= loadGap) loaded = true
-    }
-    const mode = !loaded ? 'idle' : shells > 1 ? 'crowded' : 'single'
-    const previous = this.shellContacts
-    if (previous?.world === world && previous.mode === mode) return
-    // Predict one tick of nominal platen travel when several shells can fold together.
-    // The usual 20 mm margin generates many speculative contacts between nearby folds.
-    world.integrationParameters.normalizedPredictionDistance = mode === 'crowded'
-      ? pressSettings.speed.initial * fixedStep
-      : 0.02
-    setCrossingRecovery(world, loaded)
-    this.shellContacts = { world, mode }
-  }
-
-  // Contacts give in proportion to a body's weight. A thin plate is too light for the ram: loaded
-  // plates sink into each other instead of breaking.
-  private updateRigidContacts() {
-    const { world } = this.trial
-    const stiff = [...this.workpieces.values()].some(({ definition }) => definition.id === 'tile')
-    if (this.rigidContacts?.world === world && this.rigidContacts.stiff === stiff) return
-    world.integrationParameters.contact_natural_frequency = stiff ? 120 : 30
-    // Soft bodies multiply the same frequency. Keep theirs.
-    world.integrationParameters.softBodiesContactStiffening = stiff ? 1 : 4
-    this.rigidContacts = { world, stiff }
-  }
-
   private step() {
     this.updateReplay()
     this.steps++
-    this.updateRigidContacts()
-    this.updateShellContacts()
-    const { singleLoad, changed } = stepCompression(this.trial, this.events, this.substeps)
+    this.contacts.update(this.trial.world, this.workpieces, this.press.gap)
+    const { singleLoad, changed } = stepCompression(this.trial, this.events, this.contacts.substeps)
     this.debris.observe(this.workpieces.values(), this.press.command !== 'stop' || this.cycleActive)
     this.contactLoad = singleLoad
     this.revision += changed
     // One crack a frame, or objects touched together would stall it.
     if (this.steps % 2 && [...this.workpieces.values()].some(workpiece => workpiece.crackAhead())) this.revision++
-    for (const workpiece of this.workpieces.values()) {
-      workpiece.updateBuckling()
-      if (this.press.command !== 'stop' || workpiece.awake) workpiece.updateApple()
-    }
+    for (const workpiece of this.workpieces.values()) workpiece.update(this.press.command !== 'stop')
     this.sounds.observeMotion(this.workpieces.values(), fixedStep)
 
     this.stroke.step(this.press)
@@ -843,8 +661,8 @@ export class PressSimulation {
       ...this.clock.snapshot(this.running),
       phase: this.phase,
       simulationSpeed: this.simulationSpeed,
-      substeps: this.substeps,
-      solverIterations: this.solverIterations,
+      substeps: this.contacts.substeps,
+      solverIterations: this.contacts.solverIterations,
       height,
       compression,
       gap: this.plateY - plateHalfHeight,
@@ -856,7 +674,7 @@ export class PressSimulation {
       canSpawn: this.canSpawn,
       canUndo: this.history.canUndo, canRedo: this.history.canRedo,
       canReplay: this.canReplay, replaying: this.replaying,
-      placing: Boolean(this.draft),
+      placing: Boolean(this.placement),
       specimen: this.specimen,
       cycleActive: this.cycleActive,
       canStartCycle: this.experiment
@@ -877,7 +695,7 @@ export class PressSimulation {
   dispose() {
     if (this.disposed) return
     this.disposed = true
-    this.draft = undefined
+    this.placements.close()
     this.events.free()
     disposeTrial(this.trial)
   }

@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, DataTexture, DataUtils, HalfFloatType, LinearFilter, Plane, RedFormat, Vector3 } from 'three'
 import shape from '../assets/models/apple.json'
-import { stalkRoot } from '../objects/appleStalk'
+import { stalkRoot } from '../objects/apple'
 import { clip, cutPlanes } from '../objects/curvedFracture'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'

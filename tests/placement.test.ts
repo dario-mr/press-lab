@@ -1,12 +1,13 @@
 import { Cuboid, init, World } from '@dimforge/rapier3d-compat'
 import { Box3, Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { alignPlacement } from '../src/simulation/alignment'
 import { occupiedBounds } from '../src/simulation/placement'
+import { PlacementController } from '../src/simulation/PlacementController'
 import { PressSimulation } from '../src/simulation/PressSimulation'
-import { boundsFor, keepDraftBottom, liftOverSupports, placedBounds, supportedBottom, type PlacementDraft } from '../src/simulation/placementDraft'
-import { fixedStep } from '../src/simulation/rig.mjs'
+import { boundsFor, createPlacementDraft, keepDraftBottom, liftOverSupports, placedBounds, supportedBottom, validatePlacement, type PlacementDraft } from '../src/simulation/placementDraft'
+import { carriage, columnX, fixedStep, plateHalfHeight, pressFrame } from '../src/simulation/rig.mjs'
 
 let simulation: PressSimulation
 
@@ -153,7 +154,7 @@ it('places a duplicate nearby with independent physics and the selected orientat
 
 it('offers a cancellable duplicate preview when all nearby candidates are obstructed', () => {
   const original = simulation.spawn('brick')!
-  const validate = vi.spyOn(simulation, 'validateDraft').mockReturnValue(false)
+  const validate = vi.spyOn(PlacementController.prototype, 'validate').mockReturnValue(false)
   const result = simulation.duplicatePlacement(original)
   expect(result?.instance).toBeUndefined()
   expect(result?.draft).toBeDefined()
@@ -174,6 +175,24 @@ it('supports placement beside the press and rejects the frame even outside the p
   const instance = simulation.applyPlacement(draft, side)!
   run(45)
   expect(instance.pose!.position.y).toBeCloseTo(-0.41, 2)
+})
+
+it('keeps objects out of the frame and the carriage right up to their edges', () => {
+  // Half size, to fit between the ram and a column.
+  const brick = scaledWorkpiece(workpieceDefinitions.brick, 0.5)
+  const draft = createPlacementDraft(brick, brick.defaultPose)
+  const press = { gap: 0.5, head: 'flat', fixture: 'none' } as const
+  const fits = (x: number, y: number, z: number) => validatePlacement(draft, position(draft, x, y, z), press, [])
+  const { width, depth, height } = brick.dimensions
+  const front = pressFrame.column.size[2] / 2 + depth / 2
+  expect(fits(columnX, 1, front + 0.01)).toBe(true)
+  expect(fits(columnX, 1, front - 0.01)).toBe(false)
+
+  // Beside the ram, on the beam that carries the flat plate.
+  const top = press.gap + plateHalfHeight + carriage.at[1] + carriage.size[1] / 2 + height / 2
+  const beside = 0.3 + width / 2
+  expect(fits(beside, top + 0.01, 0)).toBe(true)
+  expect(fits(beside, top - 0.01, 0)).toBe(false)
 })
 
 it('lifts moved workpieces over overlapping supports while keeping their horizontal position', () => {

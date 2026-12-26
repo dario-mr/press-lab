@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, type ButtonHTMLAttributes, type Keyboar
 import { pressSettings, type PressCommand } from '../simulation/PressController'
 import { bedFixtureIds, bedFixtures, type BedFixture } from '../simulation/bedFixtures'
 import { pressHeadIds, pressHeads, type PressHead } from '../simulation/pressHeads'
-import { simulationSpeeds, type PressSimulation } from '../simulation/PressSimulation'
+import type { PressSimulation } from '../simulation/PressSimulation'
+import { simulationSpeeds } from '../simulation/SimulationClock'
 
 type Snapshot = ReturnType<PressSimulation['snapshot']>
 type Direction = Exclude<PressCommand, 'stop'>

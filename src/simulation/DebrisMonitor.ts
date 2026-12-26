@@ -5,10 +5,8 @@ import { fixedStep } from './rig.mjs'
 
 const quietSamples = 5
 
-// A loose chip pinned under the platen can jitter just like a shard.
-function looseBodies(piece: WorkpieceInstance) {
-  if (piece.definition.id === 'chips' && piece.physics?.kind === 'rigid') return [piece.physics]
-  return piece.fragments
+function looseBodies({ definition, physics, fragments }: WorkpieceInstance) {
+  return definition.settling?.whole && physics?.kind === 'rigid' ? [physics] : fragments
 }
 
 export class DebrisMonitor {
@@ -42,9 +40,9 @@ export class DebrisMonitor {
     }
     if (++this.debrisTicks % Math.round(0.1 / fixedStep)) return
     for (const piece of pieces) {
-      // Self-contact can keep a folded PET wall or a caught coil awake. Require every
-      // vertex to stay near its anchor so recovery and rolling still drive frames.
-      if (piece.surface && (piece.definition.id === 'spring' || (piece.definition.id === 'bottle' && piece.damaged))) {
+      const { whole, travel = 0.012, turn = 0.15, creeps } = piece.definition.settling ?? {}
+      // Require every vertex to stay near its anchor so recovery and rolling still drive frames.
+      if (piece.surface && (whole === 'always' || (whole && piece.damaged))) {
         const { positions } = piece.surface
         const anchor = this.surfaces.get(piece)
         if (!anchor) this.surfaces.set(piece, { positions: positions.slice(), samples: 0 })
@@ -62,17 +60,14 @@ export class DebrisMonitor {
         const position = body.translation()
         const rotation = new Quaternion().copy(body.rotation())
         const anchor = this.resting.get(body)
-        // Smooth balls can spin in place and creep as their neighbours tug.
-        // Measure travel per sample so tiny corrections don't accumulate.
-        const ball = piece.definition.id === 'magnets'
-        // Thin mirror strips also make small corrections as the pile settles.
-        const strips = piece.definition.id === 'disco'
-        if (!anchor || anchor.position.distanceToSquared(position) > (ball || strips ? 0.004 : 0.012) ** 2 ||
-            (!ball && Math.abs(anchor.rotation.dot(rotation)) < Math.cos(strips ? 0.07 : 0.15))) {
+        if (!anchor || anchor.position.distanceToSquared(position) > travel ** 2 ||
+            Math.abs(anchor.rotation.dot(rotation)) < Math.cos(turn)) {
           this.resting.set(body, { position: new Vector3().copy(position), rotation, samples: 0 })
         } else {
-          if (ball || strips) anchor.position.copy(position)
-          if (strips) anchor.rotation.copy(rotation)
+          if (creeps) {
+            anchor.position.copy(position)
+            anchor.rotation.copy(rotation)
+          }
           anchor.samples++
         }
       }

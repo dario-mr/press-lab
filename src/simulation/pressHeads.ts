@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { plateHalfHeight, plateHalfWidth } from './rig.mjs'
+import { plateHalfDepth, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 
 /** The piston rod's radius; the point, wedge and cylinder heads sit flush with it. */
 export const ramRadius = 0.138
@@ -17,7 +17,7 @@ const hung = <T extends { length: number }>(head: T) => ({ ...head, depth: head.
 export const pressHeads = {
   flat: {
     name: 'Flat', description: 'Flat plate: spreads the load evenly',
-    depth: 0, footprint: [plateHalfWidth, 1], concentration: 1,
+    depth: 0, footprint: [plateHalfWidth, plateHalfDepth], concentration: 1,
   },
   point: hung({
     name: 'Point', description: 'Pointed tip: punctures and cracks at a third of the force',

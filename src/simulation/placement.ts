@@ -4,12 +4,21 @@ import { outline } from '../objects/colliders'
 import { fragmentHullScale } from '../objects/cuboidFracture'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
-import { floorY, plateHalfWidth } from './rig.mjs'
+import { floorY, plateHalfDepth, plateHalfWidth, pressFrame } from './rig.mjs'
 
 export type Placement = { stackOn: number } | { x: number; z: number }
 
 const clearance = 0.024
 const step = 0.025
+
+// Objects that don't fit on the bed go on the floor in front of the press, where the camera sees them.
+const { size: [, , plinthDepth], at: [, , plinthZ] } = pressFrame.plinth
+const overflow = { halfWidth: 2.4, back: plinthZ + plinthDepth / 2 + 0.1, front: 2.6 }
+
+/** Whether an object is over the bed, at least in part. */
+export function overBed({ min, max }: Box3) {
+  return max.x >= -plateHalfWidth && min.x <= plateHalfWidth && max.z >= -plateHalfDepth && min.z <= plateHalfDepth
+}
 
 const outlines = new WeakMap<WorkpieceDefinition, readonly Vector3[]>()
 
@@ -73,7 +82,7 @@ export function findPlacement(
   const halfDepth = extent.z / 2 + (soft ? clearance : clearance / 2)
   const top = extent.y + (soft ? 2 * clearance : 0)
   const maxX = plateHalfWidth - halfWidth
-  const maxZ = 1 - halfDepth
+  const maxZ = plateHalfDepth - halfDepth
   const occupied = new Map<number, Box3>()
   for (const [id, workpiece] of workpieces) {
     const box = occupiedBounds(workpiece).expandByScalar(contactSkin(workpiece.definition))
@@ -145,6 +154,5 @@ export function findPlacement(
 
   const firstSoftBody = soft && occupied.size === 0
   const onBed = nearest(maxX, -maxZ, maxZ, bedTop, firstSoftBody ? -0.4 : 0, firstSoftBody ? -maxZ : 0)
-  // Place excess workpieces on the floor beyond the front of the press base.
-  return onBed ?? nearest(2.4 - halfWidth, 1.13 + halfDepth, 2.6 - halfDepth, () => floorY)
+  return onBed ?? nearest(overflow.halfWidth - halfWidth, overflow.back + halfDepth, overflow.front - halfDepth, () => floorY)
 }
