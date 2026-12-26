@@ -818,6 +818,39 @@ test.describe('on a sharp display', () => {
   })
 })
 
+test('turns the sound down, mutes it and remembers both', async ({ page }) => {
+  await page.addInitScript(() => {
+    const connect = AudioNode.prototype.connect as (this: AudioNode, ...args: unknown[]) => AudioNode
+    AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
+      if (args[0] instanceof AudioDestinationNode) Object.assign(window, { master: this })
+      return connect.apply(this, args)
+    } as typeof AudioNode.prototype.connect
+  })
+  await sandbox(page)
+  const settings = page.getByRole('button', { name: 'Settings' })
+  const volume = page.getByRole('slider', { name: 'Volume' })
+  const mute = page.getByRole('button', { name: 'Mute' })
+  const loudness = () => page.evaluate(() => (window as unknown as { master?: GainNode }).master?.gain.value)
+  await settings.click()
+  await expect(volume).toHaveValue('1')
+  await expect.poll(loudness).toBeCloseTo(1, 2)
+  await volume.press('Home')
+  await expect.poll(loudness).toBeCloseTo(0, 2)
+  await volume.fill('0.5')
+  await expect.poll(loudness).toBeCloseTo(0.25, 2)
+  await mute.click()
+  await expect.poll(loudness).toBeCloseTo(0, 2)
+  await page.reload()
+  await settings.click()
+  await expect(mute).toHaveAttribute('aria-pressed', 'true')
+  await expect(volume).toHaveValue('0.5')
+  expect(await loudness()).toBe(0)
+  // Moving the slider is asking to hear something.
+  await volume.press('End')
+  await expect(mute).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(loudness).toBeCloseTo(1, 2)
+})
+
 test('shows a loading message until the press is drawn', async ({ page }) => {
   let release = () => {}
   const held = new Promise<void>(resolve => { release = resolve })

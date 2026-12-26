@@ -893,6 +893,8 @@ For example, the sharing tooltip could explicitly say that the link recreates th
 
 ## 7.4 Improve audio controls
 
+> ✅ **Done after Phase 4.** The settings menu has a mute button and a volume slider, and the browser remembers both. Machine and object sounds share one volume.
+
 Spatial audio is a meaningful part of Press Lab's experience. The sound engine already has voice limiting, idle suspension and material-specific samples.
 
 I would add:
@@ -1151,7 +1153,7 @@ I would organize the work into small, independently verifiable changes.
 
 - Better placement feedback.
 - Shortcut discovery.
-- Audio controls.
+- ✅ Audio controls.
 - Accessibility improvements.
 - Clearer sharing and restoration semantics.
 - Optional experimental instrumentation.

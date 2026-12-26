@@ -453,7 +453,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   .intro > button { anchor-name: --settings; }
   #settings { position-anchor: --settings; inset: anchor(bottom) anchor(right) auto auto; margin: 8px 0 0; }
 }
-.setting span { margin-right: 6px; color: var(--muted); font-size: 13px; }
+.setting { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.setting + .setting { margin-top: 10px; }
+.setting span { width: 52px; color: var(--muted); }
+.setting input { flex: 1; min-width: 0; margin: 0 2px; accent-color: var(--amber); cursor: pointer; }
+.setting output { width: 4ch; text-align: right; color: var(--amber); font-variant-numeric: tabular-nums; }
 .setting button[aria-pressed=true] { color: var(--amber); border-color: var(--amber); background: #49371c; }
 .scene-dialog {
   width: min(440px, 94vw);

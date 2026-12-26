@@ -33,7 +33,7 @@ const playbackLabels = {
 
 // Arrow keys belong to the press, so sliders ignore them and drop focus after a drag.
 // Keyboard users adjust a slider with Page Up, Page Down, Home and End.
-const sliderProps = {
+export const sliderProps = {
   onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key.startsWith('Arrow')) event.preventDefault()
   },

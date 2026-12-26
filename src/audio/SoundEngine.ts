@@ -1,6 +1,7 @@
 import type { Vector } from '@dimforge/rapier3d-compat'
 import type { Matrix4 } from 'three'
 import { shotsFor } from './soundPalette'
+import type { Volume } from './volume'
 import type { MachineSound, SoundEvent } from '../simulation/soundEvents'
 
 const maxVoices = 14
@@ -44,6 +45,8 @@ interface Band { filter: BiquadFilterNode; gain: GainNode }
 export class SoundEngine {
   private context?: AudioContext
   private output?: GainNode
+  private master?: GainNode
+  private loudness = 1
   private machine?: PannerNode
   private hydraulics?: { rumble: Band; whine: Band; hiss: Band }
   private readonly samples = new Map<string, { buffer: AudioBuffer; offset: number }[]>()
@@ -64,6 +67,13 @@ export class SoundEngine {
     if (!this.context) this.build(new AudioContext())
     this.scheduleSuspend()
     if (this.context?.state === 'suspended' && !document.hidden) void this.context.resume()
+  }
+
+  setVolume({ level, muted }: Volume) {
+    // Squared, because hearing is closer to logarithmic: half way then sounds about half as loud.
+    this.loudness = muted ? 0 : level * level
+    // A sudden step would click.
+    if (this.context) this.master?.gain.setTargetAtTime(this.loudness, this.context.currentTime, 0.02)
   }
 
   suspend() {
@@ -98,7 +108,9 @@ export class SoundEngine {
   private build(context: AudioContext) {
     this.context = context
     const compressor = context.createDynamicsCompressor()
-    compressor.connect(context.destination)
+    // After the compressor, so turning it down doesn't change the mix.
+    this.master = new GainNode(context, { gain: this.loudness })
+    compressor.connect(this.master).connect(context.destination)
     this.output = context.createGain()
     // Distance attenuation brings the home view back to its former level.
     this.output.gain.value = 1.05

@@ -1,6 +1,18 @@
+import { useEffect, useState } from 'react'
+import { soundEngine } from '../audio/SoundEngine'
+import { savedVolume, saveVolume, type Volume } from '../audio/volume'
 import { qualityLevels, type QualityLevel } from '../rendering/quality'
+import { sliderProps } from './PressControls'
 
 export function Settings({ quality, setQuality }: { quality: QualityLevel; setQuality: (level: QualityLevel) => void }) {
+  const [volume, setVolume] = useState(savedVolume)
+  useEffect(() => soundEngine.setVolume(volume), [volume])
+  function change(next: Volume) {
+    setVolume(next)
+    saveVolume(next)
+  }
+  const percent = `${Math.round(volume.level * 100)}%`
+
   return <>
     <button type="button" aria-label="Settings" title="Settings" popoverTarget="settings">
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -15,6 +27,13 @@ export function Settings({ quality, setQuality }: { quality: QualityLevel; setQu
             {level[0].toUpperCase() + level.slice(1)}
           </button>
         ))}
+      </div>
+      <div className="setting" role="group" aria-label="Sound">
+        <span aria-hidden="true">Sound</span>
+        <button type="button" aria-pressed={volume.muted} onClick={() => change({ ...volume, muted: !volume.muted })}>Mute</button>
+        <input type="range" {...sliderProps} aria-label="Volume" aria-valuetext={percent} min={0} max={1} step={0.05} value={volume.level}
+          onChange={event => change({ level: event.currentTarget.valueAsNumber, muted: false })} />
+        <output>{percent}</output>
       </div>
     </div>
   </>

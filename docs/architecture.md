@@ -9,7 +9,7 @@ Press Lab is one simulation object that owns the physics, and a React scene that
 | `objects` | What each object is: definition, material, shape, how it breaks, its live instance | Types and measurements of the press heads |
 | `simulation` | The press, the world, placement, history, replay, sound triggers. No React or drawing | `objects` |
 | `rendering` | Models, materials, cracks, debris and particles. Reads the simulation, never changes its physics | `objects`, `simulation` |
-| `audio` | Recorded sounds for the simulation's sound events | Types from `objects` and `simulation` |
+| `audio` | Recorded sounds for the simulation's sound events, and the saved volume | Types from `objects` and `simulation` |
 | `scene` | The React Three Fiber scene, the camera, dragging and the gizmo | Everything above |
 | `ui` | Panels and controls | Everything above |
 
