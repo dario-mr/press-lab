@@ -6,6 +6,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import type { RefObject } from 'react'
+import { homePosition, homeTarget } from './pressView'
 import { soundEngine } from '../audio/SoundEngine'
 import { workpieceScaleLimits, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
@@ -35,8 +36,6 @@ type Drag = {
 )
 type Press = { pointerId: number; x: number; y: number; source?: number; grab?: Grab }
 
-export const homePosition: [number, number, number] = [0, 3.45, 8.5]
-export const homeTarget: [number, number, number] = [0, 1.02, 0]
 // Panning limits, so the orbit centre stays around the press.
 const targetMin = new Vector3(-8, 0, -8)
 const targetMax = new Vector3(8, 5, 8)

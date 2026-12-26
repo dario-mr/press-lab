@@ -15,7 +15,8 @@ import { ParticleDisplay } from '../rendering/fractureParticles'
 import { warmUp } from '../rendering/warmUp'
 import { BedFixture, HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
-import { homePosition, homeTarget, SandboxInteraction, type GizmoMode } from './SandboxInteraction'
+import { homePosition, homeTarget, framePress } from './pressView'
+import { SandboxInteraction, type GizmoMode } from './SandboxInteraction'
 import { detailedSurface } from '../rendering/deformableDetail'
 import { materialLayers, outlines, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
@@ -134,9 +135,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   const { gl, scene, camera, size, invalidate } = useThree()
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || !size.width || !size.height) return
-    const aspect = size.width / size.height
-    camera.fov = Math.atan(Math.tan(36 * Math.PI / 360) * Math.max(1, 0.85 / aspect)) * 360 / Math.PI
-    camera.updateProjectionMatrix()
+    framePress(camera, size.width, size.height)
   }, [camera, size.width, size.height])
   const previews = useRef<Group>(null)
   const workpieces = useRef<Group>(null)

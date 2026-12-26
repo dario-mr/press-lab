@@ -416,12 +416,12 @@ def cylinder():
         cap_screw((x, y, 2.5), Matrix.Rotation(pi, 4, "X"), 0.018)
     lathe("Gland", [(0.15, GLAND), (0.2, GLAND), (0.206, GLAND + 0.006), (0.206, 2.502), (0.15, 2.502)], up, oxide, 64)
     lathe("Wiper", [(RAM, GLAND - 0.012), (0.147, GLAND - 0.014), (0.158, GLAND), (0.158, GLAND + 0.01), (RAM, GLAND + 0.01)], up, seal, 64)
-    lathe("End cap", [(0.23, 3.105), (0.252, 3.105), (0.258, 3.111), (0.258, 3.2), (0.246, 3.212), (0.1, 3.212), (0.094, 3.206), (0, 3.206)], up, steel, 72, density=1.3)
+    lathe("End cap", [(0.23, 3.105), (0.252, 3.105), (0.258, 3.111), (0.258, 3.2), (0.246, 3.212), (0.162, 3.212), (0.155, 3.219), (0.15, 3.219), (0.15, 3.105)], up, steel, 72, density=1.3)
     for x, y in disc(8, 0.2, 0.2):
         cap_screw((x, y, 3.212), up, 0.024)
     n = 36 if LOW else 72
     weld([(0.236 * cos(tau * i / n), 0.236 * sin(tau * i / n), 2.93) for i in range(n + 1)], yellow, 0.013)
-    drum("Bleed screw", 0.022, 3.206, 3.236, up, bronze, 0.003, 6)
+    lathe("Upper seal", [(RAM, 3.211), (0.15, 3.211), (0.15, 3.222), (0.145, 3.229), (RAM, 3.229)], up, seal, 72)
 
 
 def hydraulics():
@@ -617,7 +617,10 @@ def stroke(height):
     """Bring the platen's middle to this height, with the ram reaching down to it."""
     for ob in parts.pop("ram", []):
         bpy.data.objects.remove(ob)
-    model("ram", lambda: lathe("Ram", [(RAM, height + 0.12), (RAM, GLAND + 0.02)], Matrix(), chrome, AROUND))
+    # One continuous rod. Its bevel clears the upper seal even at the bottom of the stroke.
+    top = height - CLOSED + 3.328
+    model("ram", lambda: lathe("Ram", [(0, height + 0.1), (RAM, height + 0.1), (RAM, top - 0.008),
+                                      (RAM - 0.008, top), (0, top)], Matrix(), chrome, AROUND))
     move("weldment", 0, 0, height)
     move("flat", 0, 0, height)
 
@@ -1074,6 +1077,7 @@ def export():
         slab,
         join("flat", arm, steel_part("Platen", parts["flat"], mats)),
         *(steel_part(name, parts[name], mats) for name in ("point", "wedge", "cylinder", "vblock", "ring", "spikes")),
+        steel_part("ram", parts["ram"], mats),
         join("needle", *parts["needle"]),
     ]
     for ob in nodes[3:6]:
@@ -1124,9 +1128,9 @@ can.scale *= 1.06 / can.dimensions.z  # canHeight in the game
 can.location.z = 0
 bpy.context.view_layer.update()
 can.location = (-0.42, -0.1, -min((can.matrix_world @ v.co).z for v in can.data.vertices))
-look("front", 1500, 1300, (0, -8.5, 3.45), (0, 0, 1.2), 52)
-look("corner", 1500, 1400, (4.9, -6.3, 3.5), (0, 0, 1.22), 50)
-look("crown", 1500, 1000, (1.05, -4.1, 3.5), (0.12, 0, 2.66), 50)
+look("front", 1500, 1300, (0, -11.2, 4.9), (0, 0, 2.2), 52)
+look("corner", 1500, 1400, (6.6, -8.7, 4.9), (0, 0, 2.2), 50)
+look("crown", 1500, 1000, (1.35, -6.3, 4.6), (0.12, 0, 3.78), 45)
 stroke(1.45)
 look("platen", 1500, 1000, (-1.5, -3.6, 2.35), (0.4, 0, 1.62), 48)
 look("foot", 1500, 1000, (2.3, -3.2, 0.95), (0.72, -0.5, 0.02), 50)

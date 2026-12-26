@@ -5,7 +5,7 @@ import type { BedFixture } from '../simulation/bedFixtures'
 import type { PressHead } from '../simulation/pressHeads'
 import { mirrorBed } from './bedMirror'
 
-type PressPart = 'frame' | 'bed' | 'needle' | PressHead | Exclude<BedFixture, 'none'>
+type PressPart = 'frame' | 'bed' | 'ram' | 'needle' | PressHead | Exclude<BedFixture, 'none'>
 
 let loading: Promise<Record<PressPart, Object3D>> | undefined
 

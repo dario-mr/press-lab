@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PerspectiveCamera, Vector3 } from 'three'
+import { framePress, homePosition, homeTarget } from '../src/scene/pressView'
 
 type Point = [number, number, number]
 
@@ -13,9 +14,10 @@ async function sandbox(page: Page) {
   // Wait for the renderer to size the canvas before projecting scene coordinates.
   await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(500)
   const box = (await canvas.boundingBox())!
-  const camera = new PerspectiveCamera(36, box.width / box.height, 0.1, 60)
-  camera.position.set(0, 3.45, 8.5)
-  camera.lookAt(0, 1.02, 0)
+  const camera = new PerspectiveCamera()
+  framePress(camera, box.width, box.height)
+  camera.position.fromArray(homePosition)
+  camera.lookAt(...homeTarget)
   camera.updateMatrixWorld()
   await expect(catalogue.getByRole('button', { name: 'Can', exact: true })).toBeEnabled()
 

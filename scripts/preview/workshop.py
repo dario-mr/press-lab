@@ -615,7 +615,7 @@ def render():
     scene.render.resolution_percentage = int(os.getenv("SCALE", "100"))
     # The game's camera: field of view 36 degrees, from above, in game axes.
     shots = {
-        "home": ((0, 3.45, 8.5), (0, 1.02, 0), 1500, 1080),
+        "home": ((0, 4.9, 11), (0, 2.03, 0), 1500, 1080),
         "corner": ((7, 2.4, 6.5), (0, 1.2, 0), 1500, 1080),
         "far": ((0, 5, 19), (0, 1.2, 0), 1500, 1080),
         "low": ((-6, 0.4, 5), (0, 1.4, 0), 1500, 1080),
