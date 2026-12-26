@@ -517,6 +517,9 @@ test.describe('mobile layout', () => {
         type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
       })
       await expect(lower).toHaveAttribute('data-active', 'true')
+      await page.waitForTimeout(600)
+      expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1)
+      await expect(lower).toHaveAttribute('data-active', 'true')
       await expect(press.getByRole('button', { name: 'Raise' })).toBeEnabled()
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       await touch.detach()

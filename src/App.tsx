@@ -144,7 +144,12 @@ export default function App() {
   }, [canResize, history, remove, selectedId, selectedIds, simulation])
 
   return (
-    <main className="lab">
+    <main className="lab" onPointerDownCapture={event => {
+      // Keep native touch focus and magnification off buttons. Pointer holds and clicks still fire.
+      if (event.pointerType === 'touch' && event.target instanceof Element && event.target.closest('button')) {
+        event.preventDefault()
+      }
+    }}>
       <header className="intro">
         <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
         <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded} clearScene={clearScene} />

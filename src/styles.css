@@ -12,9 +12,14 @@
 }
 
 * { box-sizing: border-box; }
+/* Keep scrolling and pinch zoom, suppress tap zoom and long-press callouts. */
 body { margin: 0; }
-/* No long-press selection or callout on touch screens; iOS needs the prefixed forms. */
-body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+body, button, button *, input[type="range"], select {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
 input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 
 .lab {
@@ -535,4 +540,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   .selection-tooltip { inset-inline: auto 0; }
   .selection-summary .selection-tooltip { inset-inline: 0 auto; }
   .stage:has(.selection) .placement-tools:not(.restore-tools) { top: 54px; }
+}
+
+/* Smaller fields trigger automatic zoom on focus in mobile Safari. */
+@media (pointer: coarse) {
+  .scene-dialog input, .placement-tools input, .placement-tools select { font-size: 16px; }
 }
