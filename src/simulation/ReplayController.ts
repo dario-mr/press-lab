@@ -1,49 +1,123 @@
+import { fixedStep } from './rig.mjs'
 import type { SceneState } from './sceneState'
 import type { SimulationSpeed } from './SimulationClock'
 
-// Press inputs since a crush began, timed in simulation steps, so the crush can be run again from its start.
-type Recording = { scene: SceneState; start: number; inputs: { step: number; apply: () => void }[] }
+type Recording = {
+  scene: SceneState
+  start: number
+  inputs: { step: number; apply: () => void }[]
+  duration: number
+  contact?: number
+  fracture?: number
+}
 
-/** Records the press inputs of a crush and plays them back. The simulation puts the scenes in place. */
+/** All positions are fixed ticks relative to the start of the crush. Idle time adds no ticks. */
 export class ReplayController {
-  /** The last crush. Any other edit makes it stale. */
   recording?: Recording
-  private playback?: { recording: Recording; start: number; next: number; end: SceneState; speed: SimulationSpeed }
-
-  get playing() { return Boolean(this.playback) }
-
-  record(scene: SceneState, step: number) {
-    this.recording = { scene, start: step, inputs: [] }
+  private capturing = false
+  private playback?: {
+    recording: Recording
+    end: SceneState
+    speed: SimulationSpeed
+    next: number
+    position: number
+    target?: number
+    paused: boolean
+    autoSlow: boolean
+    follow: boolean
   }
 
-  /** Inputs are ignored during a replay and recorded during a crush. */
-  input(step: number, apply: () => void) {
+  get playing() { return Boolean(this.playback) }
+  get seeking() { return this.playback?.target !== undefined }
+  get paused() { return this.playback?.paused }
+  get following() { return this.playback?.follow }
+  get finished() { return this.playback && this.playback.position >= this.playback.recording.duration }
+  get tick() {
+    const p = this.playback
+    return p && p.recording.start + p.position
+  }
+
+  get timeline() {
+    const p = this.playback
+    if (!p) return
+    const { duration, contact, fracture } = p.recording
+    const { position, target, paused, autoSlow, follow } = p
+    return { position, target, duration, contact, fracture, paused, autoSlow, follow }
+  }
+
+  rate(manual: SimulationSpeed): SimulationSpeed {
+    const p = this.playback
+    if (!p?.autoSlow) return manual
+    if (p.recording.fracture === undefined) return 1
+    const seconds = (p.position - p.recording.fracture) * fixedStep
+    return seconds >= -0.2 ? 0.25 : 1
+  }
+
+  record(scene: SceneState, start: number) {
+    this.recording = { scene, start, inputs: [], duration: 0 }
+  }
+
+  input(apply: () => void) {
     if (this.playback) return
-    const { recording } = this
-    recording?.inputs.push({ step: step - recording.start, apply })
+    const r = this.recording
+    this.capturing = Boolean(r)
+    r?.inputs.push({ step: r.duration, apply })
     apply()
   }
 
-  /** Play the recording from this step. Keeps the scene and speed to put back afterwards. */
-  play(recording: Recording, step: number, end: SceneState, speed: SimulationSpeed) {
-    this.playback = { recording, start: step, next: 0, end, speed }
+  play(recording: Recording, end: SceneState, speed: SimulationSpeed, autoSlow: boolean, follow: boolean) {
+    // The settling ticks after restoring the live scene do not belong to this recording.
+    this.capturing = false
+    this.playback = { recording, end, speed, position: 0, next: 0, paused: !recording.duration, autoSlow, follow }
+    this.applyInputs()
   }
 
-  /** Apply the inputs that are due. Returns whether the crush has run its course. */
-  update(step: number, running: () => boolean) {
-    const { playback } = this
-    if (!playback) return false
-    const { inputs } = playback.recording
-    // Idle time before an input took no steps, so an input is also due once everything has come to rest.
-    while (playback.next < inputs.length && (inputs[playback.next].step <= step - playback.start || !running())) {
-      inputs[playback.next++].apply()
+  private applyInputs() {
+    const p = this.playback
+    if (!p) return
+    const { inputs } = p.recording
+    while (p.next < inputs.length && inputs[p.next].step <= p.position) inputs[p.next++].apply()
+  }
+
+  afterStep(contact: boolean, fractured: boolean) {
+    const p = this.playback
+    if (p) {
+      p.position++
+      this.applyInputs()
+      if (p.position === p.target) p.target = undefined
+      if (p.position === p.recording.duration) p.paused = true
+    } else if (this.recording && this.capturing) {
+      const r = this.recording
+      r.duration++
+      if (contact) r.contact ??= r.duration
+      if (fractured) r.fracture ??= r.duration
     }
-    return playback.next === inputs.length && !running()
   }
 
-  /** End the playback. Returns the scene and speed to put back. */
+  configure(options: { paused?: boolean; autoSlow?: boolean; follow?: boolean }) {
+    if (this.playback) Object.assign(this.playback, options)
+  }
+
+  seek(step: number) {
+    const p = this.playback
+    if (!p || !Number.isFinite(step)) return
+    p.paused = true
+    const target = Math.max(0, Math.min(p.recording.duration, Math.round(step)))
+    p.target = target === p.position ? undefined : target
+  }
+
+  /** Rewind only once per rendered frame, even when the pointer sends many moves. */
+  prepareSeek(restore: (scene: SceneState) => void) {
+    const p = this.playback
+    if (!p || p.target === undefined || p.target >= p.position) return
+    restore(p.recording.scene)
+    p.position = p.next = 0
+    this.applyInputs()
+    if (!p.target) p.target = undefined
+  }
+
   stop() {
-    const { playback } = this
+    const playback = this.playback
     this.playback = undefined
     return playback
   }

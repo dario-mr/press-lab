@@ -99,7 +99,9 @@ it('preserves coin poses and fragment identities through replay and scene restor
   simulation.startReplay()
   expect(simulation.replaying).toBe(true)
   expect(coins()).toBeUndefined()
-  for (let i = 0; i < 12000 && simulation.replaying; i++) simulation.advance(fixedStep)
+  for (let i = 0; i < 12000 && !simulation.replayPaused; i++) simulation.advance(fixedStep)
+  expect(simulation.replayPaused).toBe(true)
+  simulation.stopReplay()
   expect(simulation.replaying).toBe(false)
   expect(coins()).toEqual(end)
   const fragments = simulation.workpiece!.fragments!

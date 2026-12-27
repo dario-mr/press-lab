@@ -4,6 +4,7 @@ import { soundEngine } from './audio/SoundEngine'
 import { ObjectCatalogue, useCatalogueThumbnails } from './ui/ObjectCatalogue'
 import { SceneControls } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
+import { ReplayControls } from './ui/ReplayControls'
 import { PressControls, PressSetup } from './ui/PressControls'
 import { SelectionPanel } from './ui/SelectionPanel'
 import { ShortcutGuide } from './ui/ShortcutGuide'
@@ -174,7 +175,7 @@ export default function App() {
       </header>
 
       <div className="workbench">
-        <div className="workbench-sidebar">
+        <div className="workbench-sidebar" inert={readings?.replaying}>
           <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availability={availability} start={(id, event) => {
             interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
           }} />
@@ -190,38 +191,42 @@ export default function App() {
                 {error ? 'The physics engine could not start.' : 'Preparing the press…'}
               </div>}
           </div>
-          <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
-            canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
-            duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
-          <div className={`placement-tools${showRotation ? ' rotating' : ''}`}>
-            <button type="button" aria-pressed={snapping} disabled={readings?.placing}
-              title="Snap to centres and edges, centre stacks and rotate in 15° steps"
-              onClick={() => setSnapping(value => !value)}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M4 3v10a8 8 0 0 0 16 0V3h-5v10a3 3 0 0 1-6 0V3ZM4 8h5m6 0h5" />
-              </svg>
-              Snap{snapping && mode === 'rotate' ? ' 15°' : ''}
-            </button>
-            {showRotation && selected && (
-              <RotationInput key={selected.id} disabled={!readings?.canSpawn} rotate={(axis, angle) => {
-                const applied = simulation?.rotateBy(selected.id, axis, angle)
-                if (applied) refresh()
-                return Boolean(applied)
-              }} />
-            )}
-          </div>
-          {!readings?.placing && damagedSelection && (
-            <div className="placement-tools restore-tools">
-              <button type="button" disabled={!readings?.canSpawn} onClick={restoreSelected}
-                title="Replace this damaged object at its last placed position, rotation and size">
-                Restore object
+          {simulation && readings?.timeline ? (
+            <ReplayControls simulation={simulation} timeline={readings.timeline} speed={readings.simulationSpeed} refresh={refresh} />
+          ) : <>
+            <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
+              canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
+              duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
+            <div className={`placement-tools${showRotation ? ' rotating' : ''}`}>
+              <button type="button" aria-pressed={snapping} disabled={readings?.placing}
+                title="Snap to centres and edges, centre stacks and rotate in 15° steps"
+                onClick={() => setSnapping(value => !value)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M4 3v10a8 8 0 0 0 16 0V3h-5v10a3 3 0 0 1-6 0V3ZM4 8h5m6 0h5" />
+                </svg>
+                Snap{snapping && mode === 'rotate' ? ' 15°' : ''}
               </button>
-              {blockedAtGap !== undefined && blockedAtGap === readings?.gap && (
-                <span role="alert">No room for a fresh copy. Raise the press or move nearby objects.</span>
+              {showRotation && selected && (
+                <RotationInput key={selected.id} disabled={!readings?.canSpawn} rotate={(axis, angle) => {
+                  const applied = simulation?.rotateBy(selected.id, axis, angle)
+                  if (applied) refresh()
+                  return Boolean(applied)
+                }} />
               )}
             </div>
-          )}
-          <PressControls simulation={simulation} readings={readings} refresh={refresh} />
+            {!readings?.placing && damagedSelection && (
+              <div className="placement-tools restore-tools">
+                <button type="button" disabled={!readings?.canSpawn} onClick={restoreSelected}
+                  title="Replace this damaged object at its last placed position, rotation and size">
+                  Restore object
+                </button>
+                {blockedAtGap !== undefined && blockedAtGap === readings?.gap && (
+                  <span role="alert">No room for a fresh copy. Raise the press or move nearby objects.</span>
+                )}
+              </div>
+            )}
+            <PressControls simulation={simulation} readings={readings} refresh={refresh} />
+          </>}
         </section>
       </div>
     </main>

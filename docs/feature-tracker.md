@@ -1,0 +1,24 @@
+# Press Lab tracker
+
+## Features
+
+Move features from **Idea** to **In progress**, **Tested** and **Shipped**.
+
+| Feature | Status | Intended behavior |
+| --- | --- | --- |
+| [Replay timeline and cinematic camera](../README.md#replay) | Shipped | Scrub through the last crush, step frame by frame and jump to first contact or fracture. Offer automatic slow motion just before a break, a camera that follows a fragment and an option to hide the controls. |
+| New press attachments | Idea | Try a perforated plate for extruding clay, a grid cutter for slicing soft objects and a spike array for multiple punctures. Other candidates include a rounded dome, a gear stamp, opposing wedges and a rotating head for twisting objects under load. |
+| Persistent mess | Idea | Extend juice and dust residue with wax and graphite streaks, wet patches, mixed paint and embedded fragments. Let material stick to the press head. Add a cleanup action that leaves the objects in place. |
+| Scene presets | Idea | Load ready-to-press setups such as a bottle pyramid, a rainbow clay sandwich or an egg inside a protective structure. For now, share links should recreate only the starting setup and exclude the recorded crush. |
+
+## Objects
+
+Follow the [object workflow](adding-objects.md). Move objects from **Idea** to **Model ready**, **Crush tested** and **Shipped**. Link the source and model as they become available.
+
+| Object | Status | Intended behavior |
+| --- | --- | --- |
+| Alarm clock | Idea | The glass face cracks, the casing buckles and the bells come loose. Gears and springs spill out as the case opens. |
+| Paint tubes | Idea | Each tube folds around the tool and squeezes paint through its nozzle. Trails of different colors mix where they meet and remain on the bed after release. |
+| Mechanical wristwatch | Idea | The articulated bracelet folds against the bed. The crystal shatters, the hands bend and the metal case opens, exposing tiny gears and a mainspring that unwinds as it comes free. |
+| Lava lamp | Idea | The glass vessel fractures and liquid spreads across the bed. Colored wax blobs flatten under the head while the metal base folds. |
+| Toy car | Idea | The suspension compresses first. The windows shatter as the roof caves in, then the wheels detach and the chassis folds under continued pressure. |

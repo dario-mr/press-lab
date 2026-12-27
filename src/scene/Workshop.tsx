@@ -167,6 +167,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   useImperativeHandle(interaction, () => controller, [controller])
   useEffect(() => controller.connect(), [controller])
   const [, updateMeshTopology] = useReducer((current: number) => current + 1, 0)
+  const renderedRevision = simulation.sceneRevision
   const lastRefresh = useRef(0)
   const stepping = useRef(false)
   const drawn = useRef(false)
@@ -183,28 +184,38 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   }, [gl, scene, camera, particles])
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
+    const seeking = simulation.seeking
+    const replaying = simulation.replaying
     // The first demand frame includes all the time spent idle.
     const elapsed = simulation.advance(stepping.current ? delta : 0)
+    // A rewind rebuilds from tick zero in batches. Keep the last image and camera
+    // intact until the destination, including when a new seek supersedes this one.
+    if (simulation.seeking) {
+      invalidate()
+      return
+    }
     const running = simulation.running
     // Let short-lived visual effects finish even after the solver sleeps.
-    const dt = running ? elapsed : Math.min(delta, 0.05) * simulation.timeScale
+    const dt = running || replaying ? elapsed : Math.min(delta, 0.05) * simulation.timeScale
     // Only the flat platen roofs the bed; dust rises freely past a narrow head.
     const emitting = particles.update(simulation.workpieces, simulation.press.head === 'flat' ? simulation.plateY : Infinity, camera, dt, simulation.residue)
-    // A replay also needs frames while at rest, to send its next input or finish.
-    if (running || emitting || simulation.replaying) invalidate()
-    if (stepping.current && (!running || performance.now() - lastRefresh.current >= 120)) {
+    if (running || (!replaying && emitting)) invalidate()
+    if (seeking ||
+      (stepping.current && (!running || performance.now() - lastRefresh.current >= (replaying ? 40 : 120)))) {
       lastRefresh.current = performance.now()
       refresh()
     }
     stepping.current = running
     soundEngine.update(simulation.machineSound, [...simulation.drainSoundEvents(), ...controller.vortex.drainSoundEvents()], camera.matrixWorld)
-    if (simulation.sceneRevision !== before) updateMeshTopology()
+    if (simulation.sceneRevision !== before || (seeking && renderedRevision !== simulation.sceneRevision)) updateMeshTopology()
     if (controller.vortex.update(delta, simulation.press)) invalidate()
-    controller.updateCamera()
+    controller.updateCamera(delta)
     controller.updatePivot()
   }, -2)
   // A positive priority takes over drawing, after every other update.
   useFrame(() => {
+    // React must commit the replacement meshes before the first draw after a seek.
+    if (simulation.seeking || (simulation.replayPaused && renderedRevision !== simulation.sceneRevision)) return
     if (objects.current) reflectInBed(gl, scene, camera, objects.current)
     gl.render(scene, camera)
     if (!drawn.current && press.current?.children.length && scene.getObjectByName('hall')) {
@@ -232,7 +243,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
           {Array.from(simulation.workpieces.values(), (workpiece) => {
             const { surface, definition: { appearance } } = workpiece
             if (!appearance) return null
-            const highlighted = selectedIds.includes(workpiece.id)
+            const highlighted = !simulation.replaying && selectedIds.includes(workpiece.id)
             return (
               <group key={workpiece.id} userData={{ workpieceId: workpiece.id, material: workpiece.definition.id }}>
                 {surface
@@ -271,7 +282,7 @@ export function Workshop(props: WorkshopProps) {
   const quality = qualityLevels[props.quality]
   return (
     <ViewportBoundary>
-      <Canvas frameloop="demand" shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
+      <Canvas resize={{ debounce: 0 }} frameloop="demand" shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} onDrawn={() => setDrawn(true)} quality={quality} />
       </Canvas>

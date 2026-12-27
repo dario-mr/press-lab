@@ -8,7 +8,7 @@ import { PressCycle } from './PressCycle'
 import { ReplayController } from './ReplayController'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceDefinitions, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
-import { findPlacement, occupiedBounds, overBed, type Placement } from './placement'
+import { contactSkin, findPlacement, occupiedBounds, overBed, type Placement } from './placement'
 import { bedFixtureIds, fixtureBounds, fixtureFloor, type BedFixture } from './bedFixtures'
 import { boundsFor, createPlacementDraft, liftOverSupports, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
 import { closedGap, pressSettings, toolClearance, type PressCommand, type PressController } from './PressController'
@@ -19,8 +19,6 @@ import { pressHeadIds, pressHeads, type PressHead } from './pressHeads'
 import { fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
 import { createTrial, disposeTrial, spawnStack, type Specimen } from './trial'
 import type { SharedScene } from './sharedScene'
-
-const replaySpeed: SimulationSpeed = 0.25
 
 const experimentOpenGap = 1.98
 
@@ -140,18 +138,21 @@ export class PressSimulation {
     return scene
   }
 
-  get canReplay() { return this.canSpawn && Boolean(this.replay.recording) }
+  get canReplay() {
+    // Residual motion after release can block placement, but a replay saves the whole moving world.
+    return !!this.replay.recording && !this.disposed && !this.placement && !this.replaying &&
+      !this.cycleActive && this.press.command === 'stop'
+  }
   get replaying() { return this.replay.playing }
 
-  /** Run the last crush again in slow motion, then put back the scene as it was before the replay. */
-  startReplay() {
+  /** Keep the last frame available until the user explicitly exits replay. */
+  startReplay(rate: SimulationSpeed | 'auto' = 'auto', follow = false) {
     const { recording } = this.replay
     if (!recording || !this.canReplay) return
     const end = this.saveScene()
     this.restore(recording.scene)
-    this.replay.play(recording, this.steps, end, this.simulationSpeed)
-    this.setSimulationSpeed(replaySpeed)
-    this.updateReplay()
+    this.replay.play(recording, end, this.simulationSpeed, rate === 'auto', follow && recording.fracture !== undefined)
+    if (rate !== 'auto') this.setSimulationSpeed(rate)
   }
 
   stopReplay() {
@@ -161,15 +162,26 @@ export class PressSimulation {
     this.setSimulationSpeed(replay.speed)
   }
 
-  private updateReplay() {
-    if (this.replay.update(this.steps, () => this.running)) this.stopReplay()
+  get replayPaused() { return this.replay.paused }
+  get seeking() { return this.replay.seeking }
+  get followingFragment() { return this.replay.following }
+
+  configureReplay(options: Parameters<ReplayController['configure']>[0]) {
+    if (options.paused === false && this.replay.finished && !this.seeking) this.seekReplay(0)
+    this.replay.configure(options)
+  }
+
+  seekReplay(step: number) {
+    if (!this.replaying) return
+    this.clock.discardPendingTime()
+    this.replay.seek(step)
   }
 
   get specimen() { return this.trial.specimen }
   /** Fixed-step time for mechanical motion, including slow playback. */
-  get elapsedSeconds() { return this.steps * fixedStep }
+  get elapsedSeconds() { return (this.replay.tick ?? this.steps) * fixedStep }
 
-  get timeScale() { return this.simulationSpeed }
+  get timeScale() { return this.replay.rate(this.simulationSpeed) }
   get workpieces(): ReadonlyMap<number, WorkpieceInstance> { return this.trial.workpieces }
   get residue() { return this.trial.residue }
   get workpiece() { return this.workpieces.size === 1 ? this.workpieces.values().next().value : undefined }
@@ -193,6 +205,7 @@ export class PressSimulation {
 
   get running() {
     if (this.disposed || this.placement) return false
+    if (this.replaying) return !this.replay.paused && !this.replay.finished
     return this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
       this.debris.hasMotion(this.workpieces.values())
   }
@@ -514,7 +527,7 @@ export class PressSimulation {
       if (scene && command === 'lower' && (!recording || this.press.atTop)) this.replay.record(scene, this.steps)
       else this.replay.recording = recording
     }
-    this.replay.input(this.steps, () => this.drive(command))
+    this.replay.input(() => this.drive(command))
   }
 
   // The collision cost of several folded walls dominates a stroke. Choose the cage
@@ -557,13 +570,13 @@ export class PressSimulation {
 
   setSpeed(speed: number) {
     const previous = this.press.speed
-    this.replay.input(this.steps, () => this.press.setSpeed(speed))
+    this.replay.input(() => this.press.setSpeed(speed))
     if (previous !== this.press.speed) this.edits++
   }
 
   setMaxForce(force: number) {
     const previous = this.press.maxForce
-    this.replay.input(this.steps, () => {
+    this.replay.input(() => {
       this.press.setMaxForce(force)
       this.stroke.hold()
     })
@@ -630,30 +643,54 @@ export class PressSimulation {
   }
 
   private step() {
-    this.updateReplay()
-    this.steps++
+    const tick = (this.replay.tick ?? this.steps) + 1
+    if (!this.replaying) this.steps = tick
+    const recording = this.replay.recording
+    const detectContact = !this.replaying && !!recording && recording.contact === undefined && this.press.command === 'lower'
     this.contacts.update(this.trial.world, this.workpieces, this.press)
-    const { singleLoad, changed } = stepCompression(this.trial, this.events, this.contacts.substeps)
+    const { singleLoad, changed, contact } = stepCompression(this.trial, this.events, this.contacts.substeps, detectContact)
     const pressing = this.press.command !== 'stop' || this.cycleActive
     this.debris.observe(this.workpieces.values(), pressing)
     this.contactLoad = singleLoad
     this.revision += changed
     // One crack a frame, or objects touched together would stall it.
-    if (this.steps % 2 && [...this.workpieces.values()].some(workpiece => workpiece.crackAhead())) this.revision++
+    if (tick % 2 && [...this.workpieces.values()].some(workpiece => workpiece.crackAhead())) this.revision++
     for (const workpiece of this.workpieces.values()) workpiece.update(this.press.command !== 'stop')
     this.sounds.observeMotion(this.workpieces.values(), fixedStep, pressing)
 
     this.stroke.step(this.press)
     this.press.measureThrust()
+    if (recording) this.replay.afterStep(detectContact && (contact || this.softContact()), changed > 0)
+  }
+
+  // Rapier exposes no force events for soft bodies. Estimate touch from the skin under the tool.
+  private softContact() {
+    const [x, z] = pressHeads[this.press.head].footprint
+    const gap = this.press.gap
+    for (const { surface, definition } of this.workpieces.values()) {
+      if (!surface) continue
+      const skin = contactSkin(definition)
+      if (surface.maxY + skin < gap) continue
+      const points = surface.positions
+      for (let i = 0; i < points.length; i += 3) {
+        if (points[i + 1] + skin >= gap && Math.abs(points[i]) <= x + skin && Math.abs(points[i + 2]) <= z + skin) return true
+      }
+    }
+    return false
   }
 
   advance(delta: number) {
     if (this.disposed) return 0
-    const replaying = this.replaying
-    this.updateReplay()
-    // The last playback tick belongs to the replay, not the restored pile.
-    if (replaying && !this.replaying) return 0
-    const simulated = this.clock.advance(delta, this.simulationSpeed, () => this.running, () => this.step())
+    if (this.seeking) {
+      this.replay.prepareSeek(scene => this.restore(scene))
+      // Give expensive crushes several display frames to reach the requested tick.
+      const deadline = performance.now() + 12
+      while (this.seeking && performance.now() < deadline) this.step()
+      this.refreshGeometry()
+      this.sounds.drain()
+      return 0
+    }
+    const simulated = this.clock.advance(delta, this.timeScale, () => this.running, () => this.step())
     if (!simulated) return 0
     this.refreshGeometry()
     this.sounds.observeSurfaces(this.workpieces.values(), simulated, this.press.command === 'lower')
@@ -667,7 +704,7 @@ export class PressSimulation {
 
   /** Continuous machine sound levels; silent whenever the simulation is not stepping. */
   get machineSound(): MachineSound {
-    if (this.disposed || !this.running || this.press.command === 'stop') return { motor: 0, strain: 0 }
+    if (this.disposed || this.seeking || !this.running || this.press.command === 'stop') return { motor: 0, strain: 0 }
     const velocity = Math.abs(this.trial.plate.linvel().y)
     const press = this.press
     const resisted = press.command === 'lower' && this.plateY - plateHalfHeight > press.minGap + 0.002
@@ -698,7 +735,8 @@ export class PressSimulation {
     return {
       ...this.clock.snapshot(this.running),
       phase: this.phase,
-      simulationSpeed: this.simulationSpeed,
+      simulationSpeed: this.timeScale,
+      timeline: this.replay.timeline,
       substeps: this.contacts.substeps,
       solverIterations: this.contacts.solverIterations,
       height,

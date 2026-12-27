@@ -10,7 +10,7 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 
 - **Crushable objects**, from cans and bricks to eggs, watermelons and laptops, each failing in its own way: shattering, crumpling, splintering, tearing or bursting.
 - **Configurable press:** ram speed, force limit, four heads and three bed fixtures.
-- **Slow motion and replay** of the last crush from any angle.
+- **Replay** with frame stepping, slow motion through the aftermath of a break and a camera that follows a fragment.
 - **Scene building** with snapping, stacking, undo and redo, and scenes saved in your browser.
 - **Spatial audio** and particle effects.
 
@@ -41,9 +41,17 @@ Hold **Space** or **Enter** on a focused Lower or Raise button. When a slider ha
 
 On touch screens, hold a catalogue item to drag it onto the bed, drag with one finger to orbit, and pinch to zoom.
 
+## Replay
+
+After stopping the press, choose **Replay** (the circular arrow around a play icon). The sidebar collapses until you exit replay. Press **Space** to play or pause. Drag the timeline to scrub, or click **Contact** (**C**) or **Fracture** (**F**) to jump to the first recorded event of that kind. Use **←** and **→** or the frame buttons to move one frame (1/120 second) at a time without snapping. Rewinding a complex scene can take a moment.
+
+**Auto slow** is on by default. Playback switches to ¼× 0.2 seconds before the first fracture and stays there through the final frame. Choose **Follow fragment** from the camera menu to track a fast-moving piece up close. **Free camera** restores the previous view.
+
+Use the expand icon or **H** to hide the controls. Double-click or press **H** or **Esc** to bring them back. You can drag to orbit while the controls are hidden. With controls visible, **Esc** exits replay.
+
 ## Saving and sharing
 
-**Scenes** saves the current state on this device, including damage and debris. **Share** copies a link that rebuilds the setup before crushing. **Replay** shows the last crush in slow motion and then returns to your current scene.
+**Scenes** saves the current state on this device, including damage and debris. **Share** copies a link that rebuilds the setup before crushing. Replay pauses on the last frame. Press **Play** to watch it again or **Exit replay** to return to your scene.
 
 **Reset press** raises the ram. **Restore object** replaces the selected damaged object at its last placed position, rotation and size, resting on whatever is below. **Clear scene** removes the objects and residue and raises the ram.
 

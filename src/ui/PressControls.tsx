@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type ButtonHTMLAttributes, type PointerEvent } from 'react'
+import { replayPreferences } from './replayPreferences'
 import { pressSettings, type PressCommand } from '../simulation/PressController'
 import { bedFixtureIds, bedFixtures, type BedFixture } from '../simulation/bedFixtures'
 import { pressHeadIds, pressHeads, type PressHead } from '../simulation/pressHeads'
@@ -169,18 +170,19 @@ export function PressControls({ simulation, readings, refresh }: Props) {
           </svg>
         </button>
         <span className="press-separator" aria-hidden="true" />
-        <button className="secondary-button" type="button" disabled={!readings?.replaying && !readings?.canReplay}
-          aria-label={readings?.replaying ? 'Stop replay' : 'Replay last crush'}
-          title={readings?.replaying ? 'Return to the scene after the crush' : readings?.canReplay
-            ? 'Watch the last crush in slow motion, then return to this scene'
+        <button className="secondary-button replay-launch" type="button" disabled={!readings?.canReplay}
+          aria-label="Replay last crush"
+          title={readings?.canReplay
+            ? 'Replay the last crush with slow motion and frame controls'
             : blocked ?? 'Lower the press from the top and stop it to replay a crush'} onClick={() => {
-            if (readings?.replaying) simulation?.stopReplay()
-            else simulation?.startReplay()
+            simulation?.startReplay(replayPreferences.rate, replayPreferences.follow)
             refresh()
           }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d={readings?.replaying ? 'M6 6h12v12H6z' : 'M7 4.5v15L19.5 12z'} />
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M11 9v7l5-3.5z" fill="currentColor" />
           </svg>
+          <span>Replay</span>
         </button>
         <label className="playback-speed">
           <span>Playback <output>{multiplier}</output></span>

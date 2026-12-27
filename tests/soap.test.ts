@@ -258,10 +258,12 @@ it('replays a crush of a marked bar to the same pieces', () => {
   run(700)
   simulation.startReplay()
   let most = 0
-  for (let i = 0; i < 20_000 && simulation.replaying; i++) {
+  for (let i = 0; i < 20_000 && !simulation.replayPaused; i++) {
     run(1)
     most = Math.max(most, simulation.snapshot().fragmentCount)
   }
+  expect(simulation.replayPaused).toBe(true)
+  simulation.stopReplay()
   expect(most).toBe(pieces)
   expect(simulation.workpiece!.fragments).toHaveLength(pieces)
 })

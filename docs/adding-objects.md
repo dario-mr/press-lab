@@ -8,7 +8,7 @@ To rework an existing object, work on one at a time and keep its catalogue ID. F
 
 ## 1. Define the crush
 
-Read the [tracker](crushable-objects.md) and pick a similar existing object. Describe what should happen at rest, on first contact, under increasing pressure and after release. Decide which parts can move independently, what the inside looks like, and what should make sound. Turn those observations into test cases.
+Read the [tracker](feature-tracker.md) and pick a similar existing object. Describe what should happen at rest, on first contact, under increasing pressure and after release. Decide which parts can move independently, what the inside looks like, and what should make sound. Turn those observations into test cases.
 
 Gather reference views and real dimensions. Keep proportions consistent as you choose a size for the press bed. Record the creator, source URL, license and edits inside each external model or texture file, or in its generator. Prefer CC0. Check that the license permits edits and redistribution of the files in this public repository.
 

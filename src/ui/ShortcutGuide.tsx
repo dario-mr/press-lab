@@ -21,6 +21,13 @@ const groups = [
     ['Undo', 'Ctrl/⌘ + Z'],
     ['Redo', 'Ctrl/⌘ + Shift + Z'],
   ]],
+  ['Replay', [
+    ['Play or pause', 'Space'],
+    ['Previous / next frame', '← / →'],
+    ['Jump to contact / fracture', 'C / F'],
+    ['Hide or show controls', 'H'],
+    ['Show controls or exit replay', 'Esc'],
+  ]],
   ['Camera and help', [
     ['Orbit / pan', 'Drag / right-drag'],
     ['Zoom', 'Scroll'],

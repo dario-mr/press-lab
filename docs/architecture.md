@@ -46,12 +46,14 @@ A shared link can wait for model downloads. `SceneControls` tracks which request
 
 Each tick:
 
-1. Send any replay input that is due.
-2. `ContactPolicy` adapts the solver to the objects.
-3. `stepCompression` steps the world, then breaks whatever carried too much. Bodies are only replaced after the solve.
-4. `DebrisMonitor` checks for motion.
-5. Each object updates what the solver doesn't know, such as buckling or an apple's stalk.
-6. Sounds are collected, and the press advances its stroke.
+1. `ContactPolicy` adapts the solver to the objects.
+2. `stepCompression` steps the world, then breaks whatever carried too much. Bodies are only replaced after the solve.
+3. `DebrisMonitor` checks for motion.
+4. Each object updates what the solver doesn't know, such as buckling or an apple's stalk.
+5. Sounds are collected, and the press advances its stroke.
+6. Record the tick or advance the replay cursor and apply inputs for the next tick. Inputs at tick zero run when playback starts.
+
+Replay stores the starting scene, timed inputs and the first contact and fracture ticks. Rigid contact comes from tool force events. Soft contact is estimated from surface points and their contact skin within the head footprint. Seeking forward runs fixed ticks in batches with a 12 ms frame budget. Seeking backward restores the starting scene first. Seek batches discard transient audio. The renderer holds the previous frame until the seek completes and React commits the new meshes. Playback pauses at the end. Exiting replay restores the live scene and its speed.
 
 The same start and inputs give the same result, which replay depends on. Keep the order in which bodies and colliders are created, and use no clock or unseeded random numbers in `objects` or `simulation` where they affect physics.
 

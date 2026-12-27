@@ -12,4 +12,4 @@ This project does not maintain backward compatibility. Remove obsolete code, ass
 
 ## Adding objects
 
-For the Press Lab object workflow, see [docs/adding-objects.md](docs/adding-objects.md). The [tracker](docs/crushable-objects.md) lists planned objects and their intended behavior.
+For the Press Lab object workflow, see [docs/adding-objects.md](docs/adding-objects.md). The [tracker](docs/feature-tracker.md) lists planned objects and features and describes how they should work.

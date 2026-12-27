@@ -92,11 +92,12 @@ function headConcentration({ world, controller }: Trial, { piece, collider, shar
 }
 
 /** Resolve one fixed tick before replacing any fractured bodies in the world. */
-export function stepCompression(trial: Trial, events: EventQueue, substeps: number) {
+export function stepCompression(trial: Trial, events: EventQueue, substeps: number, detectContact: boolean) {
   const { world, workpieces, plateCollider, controller } = trial
   const head = controller.headCollider?.handle
   const tool = (handle: number) => handle === plateCollider.handle || handle === head
   controller.ramCollider?.setEnabled([...workpieces.values()].some(({ definition }) => definition.representation === 'wire' || definition.press?.solidRod))
+  let contact = false
   const loads = new Map<number, Load>()
   for (const piece of workpieces.values()) {
     piece.load = 0
@@ -111,8 +112,8 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
 
   for (let step = 0; step < substeps; step++) {
     attractMagnets(workpieces.values(), world.timestep)
-    world.step(loads.size ? events : undefined)
-    if (!loads.size) continue
+    world.step(loads.size || detectContact ? events : undefined)
+    if (!loads.size && !detectContact) continue
     // Compound platen contacts can have zero manifold impulses after a coupled
     // soft/rigid solve. Use force events for the plate, manifolds for stacks.
     events.drainContactForceEvents((event) => {
@@ -123,7 +124,10 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
         if (entry) entry.support += bedFixtures[controller.fixture].concentration * event.totalForceMagnitude() * world.timestep
         return
       }
-      const entry = loads.get(tool(a) ? b : tool(b) ? a : -1)
+      if (!tool(a) && !tool(b)) return
+      // Loose chips and detached fragments can touch the tool without carrying a fracture load.
+      contact = true
+      const entry = loads.get(tool(a) ? b : a)
       if (!entry) return
       const vertical = Math.abs(event.totalForce().y) * world.timestep
       entry.impulse += vertical
@@ -164,5 +168,5 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
       ? () => toolContact(trial, collider, piece.definition.size?.factor ?? 1) : undefined)
     if (piece.fragments) changed++
   }
-  return { singleLoad, changed }
+  return { singleLoad, changed, contact }
 }

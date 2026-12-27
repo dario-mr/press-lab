@@ -51,6 +51,7 @@ type Press = { pointerId: number; x: number; y: number; source?: number; grab?: 
 
 // Panning limits, so the orbit centre stays around the press.
 const targetMin = new Vector3(-8, 0, -8)
+const trackingMin = new Vector3(-8, floorY, -8)
 const targetMax = new Vector3(8, 5, 8)
 const maxCameraY = 12
 const up = new Vector3(0, 1, 0)
@@ -72,6 +73,11 @@ export class SandboxInteraction {
   private readonly pointer = new Vector2()
   private readonly plane = new Plane(up)
   private readonly point = new Vector3()
+  private tracking?: {
+    position: Vector3
+    target: Vector3
+    fragment: NonNullable<WorkpieceInstance['fragments']>[number]
+  }
   private cameraMove?: { from: Vector3; to: Vector3; start: Vector3; end: Vector3; time: number }
   private pressed?: Press
   private drag?: Drag
@@ -174,13 +180,58 @@ export class SandboxInteraction {
     const target = this.orbit.current?.target
     if (!target) return
     const offset = this.camera.position.sub(target)
-    target.clamp(targetMin, targetMax)
+    target.clamp(this.tracking ? trackingMin : targetMin, targetMax)
     // Stay below the lamps that hang from the roof.
     if (offset.y > maxCameraY - target.y) offset.multiplyScalar((maxCameraY - target.y) / offset.y)
     this.camera.position.add(target)
   }
 
-  updateCamera() {
+  // Lock onto one piece, even if another overtakes it. A split or rewind replaces the bodies.
+  private followFragment(delta: number) {
+    const orbit = this.orbit.current
+    if (!orbit) return false
+    const pieces = this.simulation.workpieces
+    const shards = this.simulation.followingFragment
+      ? Array.from(pieces.values()).flatMap(piece => piece.fragments ?? []) : []
+    if (!shards.length) {
+      if (this.tracking) {
+        this.camera.position.copy(this.tracking.position)
+        orbit.target.copy(this.tracking.target)
+        this.tracking = undefined
+        orbit.update()
+      }
+      return false
+    }
+    if (!this.tracking || !shards.includes(this.tracking.fragment)) {
+      const speed = (shard: typeof shards[number]) => {
+        const { x, y, z } = shard.body.linvel()
+        return x * x + y * y + z * z
+      }
+      const fragment = shards.reduce((best, shard) => speed(shard) > speed(best) ? shard : best)
+      this.tracking = {
+        position: this.tracking?.position ?? this.camera.position.clone(),
+        target: this.tracking?.target ?? orbit.target.clone(),
+        fragment,
+      }
+      this.stopCamera()
+    }
+    const center = new Vector3().copy(this.tracking.fragment.body.translation()).clamp(trackingMin, targetMax)
+    const offset = this.camera.position.clone().sub(orbit.target)
+    const t = reducedMotion() ? 1 : 1 - Math.exp(-12 * delta)
+    orbit.target.lerp(center, t)
+    // Look through the gap instead of down at the top of the plate.
+    const distance = MathUtils.lerp(offset.length(), 2.4, t)
+    const rise = center.y < 0 ? 0.45 : 0.035
+    offset.y = MathUtils.lerp(offset.y, rise, t)
+    offset.setLength(distance)
+    this.camera.position.copy(orbit.target).add(offset)
+    orbit.update()
+    if (orbit.target.distanceToSquared(center) > 0.00001 || Math.abs(distance - 2.4) > 0.001 || Math.abs(offset.y - rise) > 0.001) this.invalidate()
+    return true
+  }
+
+  updateCamera(delta: number) {
+    if (this.followFragment(delta)) return
     const move = this.cameraMove
     const orbit = this.orbit.current
     if (!move || !orbit) return
