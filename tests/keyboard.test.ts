@@ -59,7 +59,7 @@ it('keeps every part, wherever the tool lands', () => {
   }
 })
 
-it.each([['cylinder', 0, 0], ['wedge', 0.25, 0], ['point', -0.2, 0.08]] as const)('sheds caps in waves, then folds under the %s at %s, %s', (head, x, z) => {
+it.each([['cylinder', 0, 0, 30, 50], ['wedge', 0.25, 0, 15, 30], ['point', -0.2, 0.08, 10, 25], ['point', 0, 0, 10, 25]] as const)('sheds caps in waves, then folds under the %s at %s, %s', (head, x, z, least, most) => {
   simulation.setHead(head)
   const keyboard = place(x, z)
   run(60)
@@ -83,11 +83,11 @@ it.each([['cylinder', 0, 0], ['wedge', 0.25, 0], ['point', -0.2, 0.08]] as const
   expect(sounds).toEqual(['keyboard-release', 'keyboard-release', 'keyboard-release', 'keyboard-snap'])
   const chips = effects.particles.length
   expect(chips).toBeGreaterThan(10)
-  // The outer caps are still on their switches.
-  expect(loose(keyboard).length).toBeGreaterThan(30)
-  expect(loose(keyboard).length).toBeLessThan(capCount)
   simulation.move('raise')
   run(900)
+  // The outer caps are still on their switches. A tip or an edge only clears the keys around it.
+  expect(loose(keyboard).length).toBeGreaterThan(least)
+  expect(loose(keyboard).length).toBeLessThan(most)
   expect(simulation.running).toBe(false)
   expect(bend(keyboard)).toBeGreaterThan(0.1)
   expect(keyboard.fragments!.reduce((sum, f) => sum + f.body.mass(), 0)).toBeCloseTo(keyboard.definition.mass, 4)

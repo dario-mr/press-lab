@@ -1,7 +1,7 @@
 import { Compound, JointData, type World } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import model from '../assets/models/keyboard.json'
-import { pressHeads } from '../simulation/pressHeads'
+import { pressHeads, type PressHead } from '../simulation/pressHeads'
 import { CollisionHull } from './CollisionHull'
 import type { Collider } from './colliders'
 import type { ToolContact } from './contactFracture'
@@ -94,6 +94,13 @@ function body(children: FragmentGeometry[], blocks: number[][], keyboard: Keyboa
   return { children, center, volume, keyboard, parts, vertices, indices: [], exteriorIndexCount: 0 }
 }
 
+/** Half extents of what a tool pushes in, in metres. A tip or an edge is about one key wide: the rod above it stays clear of the caps. */
+function pressed(head: PressHead, scale: number) {
+  const { footprint } = pressHeads[head]
+  const key = 0.04 * scale
+  return head === 'point' ? [key, key] : head === 'wedge' ? [key, footprint[1]] : footprint
+}
+
 const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value))
 const halfWidth = ({ vertices }: FragmentGeometry) => Math.max(...vertices.filter((_, i) => i % 3 === 0))
 
@@ -107,7 +114,7 @@ export function keyboardPattern({ head, point, rotation }: ToolContact, scale: n
   const turn = new Quaternion().fromArray(rotation)
   const toTool = turn.clone().invert()
   const flat = head === 'flat'
-  const [reachX, reachZ] = pressHeads[head].footprint.map(half => half / scale)
+  const [reachX, reachZ] = pressed(head, scale).map(half => half / scale)
   // A plate bears on the whole length, so the case gives in the middle.
   const bend = flat ? 0 : hit.x
   const crease = creases.reduce((best, line) => Math.abs(line.x - bend) < Math.abs(best.x - bend) ? line : best)
@@ -132,13 +139,13 @@ export function keyboardPattern({ head, point, rotation }: ToolContact, scale: n
   })
   const nearest = Math.min(...ranked.map(({ distance }) => distance))
   const span = flat ? Math.max(...ranked.map(({ distance }) => distance)) - nearest : 1
-  const ends = flat ? [0.25, 0.6, 0.9] : [0.025, 0.11, 0.2]
+  const ends = flat ? [0.25, 0.6, 0.9] : [0.0125, 0.055, 0.1]
   const waves: FragmentGeometry[][] = [[], [], []]
   const last: FragmentGeometry[] = []
   const seated: FragmentGeometry[] = []
   for (const { cap, distance, bent } of ranked) {
     const wave = ends.filter(end => (distance - nearest) / span > end).length
-    const group = waves[wave] ?? (flat || bent || distance < 0.3 ? last : seated)
+    const group = waves[wave] ?? (flat || bent || distance < 0.15 ? last : seated)
     group.push(cap)
   }
 
@@ -196,7 +203,7 @@ export const keyboardFracture: FracturePolicy = {
     if (springs !== undefined) return seats.every(({ y }) => y < -(0.04 + 0.03 * springs) * scale) ? -1 : undefined
     // The tool that folded the case leaves the outer caps alone. They come off once it lands on them.
     if (!head) return
-    const [reachX, reachZ] = pressHeads[head].footprint
+    const [reachX, reachZ] = pressed(head, scale)
     return seats.some(({ x, z }) => Math.abs(x) < reachX + 0.03 * scale && Math.abs(z) < reachZ + 0.03 * scale) ? holds : undefined
   },
   afterSplit(world, { piece, pieces, scale }, parts) {
