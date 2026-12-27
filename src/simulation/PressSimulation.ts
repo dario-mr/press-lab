@@ -10,7 +10,7 @@ import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceDefinitions, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { findPlacement, occupiedBounds, overBed, type Placement } from './placement'
 import { bedFixtureIds, fixtureBounds, fixtureFloor, type BedFixture } from './bedFixtures'
-import { boundsFor, createPlacementDraft, validatePlacement, type PlacementDraft } from './placementDraft'
+import { boundsFor, createPlacementDraft, liftOverSupports, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
 import { closedGap, pressSettings, toolClearance, type PressCommand, type PressController } from './PressController'
 import { captureScene, restoreScene, SceneHistory, type SceneState } from './sceneState'
 import { stepCompression } from './compression'
@@ -331,11 +331,15 @@ export class PressSimulation {
   restoreDamaged(id: number) {
     const source = this.workpieces.get(id)
     if (!this.canSpawn || !source?.damaged) return
-    const pose = source.lastPlacement
+    const placed = source.lastPlacement
     // Validate the fresh geometry, ignoring only the object being replaced.
-    const draft = createPlacementDraft(source.definition, pose)
+    const draft = createPlacementDraft(source.definition, placed)
     const others = [...this.workpieces.values()].filter(piece => piece !== source)
-    if (!validatePlacement(draft, pose, this.press, others)) return
+    // It may have been let go in the air, or have lost its support since. Set it down instead of dropping it again.
+    const landed = liftOverSupports(draft, lowerOntoSupport(draft, placed, others, this.bed), others, this.bed)
+    const pose = [landed, placed].find(candidate =>
+      candidate.position.y <= placed.position.y && validatePlacement(draft, candidate, this.press, others))
+    if (!pose) return
 
     const before = this.saveScene()
     const fresh = this.addWorkpiece(source.definition, pose)

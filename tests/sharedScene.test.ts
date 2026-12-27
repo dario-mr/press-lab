@@ -4,7 +4,7 @@ import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { workpieceCatalogue, type WorkpieceId } from '../src/objects/workpieceDefinitions'
 import { boundsFor } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
-import { fixedStep } from '../src/simulation/rig.mjs'
+import { fixedStep, floorY, plateHalfDepth } from '../src/simulation/rig.mjs'
 import { decodeScene, encodeScene, sharingProblem, type SharedScene } from '../src/simulation/sharedScene'
 import { returnRam } from './returnRam'
 
@@ -125,6 +125,55 @@ it('restores a can that was moved after it was crushed', () => {
   expect(fresh.max.y - fresh.min.y).toBeGreaterThan(height * 0.95)
   expect(fresh.min.y).toBeCloseTo(crushed.min.y, 2)
   expect(fresh.min.z + fresh.max.z).toBeCloseTo(crushed.min.z + crushed.max.z, 2)
+})
+
+/** Let an object go in the air, as the vertical arrow of the gizmo does. */
+function drop(piece: WorkpieceInstance, height: number) {
+  const draft = sim.beginPlacement(piece.id)!
+  const { position, orientation } = draft.initialPose
+  expect(sim.applyPlacement(draft, { position: { x: position.x, y: position.y + height, z: position.z }, orientation })).toBe(piece)
+  run(240)
+}
+
+function restoredBottom(piece: WorkpieceInstance) {
+  return boundsFor(sim.restoreDamaged(piece.id)!).min.y
+}
+
+it('restores a crushed tube on the bed after it was let go in the air', () => {
+  const tube = place('toothpaste')
+  drop(tube, 0.3)
+  sim.move('lower')
+  run(560)
+  sim.resetPress()
+  returnRam(sim)
+  run(120)
+  expect(restoredBottom(tube)).toBeCloseTo(0.008, 3)
+})
+
+it.each([
+  ['on the bed', 0, 0],
+  ['over the edge of the bed', plateHalfDepth, 0],
+  ['on the floor', 3, floorY],
+])('restores a broken brick %s after it was let go in the air', (_, z, support) => {
+  const brick = place('brick')
+  const draft = sim.beginPlacement(brick.id)!
+  const { orientation } = draft.initialPose
+  expect(sim.applyPlacement(draft, { position: { x: 0, y: 0.8, z }, orientation })).toBe(brick)
+  brick.observeCompression(1e6, 1)
+  expect(restoredBottom(brick)).toBeCloseTo(support + 0.008, 3)
+})
+
+it('restores a broken brick on its support, or on the bed once the support is gone', () => {
+  const base = place('brick')
+  const top = place('brick')
+  run(120)
+  drop(top, 0.2)
+  top.observeCompression(1e6, 1)
+  const fresh = sim.restoreDamaged(top.id)!
+  expect(boundsFor(fresh).min.y).toBeCloseTo(boundsFor(base).max.y + 0.008, 3)
+  fresh.observeCompression(1e6, 1)
+  sim.remove(base.id)
+  expect(restoredBottom(fresh)).toBeCloseTo(0.008, 3)
 })
 
 it('shares objects as far out as they can be placed', async () => {

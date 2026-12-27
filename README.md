@@ -45,7 +45,7 @@ On touch screens, hold a catalogue item to drag it onto the bed, drag with one f
 
 **Scenes** saves the current state on this device, including damage and debris. **Share** copies a link that rebuilds the setup before crushing. **Replay** shows the last crush in slow motion and then returns to your current scene.
 
-**Reset press** raises the ram. **Restore object** replaces the selected damaged object at its last placed position, rotation and size. **Clear scene** removes the objects and residue and raises the ram.
+**Reset press** raises the ram. **Restore object** replaces the selected damaged object at its last placed position, rotation and size, resting on whatever is below. **Clear scene** removes the objects and residue and raises the ram.
 
 ## Run locally
 
