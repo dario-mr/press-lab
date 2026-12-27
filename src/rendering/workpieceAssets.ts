@@ -42,6 +42,7 @@ import bottleUrl from '../assets/models/plastic-bottle.glb?url'
 import shibaUrl from '../assets/models/shiba.glb?url'
 import soapUrl from '../assets/models/soap.glb?url'
 import springUrl from '../assets/models/spring.glb?url'
+import toothpasteUrl from '../assets/models/toothpaste.glb?url'
 import tileUrl from '../assets/models/tile.glb?url'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { clipGeometry } from './clipGeometry'
@@ -71,6 +72,7 @@ export const sources: Readonly<Record<string, Source>> = {
   shiba: { url: shibaUrl },
   soap: { url: soapUrl },
   spring: { url: springUrl },
+  toothpaste: { url: toothpasteUrl },
   tile: { url: tileUrl },
 }
 

@@ -168,6 +168,13 @@ export const springSteel = wire({
   solverPasses: 20,
 })
 
+export const laminate = shell({
+  edgeFrequency: 320, edgeDampingRatio: 2.5, bendFrequency: 165, bendDampingRatio: 2.5,
+  plasticity: { yield: 0.065, creep: 22, limit: 1.1 },
+  buckling: { strain: 0.045, edgeFrequency: 185, bendFrequency: 66, yield: 0.03 },
+  particleRadius: 0.009, friction: 0.85, linearDamping: 5,
+})
+
 export const bottlePlastic = shell({
   // The moulded shell holds its shape standing or on its side. Like the can,
   // it softens only once the press has folded it.

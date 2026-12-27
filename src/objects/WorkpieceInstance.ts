@@ -1,3 +1,4 @@
+import { expelledPaste } from './toothpaste'
 import { Apple, deepestContact } from './apple'
 import { foldDamage } from './foldDamage'
 import type { Collider, World } from '@dimforge/rapier3d-compat'
@@ -17,6 +18,7 @@ export interface DeformableSurface {
   indices: Uint32Array
   /** Coordinates of the collision skin; particles after it lie inside the body. */
   readonly skin: number
+  paste?: number
   folds?: ReturnType<typeof foldDamage>
   revision: number
   minY: number
@@ -136,6 +138,7 @@ export class WorkpieceInstance {
       ? definition.fracturePattern?.flatMap(flatten) : undefined
     return {
       id: definition.id, scale: definition.size?.factor ?? 1,
+      paste: this.surface?.paste,
       folds: this.surface?.folds?.weights.slice(),
       handles: this.handles, rest: this.surface?.restPositions,
       spawnPose: copyPose(this.spawnPose), placement: copyPose(this.placement),
@@ -187,6 +190,7 @@ export class WorkpieceInstance {
     }
     if (!state.fragments && instance.crackExtent > 0 && showsCracks(definition)) instance.crackAhead()
     instance.synchronise()
+    if (instance.surface) instance.surface.paste = state.paste
     if (instance.surface && state.rest) instance.surface.restPositions.set(state.rest)
     const surface = instance.surface
     if (surface?.folds) {
@@ -543,6 +547,10 @@ export class WorkpieceInstance {
   /** Keeps up with what the last tick did to the object. */
   update(pressing: boolean) {
     this.updateBuckling()
+    if (this.definition.id === 'toothpaste' && this.renderSurface && this.binding?.kind === 'deformable' && this.awake) {
+      const points = this.binding.body.meshVertices(this.binding.mesh)
+      this.renderSurface.paste = Math.max(this.renderSurface.paste ?? 0, expelledPaste(points, this.definition.size?.factor ?? 1))
+    }
     if (!this.apple || this.state === 'spawned' || !pressing && !this.awake) return
     this.apple.update(this.world, this.definition.dimensions, this.binding?.kind === 'rigid' ? this.binding.body : undefined, this.rigidFragments)
   }
@@ -604,6 +612,7 @@ export class WorkpieceInstance {
 
   reuseSurfaceFrom(previous: WorkpieceInstance) {
     if (previous.definition !== this.definition) throw new Error('Surface reuse requires the same definition')
+    if (previous.renderSurface) previous.renderSurface.paste = undefined
     this.updateSurface(previous.renderSurface)
     previous.renderSurface = undefined
   }

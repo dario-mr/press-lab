@@ -1,3 +1,4 @@
+import { bindTube } from './toothpaste'
 import { Box3, type BufferGeometry } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { hasImportedModel, importedGeometry } from './workpieceAssets'
@@ -30,6 +31,11 @@ export function detailedSurface(
     // Fit the model to the simulated surface, which is what the skin is bound to.
     const bounds = new Box3().setFromArray(rest)
     const geometry = importedGeometry(definition.id, bounds)
+    if (definition.id === 'toothpaste') {
+      const detail = bindTube(geometry, rest, indices)
+      detail.update(positions)
+      return detail
+    }
     if (definition.id === 'clay') {
       const detail = bindClay(geometry, rest, bounds)
       detail.update(positions)

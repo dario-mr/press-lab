@@ -362,3 +362,19 @@ it('plays one muffled squish while flattening clay and stays quiet on release', 
   expect(squishes()).toHaveLength(1)
   expect(heard.some(event => event.kind === 'buckle')).toBe(false)
 }, 15_000)
+
+it('sounds the tube and paste together only while squeezing', () => {
+  const draft = simulation.beginCataloguePlacement('toothpaste')!
+  simulation.applyPlacement(draft, simulation.alignDraft(draft, draft.initialPose))
+  run(150)
+  const squeezes = () => heard.filter(event => event.kind === 'buckle')
+  expect(squeezes()).toHaveLength(0)
+  simulation.move('lower')
+  run(560)
+  expect(squeezes().length).toBeGreaterThan(0)
+  expect(shotsFor(squeezes()[0]).map(layer => layer.group)).toEqual(['bottle-crunch', 'melon-pulp'])
+  heard.length = 0
+  simulation.move('raise')
+  run(600)
+  expect(squeezes()).toHaveLength(0)
+})

@@ -1,3 +1,4 @@
+import { pasteRibbon } from '../rendering/toothpaste'
 import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react'
@@ -67,6 +68,8 @@ function DeformableMesh({ surface, definition, selected }: {
   definition: WorkpieceDefinition
   selected: boolean
 }) {
+  const paste = useMemo(() => definition.id === 'toothpaste' ? pasteRibbon(definition.dimensions.width) : undefined, [definition])
+  useEffect(() => () => paste?.geometry.dispose(), [paste])
   const revision = useRef(-1)
   const boundsRevision = useRef(-1)
   const skin = useMemo(() => detailedSurface(
@@ -86,6 +89,11 @@ function DeformableMesh({ surface, definition, selected }: {
   useFrame(() => {
     if (revision.current === surface.revision) return
     revision.current = surface.revision
+    if (paste) {
+      const amount = surface.paste ?? 0
+      paste.geometry.setDrawRange(0, amount > 0.005 ? Infinity : 0)
+      if (amount > 0.005) paste.update(surface.positions, amount)
+    }
     if (skin) skin.update(surface.positions)
     else {
       geometry.attributes.position.needsUpdate = true
@@ -103,6 +111,9 @@ function DeformableMesh({ surface, definition, selected }: {
         Mesh.prototype.raycast.call(this, ...args)
       }}>
       <primitive attach="material" object={material} />
+      {paste && <mesh geometry={paste.geometry} raycast={() => null} frustumCulled={false} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.21} />
+      </mesh>}
       {selected && <mesh geometry={geometry} raycast={() => null} frustumCulled={false} userData={{ outline: true }}>
         <primitive attach="material" object={outlines.deformable} />
       </mesh>}

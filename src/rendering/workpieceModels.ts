@@ -98,8 +98,8 @@ function updateCageFrame(face: CageFace, points: ArrayLike<number>) {
 
 export function bindSurfaceDetail(
   geometry: BufferGeometry, vertices: ArrayLike<number>, faces: ArrayLike<number>,
-  { cap, metal, blend = metal, damage }: {
-    cap?: BottleCapRange; metal?: boolean; blend?: boolean; damage?: Float32Array
+  { cap, metal, blend = metal, blendWidth = metal ? 0.04 : 0.1, damage }: {
+    cap?: BottleCapRange; metal?: boolean; blend?: boolean; blendWidth?: number; damage?: Float32Array
   } = {},
 ) {
   // A finish that shows wear reads the fold under each point from here.
@@ -133,7 +133,7 @@ export function bindSurfaceDetail(
   // in rest space, so the two sides of a deep fold never pick each other up.
   // Narrow the transition on aluminium so neighbouring facets reflect
   // different parts of the room on either side of a crease.
-  const radiusSq = blend ? (tree.bounds.getSize(new Vector3()).x * (metal ? 0.04 : 0.1)) ** 2 : 0
+  const radiusSq = blend ? (tree.bounds.getSize(new Vector3()).x * blendWidth) ** 2 : 0
   const candidates: CageFace[] = []
   const distances: number[] = []
   let nearestDistance = Infinity

@@ -92,3 +92,20 @@ it('replays the loose stack and restores the scattered chip poses', () => {
   runUntil(() => !simulation.replaying)
   expect(positions()).toEqual(scattered)
 })
+
+it('replays the squeeze from an empty nozzle and returns the expelled paste', () => {
+  const draft = simulation.beginCataloguePlacement('toothpaste')!
+  simulation.applyPlacement(draft, simulation.alignDraft(draft, draft.initialPose))
+  runUntil(() => !simulation.running)
+  hold('lower', () => simulation.press.atBottom)
+  hold('raise', () => simulation.press.atTop)
+  const amount = () => simulation.workpiece!.surface!.paste ?? 0
+  const squeezed = amount()
+  expect(squeezed).toBeGreaterThan(0.3)
+  simulation.startReplay()
+  expect(amount()).toBe(0)
+  runUntil(() => !simulation.replaying || amount() > 0.1)
+  expect(simulation.replaying).toBe(true)
+  runUntil(() => !simulation.replaying)
+  expect(amount()).toBe(squeezed)
+})

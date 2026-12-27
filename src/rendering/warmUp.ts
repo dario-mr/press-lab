@@ -119,6 +119,7 @@ export async function warmUp(
     if (cancelled()) return
     if (!definition) break
     const standIns = new Group().add(...wholeStandIns(definition))
+    if (definition.id === 'toothpaste') standIns.add(new Mesh(speck(), new MeshStandardMaterial({ vertexColors: true })))
     if (breakable(definition)) {
       pieces.push(definition)
       const fragments = fragmentStandIns(definition)

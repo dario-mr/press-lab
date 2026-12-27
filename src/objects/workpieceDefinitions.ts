@@ -1,3 +1,4 @@
+import { tubeSize, tubeSurface } from './toothpaste'
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { canDiameter, canHeight, canSurface, compactCan } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, compactBottle, springCoil, springSize } from './catalogueGeometry'
@@ -18,7 +19,7 @@ import { bankCollider, bankSize } from './piggyBank'
 import { soapCollider, soapFracture, soapSize } from './soap'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  modellingClay, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
@@ -457,6 +458,16 @@ const definitions = Object.freeze({
     press: { minGap: 0.025, cycle: { label: 'Crush the soap' } },
     settling: Object.freeze({ whole: 'always', travel: 0.02, creeps: true }),
     ...milledSoap,
+  }),
+  toothpaste: Object.freeze({
+    id: 'toothpaste', name: 'Toothpaste tube', catalogueName: 'Toothpaste',
+    description: 'The tube folds flat and squeezes striped mint paste from the open nozzle.',
+    category: 'plastics', dimensions: tubeSize, mass: 1.6,
+    defaultPose: upright(0.015),
+    appearance: { color: '#155aca', metalness: 0, roughness: 0.32 },
+    press: { minGap: 0.045, cycle: { label: 'Squeeze the toothpaste' } },
+    geometry: tubeSurface, ...laminate, selfContacts: true, crossingRecovery: true,
+    settling: Object.freeze({ whole: 'once damaged' }),
   }),
   block: Object.freeze({
     id: 'block',

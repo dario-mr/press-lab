@@ -141,6 +141,10 @@ function surfaceShots(event: Heard): Shot[] {
           { group: event.material === 'concrete' ? 'concrete-knock' : 'brick-hit', gain: 0.3, rate: [0.95, 1.05] },
         ]
     case 'buckle':
+      if (event.material === 'toothpaste') return [
+        { group: 'bottle-crunch', gain: 0.26, rate: [1.18, 1.32], duration: 0.16 },
+        { group: 'melon-pulp', gain: 0.76, rate: [1.08, 1.24], lowpass: 2700, cooldown: 0.19 },
+      ]
       if (event.material === 'bulb') return [{ group: 'can-crush', gain: 0.58, rate: [1.15, 1.24], duration: 0.25 }]
       if (event.material === 'laptop') return [{ group: 'can-crush', gain: 0.53, rate: [0.75, 0.85], duration: 0.18 }]
       if (event.material === 'carton') return [{ group: 'bottle-crunch', gain: 0.42, rate: [0.55, 0.75] }]
@@ -210,6 +214,7 @@ const impactShots: Record<WorkpieceId, Shot> = {
   tile: { group: 'stone-hit', gain: 0.6, rate: [1.4, 1.8] },
   block: { group: 'brick-hit', gain: 0.8, rate: [1.1, 1.3] },
   can: { group: 'can-crush', gain: 0.35, rate: [1.2, 1.5] },
+  toothpaste: { group: 'bottle-crunch', gain: 0.23, rate: [1.18, 1.34], duration: 0.1 },
   bottle: { group: 'bottle-crunch', gain: 0.35, rate: [1.1, 1.3] },
   clay: { group: 'melon-drop', gain: 0.45, rate: [0.88, 1], lowpass: 1100 },
   ball: { group: 'ball-bounce', gain: 0.7, rate: [0.9, 1.1] },

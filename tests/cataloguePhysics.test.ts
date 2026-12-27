@@ -22,10 +22,14 @@ beforeEach(() => {
 })
 afterEach(() => simulation.dispose())
 
+function advance(ticks: number) {
+  for (let i = 0; i < ticks; i++) simulation.advance(fixedStep)
+}
+
 function place(id: WorkpieceId) {
   const draft = simulation.beginCataloguePlacement(id)!
   const workpiece = simulation.applyPlacement(draft, simulation.alignDraft(draft, draft.initialPose))!
-  for (let i = 0; i < 120; i++) simulation.advance(fixedStep)
+  advance(120)
   return workpiece
 }
 
@@ -47,7 +51,7 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
 
 it('offers the crushable objects in catalogue order', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice', 'clay', 'soap',
+    'can', 'ball', 'brick', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice', 'clay', 'soap', 'toothpaste',
   ])
 })
 
@@ -134,9 +138,6 @@ it('lets a twice-folded PET bottle settle between point strokes', () => {
   simulation.setSpeed(0.6)
   simulation.setHead('point')
   const bottle = place('bottle')
-  function advance(ticks: number) {
-    for (let i = 0; i < ticks; i++) simulation.advance(fixedStep)
-  }
   advance(430)
   simulation.move('lower')
   for (let i = 0; i < 580 && bottle.damage!.maxPlasticStrain <= 0.015; i++) advance(1)
@@ -808,3 +809,36 @@ it('keeps the first clay dent through a save and spreads further on the next str
   expect(width()).toBeGreaterThan(initialWidth * 1.3)
   expect(clay.fragments).toBeUndefined()
 }, 20_000)
+
+it.each(['flat', 'cylinder', 'wedge', 'point'] as const)('expels paste only under load with the %s head', head => {
+  simulation.setHead(head)
+  const tube = place('toothpaste')
+  expect(tube.surface!.paste).toBe(0)
+  expect(tube.canResize).toBe(true)
+  simulation.move('lower')
+  advance(480)
+  const amount = tube.surface!.paste!
+  expect(amount).toBeGreaterThan(head === 'flat' ? 0.3 : 0.01)
+  expect(amount).toBeLessThan(1)
+  simulation.move('raise')
+  advance(420)
+  expect(tube.surface!.paste).toBeGreaterThanOrEqual(amount)
+  expect(tube.surface!.positions.every(Number.isFinite)).toBe(true)
+})
+
+it('adds to a partial squeeze after unloading and restoring the tube', () => {
+  const tube = place('toothpaste')
+  simulation.move('lower')
+  for (let i = 0; i < 480 && tube.surface!.paste! < 0.1; i++) advance(1)
+  simulation.move('raise')
+  advance(400)
+  const amount = tube.surface!.paste!
+  expect(amount).toBeGreaterThan(0.09)
+  const scene = structuredClone(simulation.saveScene())
+  simulation.clear()
+  expect(simulation.loadScene(scene)).toBe(true)
+  expect(simulation.workpiece!.surface!.paste).toBe(amount)
+  simulation.move('lower')
+  advance(480)
+  expect(simulation.workpiece!.surface!.paste).toBeGreaterThan(amount + 0.1)
+})
