@@ -3,6 +3,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, PlaneGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace,
   TetrahedronGeometry, Vector3, type Camera,
 } from 'three'
+import { waxColors } from '../objects/crayons'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
@@ -55,6 +56,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'dust', count: 10, color: '#e7bf8e' },
     { kind: 'splinter', count: 17, color: '#d7a977' },
   ],
+  crayons: [{ kind: 'chip', count: 8, color: '#ffffff' }],
   geode: [
     { kind: 'dust', count: 22, color: '#b39881' },
     { kind: 'chip', count: 18, color: '#937a68' },
@@ -187,6 +189,7 @@ export class FractureParticles {
       const keyboard = piece.definition.id === 'keyboard'
       const snapped = keyboard && previous?.some(shard => shard.geometry.keyboard!.crease)
       const sources = current.filter(shard => !shard.geometry.bulbBase && shard.geometry.dollScale === undefined && !previous?.includes(shard)
+        && (!shard.geometry.crayon || shard.geometry.crayon.pressed)
         && current.length > (laptop ? 2 : 0)
         // Caps come off whole. Only the case sheds chips, once.
         && (!keyboard || (!snapped && shard.geometry.keyboard!.crease)))
@@ -208,7 +211,7 @@ export class FractureParticles {
         for (let i = 0; i < count && particles.length < capacity; i++) {
           const site = solid && sample ? sample() : undefined
           if (solid && sample && !site) break
-          const body = (site?.shard ?? from[i % from.length]).body
+          const { body, geometry } = site?.shard ?? from[i % from.length]
           // Reserve part of the existing burst for fines. A later split
           // sheds a few short-lived slivers instead of another full spray.
           const fine = solid && !dust && (!firstBreak || i % 3 === 2)
@@ -230,7 +233,7 @@ export class FractureParticles {
           particles.push({
             owner: piece, kind: spray.kind, age: 0, fine,
             position: site?.position ?? new Vector3().copy(body.translation()), velocity,
-            color: new Color(spray.color).multiplyScalar(between(0.7, 1.35)),
+            color: (geometry.crayon ? new Color().fromArray(waxColors[geometry.crayon.stick]) : new Color(spray.color)).multiplyScalar(between(0.7, 1.35)),
             lifetime: between(range.lifetime[0], range.lifetime[1]) * (fine ? 0.62 : 1),
             size: size * scale * relativeSize,
             spin: between(-18, 18) * (fine ? 1.65 : 1),

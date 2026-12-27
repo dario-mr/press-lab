@@ -293,6 +293,14 @@ export const concrete = rigid({
   fracture: { forceThreshold: 1600, sustainedSeconds: 0.22, fragmentFriction: 0.42, pieceScale: 0.985, releaseRate: 2.8, secondaryForce: 155 },
 })
 
+export const crayonWax = rigid({
+  friction: 0.62, restitution: 0.025,
+  fracture: {
+    forceThreshold: 235, sustainedSeconds: 0.045, fragmentFriction: 0.23, largePieceDamping: 12, crumbDamping: 7,
+    releaseRate: 3.8, upwardReleaseScale: 0.08, secondaryForce: 58, secondarySeconds: 0.025, secondaryReleaseRate: 3.1,
+  },
+})
+
 export const basalt = rigid({
   friction: 0.78, restitution: 0.025,
   fracture: { forceThreshold: 1250, sustainedSeconds: 0.18, fragmentFriction: 0.4, largePieceDamping: 7, releaseRate: 2.1, secondaryForce: 200, secondaryReleaseRate: 2.4 },

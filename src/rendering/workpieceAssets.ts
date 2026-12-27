@@ -8,6 +8,8 @@ import iceUrl from '../assets/models/ice.glb?url'
 import discoUrl from '../assets/models/disco.glb?url'
 import { dollSize, outerPieceCount, splinters } from '../objects/dolls'
 import dollsUrl from '../assets/models/dolls.glb?url'
+import { crayonPieces, crayonSize } from '../objects/crayons'
+import crayonsUrl from '../assets/models/crayons.glb?url'
 import { geodeChunks, geodeSize } from '../objects/geode'
 import geodeUrl from '../assets/models/geode.glb?url'
 import { keyboardPieces, keyboardSize } from '../objects/keyboard'
@@ -60,6 +62,7 @@ export const sources: Readonly<Record<string, Source>> = {
   ice: { url: iceUrl },
   disco: { url: discoUrl },
   dolls: { url: dollsUrl },
+  crayons: { url: crayonsUrl },
   geode: { url: geodeUrl },
   piggy: { url: bankUrl },
   chips: { url: chipUrl },
@@ -213,7 +216,7 @@ export function bankBreaks() {
     .map(({ start, count }) => ({ index, faces: piece.attributes.restPosition.array.subarray(start * 3, (start + count) * 3) })))
 }
 
-export function precutPieces(id: 'disco' | 'dolls' | 'geode' | 'keyboard' | 'laptop' | 'piggy') {
+export function precutPieces(id: 'crayons' | 'disco' | 'dolls' | 'geode' | 'keyboard' | 'laptop' | 'piggy') {
   return getAsset(id).pieces!
 }
 
@@ -226,6 +229,7 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
   // The two intact halves; everything after them is a torn or inner part.
   if (url === laptopUrl) return precutAsset(scene, laptopPieces, laptopSize, (_, index) => laptopPattern.includes(laptopPieces[index]))
   if (url === keyboardUrl) return precutAsset(scene, keyboardPieces, keyboardSize, () => true)
+  if (url === crayonsUrl) return precutAsset(scene, crayonPieces, crayonSize, () => true)
   if (url === geodeUrl) return precutAsset(scene, geodeChunks, geodeSize, name => name === 'Rock')
   const parts: BufferGeometry[] = []
   const materials: MeshStandardMaterial[] = []

@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import type { CrayonPart } from './crayons'
 import type { Plank } from './crate'
 import type { KeyboardPart } from './keyboard'
 import type { Dent, Squash } from './soap'
@@ -12,6 +13,7 @@ export interface FragmentGeometry {
   /** The dents of the bar it broke from, and how it was pressed flat since, step by step. */
   readonly soap?: { readonly dents: readonly Dent[]; readonly squash: readonly Squash[] }
   readonly disco?: 'eye' | 'shell' | 'plastic' | 'mirror'
+  readonly crayon?: CrayonPart
   readonly coin?: boolean
   readonly plank?: Plank
   /** Its faces so far come from a blade, so they are flat instead of torn. */

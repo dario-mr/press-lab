@@ -4,6 +4,7 @@ import { foldDamage } from './foldDamage'
 import type { Collider, World } from '@dimforge/rapier3d-compat'
 import { Box3, Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
+import { breakCrayon, crayonCell, waxFlow, waxFlowSeconds } from './crayons'
 import { flatten } from './cuboidFracture'
 import { compressFragment, createFragments, type RigidFragment } from './fracturePhysics'
 import { Soap, soapCollider, soapFlow, soapFlowSeconds, strays } from './soap'
@@ -147,6 +148,7 @@ export class WorkpieceInstance {
       dents: this.soap?.dents,
       fragments: this.rigidFragments?.map(shard => ({
         body: shard.body.handle, collider: shard.collider.handle, index: cells!.indexOf(shard.geometry),
+        crayon: shard.geometry.crayon,
         loadedFor: this.shardSeconds.get(shard) || undefined,
       })),
     }
@@ -177,11 +179,13 @@ export class WorkpieceInstance {
       const cut = contactFracture(definition, state.impact)
       instance.cutDefinition = cut
       const cells = cut.representation === 'rigid' && cut.fracturePattern?.flatMap(flatten)
-      instance.rigidFragments = state.fragments.map(({ body, collider, index, loadedFor }) => {
-        if (!cells || !cells[index]) throw new Error('Unknown fragment in scene')
-        const shard: RigidFragment = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry: cells[index] }
+      instance.rigidFragments = state.fragments.map(({ body, collider, index, crayon, loadedFor }) => {
+        const geometry = crayon ? crayonCell(crayon, state.scale) : cells && cells[index]
+        if (!geometry) throw new Error('Unknown fragment in scene')
+        const shard: RigidFragment = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry }
         if (loadedFor) {
           instance.shardSeconds.set(shard, loadedFor)
+          if (crayon?.pressed) shard.compression = waxFlow(crayon, loadedFor)
           if (shard.geometry.soap?.dents.at(-1)?.head === 'flat') shard.compression = soapFlow(shard.geometry, state.scale, loadedFor)
         }
         return shard
@@ -427,11 +431,17 @@ export class WorkpieceInstance {
     }
   }
 
+  canLoadShard(shard: RigidFragment) {
+    const { children, crayon } = shard.geometry
+    if (crayon?.pressed) return (this.shardSeconds.get(shard) ?? 0) < waxFlowSeconds
+    return !!(children || crayon)
+  }
+
   /** Load a loose piece, under this head if one touches it. It splits once it has carried enough for long enough. */
-  splitShard(shard: RigidFragment, force: number, head?: PressHead, seconds = Infinity, tip?: Vector3) {
+  splitShard(shard: RigidFragment, force: number, head?: PressHead, seconds = Infinity, tip?: Vector3, tool = head) {
     const { fractureDefinition: definition, rigidFragments: pieces, fracturePolicy: policy } = this
-    const { children, volume } = shard.geometry
-    if (!pieces?.includes(shard) || !children || definition.representation !== 'rigid') return false
+    const { children, volume, crayon } = shard.geometry
+    if (!pieces?.includes(shard) || !this.canLoadShard(shard) || definition.representation !== 'rigid') return false
     const scale = definition.size?.factor ?? 1
     const { secondaryForce, secondarySeconds = 0, toughBelow } = definition.material.fracture!
     const broken = { piece: shard, pieces, pattern: definition.fracturePattern!, scale }
@@ -440,16 +450,24 @@ export class WorkpieceInstance {
     const flows = shard.geometry.soap?.dents.at(-1)?.head === 'flat'
     if (!threshold || force < threshold * scale ** 2) {
       // Plastic compression stays when the plate lifts or the load shifts to a neighbour.
-      if (!flows) this.shardSeconds.delete(shard)
+      if (!flows && !crayon?.pressed) this.shardSeconds.delete(shard)
       return false
     }
     const loaded = (this.shardSeconds.get(shard) ?? 0) + seconds
+    if (crayon?.pressed) {
+      const time = Math.min(loaded, waxFlowSeconds)
+      this.shardSeconds.set(shard, time)
+      compressFragment(shard, waxFlow(crayon, time), definition.material)
+      return false
+    }
     if (loaded < (flows ? soapFlowSeconds : secondarySeconds)) {
       this.shardSeconds.set(shard, loaded)
       if (flows) compressFragment(shard, soapFlow(shard.geometry, scale, loaded), definition.material)
       return false
     }
-    const parts = createFragments(this.world, shard.body, children, definition.material, shard.geometry)
+    const cuts = children ?? (crayon && tip && tool ? breakCrayon(this.world, shard, tip, tool, scale) : undefined)
+    if (!cuts) return false
+    const parts = createFragments(this.world, shard.body, cuts, definition.material, shard.geometry)
     this.world.removeRigidBody(shard.body)
     this.rigidFragments = pieces.flatMap(item => item === shard ? parts : [item])
     const next = policy?.afterSplit?.(this.world, broken, parts)

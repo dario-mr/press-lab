@@ -373,7 +373,7 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     ['Glass', 'Glass bottle'], ['Crate', 'Wooden crate'], ['Box', 'Cardboard box'],
     ['Melon', 'Watermelon'], ['Egg', 'Egg'], ['Bulb', 'Light bulb'], ['Mug', 'Ceramic mug'],
     ['Apple', 'Apple'], ['Laptop', 'Laptop'], ['Keyboard', 'Mechanical keyboard'], ['Block', 'Concrete block'], ['Shiba', 'Rubber Shiba'], ['Piggy bank', 'Piggy bank'], ['Geode', 'Geode'],
-    ['Nesting dolls', 'Nested Russian dolls'], ['Magnets', 'Magnetic cube'], ['Disco ball', 'Disco ball'], ['Ice cube', 'Ice cube'], ['Clay', 'Rainbow clay'], ['Soap', 'Bar of soap'], ['Toothpaste', 'Toothpaste tube'],
+    ['Nesting dolls', 'Nested Russian dolls'], ['Magnets', 'Magnetic cube'], ['Disco ball', 'Disco ball'], ['Ice cube', 'Ice cube'], ['Clay', 'Rainbow clay'], ['Soap', 'Bar of soap'], ['Toothpaste', 'Toothpaste tube'], ['Crayons', 'Crayon bundle'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
     await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(256)
@@ -605,7 +605,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(28)
+      expect(tiles).toHaveLength(29)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {

@@ -112,11 +112,11 @@ export function createFragments(
       const body = world.createRigidBody(RigidBodyDesc.dynamic()
         .setTranslation(position.x, position.y, position.z).setRotation(rotation)
         .setLinvel(velocity.x, velocity.y, velocity.z).setAngvel(spin).setCcdEnabled(true))
-      if (geometry.children && material.fracture?.largePieceDamping) {
+      if ((geometry.children || geometry.crayon) && material.fracture?.largePieceDamping) {
         body.setAngularDamping(material.fracture.largePieceDamping)
-        body.setAdditionalSolverIterations(4)
+        body.setAdditionalSolverIterations(geometry.crayon ? 2 : 4)
       }
-      if (geometry.soap?.squash.length && material.fracture?.crumbDamping) body.setLinearDamping(material.fracture.crumbDamping)
+      if ((geometry.soap?.squash.length || geometry.crayon?.pressed) && material.fracture?.crumbDamping) body.setLinearDamping(material.fracture.crumbDamping)
       if (geometry.disco) {
         body.setLinearDamping(geometry.disco === 'shell' ? 8 : 1.4)
         body.setAngularDamping(geometry.disco === 'shell' ? 16 : 4)

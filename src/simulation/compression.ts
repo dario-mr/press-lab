@@ -104,7 +104,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
     const { material } = piece.definition
     const everyShard = 'stiffContacts' in material && material.stiffContacts
     for (const shard of piece.fragments ?? []) {
-      if (shard.geometry.children || everyShard) loads.set(shard.collider.handle, { piece, collider: shard.collider, shard, impulse: 0, stress: 0, support: 0 })
+      if (piece.canLoadShard(shard) || everyShard) loads.set(shard.collider.handle, { piece, collider: shard.collider, shard, impulse: 0, stress: 0, support: 0 })
     }
     if (collider) loads.set(collider.handle, { piece, collider, impulse: 0, stress: 0, support: 0 })
   }
@@ -157,7 +157,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
       const load = collapses ? Math.max(force, controller.maxForce) : force
       if (piece.splitShard(shard, load, direct ? controller.head : undefined,
         // An edge or tip splits what it touches at once. Blunt heads crush by holding on.
-        direct && (controller.head === 'wedge' || controller.head === 'point') ? Infinity : fixedStep, tip)) changed++
+        direct && (controller.head === 'wedge' || controller.head === 'point') ? Infinity : fixedStep, tip, controller.head)) changed++
       continue
     }
     piece.observeCompression(force, fixedStep, direct

@@ -13,6 +13,7 @@ import { discoCollider, discoFracture, discoSize } from './discoBall'
 import { magnetSize } from './magneticBalls'
 import { dollCollider, dollFracture, dollSize } from './dolls'
 import type { FracturePolicy } from './fracturePolicy'
+import { crayonCollider, crayonFracture, crayonSize } from './crayons'
 import { geodeCollider, geodeSize } from './geode'
 import { keyboardCollider, keyboardFlatGap, keyboardFracture, keyboardSize } from './keyboard'
 import { laptopCollider, laptopFlatGap, laptopFracture, laptopSize } from './laptop'
@@ -20,7 +21,7 @@ import { bankCollider, bankSize } from './piggyBank'
 import { soapCollider, soapFracture, soapSize } from './soap'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  crayonWax, modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
@@ -108,7 +109,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop' | 'keyboard'
+    readonly geometry: 'crayons' | 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop' | 'keyboard'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -483,6 +484,17 @@ const definitions = Object.freeze({
     press: { minGap: 0.045, cycle: { label: 'Squeeze the toothpaste' } },
     geometry: tubeSurface, ...laminate, selfContacts: true, crossingRecovery: true,
     settling: Object.freeze({ whole: 'once damaged' }),
+  }),
+  crayons: Object.freeze({
+    id: 'crayons', name: 'Crayon bundle', catalogueName: 'Crayons',
+    description: 'Twelve wrapped crayons scatter, snap and flatten into flakes of colored wax.',
+    category: 'paper', dimensions: crayonSize, mass: 2.4,
+    appearance: { color: '#ff445c', metalness: 0, roughness: 0.54 },
+    defaultPose: upright(crayonSize.height / 2),
+    geometry: 'crayons', collider: crayonCollider, fracturePolicy: crayonFracture,
+    settling: { travel: 0.009, turn: 0.12, creeps: true },
+    press: { minGap: 0.035, cycle: { label: 'Crush the crayons' } },
+    ...crayonWax,
   }),
   block: Object.freeze({
     id: 'block',

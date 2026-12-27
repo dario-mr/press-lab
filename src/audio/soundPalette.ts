@@ -31,6 +31,8 @@ function surfaceShots(event: Heard): Shot[] {
       // Waxy lumps land with a dull tap. Flakes make no sound.
       if (event.material === 'soap' && event.fragment) return event.intensity < 0.2 ? []
         : [{ group: 'wood-knock', gain: 0.17, rate: [1.1, 1.4], lowpass: 1900, cooldown: 0.13 }]
+      if (event.material === 'crayons' && event.fragment) return event.intensity < 0.2 ? []
+        : [{ group: 'crayon-land', gain: 0.19, rate: [1.12, 1.28], duration: 0.065, cooldown: 0.11 }]
       if (event.material === 'mug' && event.fragment) return event.intensity < 0.18 ? []
         : [{ group: 'stone-hit', gain: 0.3, rate: [1.35, 1.53], cooldown: 0.13 }]
       if (event.material === 'ice' && event.fragment) {
@@ -64,6 +66,9 @@ function surfaceShots(event: Heard): Shot[] {
       if (event.material === 'dolls') return event.fragment
         ? [{ group: 'wood-split', gain: 0.79, rate: [1.06, 1.32] }]
         : [{ group: 'wood-knock', gain: 0.4, duration: 0.07 }]
+      if (event.material === 'crayons') return event.fragment ? [
+        { group: 'crayon-snap', gain: 0.94, rate: [0.87, 1.08], cooldown: 0.065 },
+      ] : []
       if (event.material === 'geode' && event.fragment) return [
         { group: 'brick-crumble', gain: 0.55, rate: [0.95, 1.24], cooldown: 0.14 },
         { group: 'glass-crunch', gain: 0.36, rate: [0.84, 1.08], cooldown: 0.14 },
@@ -105,6 +110,9 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'egg-crack', gain: 0.7, rate: [0.55, 0.63], lowpass: 3200 },
         { group: 'wood-knock', gain: 0.55, rate: [0.6, 0.68], lowpass: 900 },
         { group: 'brick-crumble', gain: 0.3, rate: [0.74, 0.84], lowpass: 2300, delay: 0.05 },
+      ]
+      if (event.material === 'crayons') return [
+        { group: 'crayon-release', gain: 0.42, rate: [0.98, 1.1] },
       ]
       if (event.material === 'geode') return [
         { group: 'brick-break', gain: 0.95, rate: [0.77, 0.92] },
@@ -211,6 +219,7 @@ const impactShots: Record<WorkpieceId, Shot> = {
   disco: { group: 'glass-chip', gain: 0.38, rate: [0.94, 1.22], cooldown: 0.09 },
   magnets: { group: 'coin-ring', gain: 0.48, rate: [1.32, 1.7], duration: 0.095, cooldown: 0.065 },
   dolls: { group: 'wood-knock', gain: 0.46, rate: [1.12, 1.34], cooldown: 0.08 },
+  crayons: { group: 'crayon-land', gain: 0.59, rate: [0.91, 1.03], lowpass: 4800, cooldown: 0.1 },
   geode: { group: 'stone-hit', gain: 0.78, rate: [0.78, 1.03], cooldown: 0.09 },
   piggy: { group: 'stone-hit', gain: 0.42, rate: [1.32, 1.56], cooldown: 0.085 },
   chips: { group: 'poker-clink', gain: 0.72, rate: [0.93, 1.08], cooldown: 0.045 },

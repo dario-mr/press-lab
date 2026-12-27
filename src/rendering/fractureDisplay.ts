@@ -1,3 +1,4 @@
+import { looseCrayons } from './crayonPieces'
 import { looseMagnets } from './magneticBalls'
 import { Vector3, BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, type MeshStandardMaterial } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
@@ -56,6 +57,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
 // Each material gets one multi-draw batch. Keep parent and child cuts resident
 // so secondary fractures only switch visibility and update rigid transforms.
 export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[], invalidate?: () => void) {
+  if (definition.id === 'crayons') return looseCrayons(definition.size?.factor ?? 1, materials[0])
   if (definition.id === 'magnets') return looseMagnets(definition.dimensions.width, materials[0])
   if (usesPieceWorker(definition)) return pieceBatch(definition, materials, invalidate)
   const display = fracturePieces(definition, materials.length - 1)

@@ -8,6 +8,7 @@ import { applePattern, cutProfilePattern, handlePieces, melonPattern, randomSequ
 import { ballGrid } from './magneticBalls'
 import { discoPattern } from './discoBall'
 import { dollPattern } from './dolls'
+import { crayonPieces } from './crayons'
 import { geodeHalves } from './geode'
 import { keyboardPattern } from './keyboard'
 import { laptopPattern } from './laptop'
@@ -183,6 +184,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
       case 'disco': return discoPattern
       case 'magnets': return ballGrid(size.width)
       case 'dolls': return dollPattern
+      case 'crayons': return crayonPieces
       case 'geode': return geodeHalves
       case 'piggy': return bankCells
       case 'chip': return []
