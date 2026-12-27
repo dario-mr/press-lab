@@ -2,7 +2,8 @@ import { DepthTexture, Group, Light, LinearMipmapLinearFilter, type BufferGeomet
 import { Reflector } from 'three/addons/objects/Reflector.js'
 
 // Only its camera and image are used. The bed draws the result with its own steel.
-const mirror = new Reflector(undefined, { textureWidth: 512, textureHeight: 512, multisample: 0 })
+// The bias keeps undersides that lie exactly on the bed. Rounding would otherwise clip them in patches that flicker.
+const mirror = new Reflector(undefined, { textureWidth: 512, textureHeight: 512, multisample: 0, clipBias: 0.0001 })
 mirror.rotation.x = -Math.PI / 2
 mirror.updateMatrixWorld()
 const target = mirror.getRenderTarget()

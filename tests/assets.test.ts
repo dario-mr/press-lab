@@ -18,6 +18,7 @@ import type { PieceId } from '../src/rendering/pieceMesh'
 import { meshedPiece } from '../src/rendering/pieces'
 import { hasImportedModel, sources } from '../src/rendering/workpieceAssets'
 import { fragmentMaterials, rigidDisplayGeometry } from '../src/rendering/workpieceVisual'
+import { bedFixtures, type BedFixture } from '../src/simulation/bedFixtures'
 import type { SoundEvent } from '../src/simulation/soundEvents'
 
 type Files = Record<string, () => Promise<string>>
@@ -121,7 +122,7 @@ describe('models', () => {
       const Values = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[componentType as 5121]
       return new Values(file.buffer.slice(start, start + count * (type === 'VEC3' ? 3 : 1) * Values.BYTES_PER_ELEMENT))
     }
-    const bounds = new Box3(), pieces = new Set<number>()
+    const bounds = new Box3(), pieces = new Set<number>(), feet: Record<string, Box3> = {}
     function visit(id: number, parent: Matrix4, piece?: number) {
       const { matrix, translation = [0, 0, 0], rotation = [0, 0, 0, 1], scale = [1, 1, 1], mesh, children = [], extras } = nodes[id]
       const place = parent.clone().multiply(matrix ? new Matrix4().fromArray(matrix)
@@ -133,10 +134,18 @@ describe('models', () => {
         expect(faults(position, normal, indices === undefined ? undefined : array(indices)), nodes[id].name).toEqual(sound)
         for (let i = 0; i < position.length; i += 3) bounds.expandByPoint(new Vector3().fromArray(position, i).applyMatrix4(place))
         if (piece !== undefined) pieces.add(piece)
+        if (name === 'press.glb' && nodes[id].name in bedFixtures) for (let i = 0; i < position.length; i += 3) {
+          if (Math.abs(position[i + 1]) < 1e-4) (feet[nodes[id].name] ??= new Box3()).expandByPoint(new Vector3().fromArray(position, i))
+        }
       }
       for (const child of children) visit(child, place, piece)
     }
     for (const node of scenes[0].nodes) visit(node, new Matrix4())
+    // A fixture that narrows towards the bed seems to float above it.
+    if (name === 'press.glb') for (const fixture of ['vblock', 'ring', 'spikes'] satisfies BedFixture[]) {
+      expect(feet[fixture].max.x, fixture).toBeCloseTo(bedFixtures[fixture].halfWidth, 3)
+      expect(feet[fixture].max.z, fixture).toBeCloseTo(bedFixtures[fixture].halfLength, 3)
+    }
 
     const id = Object.keys(sources).find(id => sources[id].url.endsWith(`/${name}`)) as WorkpieceId | undefined
     if (!id) return

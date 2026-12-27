@@ -574,18 +574,29 @@ def punch():
     lathe("Punch", [(0, 0), (r - 0.005, 0), (r, 0.005), (r, h)], Matrix(), chrome, AROUND)
 
 
+def seat(ob):
+    """Cut a fixture off square at the bed, so no bevelled edge lifts off it."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    cut = bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(0, 0, 0), plane_no=(0, 0, 1), clear_inner=True)["geom_cut"]
+    bmesh.ops.contextual_create(bm, geom=[e for e in cut if isinstance(e, bmesh.types.BMEdge)])
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.data.set_sharp_from_angle(angle=radians(50))
+
+
 def vblock():
     w, top, g, relief = 0.6, 0.3, 0.25, 0.018
-    shape = [(-w, 0), (w, 0), (w, top), (g, top), (relief, top - g + relief), (relief, top - g - 0.02), (-relief, top - g - 0.02), (-relief, top - g + relief), (-g, top), (-w, top)]
-    plate("V-block", shape, 1.6, FRONT, tool, edge=0.008)
+    shape = [(-w, -0.02), (w, -0.02), (w, top), (g, top), (relief, top - g + relief), (relief, top - g - 0.02), (-relief, top - g - 0.02), (-relief, top - g + relief), (-g, top), (-w, top)]
+    seat(plate("V-block", shape, 1.6, FRONT, tool, edge=0.008))
 
 
 def ring():
-    lathe("Ring", [(0.28, 0.01), (0.29, 0), (0.592, 0), (0.6, 0.008), (0.6, 0.242), (0.592, 0.25), (0.292, 0.25), (0.28, 0.238), (0.28, 0.01)], Matrix(), tool, 96)
+    lathe("Ring", [(0.28, 0), (0.6, 0), (0.6, 0.242), (0.592, 0.25), (0.292, 0.25), (0.28, 0.238), (0.28, 0)], Matrix(), tool, 96)
 
 
 def spikes():
-    box("Spike plate", (1.6, 1.6, 0.05), (0, 0, 0.025), dark, 0.008)
+    seat(box("Spike plate", (1.6, 1.6, 0.07), (0, 0, 0.015), dark, 0.008))
     for i in range(5):
         for j in range(5):
             at = Matrix.Translation(((i - 2) * 0.32, (j - 2) * 0.32, 0.05))
