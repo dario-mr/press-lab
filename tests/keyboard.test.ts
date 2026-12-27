@@ -74,13 +74,13 @@ it.each([['cylinder', 0, 0], ['wedge', 0.25, 0], ['point', -0.2, 0.08]] as const
     const folded = halves(keyboard).length > 0
     if (folded && !waves.includes(-1)) waves.push(-1)
     else if (!folded && loose(keyboard).length > (waves.at(-1) ?? 0)) waves.push(loose(keyboard).length)
-    sounds.push(...simulation.drainSoundEvents().filter(e => e.kind !== 'impact' && shotsFor(e).length).map(e => e.kind))
+    sounds.push(...simulation.drainSoundEvents().filter(e => e.kind !== 'impact').flatMap(shotsFor).map(shot => shot.group))
     effects.advance(simulation.workpieces, simulation.plateY, 0, simulation.residue)
     // Caps come off whole. Only the case sheds chips.
     if (!folded) expect(effects.particles).toHaveLength(0)
   }
   expect(waves).toHaveLength(4)
-  expect(sounds).toEqual(['crack', 'crack', 'crack', 'fracture'])
+  expect(sounds).toEqual(['keyboard-release', 'keyboard-release', 'keyboard-release', 'keyboard-snap'])
   const chips = effects.particles.length
   expect(chips).toBeGreaterThan(10)
   // The outer caps are still on their switches.
