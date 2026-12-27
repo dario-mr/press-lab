@@ -38,6 +38,8 @@ export function reflectInBed(renderer: WebGLRenderer, scene: Scene, camera: Came
   // Left clear, so the steel still reflects the hall between the objects.
   scene.background = null
   for (const child of hidden) child.visible = false
+  // The main render would do this too late, leaving the image a frame behind a turning camera.
+  camera.updateMatrixWorld()
   mirror.onBeforeRender(renderer, scene, camera, mirror.geometry, mirror.material as Material, new Group())
   // Reflector uses the bed as its oblique near plane. Depth is height above
   // that plane times the projection scale, divided by clip w.
