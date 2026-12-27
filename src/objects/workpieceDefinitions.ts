@@ -14,12 +14,13 @@ import { magnetSize } from './magneticBalls'
 import { dollCollider, dollFracture, dollSize } from './dolls'
 import type { FracturePolicy } from './fracturePolicy'
 import { geodeCollider, geodeSize } from './geode'
+import { keyboardCollider, keyboardFlatGap, keyboardFracture, keyboardSize } from './keyboard'
 import { laptopCollider, laptopFlatGap, laptopFracture, laptopSize } from './laptop'
 import { bankCollider, bankSize } from './piggyBank'
 import { soapCollider, soapFracture, soapSize } from './soap'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
@@ -67,6 +68,8 @@ interface DefinitionMetadata {
     /** These heads reach a low surface inside the object's bounds, so its height doesn't limit how far they go. */
     readonly hollowFor?: 'any head' | 'narrow heads'
     readonly measureContactLoad?: boolean
+    /** Its pieces fly high enough to land on the head, so the rod above has to stop them. */
+    readonly solidRod?: boolean
   }
   /** The size it has when dragged from the catalogue. Most objects start at `defaultCatalogueScale`. */
   readonly catalogueScale?: number
@@ -105,7 +108,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
+    readonly geometry: 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop' | 'keyboard'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -340,6 +343,18 @@ const definitions = Object.freeze({
     fracturePolicy: laptopFracture,
     // The display gives way to the low deck under any head.
     press: Object.freeze({ minGap: 0.025, flatMinGap: laptopFlatGap, hollowFor: 'any head', cycle: { label: 'Run laptop test' } }),
+  }),
+  keyboard: Object.freeze({
+    id: 'keyboard', name: 'Mechanical keyboard', catalogueName: 'Keyboard',
+    description: 'Keycaps pop off in waves and bare the switches before the case snaps and folds.',
+    category: 'electronics', dimensions: keyboardSize, mass: 2.2,
+    appearance: { color: '#123f4a', metalness: 0, roughness: 0.4 },
+    defaultPose: upright(keyboardSize.height / 2),
+    geometry: 'keyboard', collider: keyboardCollider, fracturePolicy: keyboardFracture,
+    // The caps lie loose on a tilted case and keep it trembling.
+    settling: { travel: 0.004, turn: 0.07, creeps: true },
+    press: Object.freeze({ minGap: 0.025, flatMinGap: keyboardFlatGap, hollowFor: 'any head', solidRod: true, cycle: { label: 'Crush the keyboard' } }),
+    ...keyboardPlastic,
   }),
   concrete: Object.freeze({
     id: 'concrete', name: 'Concrete block', catalogueName: 'Block',

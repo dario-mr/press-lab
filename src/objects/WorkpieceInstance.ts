@@ -428,14 +428,14 @@ export class WorkpieceInstance {
   }
 
   /** Load a loose piece, under this head if one touches it. It splits once it has carried enough for long enough. */
-  splitShard(shard: RigidFragment, force: number, head?: PressHead, seconds = Infinity) {
+  splitShard(shard: RigidFragment, force: number, head?: PressHead, seconds = Infinity, tip?: Vector3) {
     const { fractureDefinition: definition, rigidFragments: pieces, fracturePolicy: policy } = this
     const { children, volume } = shard.geometry
     if (!pieces?.includes(shard) || !children || definition.representation !== 'rigid') return false
     const scale = definition.size?.factor ?? 1
     const { secondaryForce, secondarySeconds = 0, toughBelow } = definition.material.fracture!
-    const broken = { piece: shard, pieces, pattern: definition.fracturePattern! }
-    let threshold = policy?.splitForce ? policy.splitForce({ ...broken, head, scale }, secondaryForce) : secondaryForce
+    const broken = { piece: shard, pieces, pattern: definition.fracturePattern!, scale }
+    let threshold = policy?.splitForce ? policy.splitForce({ ...broken, head, tip }, secondaryForce) : secondaryForce
     if (threshold && toughBelow) threshold *= Math.sqrt(Math.max(1, toughBelow * scale ** 3 / volume))
     const flows = shard.geometry.soap?.dents.at(-1)?.head === 'flat'
     if (!threshold || force < threshold * scale ** 2) {

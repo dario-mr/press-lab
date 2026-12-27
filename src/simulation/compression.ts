@@ -96,7 +96,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
   const { world, workpieces, plateCollider, controller } = trial
   const head = controller.headCollider?.handle
   const tool = (handle: number) => handle === plateCollider.handle || handle === head
-  controller.ramCollider?.setEnabled([...workpieces.values()].some(({ definition }) => definition.representation === 'wire'))
+  controller.ramCollider?.setEnabled([...workpieces.values()].some(({ definition }) => definition.representation === 'wire' || definition.press?.solidRod))
   const loads = new Map<number, Load>()
   for (const piece of workpieces.values()) {
     piece.load = 0
@@ -145,6 +145,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
 
   let changed = 0
   let singleLoad = 0
+  const tip = new Vector3().copy(trial.plate.translation()).setY(controller.gap)
   for (const { piece, impulse, stress, support, shard, direct, collider } of loads.values()) {
     if (workpieces.size === 1) singleLoad += impulse / fixedStep
     // The load from above and the reaction from below are the same squeeze; count the harsher one.
@@ -152,11 +153,11 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
     piece.load += force
     if (shard) {
       const collapses = controller.command === 'lower' && controller.head !== 'flat'
-        && piece.fracturePolicy?.collapsesAround?.(shard, new Vector3().copy(trial.plate.translation()).setY(controller.gap))
+        && piece.fracturePolicy?.collapsesAround?.(shard, tip)
       const load = collapses ? Math.max(force, controller.maxForce) : force
       if (piece.splitShard(shard, load, direct ? controller.head : undefined,
         // An edge or tip splits what it touches at once. Blunt heads crush by holding on.
-        direct && (controller.head === 'wedge' || controller.head === 'point') ? Infinity : fixedStep)) changed++
+        direct && (controller.head === 'wedge' || controller.head === 'point') ? Infinity : fixedStep, tip)) changed++
       continue
     }
     piece.observeCompression(force, fixedStep, direct

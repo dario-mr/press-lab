@@ -278,6 +278,11 @@ export const electronics = rigid({
   fracture: { forceThreshold: 350, sustainedSeconds: 0.055, fragmentFriction: 0.45, releaseRate: 0.55, secondaryForce: 80 },
 })
 
+export const keyboardPlastic = rigid({
+  friction: 0.5, restitution: 0.05, stiffContacts: true,
+  fracture: { forceThreshold: 260, sustainedSeconds: 0.03, fragmentFriction: 0.3, releaseRate: 1, secondaryForce: 250, secondarySeconds: 0.017 },
+})
+
 export const eggshell = rigid({
   friction: 0.54, restitution: 0.03,
   fracture: { forceThreshold: 135, sustainedSeconds: 0.045, fragmentFriction: 0.28, releaseRate: 1.6, secondaryForce: 12 },

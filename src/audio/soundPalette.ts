@@ -44,6 +44,8 @@ function surfaceShots(event: Heard): Shot[] {
       // Keys and shards rain down together. Let only the clear landings click.
       if (event.material === 'laptop' && event.fragment) return event.intensity < 0.2 ? []
         : [{ group: 'poker-clink', gain: 0.36, rate: [1.02, 1.36], cooldown: 0.09 }]
+      if (event.material === 'keyboard' && event.fragment) return event.intensity < 0.2 ? []
+        : [{ group: 'poker-clink', gain: 0.3, rate: [1.3, 1.65], cooldown: 0.07 }]
       // Many pieces land together. Keep the small wet splats behind the main split.
       if (['melon', 'apple'].includes(event.material) && event.fragment) {
         if (event.intensity < 0.2) return []
@@ -70,6 +72,11 @@ function surfaceShots(event: Heard): Shot[] {
       if (event.material === 'laptop') return event.fragment ? [
         { group: 'glass-crunch', gain: 0.72, rate: [0.94, 1.1], cooldown: 0.09 },
         { group: 'tile-break', gain: 0.4, rate: [1.25, 1.45], duration: 0.075 },
+      ] : []
+      // A handful of caps leave their switches at once.
+      if (event.material === 'keyboard') return event.fragment ? [
+        { group: 'poker-scatter', gain: 0.6, rate: [1.24, 1.42], duration: 0.3, cooldown: 0.05 },
+        { group: 'wood-knock', gain: 0.34, rate: [1.9, 2.2], duration: 0.08, cooldown: 0.05 },
       ] : []
       if (event.material === 'mug' && event.fragment) return [
         { group: 'tile-break', gain: 0.31, rate: [1.01, 1.14], duration: 0.125, cooldown: 0.18 },
@@ -126,6 +133,12 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'tile-break', gain: 0.5 },
         { group: 'poker-scatter', gain: 0.5, rate: [1.08, 1.2], delay: 0.07 },
       ]
+      // The case and the board snap, and the plate creaks as it bends.
+      if (event.material === 'keyboard') return [
+        { group: 'wood-split', gain: 0.72, rate: [1.3, 1.45], duration: 0.26 },
+        { group: 'tile-break', gain: 0.42, rate: [0.86, 0.96], duration: 0.16 },
+        { group: 'can-crush', gain: 0.34, rate: [0.8, 0.9], delay: 0.03 },
+      ]
       if (event.material === 'crate') return [{ group: 'wood-split', gain: 0.97, rate: [0.84, 1] }]
       if (event.material === 'apple') return [
         { group: 'melon-split', gain: 0.85, rate: [1.24, 1.38], duration: 0.38 },
@@ -177,6 +190,7 @@ const bodyLayers: Partial<Record<WorkpieceId, Shot>> = {
   crate: { group: 'wood-knock', gain: 0.46, rate: [0.5, 0.58], lowpass: 380 },
   melon: { group: 'melon-drop', gain: 0.42, rate: [0.6, 0.68], lowpass: 300 },
   laptop: { group: 'stone-hit', gain: 0.3, rate: [0.62, 0.7], lowpass: 420 },
+  keyboard: { group: 'wood-knock', gain: 0.3, rate: [0.55, 0.63], lowpass: 450 },
 }
 
 // Pieces settling just after the break.
@@ -210,6 +224,7 @@ const impactShots: Record<WorkpieceId, Shot> = {
   mug: { group: 'glass-set', gain: 0.63, rate: [0.76, 0.84], lowpass: 3400, cooldown: 0.16 },
   concrete: { group: 'concrete-knock', gain: 0.95, rate: [0.82, 1.12], cooldown: 0.045 },
   laptop: { group: 'stone-hit', gain: 0.5, rate: [1.25, 1.4] },
+  keyboard: { group: 'wood-knock', gain: 0.4, rate: [1.25, 1.4], lowpass: 3200 },
   brick: { group: 'stone-hit', gain: 0.9, rate: [0.85, 1.1] },
   tile: { group: 'stone-hit', gain: 0.6, rate: [1.4, 1.8] },
   block: { group: 'brick-hit', gain: 0.8, rate: [1.1, 1.3] },

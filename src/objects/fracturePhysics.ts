@@ -83,6 +83,12 @@ export function createFragments(
       } else if (intactDoll) {
         // The inner doll falls out of the seat without the shell's outward kick.
         velocity.copy(linear)
+      } else if (geometry.keyboard) {
+        const { pop } = geometry.keyboard
+        if (pop) {
+          velocity.add(pop.speed.clone().applyQuaternion(rotation))
+          spin.add(pop.spin)
+        }
       } else if (geometry.laptop) {
         // The cracked display stays on its hinge.
         if (!hinged && !(geometry.laptop === 'screen' && geometry.children)) {
@@ -115,12 +121,14 @@ export function createFragments(
         body.setLinearDamping(geometry.disco === 'shell' ? 8 : 1.4)
         body.setAngularDamping(geometry.disco === 'shell' ? 16 : 4)
       }
+      // The plate squeezes the case into the bed, which would throw it back up as the plate lifts.
+      if (geometry.keyboard?.springs !== undefined) body.setLinearDamping(60)
       if (geometry.magnet) {
         body.setLinearDamping(2.2)
         body.setAngularDamping(18)
       }
       created.push(body)
-      const clearance = hinged || intactDoll ? 1 : material.fracture?.pieceScale ?? fragmentHullScale
+      const clearance = hinged || intactDoll || (geometry.keyboard && geometry.parts) ? 1 : material.fracture?.pieceScale ?? fragmentHullScale
       const hull = (part: FragmentGeometry) => new CollisionHull(
         weld(Float32Array.from(part.vertices, coordinate => coordinate * clearance), material.fracture?.weldShare))
       const shape = geometry.disco === 'shell' ? discoShellCollider(geometry)

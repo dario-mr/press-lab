@@ -1,5 +1,6 @@
 import type { RigidBody, Vector } from '@dimforge/rapier3d-compat'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 
 // Intensities are normalised to 0..1 so the audio layer never needs solver units.
@@ -64,7 +65,7 @@ export class SoundMonitor {
   private falls = new WeakMap<WorkpieceInstance, { y: number; speed?: number; quietFor: number }>()
   private cracked = new WeakSet<WorkpieceInstance>()
   private surfaces = new Map<WorkpieceInstance, Surface>()
-  private foldedBulbs = new WeakSet<WorkpieceInstance>()
+  private folded = new WeakSet<WorkpieceInstance>()
   private fragmentCounts = new WeakMap<WorkpieceInstance, number>()
 
   placed(piece: WorkpieceInstance, setDown: boolean) {
@@ -97,20 +98,22 @@ export class SoundMonitor {
         this.emit({ kind: 'crack', material: id, intensity: 0.7, position: positionOf(workpiece) })
       }
       if (workpiece.fragments) {
-        if (id === 'bulb' && !this.foldedBulbs.has(workpiece) &&
-            workpiece.fragments.some(f => f.geometry.bulbBase === 'folded')) {
-          this.foldedBulbs.add(workpiece)
-          if (!workpiece.restoredFragments?.some(f => f.geometry.bulbBase === 'folded')) {
-            this.emit({ kind: 'buckle', material: id, intensity: 0.73, position: positionOf(workpiece) })
-          }
+        // The base of a bulb or the case of a keyboard gives way once, some time after the first break.
+        const isFolded = ({ geometry }: RigidFragment) => geometry.bulbBase === 'folded' || geometry.keyboard?.crease !== undefined
+        let folds = false
+        if (!this.folded.has(workpiece) && workpiece.fragments.some(isFolded)) {
+          this.folded.add(workpiece)
+          folds = !workpiece.restoredFragments?.some(isFolded)
         }
+        if (folds && id === 'bulb') this.emit({ kind: 'buckle', material: id, intensity: 0.73, position: positionOf(workpiece) })
         const previous = this.fragmentCounts.get(workpiece) ?? workpiece.restoredFragments?.length
         const count = workpiece.fragments.length
         if (count > (previous ?? 0)) {
           const position = positionOf(workpiece)
           if (id === 'laptop' && count === 2) this.emit({ kind: 'buckle', material: id, intensity: 0.66, position })
           // The case holds most of a laptop's parts, and its burst is the main break. The glass only cracks.
-          else if (!previous || (id === 'laptop' && count - previous > 30)) {
+          // Caps pop off a keyboard before its case snaps.
+          else if (id === 'keyboard' ? folds : !previous || (id === 'laptop' && count - previous > 30)) {
             this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4), position })
           } else this.emit({ kind: 'crack', material: id, intensity: 0.55, fragment: true, position })
           this.fragmentCounts.set(workpiece, count)

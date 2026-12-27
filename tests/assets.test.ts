@@ -7,6 +7,7 @@ import { flatten } from '../src/objects/cuboidFracture'
 import { discoPieces } from '../src/objects/discoBall'
 import { splinters } from '../src/objects/dolls'
 import { geodeChunks } from '../src/objects/geode'
+import { keyboardPieces } from '../src/objects/keyboard'
 import { laptopPieces } from '../src/objects/laptop'
 import { bankCells } from '../src/objects/piggyBank'
 import { isMasonry, workpieceCatalogue, workpieceDefinitions, type WorkpieceDefinition, type WorkpieceId } from '../src/objects/workpieceDefinitions'
@@ -105,7 +106,7 @@ const check = ({ attributes: { position, normal }, index }: BufferGeometry, name
 
 describe('models', () => {
   const precut: Record<string, readonly unknown[]> = {
-    disco: discoPieces, dolls: splinters, geode: geodeChunks, laptop: laptopPieces, piggy: bankCells,
+    disco: discoPieces, dolls: splinters, geode: geodeChunks, keyboard: keyboardPieces, laptop: laptopPieces, piggy: bankCells,
   }
 
   it.each(named(models))('%s is sound and fits its object', async (name, read) => {

@@ -10,11 +10,13 @@ import { dollSize, outerPieceCount, splinters } from '../objects/dolls'
 import dollsUrl from '../assets/models/dolls.glb?url'
 import { geodeChunks, geodeSize } from '../objects/geode'
 import geodeUrl from '../assets/models/geode.glb?url'
+import { keyboardPieces, keyboardSize } from '../objects/keyboard'
 import { laptopPattern, laptopPieces, laptopSize } from '../objects/laptop'
 import { bankCells, bankSize } from '../objects/piggyBank'
 import bankUrl from '../assets/models/piggy-bank.glb?url'
 import chipUrl from '../assets/models/chip.glb?url'
 import appleUrl from '../assets/models/apple.glb?url'
+import keyboardUrl from '../assets/models/keyboard.glb?url'
 import laptopUrl from '../assets/models/laptop.glb?url'
 import concreteUrl from '../assets/models/concrete.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
@@ -63,6 +65,7 @@ export const sources: Readonly<Record<string, Source>> = {
   chips: { url: chipUrl },
   apple: { url: appleUrl },
   laptop: { url: laptopUrl },
+  keyboard: { url: keyboardUrl },
   concrete: { url: concreteUrl },
   clay: { url: clayUrl },
   ball: { url: ballUrl },
@@ -210,7 +213,7 @@ export function bankBreaks() {
     .map(({ start, count }) => ({ index, faces: piece.attributes.restPosition.array.subarray(start * 3, (start + count) * 3) })))
 }
 
-export function precutPieces(id: 'disco' | 'dolls' | 'geode' | 'laptop' | 'piggy') {
+export function precutPieces(id: 'disco' | 'dolls' | 'geode' | 'keyboard' | 'laptop' | 'piggy') {
   return getAsset(id).pieces!
 }
 
@@ -222,6 +225,7 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
   if (url === bankUrl) return precutAsset(scene, bankCells, bankSize, name => name !== 'Break')
   // The two intact halves; everything after them is a torn or inner part.
   if (url === laptopUrl) return precutAsset(scene, laptopPieces, laptopSize, (_, index) => laptopPattern.includes(laptopPieces[index]))
+  if (url === keyboardUrl) return precutAsset(scene, keyboardPieces, keyboardSize, () => true)
   if (url === geodeUrl) return precutAsset(scene, geodeChunks, geodeSize, name => name === 'Rock')
   const parts: BufferGeometry[] = []
   const materials: MeshStandardMaterial[] = []

@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import type { Plank } from './crate'
+import type { KeyboardPart } from './keyboard'
 import type { Dent, Squash } from './soap'
 
 export interface FragmentGeometry {
@@ -15,6 +16,7 @@ export interface FragmentGeometry {
   readonly plank?: Plank
   /** Its faces so far come from a blade, so they are flat instead of torn. */
   readonly sliced?: boolean
+  readonly keyboard?: KeyboardPart
   readonly laptop?: 'deck' | 'screen' | 'case' | 'key' | 'part'
   readonly center: Readonly<{ x: number; y: number; z: number }>
   readonly parts?: readonly FragmentGeometry[]

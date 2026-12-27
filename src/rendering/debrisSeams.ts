@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
+import { keyboardSize } from '../objects/keyboard'
 import { showsCracks, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { crackEdges, edgeStride, openingSeams } from './crackEdges'
@@ -37,7 +38,7 @@ export function debrisSites(definition: WorkpieceDefinition, sources: RigidFragm
   if (definition.representation !== 'rigid' || !definition.fracturePattern) return
   const { id, fracturePattern } = definition
   const authored = id === 'geode' || id === 'dolls' || id === 'laptop'
-  if (!showsCracks(definition) && id !== 'egg' && id !== 'crate' && !authored) return
+  if (!showsCracks(definition) && id !== 'egg' && id !== 'crate' && id !== 'keyboard' && !authored) return
   const scale = definition.size?.factor ?? 1
   const rotation = new Quaternion()
   function world(shard: RigidFragment, p: Vector3): Site {
@@ -46,6 +47,11 @@ export function debrisSites(definition: WorkpieceDefinition, sources: RigidFragm
     p.multiplyScalar(scale).sub(geometry.center).applyQuaternion(rotation)
     const outward = p.clone().normalize()
     return { shard, position: p.add(body.translation()), outward }
+  }
+  // Across the crease, where the case and the board have snapped.
+  if (id === 'keyboard') return () => {
+    const shard = sources[Math.floor(Math.random() * sources.length)]
+    return world(shard, new Vector3(0, 0, (Math.random() - 0.5) * keyboardSize.depth).add(shard.geometry.keyboard!.crease!))
   }
   // At most seven particles per material are shed on secondary breaks.
   // Limit tracing when a whole pile of fragments splits in one step.

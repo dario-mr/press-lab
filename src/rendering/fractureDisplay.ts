@@ -27,7 +27,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   if (!template) {
     const cells = base.fracturePattern.flatMap(flatten)
     if (base.geometry === 'disco' || base.geometry === 'dolls' || base.geometry === 'piggy' || base.geometry === 'geode'
-      || base.geometry === 'laptop') {
+      || base.geometry === 'laptop' || base.geometry === 'keyboard') {
       template = precutPieces(base.geometry)
     } else if (base.geometry === 'crate') {
       template = cells.map(cell => plankPiece(cell, capMaterial))
@@ -38,7 +38,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   }
   const scale = definition.size?.factor ?? 1
   // These baked finishes use UVs. Reuse their vertex buffers at every scale.
-  const matrixScale = ['laptop', 'piggy', 'disco'].includes(base.geometry) ? scale : 1
+  const matrixScale = ['laptop', 'keyboard', 'piggy', 'disco'].includes(base.geometry) ? scale : 1
   const pieces = scale === matrixScale ? template : template.map(source => {
     const piece = source.clone().scale(scale, scale, scale)
     const rest = piece.attributes.restPosition.array
@@ -46,9 +46,10 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
     return piece
   })
   const cells = definition.fracturePattern.flatMap(flatten)
-  const grouped = base.geometry === 'disco' || base.geometry === 'geode' || base.geometry === 'dolls'
+  const grouped = ['disco', 'geode', 'dolls', 'keyboard'].includes(base.geometry)
   const rendered = grouped ? cells.filter(cell => !cell.children) : cells
-  const indices = new Map(rendered.map((cell, i) => [cell, i]))
+  // The tool decides which caps of a keyboard come off first, so its tree isn't in the order of its meshes.
+  const indices = new Map(rendered.map((cell, i) => [cell, cell.keyboard?.piece ?? i]))
   return { pieces, indices, cells, grouped, matrixScale }
 }
 
