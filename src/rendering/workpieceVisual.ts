@@ -8,6 +8,7 @@ import { shadeBetweenPlates } from './plateShade'
 import { IceMaterial } from './ice'
 import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
+import { markSoap, soapShaper } from './soap'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { hasImportedModel, importedMaterials, rigidAssetGeometry } from './workpieceAssets'
 
@@ -68,7 +69,7 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
     if (!layer.emissiveMap) layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
     const rock = definition.id === 'geode' && layer.name === 'Rock'
     const wood = definition.id === 'dolls' && layer.name === 'Linden'
-    if (!imported || rock || wood || isMasonry(definition)) applyWorkpieceFinish(layer, definition)
+    if (!imported || rock || wood || definition.id === 'soap' || isMasonry(definition)) applyWorkpieceFinish(layer, definition)
     shadeBetweenPlates(layer)
   }
   return material
@@ -82,8 +83,8 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
   if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')].map(shadeBetweenPlates)
   if (definition.id === 'glass') return [bottleGlass(definition, 'wall'), bottleGlass(definition, 'edge')].map(shadeBetweenPlates)
-  // Masonry finishes find breaks by their depth below the skin.
-  if (isMasonry(definition)) return [breakMaterial(definition, appearance)]
+  // These finishes find breaks by their depth below the skin.
+  if (definition.id === 'soap' || isMasonry(definition)) return [breakMaterial(definition, appearance)]
   return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
 }
 
@@ -124,7 +125,12 @@ export function previewMesh({ definition, positions, indices, source, resizeCent
     ? rigidDisplayGeometry(definition)
     : detailedSurface(definition, positions, indices, rest, source?.surface?.folds?.weights)?.geometry
       ?? workpieceGeometry(positions, indices, rest)
-  return new Mesh(geometry, workpieceMaterial(definition, ghost, true))
+  const mesh = new Mesh(geometry, workpieceMaterial(definition, ghost, true))
+  if (source?.dents) {
+    soapShaper(geometry, definition)(source.dents)
+    for (const layer of materialLayers(mesh.material)) markSoap(layer, source.dents)
+  }
+  return mesh
 }
 
 export function disposePreview(mesh: ReturnType<typeof previewMesh>) {

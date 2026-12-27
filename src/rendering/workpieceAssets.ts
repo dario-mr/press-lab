@@ -28,6 +28,9 @@ import concreteBreakUrl from '../assets/textures/concrete-break.webp'
 import concreteBreakNormalUrl from '../assets/textures/concrete-break-normal.webp'
 import concreteSkinUrl from '../assets/textures/concrete-skin.webp'
 import concreteSkinNormalUrl from '../assets/textures/concrete-skin-normal.webp'
+import soapBreakUrl from '../assets/textures/soap-break.webp'
+import soapBreakNormalUrl from '../assets/textures/soap-break-normal.webp'
+import soapStampUrl from '../assets/textures/soap-stamp.webp'
 import tileBreakUrl from '../assets/textures/tile-break.webp'
 import tileBreakNormalUrl from '../assets/textures/tile-break-normal.webp'
 import tileSkinUrl from '../assets/textures/tile-skin.webp'
@@ -37,6 +40,7 @@ import brickUrl from '../assets/models/brick.glb?url'
 import canUrl from '../assets/models/cola-can.glb?url'
 import bottleUrl from '../assets/models/plastic-bottle.glb?url'
 import shibaUrl from '../assets/models/shiba.glb?url'
+import soapUrl from '../assets/models/soap.glb?url'
 import springUrl from '../assets/models/spring.glb?url'
 import tileUrl from '../assets/models/tile.glb?url'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -65,6 +69,7 @@ export const sources: Readonly<Record<string, Source>> = {
   can: { url: canUrl },
   bottle: { url: bottleUrl, capMaterial: 'Aqua closure' },
   shiba: { url: shibaUrl },
+  soap: { url: soapUrl },
   spring: { url: springUrl },
   tile: { url: tileUrl },
 }
@@ -82,7 +87,7 @@ const loading = new Map<string, Promise<Asset>>()
 
 export let rockColor: Texture
 export let rockNormal: Texture
-/** The unbroken surface and fresh breaks of each masonry material, and the apple's flesh. */
+/** The unbroken surface and fresh breaks of each masonry material and of soap, and the apple's flesh. */
 export type MasonryMaps = Partial<Record<'skinColor' | 'skinNormal' | 'breakColor' | 'breakNormal', Texture>>
 export const masonryMaps: Record<string, MasonryMaps> = {}
 const masonryUrls: Readonly<Record<string, Readonly<Partial<Record<keyof MasonryMaps, string>>>>> = {
@@ -91,6 +96,7 @@ const masonryUrls: Readonly<Record<string, Readonly<Partial<Record<keyof Masonry
   concrete: {
     skinColor: concreteSkinUrl, skinNormal: concreteSkinNormalUrl, breakColor: concreteBreakUrl, breakNormal: concreteBreakNormalUrl,
   },
+  soap: { skinNormal: soapStampUrl, breakColor: soapBreakUrl, breakNormal: soapBreakNormalUrl },
   tile: { skinColor: tileSkinUrl, breakColor: tileBreakUrl, breakNormal: tileBreakNormalUrl },
 }
 

@@ -11,7 +11,7 @@ const rounds = 4
 const pages = [
   [['Brick', 'Glass'], ['Can', 'Mug'], ['Laptop', 'Egg']],
   [['Ice cube', 'Apple'], ['Bottle', 'Bulb'], ['Crate', 'Tile']],
-  [['Magnets', 'Chips'], ['Geode', 'Ball'], ['Box', 'Spring']],
+  [['Magnets', 'Chips'], ['Geode', 'Ball'], ['Box', 'Spring'], ['Soap', 'Can']],
   [['Melon', 'Shiba'], ['Nesting dolls', 'Disco ball'], ['Block', 'Piggy bank']],
 ]
 
@@ -50,7 +50,7 @@ async function soakPhysics(server) {
     }
   }
   const stopped = () => simulation.canSpawn
-  const scenes = [['brick', 'tile'], ['glass', 'mug'], ['ice', 'apple'], ['can', 'egg'], ['geode', 'chips']]
+  const scenes = [['brick', 'tile'], ['glass', 'mug'], ['ice', 'apple', 'soap'], ['can', 'egg'], ['geode', 'chips']]
   const samples = []
   for (let cycle = 1; cycle <= 40; cycle++) {
     for (const id of scenes[cycle % scenes.length]) if (!simulation.spawn(id)) throw new Error(`Could not place the ${id}`)

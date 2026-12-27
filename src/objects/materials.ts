@@ -69,6 +69,10 @@ export interface RigidMaterial {
     readonly releaseRate?: number
     readonly upwardReleaseScale?: number
     readonly largePieceDamping?: number
+    /** Hull corners closer than this share of a piece's size become one. */
+    readonly weldShare?: number
+    /** Slows pieces that have been squashed flat, so a crumb does not shoot out from under a tool. */
+    readonly crumbDamping?: number
     readonly secondaryForce?: number
     /** How long a loose piece must carry its breaking load before it splits again. Defaults to one tick. */
     readonly secondarySeconds?: number
@@ -203,6 +207,15 @@ export const lampGlass = rigid({
   fracture: {
     forceThreshold: 295, sustainedSeconds: 0.075, fragmentFriction: 0.24,
     releaseRate: 4.2, upwardReleaseScale: 0.12, secondaryForce: 14, secondaryReleaseRate: 1.2,
+  },
+})
+
+export const milledSoap = rigid({
+  friction: 0.45, restitution: 0.01, stiffContacts: true,
+  fracture: {
+    forceThreshold: 2321, sustainedSeconds: 0.2, fragmentFriction: 0.2, pieceScale: 0.985,
+    releaseRate: 0.25, upwardReleaseScale: 0, secondaryForce: 200, secondarySeconds: 0.03, secondaryReleaseRate: 0.25,
+    largePieceDamping: 4, weldShare: 0.04, crumbDamping: 8,
   },
 })
 

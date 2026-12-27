@@ -6,7 +6,8 @@ import type { RigidFragment } from '../objects/fracturePhysics'
 import { workpieceDefinitions, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { cuttableModel } from './cuttableModel'
 import { bendStalk, type Squeeze } from './fruitDent'
-import { meshPiece, pack, unpack, type PackedModel, type PieceId, type PieceReply, type PieceRequest } from './pieceMesh'
+import { markFlattened, meshPiece, pack, unpack, type PackedModel, type PieceId, type PieceReply, type PieceRequest } from './pieceMesh'
+import { unsquash } from './soapPiece'
 
 const pieces = new WeakMap<FragmentGeometry, BufferGeometry>()
 
@@ -32,7 +33,7 @@ export function plainPiece({ parts, ...cell }: FragmentGeometry, id?: PieceId) {
   const rest: number[] = []
   for (const { center, vertices, indices } of parts ?? [cell]) for (const i of indices) {
     const point = [vertices[i * 3] + center.x, vertices[i * 3 + 1] + center.y, vertices[i * 3 + 2] + center.z]
-    rest.push(...point)
+    rest.push(...cell.soap ? unsquash(cell.soap.squash, [...point]) : point)
     positions.push(point[0] - cell.center.x, point[1] - cell.center.y, point[2] - cell.center.z)
   }
   const piece = new BufferGeometry()
@@ -52,6 +53,7 @@ export function plainPiece({ parts, ...cell }: FragmentGeometry, id?: PieceId) {
     piece.addGroup(cell.exteriorIndexCount, cell.indices.length - cell.exteriorIndexCount, 2)
     return piece
   }
+  if (id === 'soap') markFlattened(piece, cell)
   piece.setIndex(Array.from({ length: rest.length / 3 }, (_, i) => i))
   return piece
 }
@@ -61,6 +63,7 @@ const capacity: Record<string, [number, number][]> = {
   masonry: [[120_000, 720_000]],
   apple: [[100_000, 0], [5_000, 0], [170_000, 0]],
   ice: [[90_000, 0], [16_000, 0]],
+  soap: [[180_000, 1_100_000]],
 }
 
 // The part of a piece drawn with one material. Batches copy these views into their own buffers.
@@ -310,6 +313,7 @@ export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStand
       transform.position.copy(body.translation())
       transform.quaternion.copy(body.rotation())
       transform.updateMatrix()
+      if (fragment.compression) transform.matrix.multiply(fragment.compression)
       if (squeezed && squeeze) press(fragment.geometry, squeezed, squeeze)
       for (const { batch, id } of slot(indices.get(fragment.geometry)!)) batch.setMatrixAt(id, transform.matrix)
     }

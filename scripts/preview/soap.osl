@@ -1,0 +1,39 @@
+// Milled soap in the bar's rest frame (1 unit = 100 mm, Y up). Depth is the distance below the
+// outer skin, dents included, so only broken faces show the paler, layered inside.
+// Repeats after one unit except for the layers, so --export can bake a seamless tile without them.
+float wave(point p, vector k, float shift) { return pnoise(p * k + shift, point(k)); }
+
+shader soap(vector P0 = 0, float Depth = 0, float Layers = 1,
+    output color Col = 0, output float Rough = 0.5, output float Height = 0)
+{
+    point p = point(P0[0], P0[1], P0[2]);
+    float cloud = wave(p, 3, 7), mid = wave(p, 14, 2), fine = wave(p, 60, 0), dust = wave(p, 190, 0);
+    float fresh = smoothstep(0.004, 0.009, Depth + 0.002 * (fine - 0.5));
+
+    // Faint streaks from the plodder run along the bar.
+    float streak = wave(p, vector(2, 24, 11), 4);
+    color skin = mix(color(0.25, 0.495, 0.345), color(0.325, 0.595, 0.435), 0.6 * cloud + 0.4 * streak);
+
+    // Handling leaves chalky scuffs on the seam, the eased edges and the corners.
+    float seam = exp(-pow(p[1] / 0.012, 2));
+    float rim = smoothstep(0.115, 0.15, abs(p[1])) * max(smoothstep(0.38, 0.44, abs(p[0])), smoothstep(0.215, 0.27, abs(p[2])));
+    float corner = smoothstep(0.58, 0.72, abs(p[0]) + abs(p[2]) * 0.9);
+    float patches = smoothstep(0.42, 0.6, noise(p * 9 + 40));
+    float flecks = smoothstep(0.54, 0.7, noise(p * 80 + 15) * 0.65 + noise(p * 34) * 0.35);
+    float scuff = flecks * clamp(0.75 * seam * patches + 0.75 * rim * patches + 0.45 * corner * patches + 0.1 * smoothstep(0.7, 0.8, noise(p * 7 + 3)), 0, 1);
+    skin = mix(skin, color(0.66, 0.81, 0.7), 0.8 * scuff);
+
+    // Milling folds the soap into thin layers, which show where it breaks.
+    vector bend = 0.05 * ((vector)noise(p * 3.7 + 9) - 0.5) + 0.012 * ((vector)noise(p * 13) - 0.5);
+    point q = p + bend;
+    float fold = sqrt(q[1] * q[1] * 3.2 + q[2] * q[2] * 0.75) + 0.035 * q[0];
+    float ply = 0.5 + 0.5 * Layers * sin(fold * 150 + 5 * noise(q * 5));
+    color inside = mix(color(0.3, 0.55, 0.4), color(0.43, 0.69, 0.53), 0.45 * ply + 0.35 * cloud + 0.3 * mid);
+    // Torn waxy ridges turn pale.
+    inside = mix(inside, color(0.58, 0.8, 0.65), 0.4 * smoothstep(0.52, 0.75, 0.5 * fine + 0.5 * wave(p, 27, 12)));
+
+    Col = mix(skin, inside, fresh);
+    Rough = mix(0.4 + 0.1 * mid + 0.3 * scuff, 0.62 + 0.12 * fine, fresh);
+    Height = mix(0.00012 * fine + 0.0002 * streak + 0.0004 * scuff,
+        0.0005 * fine + 0.0001 * dust + 0.0006 * ply + 0.0009 * wave(p, 30, 0), fresh);
+}

@@ -9,6 +9,7 @@ import { cartonFinish, cartonFragment, cartonPrint, cartonVertex } from './carto
 import { pineFinish, pineFragment, pineVertex } from './crate'
 import type { MeshStandardMaterial } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { applySoap } from './soap'
 import { surfaceNoise } from './surfaceNoise'
 
 // Finish returns pigment multiplier, surface relief in scene units, roughness offset, and accent coverage.
@@ -93,6 +94,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
   if (definition.id === 'brick') return applyClay(material, definition.size?.factor ?? 1, fracture)
   if (definition.id === 'concrete') return applyConcrete(material, definition.size?.factor ?? 1, fracture)
   if (definition.id === 'tile') return applyGlaze(material, definition.size?.factor ?? 1, fracture)
+  if (definition.id === 'soap') return applySoap(material, definition.size?.factor ?? 1, fracture)
   if (definition.id === 'apple') return applyAppleFlesh(material, definition)
   if (name === 'geode') return applyGeodeRind(material, definition.size?.factor ?? 1)
   if (name === 'bulb') return applyLampFinish(material, definition.dimensions)

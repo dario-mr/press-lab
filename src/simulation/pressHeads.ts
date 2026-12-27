@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat'
 import { plateHalfDepth, plateHalfHeight, plateHalfWidth } from './rig.mjs'
 
 /** The piston rod's radius; the point, wedge and cylinder heads sit flush with it. */
@@ -37,30 +36,6 @@ export type PressHead = keyof typeof pressHeads
 export const pressHeadIds = Object.keys(pressHeads) as PressHead[]
 
 // Rounded edges keep soft-body particles from snagging on a mathematically sharp tip.
-const border = 0.01
+export const headBorder = 0.01
 /** How much of the wedge's edge is straight, between its rounded ends. */
-export const wedgeEdge = 2 * (pressHeads.wedge.halfLength - border)
-
-export function headColliderDesc(head: PressHead) {
-  const tip = -plateHalfHeight
-  switch (head) {
-    case 'flat': return undefined
-    case 'point': {
-      const { length, radius } = pressHeads.point
-      // A cone's apex is at +Y; a half turn about X points it down.
-      return RAPIER.ColliderDesc.roundCone(length / 2 - border, radius - border, border)
-        .setTranslation(0, tip + length / 2, 0).setRotation({ x: 1, y: 0, z: 0, w: 0 })
-    }
-    case 'wedge': {
-      const { length, halfWidth, halfLength } = pressHeads.wedge
-      const [w, l, top] = [halfWidth - border, halfLength - border, length - border]
-      const points = new Float32Array([-w, top, -l, w, top, -l, -w, top, l, w, top, l, 0, border, -l, 0, border, l])
-      return RAPIER.ColliderDesc.roundConvexHull(points, border)!.setTranslation(0, tip, 0)
-    }
-    case 'cylinder': {
-      const { length, radius } = pressHeads.cylinder
-      return RAPIER.ColliderDesc.roundCylinder(length / 2 - border, radius - border, border)
-        .setTranslation(0, tip + length / 2, 0)
-    }
-  }
-}
+export const wedgeEdge = 2 * (pressHeads.wedge.halfLength - headBorder)

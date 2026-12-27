@@ -227,7 +227,7 @@ def export_model(name, title, ob, triangles, half, chips, shape):
     models = ASSETS / "models"
     bpy.ops.export_scene.gltf(filepath=str(models / f"{name}.glb"), use_selection=True, export_texcoords=False)
     chips = [[round(float(v), 5) for v in (*c, radius)] for c, radius in chips]
-    shape = dict(half=half.tolist(), **shape, chips=chips)
+    shape = dict(half=half.tolist(), **shape, **(dict(chips=chips) if chips else {}))
     (models / f"{name}.json").write_text(json.dumps(shape, separators=(",", ":")) + "\n")
     print("Exported", len(ob.data.polygons), "triangles")
 

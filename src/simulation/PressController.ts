@@ -1,6 +1,6 @@
 import RAPIER, { type Collider, type RigidBody } from '@dimforge/rapier3d-compat'
 import { createFixtureBody, fixtureFloor, type BedFixture } from './bedFixtures'
-import { headColliderDesc, pressHeads, ramRadius, type PressHead } from './pressHeads'
+import { headBorder, pressHeads, ramRadius, type PressHead } from './pressHeads'
 import { closedPlateY, defaultForce, openPlateY, plateHalfHeight, type createRig } from './rig.mjs'
 
 export type PressCommand = 'lower' | 'raise' | 'stop'
@@ -164,5 +164,29 @@ export class PressController {
   private drive() {
     const target = this.command === 'lower' ? -this.speed : this.speed
     this.rig.joint.configureMotorVelocity(target, driveGain)
+  }
+}
+
+function headColliderDesc(head: PressHead) {
+  const tip = -plateHalfHeight
+  switch (head) {
+    case 'flat': return undefined
+    case 'point': {
+      const { length, radius } = pressHeads.point
+      // A cone's apex is at +Y; a half turn about X points it down.
+      return RAPIER.ColliderDesc.roundCone(length / 2 - headBorder, radius - headBorder, headBorder)
+        .setTranslation(0, tip + length / 2, 0).setRotation({ x: 1, y: 0, z: 0, w: 0 })
+    }
+    case 'wedge': {
+      const { length, halfWidth, halfLength } = pressHeads.wedge
+      const [w, l, top] = [halfWidth - headBorder, halfLength - headBorder, length - headBorder]
+      const points = new Float32Array([-w, top, -l, w, top, -l, -w, top, l, w, top, l, 0, headBorder, -l, 0, headBorder, l])
+      return RAPIER.ColliderDesc.roundConvexHull(points, headBorder)!.setTranslation(0, tip, 0)
+    }
+    case 'cylinder': {
+      const { length, radius } = pressHeads.cylinder
+      return RAPIER.ColliderDesc.roundCylinder(length / 2 - headBorder, radius - headBorder, headBorder)
+        .setTranslation(0, tip + length / 2, 0)
+    }
   }
 }

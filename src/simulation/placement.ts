@@ -45,11 +45,13 @@ export function occupiedBounds(workpiece: WorkpieceInstance) {
     const point = new Vector3()
     const { material } = workpiece.definition
     const scale = 'fracture' in material && material.fracture?.pieceScale || fragmentHullScale
-    for (const { body, geometry } of workpiece.fragments) {
+    for (const { body, geometry, compression } of workpiece.fragments) {
       const rotation = new Quaternion().copy(body.rotation())
       const position = body.translation()
       for (let i = 0; i < geometry.vertices.length; i += 3) {
-        point.fromArray(geometry.vertices, i).multiplyScalar(scale).applyQuaternion(rotation).add(position)
+        point.fromArray(geometry.vertices, i).multiplyScalar(scale)
+        if (compression) point.applyMatrix4(compression)
+        point.applyQuaternion(rotation).add(position)
         box.expandByPoint(point)
       }
     }

@@ -22,7 +22,7 @@ export interface FracturePolicy {
    * The force that splits a piece at the object's normal size, or undefined while it cannot split.
    * `head` is the press head touching it, if any, and `force` is the material's `secondaryForce`.
    */
-  splitForce?(broken: BrokenPiece & { readonly head?: PressHead }, force: number | undefined): number | undefined
+  splitForce?(broken: BrokenPiece & { readonly head?: PressHead; readonly scale: number }, force: number | undefined): number | undefined
   /** Runs once the piece has split into `parts`, with `pieces` from before. Returns another piece that breaks along with it. */
   afterSplit?(world: World, broken: BrokenPiece, parts: readonly RigidFragment[]): RigidFragment | undefined
   /** Whether a narrow tool, with its tip here in the world, breaks a piece it went past without touching. */

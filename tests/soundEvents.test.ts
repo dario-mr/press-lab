@@ -74,7 +74,7 @@ it('strains the hydraulics with the force it needs, before the press comes to a 
   expect(strains.filter(strain => strain > 0.2 && strain < 0.9).length).toBeGreaterThan(20)
 })
 
-it.each(['brick', 'tile', 'glass', 'mug', 'egg', 'dolls', 'ice'] as const)('keeps the press silent on a %s until it starts to give', id => {
+it.each(['brick', 'tile', 'glass', 'mug', 'egg', 'dolls', 'ice', 'soap'] as const)('keeps the press silent on a %s until it starts to give', id => {
   simulation.spawn(id, { x: 0, z: 0 })
   run(120)
   heard.length = 0

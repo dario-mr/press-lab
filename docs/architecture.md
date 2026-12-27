@@ -109,6 +109,6 @@ Take the first of these that is enough:
 
 1. **Numbers in its material or definition.** `fracture`, `damping`, `stiffContacts`, `press`, `settling` and `showsFolds` cover most objects. The simulation reads the field and never asks which object it is.
 2. **A [FracturePolicy](../src/objects/fracturePolicy.ts)** in the object's own module, when its pieces break again in a way numbers can't say. The laptop, bulb, dolls and disco ball have one.
-3. **State of its own**, like [Apple](../src/objects/apple.ts), when something lasts between ticks. Add it to `saveState` and `fromState`, or undo will lose it.
+3. **State of its own**, like [Apple](../src/objects/apple.ts) or the dents of [Soap](../src/objects/soap.ts), when something lasts between ticks. Add it to `saveState` and `fromState`, or undo will lose it.
 
 A few checks on a named object remain in shared code: the cuts in `contactFracture.ts`, how pieces fly apart in `fracturePhysics.ts`, sound triggers in `soundEvents.ts`, and size corrections in `scaledWorkpiece`. Each has one or two users. Move one out when a further object needs it.

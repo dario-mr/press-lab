@@ -52,6 +52,8 @@ it.each(['point', 'wedge', 'cylinder'] as const)('builds valid %s bodies across 
   try {
     for (const base of Object.values(workpieceDefinitions)) {
       if (base.representation !== 'rigid' || !('fracture' in base.material)) continue
+      // Soap gives way as the tool sinks in, which tests/soap.test.ts covers under the press.
+      if (base.id === 'soap') continue
       const def = scaledWorkpiece(base, 1.25)
       const piece = WorkpieceInstance.spawn(world, def)
       piece.activate()

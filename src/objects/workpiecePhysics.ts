@@ -184,15 +184,21 @@ function surfaceMeshIndex(body: SoftBody) {
   return 0
 }
 
+export function rigidCollider(
+  world: World, definition: Extract<WorkpieceDefinition, { representation: 'rigid' }>, body: RigidBody,
+  shape = definition.collider(definition.dimensions),
+) {
+  return world.createCollider(new ColliderDesc(shape).setMass(definition.mass)
+    .setFriction(definition.material.friction).setRestitution(definition.material.restitution ?? 0), body)
+}
+
 export function createWorkpiecePhysics(world: World, definition: WorkpieceDefinition, pose: WorkpiecePose): WorkpiecePhysics {
   if (definition.representation === 'rigid') {
     const { x, y, z } = pose.position
     const body = world.createRigidBody(RigidBodyDesc.dynamic()
       .setTranslation(x, y, z).setRotation(pose.orientation))
     try {
-      const collider = world.createCollider(new ColliderDesc(definition.collider(definition.dimensions))
-        .setMass(definition.mass)
-        .setFriction(definition.material.friction).setRestitution(definition.material.restitution ?? 0), body)
+      const collider = rigidCollider(world, definition, body)
       if (definition.material.fracture?.largePieceDamping) {
         body.setAngularDamping(definition.material.fracture.largePieceDamping)
         body.setAdditionalSolverIterations(4)

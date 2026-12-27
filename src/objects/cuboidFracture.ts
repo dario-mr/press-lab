@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import type { Plank } from './crate'
+import type { Dent, Squash } from './soap'
 
 export interface FragmentGeometry {
   /** Relative height of an intact nested doll, independent of placement scale. */
@@ -7,6 +8,8 @@ export interface FragmentGeometry {
   readonly magnet?: { radius: number; layer: number }
   readonly bulbBase?: 'stem' | 'bare' | 'folded'
   readonly footScale?: number
+  /** The dents of the bar it broke from, and how it was pressed flat since, step by step. */
+  readonly soap?: { readonly dents: readonly Dent[]; readonly squash: readonly Squash[] }
   readonly disco?: 'eye' | 'shell' | 'plastic' | 'mirror'
   readonly coin?: boolean
   readonly plank?: Plank

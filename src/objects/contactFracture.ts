@@ -11,6 +11,7 @@ import { dollPattern } from './dolls'
 import { geodeHalves } from './geode'
 import { laptopPattern } from './laptop'
 import { bankCells } from './piggyBank'
+import { soapPattern, type Dent } from './soap'
 import { scaledWorkpiece, type WorkpieceDefinition } from './workpieceDefinitions'
 
 // Stored in the unscaled model frame so scene snapshots need no generated meshes.
@@ -20,6 +21,8 @@ export interface ToolContact {
   /** Lowest point of the tool, where it is not the middle of the contact. */
   tip?: [number, number, number]
   rotation: [number, number, number, number]
+  /** Every mark on a bar of soap once this tool cracks it. */
+  dents?: readonly Dent[]
 }
 
 export type Split<T> = (part: T, normal: Vector3, distance: number) => [T, T] | undefined
@@ -175,6 +178,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
         const chunks = createCuboidFracture(size, seed, head === 'cylinder' ? 12 : flat ? 14 : 8)
         return (flat ? chunks : chunks.flatMap(solids)).map(cell => secondary(cell, 2))
       }
+      case 'soap': return soapPattern(contact.dents ?? [{ head, tip: contact.tip ?? contact.point, rotation: contact.rotation, scale }])
       case 'disco': return discoPattern
       case 'magnets': return ballGrid(size.width)
       case 'dolls': return dollPattern

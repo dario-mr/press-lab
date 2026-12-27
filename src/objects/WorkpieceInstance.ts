@@ -4,10 +4,11 @@ import type { Collider, World } from '@dimforge/rapier3d-compat'
 import { Box3, Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { flatten } from './cuboidFracture'
-import { createFragments, type RigidFragment } from './fracturePhysics'
+import { compressFragment, createFragments, type RigidFragment } from './fracturePhysics'
+import { Soap, soapCollider, soapFlow, soapFlowSeconds, strays } from './soap'
 import { compactShell, meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
-import { createWorkpiecePhysics, type WorkpiecePhysics } from './workpiecePhysics'
-import type { PressHead } from '../simulation/pressHeads'
+import { createWorkpiecePhysics, rigidCollider, type WorkpiecePhysics } from './workpiecePhysics'
+import { pressHeads, type PressHead } from '../simulation/pressHeads'
 
 export interface DeformableSurface {
   readonly id: number
@@ -104,6 +105,7 @@ export class WorkpieceInstance {
     private placement = spawnPose,
   ) {
     if (currentDefinition.id === 'apple') this.apple = new Apple()
+    if (currentDefinition.id === 'soap') this.soap = new Soap()
   }
 
   static spawn(world: World, definition: WorkpieceDefinition, pose = definition.defaultPose) {
@@ -139,6 +141,7 @@ export class WorkpieceInstance {
       spawnPose: copyPose(this.spawnPose), placement: copyPose(this.placement),
       impact: this.impact, buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
       yolk: this.yolk && { ...this.yolk }, stalk: this.apple?.stalk, brokenFor: this.apple?.brokenFor ?? 0,
+      dents: this.soap?.dents,
       fragments: this.rigidFragments?.map(shard => ({
         body: shard.body.handle, collider: shard.collider.handle, index: cells!.indexOf(shard.geometry),
         loadedFor: this.shardSeconds.get(shard) || undefined,
@@ -164,6 +167,7 @@ export class WorkpieceInstance {
       instance.apple.stalk = state.stalk
       instance.apple.brokenFor = state.brokenFor
     }
+    if (instance.soap && state.dents) instance.soap.dents = state.dents
     instance.impact = state.impact
     if (state.fragments) {
       if (!state.impact) throw new Error('Missing fracture contact')
@@ -172,8 +176,11 @@ export class WorkpieceInstance {
       const cells = cut.representation === 'rigid' && cut.fracturePattern?.flatMap(flatten)
       instance.rigidFragments = state.fragments.map(({ body, collider, index, loadedFor }) => {
         if (!cells || !cells[index]) throw new Error('Unknown fragment in scene')
-        const shard = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry: cells[index] }
-        if (loadedFor) instance.shardSeconds.set(shard, loadedFor)
+        const shard: RigidFragment = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry: cells[index] }
+        if (loadedFor) {
+          instance.shardSeconds.set(shard, loadedFor)
+          if (shard.geometry.soap?.dents.at(-1)?.head === 'flat') shard.compression = soapFlow(shard.geometry, state.scale, loadedFor)
+        }
         return shard
       })
       instance.restoredFragments = instance.rigidFragments
@@ -196,6 +203,7 @@ export class WorkpieceInstance {
   yolk?: { x: number; y: number; z: number; flattening: number }
   /** The stalk and the squeezed flesh of an apple. */
   readonly apple?: Apple
+  private readonly soap?: Soap
 
   /** How hard it was squeezed in the last tick, all its pieces together. In newtons. */
   load = 0
@@ -214,6 +222,8 @@ export class WorkpieceInstance {
     const yields = definition.representation === 'rigid' && definition.material.fracture?.compressionBeforeSplit
     return yields && !this.fragments ? this.impact : undefined
   }
+  /** The marks on a bar of soap, or on the bar that its pieces come from. */
+  get dents() { return this.fragments ? this.impact?.dents : this.soap?.dents }
   get cracking() { return this.crackExtent }
   get fracturePolicy() {
     return this.definition.representation === 'rigid' ? this.definition.fracturePolicy : undefined
@@ -330,7 +340,7 @@ export class WorkpieceInstance {
     if (!physics || !this.canResize) return false
     if (physics.kind === 'rigid') {
       if (definition.representation !== 'rigid') return false
-      physics.collider.setShape(definition.collider(definition.dimensions))
+      physics.collider.setShape(this.soap ? soapCollider(definition.dimensions, this.soap.dents) : definition.collider(definition.dimensions))
       physics.collider.setMass(definition.mass)
       physics.body.recomputeMassPropertiesFromColliders()
       this.currentDefinition = definition
@@ -421,11 +431,20 @@ export class WorkpieceInstance {
     const scale = definition.size?.factor ?? 1
     const { secondaryForce, secondarySeconds = 0, toughBelow } = definition.material.fracture!
     const broken = { piece: shard, pieces, pattern: definition.fracturePattern! }
-    let threshold = policy?.splitForce ? policy.splitForce({ ...broken, head }, secondaryForce) : secondaryForce
+    let threshold = policy?.splitForce ? policy.splitForce({ ...broken, head, scale }, secondaryForce) : secondaryForce
     if (threshold && toughBelow) threshold *= Math.sqrt(Math.max(1, toughBelow * scale ** 3 / volume))
-    const loaded = threshold && force >= threshold * scale ** 2 ? (this.shardSeconds.get(shard) ?? 0) + seconds : 0
-    this.shardSeconds.set(shard, loaded)
-    if (!loaded || loaded < secondarySeconds) return false
+    const flows = shard.geometry.soap?.dents.at(-1)?.head === 'flat'
+    if (!threshold || force < threshold * scale ** 2) {
+      // Plastic compression stays when the plate lifts or the load shifts to a neighbour.
+      if (!flows) this.shardSeconds.delete(shard)
+      return false
+    }
+    const loaded = (this.shardSeconds.get(shard) ?? 0) + seconds
+    if (loaded < (flows ? soapFlowSeconds : secondarySeconds)) {
+      this.shardSeconds.set(shard, loaded)
+      if (flows) compressFragment(shard, soapFlow(shard.geometry, scale, loaded), definition.material)
+      return false
+    }
     const parts = createFragments(this.world, shard.body, children, definition.material, shard.geometry)
     this.world.removeRigidBody(shard.body)
     this.rigidFragments = pieces.flatMap(item => item === shard ? parts : [item])
@@ -440,6 +459,7 @@ export class WorkpieceInstance {
     if (this.state !== 'active' || physics?.kind !== 'rigid' || definition.representation !== 'rigid') return
     const fracture = definition.material.fracture
     if (!fracture) return
+    if (this.soap) return this.dentSoap(this.soap, force, dt, contact)
 
     // A brief tap leaves no mark. Sustained compression opens seams and
     // permanently weakens the remaining section, even after unloading.
@@ -473,6 +493,12 @@ export class WorkpieceInstance {
       this.compressFruit(physics.collider)
       return
     }
+    this.shatter(impact)
+  }
+
+  private shatter(impact: ToolContact) {
+    const { binding: physics, definition } = this
+    if (physics?.kind !== 'rigid' || definition.representation !== 'rigid') return
     const cut = this.cutDefinition ?? contactFracture(definition, impact)
     if (cut.representation !== 'rigid' || !cut.fracturePattern) throw new Error('Missing fracture geometry')
     const fragments = createFragments(this.world, physics.body, cut.fracturePattern, definition.material)
@@ -482,6 +508,28 @@ export class WorkpieceInstance {
     this.binding = undefined
     this.rigidFragments = fragments
     this.state = 'fractured'
+  }
+
+  /** Soap yields under a tool before it cracks through. */
+  private dentSoap(soap: Soap, force: number, dt: number, contact?: () => ToolContact | undefined) {
+    const { binding: physics, definition } = this
+    if (!force || physics?.kind !== 'rigid' || definition.representation !== 'rigid') return
+    const rotation = new Quaternion().copy(physics.body.rotation()).invert()
+    const up = new Vector3(0, 1, 0).applyQuaternion(rotation)
+    // Squeezed by another object, it flattens as under the plate.
+    const touch: ToolContact = contact?.() ?? { head: 'flat', point: up.toArray(), tip: up.negate().toArray(), rotation: rotation.toArray() }
+    const sunk = soap.press(definition.dimensions, touch, force / pressHeads[touch.head].concentration, dt)
+    if (!sunk) return
+    this.crackExtent = sunk.share
+    // Each mark fixes the coming cracks as it starts, unless the tool strays while it sinks.
+    if (!this.impact?.dents || strays(this.impact.dents, sunk.last)) {
+      this.impact = { ...touch, point: sunk.foot, dents: sunk.last }
+      this.cutDefinition = undefined
+    }
+    if (sunk.share === 1) return this.shatter(this.impact)
+    // A reshaped collider would keep its old contacts, which hold the tool above its dent.
+    this.world.removeCollider(physics.collider, false)
+    this.binding = { ...physics, collider: rigidCollider(this.world, definition, physics.body, soapCollider(definition.dimensions, soap.dents)) }
   }
 
   /** Works out the coming crack of an object that the press has started to load. */

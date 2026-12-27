@@ -4,6 +4,7 @@ import type { FragmentGeometry } from '../objects/cuboidFracture'
 import { isMasonry, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { chipRims } from './catalogueModels'
 import { solids, type MasonryId } from './masonryPiece'
+import { crackWarp, dentedSkin } from './soapPiece'
 import { bankBreaks } from './workpieceAssets'
 
 interface Edge { a: Vector3; b: Vector3; normal: Vector3; owner: number }
@@ -90,23 +91,27 @@ function traceSeams(definition: WorkpieceDefinition, children?: readonly Fragmen
     }
   }
 
+  // Flattened pieces have no skin of their own to follow.
+  const marks = !children && base.fracturePattern[0].soap?.dents
+  const soapSkin = marks && dentedSkin(marks)
   const masonry = isMasonry(base) && solids[base.id as MasonryId]
+  const skin = soapSkin || masonry && masonry.skin
   const ice = base.id === 'ice' && base.dimensions.width
   const lines: number[] = [], owners: number[] = []
   const p = new Vector3(), last = new Vector3(), nearest = new Vector3()
   for (const { a, b, normal, owner } of edges.values()) {
     // Match the sign of the shared relief field on opposite masonry faces.
     const side = Math.sign(Math.abs(normal.x) > 1e-6 ? normal.x : Math.abs(normal.y) > 1e-6 ? normal.y : normal.z)
-    const steps = masonry || ice ? Math.max(1, Math.ceil(a.distanceTo(b) / 0.02)) : 1
+    const steps = skin || ice ? Math.max(1, Math.ceil(a.distanceTo(b) / 0.02)) : 1
     for (let i = 0; i <= steps; i++) {
       p.lerpVectors(a, b, i / steps)
-      if (masonry) {
+      if (skin) {
         const taper = Math.min(1, i, steps - i)
-        p.addScaledVector(normal, -side * taper * masonry.torn(p.x, p.y, p.z))
+        if (masonry) p.addScaledVector(normal, -side * taper * masonry.torn(p.x, p.y, p.z))
+        else p.addScaledVector(normal, -normal.dot(nearest.fromArray(crackWarp(p.x, p.y, p.z))))
         // Fit chips and bevels once, sampling the skin gradient only where
         // the rough cut has strayed beyond the visible surface.
         const { x, y, z } = p
-        const { skin } = masonry
         const d = skin(x, y, z)
         if (d > 0.004 || (!children && d < -0.005)) {
           const h = 0.001

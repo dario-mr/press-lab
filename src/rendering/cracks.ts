@@ -11,6 +11,7 @@ import { crackEdges, edgeStride } from './crackEdges'
 const ceramic = { reach: 0.66, width: 0.36, opacity: 0.34, sheen: 0.85, shade: '#625450', light: '#fff2db' }
 const glass = { reach: 0.74, width: 0.40, opacity: 0.54, sheen: 1, shade: '#acccd1', light: '#f4ffff' }
 const ice = { reach: 0.82, width: 0.86, opacity: 0.58, sheen: 0.32, shade: '#c2e0eb', light: '#f6ffff' }
+const soap = { reach: 0.93, width: 0.9, opacity: 0.8, sheen: 0.05, shade: '#16301f', light: '#9fc9ae' }
 const masonry = { reach: 0.72, width: 0.62, opacity: 0.52, sheen: 0.10, shade: '#473b31', light: '#c2ac94' }
 
 // One narrow strip per exposed edge, in one draw. Only the advancing front
@@ -92,7 +93,7 @@ export function surfaceCracks(definition: WorkpieceDefinition, contact: ToolCont
   const material = crackMaterial()
   const { origin, front, pixel, shade, glint, lift, response, load } = material.uniforms
   const { id } = definition
-  const finish = id === 'ice' ? ice : id === 'glass' || id === 'bulb' ? glass
+  const finish = id === 'soap' ? soap : id === 'ice' ? ice : id === 'glass' || id === 'bulb' ? glass
     : id === 'brick' || id === 'concrete' ? masonry : ceramic
   shade.value.set(finish.shade)
   glint.value.set(finish.light)

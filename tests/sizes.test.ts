@@ -45,7 +45,7 @@ it.each(['can', 'bottle', 'carton'] as const)('needs about as much more force to
   }
 })
 
-it.each(['brick', 'tile', 'glass', 'ice', 'melon', 'apple', 'crate'] as const)('breaks a small %s before it sinks into the bed', (id) => {
+it.each(['brick', 'tile', 'glass', 'ice', 'melon', 'apple', 'crate', 'soap'] as const)('breaks a small %s before it sinks into the bed', (id) => {
   for (const scale of [0.5, 0.6, 0.75]) {
     const { given } = crush(id, scale)
     expect(given, `size ${scale}`).toBeDefined()

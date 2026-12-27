@@ -47,7 +47,7 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
 
 it('offers the crushable objects in catalogue order', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice', 'clay',
+    'can', 'ball', 'brick', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice', 'clay', 'soap',
   ])
 })
 
@@ -420,7 +420,7 @@ it('snaps stacked tiles before they sink into each other', () => {
   expect(overlap / height).toBeLessThan(0.2)
 })
 
-it.each(['glass', 'crate', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete'] as const)('breaks a manually pressed %s into independent pieces', id => {
+it.each(['glass', 'crate', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'soap'] as const)('breaks a manually pressed %s into independent pieces', id => {
   const piece = place(id)
   expect(piece.lifecycle).toBe('active')
   simulation.move('lower')
@@ -687,7 +687,7 @@ it.each([0, 0.45])('settles an upright apple placed at x=%s and wakes it on cont
   expect(apple.lifecycle).toBe('fractured')
 })
 
-it.each(['brick', 'apple', 'egg', 'bulb', 'mug', 'crate'] as const)(
+it.each(['brick', 'apple', 'egg', 'bulb', 'mug', 'crate', 'soap'] as const)(
   'breaks loaded %s pieces further while preserving mass', id => {
     const piece = place(id)
     simulation.move('lower')

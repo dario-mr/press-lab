@@ -157,16 +157,16 @@ describe('models', () => {
 
   // The pieces of precut models are in their files, checked above. The apple and the ice need their loaded model.
   const cut = workpieceCatalogue.filter(({ id, representation, material }) => representation === 'rigid' && 'fracture' in material
-    && id !== 'magnets' && (!hasImportedModel(id) || isMasonry({ id })))
+    && id !== 'magnets' && (!hasImportedModel(id) || id === 'soap' || isMasonry({ id })))
   it('covers every object whose pieces are cut in the game', () => {
-    expect(cut.map(({ id }) => id)).toEqual(['brick', 'tile', 'glass', 'crate', 'melon', 'egg', 'bulb', 'mug', 'concrete'])
+    expect(cut.map(({ id }) => id)).toEqual(['brick', 'tile', 'glass', 'crate', 'melon', 'egg', 'bulb', 'mug', 'concrete', 'soap'])
   })
   it.each(cut.map((definition): [WorkpieceId, WorkpieceDefinition] => [definition.id, definition]))('breaks %s into sound pieces', (id, definition) => {
     for (const head of ['flat', 'point'] as const) {
       const top = definition.dimensions.height / 2
       const broken = contactFracture(definition, { head, point: [0.02, top, 0.02], rotation: [0, 0, 0, 1] })
       if (broken.representation !== 'rigid') throw new Error('Expected pieces')
-      if (isMasonry(definition)) {
+      if (id === 'soap' || isMasonry(definition)) {
         for (const cell of broken.fracturePattern!.flatMap(flatten)) check(meshedPiece(id as PieceId, { cell }), `${id} under the ${head} head`)
         continue
       }

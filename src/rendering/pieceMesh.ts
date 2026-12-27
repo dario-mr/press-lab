@@ -5,8 +5,9 @@ import { fragmentDisplayGeometry } from './fragmentGeometry'
 import { appleBlades, applePiece } from './apple'
 import type { TriangleBlocks } from './clipGeometry'
 import { meshPiece as meshMasonry, type MasonryId } from './masonryPiece'
+import { soapPiece } from './soapPiece'
 
-export type PieceId = MasonryId | 'apple' | 'ice'
+export type PieceId = MasonryId | 'apple' | 'ice' | 'soap'
 /** One piece, and the half of a wedge cut that it comes from. */
 export interface PieceRequest { cell: FragmentGeometry; half?: FragmentGeometry }
 type Size = WorkpieceDefinition['dimensions']
@@ -22,13 +23,19 @@ export function meshPiece(id: PieceId, { cell, half }: PieceRequest, cutFrom?: C
     const { model, blocks, dimensions } = cutFrom!
     return applePiece(model, blocks, cell, dimensions, 2, half ? appleBlades(half) : [])
   }
-  const { positions, normals, rest, indices } = meshMasonry(cell, id)
+  const { positions, normals, rest, indices } = id === 'soap' ? soapPiece(cell) : meshMasonry(cell, id)
   const piece = new BufferGeometry()
   piece.setAttribute('position', new BufferAttribute(positions, 3))
   piece.setAttribute('normal', new BufferAttribute(normals, 3))
   piece.setAttribute('restPosition', new BufferAttribute(rest, 3))
+  if (id === 'soap') markFlattened(piece, cell)
   piece.setIndex(new BufferAttribute(indices, 1))
   return piece
+}
+
+/** Tells the soap shader which pieces have been squeezed out of shape. */
+export function markFlattened(piece: BufferGeometry, { soap }: FragmentGeometry) {
+  piece.setAttribute('flattened', new BufferAttribute(new Float32Array(piece.attributes.position.count).fill(soap?.squash.length ? 1 : 0), 1))
 }
 
 /** Plain arrays, to pass a geometry to or from a worker. */

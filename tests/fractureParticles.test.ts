@@ -27,6 +27,7 @@ it.each([
   ['egg', ['juice', 'chip', 'yolk']],
   ['apple', ['juice']],
   ['mug', ['chip']],
+  ['soap', ['chip']],
   ['bulb', ['glass', 'dust']],
   ['concrete', ['dust', 'chip']],
 ] as const)('emits one material-specific burst when a %s breaks and clears it on deletion', (id, kinds) => {
@@ -62,7 +63,7 @@ it('breathes a little dust from an opening crack, and none from a crack that was
   expect(advance(new FractureParticles())).toBe(0)
 })
 
-it.each(['glass', 'mug', 'ice', 'concrete'] as const)('starts %s debris on the scaled, rotated preview seams', id => {
+it.each(['glass', 'mug', 'ice', 'concrete', 'soap'] as const)('starts %s debris on the scaled, rotated preview seams', id => {
   const effects = new FractureParticles()
   const piece = simulation.spawn(id, { x: 0.1, z: 0 })!
   const scale = 0.73

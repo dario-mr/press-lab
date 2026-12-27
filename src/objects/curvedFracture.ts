@@ -150,6 +150,14 @@ export const splitSolid: Split<FragmentGeometry> = (cell, normal, distance) => {
   return [a, b]
 }
 
+/** The part of a solid on the near side of a plane, however thin the slice it loses. */
+export function trimSolid({ vertices, indices, center, exteriorIndexCount }: FragmentGeometry, normal: Vector3, distance: number) {
+  const point = (i: number) => new Vector3().fromArray(vertices, i * 3).add(center as Vector3)
+  const faces = Array.from({ length: indices.length / 3 }, (_, i): Face =>
+    ({ points: [0, 1, 2].map(j => point(indices[i * 3 + j])), skin: i * 3 < exteriorIndexCount }))
+  return fragment(cutSolid(faces, normal, distance, true))
+}
+
 // Start with a solid rind. Scattered seeds produce both skin pieces and
 // interior pulp. Subsequent loads split each chunk along independent planes.
 export function melonPattern(size: Size, seed?: number) {

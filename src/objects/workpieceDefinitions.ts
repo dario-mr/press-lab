@@ -15,9 +15,10 @@ import type { FracturePolicy } from './fracturePolicy'
 import { geodeCollider, geodeSize } from './geode'
 import { laptopCollider, laptopFlatGap, laptopFracture, laptopSize } from './laptop'
 import { bankCollider, bankSize } from './piggyBank'
+import { soapCollider, soapFracture, soapSize } from './soap'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  modellingClay, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  modellingClay, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
@@ -103,7 +104,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
+    readonly geometry: 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -446,6 +447,17 @@ const definitions = Object.freeze({
     geometry: Object.freeze({ shape: 'block', latticeSpacing: 0.32 }),
     ...modellingClay,
   }),
+  soap: Object.freeze({
+    id: 'soap', name: 'Bar of soap', catalogueName: 'Soap',
+    description: 'A hard milled bar that takes a crisp dent, splits and crumbles into flakes.',
+    category: 'plastics', dimensions: soapSize, mass: 12,
+    appearance: { color: '#a5dcb9', fractureColor: '#c4ead0', metalness: 0, roughness: 0.5 },
+    defaultPose: upright(soapSize.height / 2),
+    geometry: 'soap', collider: soapCollider, fracturePolicy: soapFracture,
+    press: { minGap: 0.025, cycle: { label: 'Crush the soap' } },
+    settling: Object.freeze({ whole: 'always', travel: 0.02, creeps: true }),
+    ...milledSoap,
+  }),
   block: Object.freeze({
     id: 'block',
     name: 'Rigid test block',
@@ -468,11 +480,11 @@ export const workpieceDefinitions = definitions satisfies {
 /** Shapes cut from one solid field, whose display pieces are meshed before they come loose. */
 export const isMasonry = ({ id }: Pick<WorkpieceDefinition, 'id'>) => id === 'brick' || id === 'concrete' || id === 'tile'
 
-const brittleSurfaces = new Set(['brick', 'concrete', 'tile', 'mug', 'piggy', 'glass', 'bulb', 'ice'])
+const brittleSurfaces = new Set(['brick', 'concrete', 'tile', 'mug', 'piggy', 'glass', 'bulb', 'ice', 'soap'])
 export const showsCracks = ({ id }: Pick<WorkpieceDefinition, 'id'>) => brittleSurfaces.has(id)
 
 /** These fix their crack when the load sets in, so the display can build the pieces before they come loose. */
-export const meshesAhead = (definition: Pick<WorkpieceDefinition, 'id'>) => isMasonry(definition) || definition.id === 'apple'
+export const meshesAhead = (definition: Pick<WorkpieceDefinition, 'id'>) => isMasonry(definition) || definition.id === 'apple' || definition.id === 'soap'
 export const defaultWorkpiece = workpieceDefinitions.ball
 // The catalogue places a stack. Saved scenes, duplication and replay operate on individual chips.
 const stackCount = 11

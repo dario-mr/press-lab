@@ -7,6 +7,7 @@ import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
 import { surfaceCracks } from '../rendering/cracks'
 import { fruitShaper } from '../rendering/fruitDent'
 import { fragmentBatches, usesPieceWorker } from '../rendering/fractureDisplay'
+import { markSoap, soapShaper } from '../rendering/soap'
 import { fragmentMaterials, materialLayers, rigidDisplayGeometry, selectionOutline, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function BodyMesh({ body, active, hold, geometry, children }: {
@@ -53,8 +54,14 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
   const display = useMemo(() => fragmentMaterial && fragmentBatches(fractureDefinition, fragmentMaterial, () => invalidate()),
     [fragmentMaterial, fractureDefinition, invalidate])
   const shapeFruit = useMemo(() => fruitShaper(geometry, definition), [geometry, definition])
+  const shapeSoap = useMemo(() => definition.id === 'soap' ? soapShaper(geometry, definition) : undefined, [geometry, definition])
   useFrame(() => {
     cracks?.update(workpiece.cracking)
+    if (shapeSoap) {
+      const { dents } = workpiece
+      shapeSoap(dents)
+      for (const layer of [...materialLayers(material), ...fragmentMaterial ?? []]) markSoap(layer, dents)
+    }
     const squeeze = shapeFruit(workpiece)
     if (!display || fractureDefinition !== workpiece.fractureDefinition) return
     const { fragments, apple } = workpiece

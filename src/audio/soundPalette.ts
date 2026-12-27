@@ -28,6 +28,9 @@ function surfaceShots(event: Heard): Shot[] {
     case 'scatter': return [{ group: 'poker-scatter', gain: 0.8, rate: [0.94, 1.04], cooldown: 0.45 }]
     case 'impact':
       if (event.material === 'egg' && event.fragment) return []
+      // Waxy lumps land with a dull tap. Flakes make no sound.
+      if (event.material === 'soap' && event.fragment) return event.intensity < 0.2 ? []
+        : [{ group: 'wood-knock', gain: 0.17, rate: [1.1, 1.4], lowpass: 1900, cooldown: 0.13 }]
       if (event.material === 'mug' && event.fragment) return event.intensity < 0.18 ? []
         : [{ group: 'stone-hit', gain: 0.3, rate: [1.35, 1.53], cooldown: 0.13 }]
       if (event.material === 'ice' && event.fragment) {
@@ -71,6 +74,9 @@ function surfaceShots(event: Heard): Shot[] {
       if (event.material === 'mug' && event.fragment) return [
         { group: 'tile-break', gain: 0.31, rate: [1.01, 1.14], duration: 0.125, cooldown: 0.18 },
       ]
+      if (event.material === 'soap') return event.fragment
+        ? [{ group: 'brick-crumble', gain: 0.32, rate: [0.7, 0.86], lowpass: 2300, duration: 0.3, cooldown: 0.16 }]
+        : [{ group: 'egg-crack', gain: 0.3, rate: [0.68, 0.76], duration: 0.12 }]
       if (event.material === 'egg') return [{ group: 'egg-crack', gain: 0.3, duration: 0.09 }]
       if ((event.material === 'glass' || event.material === 'bulb') && !event.fragment) return []
       if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
@@ -87,6 +93,12 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'poker-clink', gain: 0.4, rate: [1.32, 1.52] },
       ]
       if (event.material === 'dolls') return [{ group: 'wood-split', gain: 0.95, rate: [0.87, 0.98] }]
+      // A short dull snap, without the ring of anything brittle.
+      if (event.material === 'soap') return [
+        { group: 'egg-crack', gain: 0.7, rate: [0.55, 0.63], lowpass: 3200 },
+        { group: 'wood-knock', gain: 0.55, rate: [0.6, 0.68], lowpass: 900 },
+        { group: 'brick-crumble', gain: 0.3, rate: [0.74, 0.84], lowpass: 2300, delay: 0.05 },
+      ]
       if (event.material === 'geode') return [
         { group: 'brick-break', gain: 0.95, rate: [0.77, 0.92] },
         { group: 'glass-chip', gain: 0.46, delay: 0.08 },
@@ -176,6 +188,7 @@ const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
 }
 
 const impactShots: Record<WorkpieceId, Shot> = {
+  soap: { group: 'wood-knock', gain: 0.34, rate: [0.78, 0.9], lowpass: 1500, cooldown: 0.1 },
   ice: { group: 'ice-clink', gain: 0.43, rate: [0.68, 0.8], cooldown: 0.11 },
   disco: { group: 'glass-chip', gain: 0.38, rate: [0.94, 1.22], cooldown: 0.09 },
   magnets: { group: 'coin-ring', gain: 0.48, rate: [1.32, 1.7], duration: 0.095, cooldown: 0.065 },

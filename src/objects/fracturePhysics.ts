@@ -2,7 +2,7 @@ import {
   Ball, CoefficientCombineRule, ColliderDesc, Compound, JointData, RigidBodyDesc,
   type Collider, type RevoluteImpulseJoint, type RigidBody, type World,
 } from '@dimforge/rapier3d-compat'
-import { Quaternion, Vector3 } from 'three'
+import { type Matrix4, Quaternion, Vector3 } from 'three'
 import { CollisionHull } from './CollisionHull'
 import { discoShellCollider } from './discoBall'
 import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
@@ -13,6 +13,39 @@ export interface RigidFragment {
   readonly geometry: FragmentGeometry
   readonly body: RigidBody
   readonly collider: Collider
+  compression?: Matrix4
+}
+
+// Rapier holds a resting face at five points. Corners almost on top of each other can take up most of
+// them and leave the block rocking on the rest, so pieces of an object with round corners merge theirs.
+function weld(vertices: Float32Array, share = 0) {
+  if (!share) return vertices
+  const reach = share * vertices.reduce((most, v) => Math.max(most, Math.abs(v)), 0) * 2
+  const kept: number[] = []
+  for (let i = 0; i < vertices.length; i += 3) {
+    let close = false
+    for (let j = 0; j < kept.length && !close; j += 3) {
+      close = Math.hypot(kept[j] - vertices[i], kept[j + 1] - vertices[i + 1], kept[j + 2] - vertices[i + 2]) < reach
+    }
+    if (!close) kept.push(vertices[i], vertices[i + 1], vertices[i + 2])
+  }
+  return Float32Array.from(kept)
+}
+
+/** Keep a flowing piece in the original body frame so its children inherit the same origin. */
+export function compressFragment(shard: RigidFragment, matrix: Matrix4, material: RigidMaterial) {
+  const { geometry, body, collider } = shard
+  const clearance = material.fracture?.pieceScale ?? fragmentHullScale
+  const vertices = Float32Array.from(geometry.vertices, v => v * clearance)
+  const point = new Vector3()
+  const offset = new Vector3().setFromMatrixPosition(matrix)
+  for (let i = 0; i < vertices.length; i += 3) {
+    point.fromArray(vertices, i).applyMatrix4(matrix).sub(offset).toArray(vertices, i)
+  }
+  collider.setShape(new CollisionHull(weld(vertices, material.fracture?.weldShare)))
+  collider.setTranslationWrtParent(offset)
+  body.recomputeMassPropertiesFromColliders()
+  shard.compression = matrix
 }
 
 export function createFragments(
@@ -77,6 +110,7 @@ export function createFragments(
         body.setAngularDamping(material.fracture.largePieceDamping)
         body.setAdditionalSolverIterations(4)
       }
+      if (geometry.soap?.squash.length && material.fracture?.crumbDamping) body.setLinearDamping(material.fracture.crumbDamping)
       if (geometry.disco) {
         body.setLinearDamping(geometry.disco === 'shell' ? 8 : 1.4)
         body.setAngularDamping(geometry.disco === 'shell' ? 16 : 4)
@@ -88,7 +122,7 @@ export function createFragments(
       created.push(body)
       const clearance = hinged || intactDoll ? 1 : material.fracture?.pieceScale ?? fragmentHullScale
       const hull = (part: FragmentGeometry) => new CollisionHull(
-        Float32Array.from(part.vertices, coordinate => coordinate * clearance))
+        weld(Float32Array.from(part.vertices, coordinate => coordinate * clearance), material.fracture?.weldShare))
       const shape = geometry.disco === 'shell' ? discoShellCollider(geometry)
         : geometry.magnet ? new Ball(geometry.magnet.radius) : geometry.parts ? new Compound(
         geometry.parts.map(hull),
