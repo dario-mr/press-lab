@@ -95,7 +95,7 @@ Put numbered MP3 variants in `src/assets/audio/`, such as `poker-clink-1.mp3`. [
 - Add physics, audio and browser coverage. Update catalogue expectations and any object count in the README. `tests/assets.test.ts` checks the new model, sounds and broken pieces, and lists the objects whose pieces are cut in the game. Run `pnpm test`, `pnpm build` and relevant Playwright tests, such as `pnpm exec playwright test tests/sandbox.browser.ts`.
 - Run `pnpm calibrate`. It crushes every object at several sizes, speeds, forces, heads and fixtures, and lists what moved from [the baseline](../tests/calibration.json). Only the object you worked on should move. Once the new numbers look right, accept them with `pnpm calibrate --update`.
 - Check loading cost, GLB size and frame time with one object and several copies. Capture the actual game and listen to a press cycle. Link the source and model in the tracker. Keep review captures under `.previews/<id>/`, outside version control. Add remaining limitations below and distinguish tested changes from a published release.
-- Show matched before and after **game** views and a slow-motion crush with sound. Commit each approved object separately when authorized.
+- Show matched before and after **game** views and a slow-motion crush with sound. `pnpm film <id> --slow` makes one video per head in `.previews/<id>/film/`. Leave out `--slow` for normal speed. The recorder doesn't run in real time, so measure stutter separately. Commit each approved object separately when authorized.
 
 ## Known limitations
 

@@ -58,6 +58,6 @@ pnpm dev
 
 Run `pnpm test` for type checks and unit tests, or `pnpm build` to build the site into `dist/`. `pnpm test:performance` checks solver times, and `pnpm test:soak` looks for leaks over a long session.
 
-After a change to physics or rendering, `pnpm calibrate` lists how each object's crush moved from the recorded baseline, and `pnpm capture` photographs a crush at six fixed moments.
+After a change to physics or rendering, `pnpm calibrate` lists how each object's crush moved from the recorded baseline, and `pnpm capture` photographs a crush at six fixed moments. `pnpm film <object>` films it with sound under each press head. Add `--slow` for half speed. It needs [ffmpeg](https://ffmpeg.org).
 
 Built with React, TypeScript, Three.js and Rapier.

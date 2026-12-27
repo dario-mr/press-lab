@@ -16,6 +16,7 @@
     "test:soak": "node scripts/soak.mjs",
     "calibrate": "node scripts/calibrate.mjs",
     "capture": "node scripts/capture.mjs",
+    "film": "node scripts/film.mjs",
     "spike": "node scripts/physics-spike.mjs",
     "test": "tsc --noEmit && vitest run",
     "test:browser": "playwright test"

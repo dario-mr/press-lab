@@ -8,9 +8,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { chromium } from '@playwright/test'
-import { createServer } from 'vite'
 import { captureFolder, publishCapture } from './captureOutput.mjs'
+import { withGame } from './gamePage.mjs'
 
 const stages = { rest: 'At rest', contact: 'First contact', failure: 'First failure', squeezed: 'Furthest down', released: 'Just released', settled: 'Settled' }
 const representative = ['can', 'bottle', 'ball', 'brick', 'tile', 'glass', 'crate', 'melon', 'laptop']
@@ -29,24 +28,7 @@ if (baseline && destination.toLowerCase() === baseline.toLowerCase()) {
 
 /** Runs in the page before the app. Takes over the clock, and holds the scene still at each moment. */
 function takeOver() {
-  // Dust and chips scatter at random.
-  let seed = 1
-  Math.random = () => {
-    seed = seed + 0x6d2b79f5 | 0
-    let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-  const capture = window.capture = { going: false, tick: 0, since: 0, still: 0, waiting: 0 }
-  // Broken pieces get their shapes from a worker.
-  const post = Worker.prototype.postMessage
-  const listening = new WeakSet()
-  Worker.prototype.postMessage = function (message, ...rest) {
-    if (!listening.has(this)) this.addEventListener('message', () => capture.waiting--)
-    listening.add(this)
-    capture.waiting += message.requests?.length ?? 0
-    post.call(this, message, ...rest)
-  }
+  const capture = window.capture = { going: false, tick: 0, since: 0, still: 0 }
 
   function reached({ press, running, workpieces }) {
     const pieces = [...workpieces.values()]
@@ -91,17 +73,11 @@ function takeOver() {
   })
 }
 
-async function photograph(browser, url, id, output) {
+async function photograph(game, browser, id, output) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 840 }, deviceScaleFactor: 2 })
   try {
     page.setDefaultTimeout(60_000)
-    await page.addInitScript(takeOver)
-    await page.goto(url)
-    await page.waitForFunction(() => {
-      const tiles = [...document.querySelectorAll('.catalogue-item')]
-      return window.capture.ready && window.capture.simulation?.workpieces.size && tiles.length && tiles.every(tile => !tile.disabled)
-    })
-    await page.addStyleTag({ content: 'body * { visibility: hidden !important } .viewport canvas { visibility: visible !important }' })
+    await game.open(page, { id }, takeOver)
     const box = await page.locator('.viewport canvas').boundingBox()
     const clip = { x: box.x + box.width / 2 - 400, y: box.y + box.height / 2 - 300, width: 800, height: 600 }
     const ticks = {}
@@ -115,7 +91,7 @@ async function photograph(browser, url, id, output) {
         Object.assign(window.capture, { stage, since: 0, still: 0, missed: false, going: window.capture.simulation.running })
       }, stage)
       await page.waitForFunction(() => !window.capture.going)
-      await page.waitForFunction(() => window.capture.waiting <= 0)
+      await page.waitForFunction(() => window.unshaped <= 0)
       // The last frame reaches the screen.
       await page.waitForTimeout(150)
       const { missed, tick } = await page.evaluate(() => ({ missed: window.capture.missed, tick: window.capture.tick }))
@@ -162,18 +138,9 @@ function report(ids, shots, earlier, changed) {
 ${rows}</table>`
 }
 
-const server = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1' } })
-await server.listen()
-const browsers = []
-try {
-  const { port } = server.httpServer.address()
-  const { workpieceCatalogue: catalogue, scaledWorkpiece, defaultCatalogueScale } = await server.ssrLoadModule('/src/objects/workpieceDefinitions.ts')
-  const { encodeScene } = await server.ssrLoadModule('/src/simulation/sharedScene.ts')
-  const { stackParts } = await server.ssrLoadModule('/src/objects/stackParts.ts')
-  const all = catalogue.map(({ id }) => id)
-  const ids = positionals.length ? positionals : options.all ? all : representative
-  const unknown = ids.filter(id => !all.includes(id))
-  if (unknown.length) throw new Error(`Unknown objects: ${unknown.join(', ')}`)
+await withGame(async game => {
+  const ids = positionals.length ? positionals : options.all ? game.ids : representative
+  game.check(ids)
   const earlier = baseline && JSON.parse(readFileSync(join(baseline, 'ticks.json'), 'utf8'))
 
   await publishCapture(root, options.as, async output => {
@@ -181,19 +148,10 @@ try {
     const shots = {}
     const errors = []
     await Promise.all(Array.from({ length: Math.min(3, ids.length) }, async () => {
-      // A browser gives all its frames to the page in front.
-      const browser = await chromium.launch({ args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu'] : ['--enable-unsafe-swiftshader'] })
-      browsers.push(browser)
+      const browser = await game.launch()
       for (let id = queue.shift(); id; id = queue.shift()) {
-        const base = catalogue.find(object => object.id === id)
-        const scale = base.catalogueScale ?? defaultCatalogueScale
-        const definition = scaledWorkpiece(base, scale)
-        const pieces = definition.stackCount
-          ? stackParts(definition, { ...definition.defaultPose, position: { x: 0, y: definition.dimensions.height / 2, z: 0 } }).map(({ pose }) => ({ id, scale, pose }))
-          : [{ id, scale, pose: definition.defaultPose }]
-        const code = await encodeScene({ head: 'flat', fixture: 'none', speed: 0.6, force: 2500, pieces })
         try {
-          shots[id] = await photograph(browser, `http://127.0.0.1:${port}/#scene=${code}`, id, output)
+          shots[id] = await photograph(game, browser, id, output)
           console.log(`${id}: ${Object.entries(shots[id]).map(([stage, tick]) => `${stage} ${tick}`).join(', ')}`)
         } catch (error) {
           errors.push(`${id}: ${error.message}`)
@@ -205,7 +163,7 @@ try {
 
     const changed = {}
     if (earlier) {
-      const page = await browsers[0].newPage()
+      const page = await (await game.launch()).newPage()
       for (const id of ids) {
         changed[id] = {}
         for (const stage of Object.keys(stages)) {
@@ -219,7 +177,4 @@ try {
     writeFileSync(join(output, 'index.html'), report(ids, shots, earlier, changed))
   })
   console.log(`Open ${join(destination, 'index.html')}`)
-} finally {
-  await Promise.all(browsers.map(browser => browser.close()))
-  await server.close()
-}
+})
