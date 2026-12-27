@@ -354,6 +354,7 @@ const definitions = Object.freeze({
     geometry: 'keyboard', collider: keyboardCollider, fracturePolicy: keyboardFracture,
     // The caps lie loose on a tilted case and keep it trembling.
     settling: { travel: 0.004, turn: 0.07, creeps: true },
+    catalogueScale: 1,
     press: Object.freeze({ minGap: 0.025, flatMinGap: keyboardFlatGap, hollowFor: 'any head', solidRod: true, cycle: { label: 'Crush the keyboard' } }),
     ...keyboardPlastic,
   }),
