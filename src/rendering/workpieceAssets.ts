@@ -1,6 +1,6 @@
 import { RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture, type Object3D, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { stackParts } from '../objects/stackParts'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
 import { discoPieces, discoSize } from '../objects/discoBall'
@@ -20,6 +20,8 @@ import chipUrl from '../assets/models/chip.glb?url'
 import appleUrl from '../assets/models/apple.glb?url'
 import keyboardUrl from '../assets/models/keyboard.glb?url'
 import laptopUrl from '../assets/models/laptop.glb?url'
+import { toyCarPieces, toyCarSize } from '../objects/toyCar'
+import toyCarUrl from '../assets/models/toy-car.glb?url'
 import concreteUrl from '../assets/models/concrete.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
 import rockNormalUrl from '../assets/textures/geode-normal.webp'
@@ -69,6 +71,7 @@ export const sources: Readonly<Record<string, Source>> = {
   apple: { url: appleUrl },
   laptop: { url: laptopUrl },
   keyboard: { url: keyboardUrl },
+  toycar: { url: toyCarUrl },
   concrete: { url: concreteUrl },
   clay: { url: clayUrl },
   ball: { url: ballUrl },
@@ -216,7 +219,7 @@ export function bankBreaks() {
     .map(({ start, count }) => ({ index, faces: piece.attributes.restPosition.array.subarray(start * 3, (start + count) * 3) })))
 }
 
-export function precutPieces(id: 'crayons' | 'disco' | 'dolls' | 'geode' | 'keyboard' | 'laptop' | 'piggy') {
+export function precutPieces(id: 'crayons' | 'disco' | 'dolls' | 'geode' | 'keyboard' | 'laptop' | 'piggy' | 'toycar') {
   return getAsset(id).pieces!
 }
 
@@ -229,6 +232,12 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
   // The two intact halves; everything after them is a torn or inner part.
   if (url === laptopUrl) return precutAsset(scene, laptopPieces, laptopSize, (_, index) => laptopPattern.includes(laptopPieces[index]))
   if (url === keyboardUrl) return precutAsset(scene, keyboardPieces, keyboardSize, () => true)
+  if (url === toyCarUrl) {
+    // The splinters only show once the panes have burst. The casting bends, so its faces share their vertices.
+    const asset = precutAsset(scene, toyCarPieces, toyCarSize, (_, index) => index < 6)
+    asset.pieces = asset.pieces!.map((piece, i) => toyCarPieces[i].toyCar!.hulls ? mergeVertices(piece) : piece)
+    return asset
+  }
   if (url === crayonsUrl) return precutAsset(scene, crayonPieces, crayonSize, () => true)
   if (url === geodeUrl) return precutAsset(scene, geodeChunks, geodeSize, name => name === 'Rock')
   const parts: BufferGeometry[] = []

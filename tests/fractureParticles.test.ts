@@ -23,6 +23,7 @@ it.each([
   ['crate', ['chip', 'dust', 'splinter']],
   ['laptop', []],
   ['keyboard', []],
+  ['toycar', []],
   ['glass', ['glass', 'dust']],
   ['melon', ['juice']],
   ['egg', ['juice', 'chip', 'yolk']],

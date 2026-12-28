@@ -188,8 +188,17 @@ export function rigidCollider(
   world: World, definition: Extract<WorkpieceDefinition, { representation: 'rigid' }>, body: RigidBody,
   shape = definition.collider(definition.dimensions),
 ) {
-  return world.createCollider(new ColliderDesc(shape).setMass(definition.mass)
-    .setFriction(definition.material.friction).setRestitution(definition.material.restitution ?? 0), body)
+  const { friction, restitution = 0, hollow } = definition.material
+  const collider = world.createCollider(new ColliderDesc(shape).setMass(definition.mass)
+    .setFriction(friction).setRestitution(restitution), body)
+  if (hollow) {
+    body.recomputeMassPropertiesFromColliders()
+    const { x, y, z } = body.localCom()
+    const turning = new Vector3().copy(body.principalInertia()).multiplyScalar(hollow.turning)
+    const lower = { x, y: y - hollow.drop * definition.dimensions.height, z }
+    collider.setMassProperties(definition.mass, lower, turning, body.principalInertiaLocalFrame())
+  }
+  return collider
 }
 
 export function createWorkpiecePhysics(world: World, definition: WorkpieceDefinition, pose: WorkpiecePose): WorkpiecePhysics {

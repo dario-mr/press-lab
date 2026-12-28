@@ -8,12 +8,16 @@ import { discoShellCollider } from './discoBall'
 import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
 import { hingeLid, laptopBurst } from './laptop'
 import type { RigidMaterial } from './materials'
+import type { Crush } from './toyCar'
 
 export interface RigidFragment {
   readonly geometry: FragmentGeometry
   readonly body: RigidBody
   readonly collider: Collider
   compression?: Matrix4
+  /** How a casting of the toy car is dented, and the corners of its collider since then. */
+  crush?: Crush
+  points?: Float32Array
 }
 
 // Rapier holds a resting face at five points. Corners almost on top of each other can take up most of
@@ -83,11 +87,11 @@ export function createFragments(
       } else if (intactDoll) {
         // The inner doll falls out of the seat without the shell's outward kick.
         velocity.copy(linear)
-      } else if (geometry.keyboard) {
-        const { pop } = geometry.keyboard
+      } else if (geometry.keyboard || geometry.toyCar) {
+        const { pop } = geometry.keyboard ?? geometry.toyCar!
         if (pop) {
           velocity.add(pop.speed.clone().applyQuaternion(rotation))
-          spin.add(pop.spin)
+          spin.add(geometry.toyCar ? pop.spin.clone().applyQuaternion(rotation) : pop.spin)
         }
       } else if (geometry.laptop) {
         // The cracked display stays on its hinge.
@@ -128,7 +132,7 @@ export function createFragments(
         body.setAngularDamping(18)
       }
       created.push(body)
-      const clearance = hinged || intactDoll || (geometry.keyboard && geometry.parts) ? 1 : material.fracture?.pieceScale ?? fragmentHullScale
+      const clearance = hinged || intactDoll || ((geometry.keyboard || geometry.toyCar) && geometry.parts) ? 1 : material.fracture?.pieceScale ?? fragmentHullScale
       const hull = (part: FragmentGeometry) => new CollisionHull(
         weld(Float32Array.from(part.vertices, coordinate => coordinate * clearance), material.fracture?.weldShare))
       const shape = geometry.disco === 'shell' ? discoShellCollider(geometry)

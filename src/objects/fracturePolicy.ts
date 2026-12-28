@@ -19,6 +19,8 @@ export interface BrokenPiece {
  * object's own module. An object that only needs numbers has none: they go in its material.
  */
 export interface FracturePolicy {
+  /** Bends a piece that yields before it breaks. Runs on every tick for the pieces that can carry a load, even without one. */
+  give?(broken: BrokenPiece & { readonly head?: PressHead; readonly tip?: Vector3 }, force: number): void
   /**
    * The force that splits a piece at the object's normal size, or undefined while it cannot split.
    * `head` is the press head touching it, if any, with its `tip` in the world, and `force` is the material's `secondaryForce`.

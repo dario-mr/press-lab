@@ -81,6 +81,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'glass', count: 26, color: '#accad7' },
     { kind: 'spark', count: 22, color: '#ff8b23' },
   ],
+  toycar: [{ kind: 'glass', count: 44, color: '#a9cfd0' }],
   keyboard: [
     { kind: 'chip', count: 20, color: '#14424c' },
     { kind: 'chip', count: 9, color: '#2f7348' },
@@ -251,9 +252,11 @@ export class FractureParticles {
         && (!shard.geometry.crayon || shard.geometry.crayon.pressed)
         && current.length > (laptop ? 2 : 0)
         // Caps come off whole. Only the case sheds chips, once.
-        && (!keyboard || (!snapped && shard.geometry.keyboard!.crease)))
+        && (!keyboard || (!snapped && shard.geometry.keyboard!.crease))
+        // Only the windows of a car shatter.
+        && (!shard.geometry.toyCar || shard.geometry.toyCar.piece! > 5))
       // A laptop's hinge gives first. Its glass sprays as the display cracks, and its battery sparks as the case bursts.
-      const firstBreak = laptop ? previous?.length === 2 || sources.some(shard => shard.geometry.laptop === 'part') : keyboard || !previous
+      const firstBreak = laptop ? previous?.length === 2 || sources.some(shard => shard.geometry.laptop === 'part') : keyboard || piece.definition.id === 'toycar' || !previous
       if (!sources.length || particles.length >= capacity) continue
       const sample = debrisSites(piece.fractureDefinition, sources, previous)
       for (const spray of palette) {

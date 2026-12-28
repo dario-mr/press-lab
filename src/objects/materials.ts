@@ -57,6 +57,11 @@ export interface RigidMaterial {
   readonly restitution?: number
   /** Calms whole bodies that would otherwise rattle against each other. */
   readonly damping?: { readonly linear: number; readonly angular: number; readonly solverPasses: number }
+  /**
+   * For hollow bodies on a heavy base: how far their weight sits below that of a solid one, as a share of the
+   * height, and how many times harder they are to turn. As a solid, a tall one tips and skids when it lands.
+   */
+  readonly hollow?: { readonly drop: number; readonly turning: number }
   /** For bodies too light for the ram, which would sink into each other instead of breaking. Applies to the whole scene while one is being pressed. */
   readonly stiffContacts?: boolean
   readonly fracture?: {
@@ -281,6 +286,11 @@ export const electronics = rigid({
 export const keyboardPlastic = rigid({
   friction: 0.5, restitution: 0.05, stiffContacts: true,
   fracture: { forceThreshold: 260, sustainedSeconds: 0.03, fragmentFriction: 0.3, releaseRate: 1, secondaryForce: 250, secondarySeconds: 0.017 },
+})
+
+export const toyMetal = rigid({
+  friction: 0.5, restitution: 0.04, stiffContacts: true, hollow: { drop: 0.09, turning: 1.5 },
+  fracture: { forceThreshold: 140, sustainedSeconds: 0.008, fragmentFriction: 0.35, releaseRate: 1, secondarySeconds: 0.05 },
 })
 
 export const eggshell = rigid({

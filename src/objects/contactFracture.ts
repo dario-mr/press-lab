@@ -14,6 +14,7 @@ import { keyboardPattern } from './keyboard'
 import { laptopPattern } from './laptop'
 import { bankCells } from './piggyBank'
 import { soapPattern, type Dent } from './soap'
+import { toyCarPattern } from './toyCar'
 import { scaledWorkpiece, type WorkpieceDefinition } from './workpieceDefinitions'
 
 // Stored in the unscaled model frame so scene snapshots need no generated meshes.
@@ -190,6 +191,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
       case 'chip': return []
       case 'laptop': return laptopPattern
       case 'keyboard': return keyboardPattern(contact, scale)
+      case 'toycar': return toyCarPattern(contact)
       case 'sphere': case 'apple': {
         const fruit = geometry === 'sphere' ? melonPattern : applePattern
         return fruit(size, flat ? seed : undefined).flatMap(solids)

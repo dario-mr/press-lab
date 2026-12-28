@@ -177,15 +177,14 @@ export const keyboardCollider: Collider = size => {
 }
 
 /**
- * The creased plate still joins the halves. A real hinge would fight the press as it squeezes them apart,
- * and throw the case when it lifts, so a damped spring at either end of the crease gives a little instead.
+ * A creased plate still joins two halves at these points, before scaling. A real hinge would fight the press as it
+ * squeezes them apart, and throw them when it lifts, so a damped spring at either end of the crease gives a little instead.
  */
-function hinge(world: World, [left, right]: RigidFragment[], scale: number) {
+export function hinge(world: World, [left, right]: readonly RigidFragment[], points: readonly Vector3[], scale: number) {
   const mass = (left.body.mass() + right.body.mass()) / 8
   const rate = 40
-  for (const end of [-0.2, 0.2]) {
-    const [from, to] = [left, right].map(({ geometry }) =>
-      geometry.keyboard!.crease!.clone().addScaledVector(axis, end).multiplyScalar(scale).sub(geometry.center))
+  for (const point of points) {
+    const [from, to] = [left, right].map(({ geometry }) => point.clone().multiplyScalar(scale).sub(geometry.center))
     world.createImpulseJoint(JointData.spring(0, rate ** 2 * mass, 2 * rate * mass, from, to), left.body, right.body, true)
       .setContactsEnabled(false)
   }
@@ -208,7 +207,10 @@ export const keyboardFracture: FracturePolicy = {
   },
   afterSplit(world, { piece, pieces, scale }, parts) {
     const halves = [...pieces.filter(other => other !== piece), ...parts].filter(({ geometry }) => geometry.keyboard?.crease)
-    if (halves.length === 2) hinge(world, halves.sort((a, b) => a.geometry.center.x - b.geometry.center.x), scale)
+    if (halves.length === 2) {
+      hinge(world, halves.sort((a, b) => a.geometry.center.x - b.geometry.center.x),
+        [-0.2, 0.2].map(end => halves[0].geometry.keyboard!.crease!.clone().addScaledVector(axis, end)), scale)
+    }
     return undefined
   },
 }

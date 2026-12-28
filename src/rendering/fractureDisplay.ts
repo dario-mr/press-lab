@@ -7,6 +7,7 @@ import { meshesAhead, type WorkpieceDefinition } from '../objects/workpieceDefin
 import { curvedPiece } from './catalogueModels'
 import { plankPiece } from './crate'
 import { pieceBatch, preparePieces } from './pieces'
+import { crushedCar, prepareCar } from './toyCar'
 import { precutPieces } from './workpieceAssets'
 
 // Cut each pattern once. Every instance owns its GPU buffers, even when
@@ -18,6 +19,7 @@ export const usesPieceWorker = (definition: WorkpieceDefinition) => meshesAhead(
 
 export function prepareFractureModel(definition: WorkpieceDefinition) {
   if (usesPieceWorker(definition)) preparePieces(definition)
+  if (definition.id === 'toycar') prepareCar()
 }
 
 function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
@@ -58,6 +60,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
 // so secondary fractures only switch visibility and update rigid transforms.
 export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[], invalidate?: () => void) {
   if (definition.id === 'crayons') return looseCrayons(definition.size?.factor ?? 1, materials[0])
+  if (definition.id === 'toycar') return crushedCar(definition.size?.factor ?? 1, materials)
   if (definition.id === 'magnets') return looseMagnets(definition.dimensions.width, materials[0])
   if (usesPieceWorker(definition)) return pieceBatch(definition, materials, invalidate)
   const display = fracturePieces(definition, materials.length - 1)

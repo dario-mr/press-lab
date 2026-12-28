@@ -7,6 +7,7 @@ import { contactFracture, type ToolContact } from './contactFracture'
 import { breakCrayon, crayonCell, waxFlow, waxFlowSeconds } from './crayons'
 import { flatten } from './cuboidFracture'
 import { compressFragment, createFragments, type RigidFragment } from './fracturePhysics'
+import { crushToyCar } from './toyCar'
 import { Soap, soapCollider, soapFlow, soapFlowSeconds, strays } from './soap'
 import { compactShell, meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, rigidCollider, type WorkpiecePhysics } from './workpiecePhysics'
@@ -149,6 +150,7 @@ export class WorkpieceInstance {
       fragments: this.rigidFragments?.map(shard => ({
         body: shard.body.handle, collider: shard.collider.handle, index: cells!.indexOf(shard.geometry),
         crayon: shard.geometry.crayon,
+        crush: shard.crush,
         loadedFor: this.shardSeconds.get(shard) || undefined,
       })),
     }
@@ -179,10 +181,11 @@ export class WorkpieceInstance {
       const cut = contactFracture(definition, state.impact)
       instance.cutDefinition = cut
       const cells = cut.representation === 'rigid' && cut.fracturePattern?.flatMap(flatten)
-      instance.rigidFragments = state.fragments.map(({ body, collider, index, crayon, loadedFor }) => {
+      instance.rigidFragments = state.fragments.map(({ body, collider, index, crayon, crush, loadedFor }) => {
         const geometry = crayon ? crayonCell(crayon, state.scale) : cells && cells[index]
         if (!geometry) throw new Error('Unknown fragment in scene')
         const shard: RigidFragment = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry }
+        if (crush) crushToyCar(shard, crush, state.scale, true)
         if (loadedFor) {
           instance.shardSeconds.set(shard, loadedFor)
           if (crayon?.pressed) shard.compression = waxFlow(crayon, loadedFor)
@@ -432,9 +435,9 @@ export class WorkpieceInstance {
   }
 
   canLoadShard(shard: RigidFragment) {
-    const { children, crayon } = shard.geometry
+    const { children, crayon, toyCar } = shard.geometry
     if (crayon?.pressed) return (this.shardSeconds.get(shard) ?? 0) < waxFlowSeconds
-    return !!(children || crayon)
+    return !!(children || crayon || toyCar?.hulls)
   }
 
   /** Load a loose piece, under this head if one touches it. It splits once it has carried enough for long enough. */
@@ -445,6 +448,7 @@ export class WorkpieceInstance {
     const scale = definition.size?.factor ?? 1
     const { secondaryForce, secondarySeconds = 0, toughBelow } = definition.material.fracture!
     const broken = { piece: shard, pieces, pattern: definition.fracturePattern!, scale }
+    policy?.give?.({ ...broken, head, tip }, force)
     let threshold = policy?.splitForce ? policy.splitForce({ ...broken, head, tip }, secondaryForce) : secondaryForce
     if (threshold && toughBelow) threshold *= Math.sqrt(Math.max(1, toughBelow * scale ** 3 / volume))
     const flows = shard.geometry.soap?.dents.at(-1)?.head === 'flat'

@@ -98,8 +98,8 @@ export class SoundMonitor {
         this.emit({ kind: 'crack', material: id, intensity: 0.7, position: positionOf(workpiece) })
       }
       if (workpiece.fragments) {
-        // The base of a bulb or the case of a keyboard gives way once, some time after the first break.
-        const isFolded = ({ geometry }: RigidFragment) => geometry.bulbBase === 'folded' || geometry.keyboard?.crease !== undefined
+        // The base of a bulb, the case of a keyboard or the floor of a car gives way once, some time after the first break.
+        const isFolded = ({ geometry }: RigidFragment) => geometry.bulbBase === 'folded' || geometry.keyboard?.crease !== undefined || geometry.toyCar?.half !== undefined
         let folds = false
         if (!this.folded.has(workpiece) && workpiece.fragments.some(isFolded)) {
           this.folded.add(workpiece)
@@ -111,9 +111,12 @@ export class SoundMonitor {
         if (count > (previous ?? 0)) {
           const position = positionOf(workpiece)
           if (id === 'laptop' && count === 2) this.emit({ kind: 'buckle', material: id, intensity: 0.66, position })
+          // A car creaks on its springs before its windows burst.
+          else if (id === 'toycar' && !previous) this.emit({ kind: 'spring', material: id, intensity: 0.6, position })
+          else if (id === 'toycar' && folds) this.emit({ kind: 'buckle', material: id, intensity: 0.75, position })
           // The case holds most of a laptop's parts, and its burst is the main break. The glass only cracks.
           // Caps pop off a keyboard before its case snaps.
-          else if (id === 'keyboard' ? folds : !previous || (id === 'laptop' && count - previous > 30)) {
+          else if (id === 'keyboard' ? folds : !previous || ((id === 'laptop' || id === 'toycar') && count - previous > 30)) {
             this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4), position })
           } else this.emit({ kind: 'crack', material: id, intensity: 0.55, fragment: true, position })
           this.fragmentCounts.set(workpiece, count)
@@ -135,7 +138,8 @@ export class SoundMonitor {
       }
       if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass(), dt)
       for (const { body, geometry } of workpiece.fragments ?? []) {
-        this.observeBody(body, id, dt, body.linvel(), true, geometry.coin)
+        // The wheels and the body of a car land with the weight of the whole. Only its glass tinkles.
+        this.observeBody(body, id, dt, body.linvel(), !geometry.toyCar || geometry.toyCar.piece! > 5, geometry.coin)
       }
     }
     if (!fastChips) this.scattering = false

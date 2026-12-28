@@ -3,6 +3,7 @@ import type { CrayonPart } from './crayons'
 import type { Plank } from './crate'
 import type { KeyboardPart } from './keyboard'
 import type { Dent, Squash } from './soap'
+import type { CarPart } from './toyCar'
 
 export interface FragmentGeometry {
   /** Relative height of an intact nested doll, independent of placement scale. */
@@ -19,6 +20,7 @@ export interface FragmentGeometry {
   /** Its faces so far come from a blade, so they are flat instead of torn. */
   readonly sliced?: boolean
   readonly keyboard?: KeyboardPart
+  readonly toyCar?: CarPart
   readonly laptop?: 'deck' | 'screen' | 'case' | 'key' | 'part'
   readonly center: Readonly<{ x: number; y: number; z: number }>
   readonly parts?: readonly FragmentGeometry[]

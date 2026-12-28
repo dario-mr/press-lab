@@ -16,12 +16,13 @@ import type { FracturePolicy } from './fracturePolicy'
 import { crayonCollider, crayonFracture, crayonSize } from './crayons'
 import { geodeCollider, geodeSize } from './geode'
 import { keyboardCollider, keyboardFlatGap, keyboardFracture, keyboardSize } from './keyboard'
+import { toyCarCollider, toyCarFracture, toyCarSize } from './toyCar'
 import { laptopCollider, laptopFlatGap, laptopFracture, laptopSize } from './laptop'
 import { bankCollider, bankSize } from './piggyBank'
 import { soapCollider, soapFracture, soapSize } from './soap'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  crayonWax, modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware,
+  crayonWax, modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware, toyMetal,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
@@ -109,7 +110,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'crayons' | 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop' | 'keyboard'
+    readonly geometry: 'crayons' | 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop' | 'keyboard' | 'toycar'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -357,6 +358,16 @@ const definitions = Object.freeze({
     catalogueScale: 1,
     press: Object.freeze({ minGap: 0.025, flatMinGap: keyboardFlatGap, hollowFor: 'any head', solidRod: true, cycle: { label: 'Crush the keyboard' } }),
     ...keyboardPlastic,
+  }),
+  toycar: Object.freeze({
+    id: 'toycar', name: 'Toy car', catalogueName: 'Toy car',
+    description: 'A die-cast city car that sinks on its springs, caves in, bursts its windows and loses its wheels.',
+    category: 'metals', dimensions: toyCarSize, mass: 4.5,
+    appearance: { color: '#f2ab12', metalness: 0, roughness: 0.34 },
+    defaultPose: Object.freeze({ ...upright(toyCarSize.height / 2), orientation: Object.freeze({ x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }) }),
+    geometry: 'toycar', collider: toyCarCollider, fracturePolicy: toyCarFracture,
+    press: Object.freeze({ minGap: 0.04, hollowFor: 'narrow heads', cycle: { label: 'Crush the toy car' } }),
+    ...toyMetal,
   }),
   concrete: Object.freeze({
     id: 'concrete', name: 'Concrete block', catalogueName: 'Block',
