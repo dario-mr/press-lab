@@ -1,5 +1,5 @@
 import type { Vector } from '@dimforge/rapier3d-compat'
-import type { Matrix4 } from 'three'
+import type { Matrix4, Vector2 } from 'three'
 import { shotsFor } from './soundPalette'
 import type { Volume } from './volume'
 import type { MachineSound, SoundEvent } from '../simulation/soundEvents'
@@ -79,6 +79,22 @@ export class SoundEngine {
   suspend() {
     window.clearTimeout(this.idleTimer)
     if (this.context?.state === 'running') void this.context.suspend()
+  }
+
+  /** Keep the recording's lead-in so the scrape starts as the bristles touch down. */
+  broom(direction?: Vector2) {
+    this.unlock()
+    const [clip] = this.samples.get('broom') ?? []
+    if (!this.context || !clip) return
+    const now = this.context.currentTime
+    const { x, y: z } = direction ?? { x: 0, y: 0 }
+    const space = spatial(this.context, { x: -x - z, y: 0, z: x - z })
+    space.positionX.linearRampToValueAtTime(x - z, now + 0.62)
+    space.positionZ.linearRampToValueAtTime(x + z, now + 0.62)
+    const source = new AudioBufferSourceNode(this.context, { buffer: clip.buffer })
+    source.connect(new GainNode(this.context, { gain: 0.68 })).connect(space).connect(this.output!)
+    source.onended = () => space.disconnect()
+    source.start(now)
   }
 
   /** A vacuum truck spins up, pulls, and dies away as the hose lifts out, all within `seconds`. */

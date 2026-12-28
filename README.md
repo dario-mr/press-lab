@@ -12,7 +12,12 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 - **Configurable press:** ram speed, force limit, four heads and three bed fixtures.
 - **Replay** with frame stepping, slow motion through the aftermath of a break and a camera that follows a fragment.
 - **Scene building** with snapping, stacking, undo and redo, and scenes saved in your browser.
+- [**Persistent mess**](#persistent-mess) that builds up across crushes.
 - **Spatial audio** and particle effects.
+
+## Persistent mess
+
+Wax, graphite, wet patches, paint and tiny shards build up alongside juice and dust. Some of the mess sticks to the press head. Once the press stops, **Clean residue** sends a broom across the bed. The objects and broken pieces stay in place. You can undo cleanup or save a scene with its mess intact.
 
 ## Shortcuts
 

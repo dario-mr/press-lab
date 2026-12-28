@@ -1074,3 +1074,18 @@ test('scrub a crush, track a fragment and hide the replay controls', async ({ pa
   await expect(button('Replay last crush')).toBeEnabled()
   expect(errors).toEqual([])
 })
+
+test('cleaning a crush keeps the objects and can be undone', async ({ page }) => {
+  const { drop, clear } = await sandbox(page)
+  const clean = page.getByRole('button', { name: 'Clean residue' })
+  await expect(clean).toBeDisabled()
+  await drop('Brick', [0, 0, 0])
+  await page.keyboard.down('ArrowDown')
+  await expect(clean).toBeEnabled({ timeout: 15000 })
+  await page.keyboard.up('ArrowDown')
+  await clean.click()
+  await expect(clean).toBeDisabled()
+  await expect(clear).toBeEnabled()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(clean).toBeEnabled()
+})

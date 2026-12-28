@@ -4,9 +4,9 @@ import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefin
 import { PressController } from './PressController'
 import type { Residue, Trial } from './trial'
 
-export const sceneFormat = 10
+export const sceneFormat = 11
 
-const copyResidue = ({ juice, dust }: Residue): Residue => ({ juice: [...juice], dust: [...dust] })
+const copyResidue = ({ juice, dust, marks }: Residue): Residue => ({ juice: [...juice], dust: [...dust], marks: [...marks] })
 
 export function captureScene(trial: Trial) {
   const { world, plate, plateCollider, joint, controller, workpieces, residue } = trial

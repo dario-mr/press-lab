@@ -1,6 +1,6 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { Line3, PerspectiveCamera, Quaternion, Vector3, type Mesh } from 'three'
+import { InstancedMesh, Line3, Matrix4, PerspectiveCamera, Quaternion, Vector3, type Mesh } from 'three'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { crackEdges, edgeStride } from '../src/rendering/crackEdges'
 import { FractureParticles, ParticleDisplay } from '../src/rendering/fractureParticles'
@@ -124,7 +124,11 @@ it('sprays laptop glass as the display cracks, then battery sparks as the case b
   for (let i = 0; i < 140; i++) effects.advance(new Map(), simulation.plateY, fixedStep, simulation.residue)
   expect(advance()).toBeGreaterThan(0)
   expect(kinds()).toEqual(new Set(['glass', 'spark']))
+  const spark = effects.particles.find(p => p.kind === 'spark')!
+  spark.position.set(0, 0.01, 0)
+  spark.velocity.set(1, -2, 0)
   for (let i = 0; i < 140; i++) advance()
+  expect(simulation.residue.marks.some(m => m.kind === 'graphite' && !m.head)).toBe(true)
   expect(advance()).toBe(0)
 })
 
@@ -189,6 +193,7 @@ it('leaves no dust where ice frost melts', () => {
   simulation.spawn('ice', { x: 0, z: 0 })!.observeCompression(1e5, 1)
   for (let i = 0; i < 200; i++) effects.advance(simulation.workpieces, simulation.plateY, fixedStep, simulation.residue)
   expect(simulation.residue.dust).toEqual([])
+  expect(simulation.residue.marks.some(m => m.kind === 'water')).toBe(true)
 })
 
 it('keeps an egg yolk where it settled, across later frames and a restored scene', () => {
@@ -229,5 +234,112 @@ it('gives the vacuum a spilled yolk, white and juice, and keeps its own', () => 
   expect(vortex.group.children).toHaveLength(4) // white, yolk, juice and hose
   vortex.cancel()
   expect(dispose).not.toHaveBeenCalled()
+  display.dispose()
+})
+
+it('wipes a broken egg and the tool without replacing the pieces or reviving the spill', () => {
+  const effects = new FractureParticles()
+  const egg = simulation.spawn('egg', { x: 0, z: 0 })!
+  egg.observeCompression(1e5, 1)
+  const advance = () => effects.advance(simulation.workpieces, 0.18, fixedStep, simulation.residue)
+  for (let i = 0; i < 400; i++) advance()
+  const marks = simulation.residue.marks
+  expect(marks.some(m => m.head === 'flat' && m.kind === 'juice')).toBe(true)
+  expect(marks.some(m => m.kind === 'fragment')).toBe(true)
+  const fragments = egg.fragments
+  simulation.clean()
+  expect(egg.fragments).toBe(fragments)
+  expect(simulation.soiled).toBe(false)
+  expect(advance()).toBe(0)
+  simulation.travelHistory('undo')
+  expect(simulation.residue.marks).toEqual(marks)
+  expect(Array.from(simulation.workpieces.values())[0].yolk).toBeDefined()
+  simulation.travelHistory('redo')
+  expect(advance()).toBe(0)
+  expect(simulation.soiled).toBe(false)
+})
+
+it('leaves wax from the pressed crayons on the bed and the flat plate', () => {
+  const effects = new FractureParticles()
+  const draft = simulation.beginCataloguePlacement('crayons')!
+  simulation.applyPlacement(draft, simulation.alignDraft(draft, draft.initialPose))
+  for (let i = 0; i < 180; i++) simulation.advance(fixedStep)
+  simulation.move('lower')
+  for (let i = 0; i < 950; i++) {
+    simulation.advance(fixedStep)
+    effects.advance(simulation.workpieces, simulation.plateY, fixedStep, simulation.residue)
+  }
+  expect(simulation.residue.marks.some(m => !m.head && m.kind === 'wax')).toBe(true)
+  expect(simulation.residue.marks.some(m => m.head === 'flat' && m.kind === 'wax')).toBe(true)
+})
+
+it('mixes overlapping doll paint without recoloring a previously saved scene', () => {
+  const effects = new FractureParticles()
+  simulation.spawn('dolls', { x: 0, z: 0 })!.observeCompression(1e5, 1)
+  const advance = () => effects.advance(simulation.workpieces, simulation.plateY, fixedStep, simulation.residue)
+  advance()
+  const flakes = effects.particles.filter(p => p.kind === 'splinter')
+  effects.particles.splice(0, effects.particles.length, ...flakes.slice(0, 2))
+  for (const [i, flake] of effects.particles.entries()) {
+    flake.position.set(0, 0.005 + i * 0.01, 0)
+    flake.velocity.set(0, -1, 0)
+    flake.color.set(i ? 0x00ff00 : 0xff0000)
+  }
+  advance()
+  const saved = simulation.saveScene()
+  expect(saved.residue.marks).toHaveLength(1)
+  const first = saved.residue.marks[0].color
+  advance()
+  const [a, b] = simulation.residue.marks
+  expect(a.kind).toBe('paint')
+  expect(a.color).toEqual(b.color)
+  expect(a.color).not.toEqual(first)
+  expect(saved.residue.marks[0].color).toBe(first)
+})
+
+it('carries a stain with its own tool through a head change and reload', () => {
+  const display = new ParticleDisplay()
+  const camera = new PerspectiveCamera()
+  simulation.residue.marks.push({ head: 'wedge', kind: 'paint', x: 0, y: 0, z: 0, size: 0.02, turn: 0, color: 0xff0000 })
+  const saved = structuredClone(simulation.saveScene())
+  simulation.clean()
+  simulation.loadScene(saved)
+  const draw = (y: number, head: 'wedge' | 'point') => {
+    display.update(simulation.workpieces, y, camera, fixedStep, simulation.residue, head)
+    const matrix = new Matrix4()
+    const batch = display.group.children.find(mesh => mesh.visible && mesh instanceof InstancedMesh)
+    if (!(batch instanceof InstancedMesh)) return
+    batch.getMatrixAt(0, matrix)
+    return matrix.elements[13]
+  }
+  expect(draw(0.3, 'wedge')).toBeCloseTo(0.2)
+  expect(draw(1, 'point')).toBeUndefined()
+  expect(draw(1, 'wedge')).toBeCloseTo(0.9)
+  display.dispose()
+})
+
+it('sweeps the spill off the bench and cancels on undo', () => {
+  const display = new ParticleDisplay()
+  const camera = new PerspectiveCamera()
+  const stain = { x: 0.35, y: 0, z: 0.1, turn: 0, size: 0.02, color: 0xff0000 }
+  simulation.residue.juice.push(stain)
+  display.update(simulation.workpieces, simulation.plateY, camera, fixedStep, simulation.residue)
+  simulation.clean()
+  const { sweep } = display
+  display.clean(simulation.residue, camera, [])
+  const matrix = new Matrix4()
+  const stainCopy = sweep.group.children.at(-1) as InstancedMesh
+  stainCopy.getMatrixAt(0, matrix)
+  expect(matrix.elements[12]).toBeCloseTo(stain.x)
+  expect(sweep.update(10, simulation.residue)).toBe(true) // first frame after idle
+  for (let i = 0; i < 26; i++) sweep.update(1 / 60, simulation.residue)
+  stainCopy.getMatrixAt(0, matrix)
+  expect(matrix.elements[12]).toBeGreaterThan(stain.x)
+  for (let i = 0; i < 30; i++) sweep.update(1 / 60, simulation.residue)
+  expect(sweep.group.visible).toBe(false)
+  display.clean(simulation.residue, camera, [])
+  simulation.travelHistory('undo')
+  expect(sweep.update(1 / 60, simulation.residue)).toBe(false)
+  expect(simulation.residue.juice).toEqual([stain])
   display.dispose()
 })

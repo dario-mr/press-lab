@@ -17,7 +17,7 @@ import { stepCompression } from './compression'
 import { SoundMonitor, type MachineSound } from './soundEvents'
 import { pressHeadIds, pressHeads, type PressHead } from './pressHeads'
 import { fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
-import { createTrial, disposeTrial, spawnStack, type Specimen } from './trial'
+import { cleanResidue, createTrial, disposeTrial, spawnStack, type Specimen } from './trial'
 import type { SharedScene } from './sharedScene'
 
 const experimentOpenGap = 1.98
@@ -383,6 +383,20 @@ export class PressSimulation {
     return true
   }
 
+  get soiled() {
+    const { juice, dust, marks } = this.residue
+    if (juice.length || dust.length || marks.length) return true
+    for (const piece of this.workpieces.values()) if (piece.yolk) return true
+    return false
+  }
+
+  clean() {
+    if (!this.canSpawn || !this.soiled) return
+    this.checkpoint()
+    this.trial.residue = cleanResidue()
+    for (const piece of this.workpieces.values()) piece.yolk = undefined
+  }
+
   clear() {
     if (this.disposed || this.placement || this.replaying) return
     const { gap } = this.press
@@ -745,7 +759,7 @@ export class PressSimulation {
       contactLoad: !this.experiment && this.workpiece?.loadCollider ? this.contactLoad : undefined,
       fragmentCount: Array.from(this.workpieces.values()).reduce((count, item) => count + (item.fragments?.length ?? 0), 0),
       workpieceCount: this.workpieces.size,
-      soiled: this.residue.juice.length + this.residue.dust.length > 0,
+      soiled: this.soiled,
       experiment: this.experiment,
       canSpawn: this.canSpawn,
       canUndo: this.history.canUndo, canRedo: this.history.canRedo,

@@ -7,8 +7,10 @@ import { waxColors } from '../objects/crayons'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
-import type { Residue } from '../simulation/trial'
+import { headRise, pressHeads, type PressHead } from '../simulation/pressHeads'
+import type { Mark, Residue } from '../simulation/trial'
 import { floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
+import { BroomSweep } from './broomSweep'
 import { crackSite, debrisSites } from './debrisSeams'
 import { surfaceNoise } from './surfaceNoise'
 
@@ -87,6 +89,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
 
 interface Particle {
   owner: WorkpieceInstance
+  transferred?: boolean
   fine?: boolean
   landedAt?: number
   kind: Kind
@@ -115,7 +118,50 @@ const ranges = {
   juice: { speed: [0.65, 3.6], size: [0.009, 0.032], lifetime: [Infinity, Infinity] },
 } as const
 
+const markLimit = 1000
+// Scarf, dress and gilding from the painted shells in matryoshka.py.
+const enamel = [0xbb1427, 0x103c43, 0xffcb60, 0x007872, 0xdf7210, 0x364d9d]
+
+/** Transfer once on each surface. Moving debris can still bounce after leaving a trace. */
+function transfer(p: Particle, marks: Mark[], head?: PressHead, y = 0) {
+  const id = p.owner.definition.id
+  let color = p.color.getHex()
+  let kind: Mark['kind']
+  let size = p.size
+  if (p.kind === 'juice') kind = 'juice'
+  else if (id === 'ice') {
+    kind = 'water'
+    color = 0x769dab
+  } else if (id === 'crayons') kind = 'wax'
+  else if (p.kind === 'spark') {
+    kind = 'graphite'
+    color = 0x292931
+    size *= 0.22
+  } else if (id === 'dolls') {
+    kind = 'paint'
+  } else {
+    if (head || p.fine || p.kind === 'splinter') return
+    kind = 'fragment'
+  }
+  const { x, z } = p.position
+  if (kind === 'paint') {
+    // Replace instead of mutating a dab shared with an undo snapshot.
+    for (let i = marks.length - 1; i >= 0; i--) {
+      const other = marks[i]
+      if (other.kind !== 'paint' || other.head !== head || other.color === color) continue
+      if (Math.hypot(other.x - x, other.z - z, other.y - y) > size + other.size) continue
+      color = new Color(color).lerp(new Color(other.color), 0.5).getHex()
+      marks[i] = { ...other, color }
+      break
+    }
+  }
+  const turn = Math.atan2(-p.velocity.z, p.velocity.x)
+  marks.push({ kind, head, x, y, z, turn, size, color })
+  if (marks.length > markLimit) marks.shift()
+}
+
 export class FractureParticles {
+  private residue?: Residue
   readonly particles: Particle[] = []
   /** Share of the loose debris to show. Juice is always complete, because its stains stay with the scene. */
   density = 1
@@ -123,8 +169,13 @@ export class FractureParticles {
   private readonly yolks = new WeakSet<WorkpieceInstance>()
   private readonly cracked = new WeakMap<WorkpieceInstance, number>()
 
-  advance(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, dt: number, residue: Residue) {
+  advance(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, dt: number, residue: Residue, head: PressHead = 'flat') {
     const particles = this.particles
+    if (residue !== this.residue) {
+      particles.length = 0
+      this.residue = residue
+    }
+    const gap = plateY - plateHalfHeight
     let alive = 0
     for (const p of particles) {
       p.age += dt
@@ -139,9 +190,8 @@ export class FractureParticles {
         continue
       }
       particles[alive++] = p
-      if (p.landedAt !== undefined) {
-        if (p.kind === 'yolk' && p.owner.yolk && p.position.y === 0) {
-          const gap = plateY - plateHalfHeight
+      if (p.landedAt !== undefined && (p.kind === 'juice' || p.kind === 'yolk')) {
+        if (p.kind === 'yolk' && p.owner.yolk && p.position.y === 0 && head === 'flat') {
           p.owner.yolk.flattening = Math.max(p.owner.yolk.flattening, 1 - Math.max(0, gap) / (p.size * 0.87))
         }
         continue
@@ -153,8 +203,13 @@ export class FractureParticles {
       const pos = p.position.addScaledVector(p.velocity, dt)
       const onBed = Math.abs(pos.x) < plateHalfWidth && Math.abs(pos.z) < plateHalfDepth && previousY >= 0
       const floor = onBed ? 0 : floorY
-      if (onBed && pos.y > plateY - plateHalfHeight) {
-        pos.y = plateY - plateHalfHeight
+      const rise = onBed ? headRise[head](pos.x, pos.z) : Infinity
+      if (pos.y > gap + rise && (head === 'flat' || rise <= pressHeads[head].length)) {
+        pos.y = gap + rise
+        if (!dust && p.kind !== 'yolk' && !p.transferred) {
+          transfer(p, residue.marks, head, rise)
+          p.transferred = true
+        }
         p.velocity.y = -Math.abs(p.velocity.y) * 0.32
       }
       if (pos.y < floor) {
@@ -167,6 +222,10 @@ export class FractureParticles {
           if (p.kind === 'yolk') p.owner.yolk = { x: pos.x, y: pos.y, z: pos.z, flattening: 0 }
           continue
         }
+        if (onBed && !dust && p.landedAt === undefined) {
+          transfer(p, residue.marks)
+          p.landedAt = p.age
+        }
         p.velocity.y = Math.abs(p.velocity.y) * 0.32
         p.velocity.multiplyScalar(0.75)
       }
@@ -178,7 +237,7 @@ export class FractureParticles {
       const current = piece.fragments
       if (piece.definition.id === 'egg' && current && !this.yolks.has(piece)) {
         this.yolks.add(piece)
-        particles.push(yolk(piece, current))
+        if (piece.yolk || !piece.restoredFragments) particles.push(yolk(piece, current))
       }
       const palette = sprays[piece.definition.id]
       if (!current) this.crackDust(piece, palette?.find(({ kind }) => kind === 'dust'))
@@ -230,10 +289,11 @@ export class FractureParticles {
           let relativeSize = site ? 0.78 : 1
           if (fine) relativeSize = 0.28
           else if (dust && site) relativeSize = firstBreak ? 0.74 : 0.42
+          const pigment = piece.definition.id === 'dolls' && spray.kind === 'splinter' ? enamel[i % enamel.length] : spray.color
           particles.push({
             owner: piece, kind: spray.kind, age: 0, fine,
             position: site?.position ?? new Vector3().copy(body.translation()), velocity,
-            color: (geometry.crayon ? new Color().fromArray(waxColors[geometry.crayon.stick]) : new Color(spray.color)).multiplyScalar(between(0.7, 1.35)),
+            color: (geometry.crayon ? new Color().fromArray(waxColors[geometry.crayon.stick]) : new Color(pigment)).multiplyScalar(between(0.7, 1.35)),
             lifetime: between(range.lifetime[0], range.lifetime[1]) * (fine ? 0.62 : 1),
             size: size * scale * relativeSize,
             spin: between(-18, 18) * (fine ? 1.65 : 1),
@@ -356,15 +416,19 @@ class DustFilm {
   private source?: Residue['dust']
   private painted = 0
 
-  constructor() {
+  constructor(sweep: BroomSweep) {
     this.texture.colorSpace = SRGBColorSpace
     this.texture.minFilter = this.texture.magFilter = LinearFilter
     this.mesh.material.onBeforeCompile = shader => {
-      shader.fragmentShader = surfaceNoise + shader.fragmentShader.replace('#include <map_fragment>', `
+      shader.uniforms.sweepEdge = sweep.edge
+      shader.uniforms.sweepDirection = { value: sweep.direction }
+      shader.fragmentShader = 'uniform float sweepEdge; uniform vec2 sweepDirection;\n' + surfaceNoise + shader.fragmentShader.replace('#include <map_fragment>', `
         #include <map_fragment>
         // Clumps down to single grains of a millimetre. Each layer is turned, so no grid shows,
         // and fades out before its grains get smaller than a pixel.
         vec2 at = vMapUv * ${DustFilm.width};
+        float along = dot((vMapUv - 0.5) * vec2(1.0, -1.0) * ${DustFilm.width}, sweepDirection);
+        diffuseColor.a *= smoothstep(sweepEdge - 0.09, sweepEdge + 0.09, along);
         float pixel = max(length(dFdx(at)), length(dFdy(at)));
         float clumps = 0.0;
         for (float size = 0.014; size > 0.0008; size *= 0.55) {
@@ -462,7 +526,8 @@ export class ParticleDisplay {
   private readonly target = new Vector3()
   private readonly tint = new Color()
   private readonly dust = dustBatch()
-  private readonly film = new DustFilm()
+  readonly sweep = new BroomSweep()
+  private readonly film = new DustFilm(this.sweep)
   private readonly chips = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
   private readonly glass = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.12, metalness: 0.45 }), capacity)
   private readonly juice = new InstancedMesh(new SphereGeometry(1, 32, 8), new MeshStandardMaterial({
@@ -477,8 +542,15 @@ export class ParticleDisplay {
   private readonly sparks = new InstancedMesh(new TetrahedronGeometry(1), new MeshBasicMaterial({
     blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
   }), capacity)
+  private readonly smears = new InstancedMesh(new SphereGeometry(1, 16, 6), new MeshStandardMaterial({
+    roughness: 0.54,
+  }), markLimit)
+  private readonly wet = new InstancedMesh(new SphereGeometry(1, 24, 8), new MeshStandardMaterial({
+    roughness: 0.1, transparent: true, opacity: 0.58, depthWrite: false,
+  }), markLimit)
+  private readonly embedded = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.53 }), markLimit)
   private readonly whites = albumen()
-  private readonly batches = { white: this.whites, yolk: this.yolks, juice: this.juice, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks }
+  private readonly batches = { white: this.whites, yolk: this.yolks, juice: this.juice, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks, smear: this.smears, wet: this.wet, embedded: this.embedded }
 
   constructor() {
     for (const mesh of Object.values(this.batches)) {
@@ -487,10 +559,12 @@ export class ParticleDisplay {
       mesh.visible = false
       this.group.add(mesh)
     }
-    for (const mesh of [this.whites, this.yolks]) mesh.material.onBeforeCompile = cutAtBedEdge
-    this.juice.material.onBeforeCompile = juiceSpill
-    this.juice.receiveShadow = true
-    this.group.add(this.film.mesh)
+    for (const mesh of [this.whites, this.yolks, this.embedded]) mesh.material.onBeforeCompile = cutAtBedEdge
+    for (const mesh of [this.juice, this.wet, this.smears]) {
+      mesh.material.onBeforeCompile = juiceSpill
+      mesh.receiveShadow = true
+    }
+    this.group.add(this.film.mesh, this.sweep.group)
   }
 
   set density(share: number) { this.simulation.density = share }
@@ -500,9 +574,9 @@ export class ParticleDisplay {
     for (const mesh of Object.values(this.batches)) mesh.setColorAt(0, new Color())
   }
 
-  update(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, camera: Camera, dt: number, residue: Residue) {
-    const active = this.simulation.advance(pieces, plateY, dt, residue)
-    this.film.update(residue.dust)
+  update(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, camera: Camera, dt: number, residue: Residue, head: PressHead = 'flat') {
+    const active = this.simulation.advance(pieces, plateY, dt, residue, head)
+    if (!this.sweep.group.visible) this.film.update(residue.dust)
     for (const mesh of Object.values(this.batches)) mesh.count = 0
     const object = this.transform
     for (const p of this.simulation.particles) {
@@ -551,6 +625,30 @@ export class ParticleDisplay {
       mesh.setMatrixAt(i, object.matrix)
       mesh.setColorAt(i, p.color)
     }
+    for (const mark of residue.marks) {
+      if (mark.head && mark.head !== head) continue
+      const { kind, turn, size } = mark
+      const wet = kind === 'water' || kind === 'juice' || kind === 'paint'
+      const mesh = kind === 'fragment' ? this.embedded : wet ? this.wet : this.smears
+      object.position.copy(mark)
+      object.rotation.set(0, turn, 0)
+      if (mark.head) {
+        object.position.y += plateY - plateHalfHeight
+        // Lay the smear along the inclined face of a blade or cone.
+        if (head === 'point' || head === 'wedge') {
+          const slope = pressHeads[head].length / pressHeads[head].footprint[0]
+          const yaw = head === 'point' ? Math.atan2(-mark.z, mark.x) : mark.x < 0 ? Math.PI : 0
+          object.rotation.set(0, yaw, Math.atan(slope))
+        }
+        object.scale.set(1.7, 0.45, 0.85)
+      } else if (kind === 'fragment') object.scale.set(0.9, 0.38, 0.6)
+      else if (wet) object.scale.set(2.2, 0.13, 1.45)
+      else object.scale.set(3.2, 0.12, kind === 'wax' ? 0.58 : 0.32)
+      object.scale.multiplyScalar(size)
+      object.updateMatrix()
+      mesh.setMatrixAt(mesh.count, object.matrix)
+      mesh.setColorAt(mesh.count++, this.tint.set(mark.color))
+    }
     for (const stain of residue.juice.slice(-stainLimit)) {
       const i = this.juice.count++
       object.position.copy(stain)
@@ -576,6 +674,10 @@ export class ParticleDisplay {
     this.transform.scale.set(spread, size * 0.17, spread * (0.73 + 0.14 * Math.sin(turn)))
   }
 
+  clean(scene: Residue, camera: Camera, dust: Residue['dust']) {
+    this.sweep.start(scene, camera, dust, [this.whites, this.yolks, this.juice, this.smears, this.wet, this.embedded])
+  }
+
   /** Copies of the spilled eggs and juice, for the vacuum to take and dispose of. */
   spills() {
     const group = new Group()
@@ -591,6 +693,7 @@ export class ParticleDisplay {
   }
 
   dispose() {
+    this.sweep.dispose()
     this.film.dispose()
     for (const mesh of Object.values(this.batches)) {
       mesh.dispose()

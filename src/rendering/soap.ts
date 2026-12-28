@@ -2,7 +2,7 @@ import { Quaternion, Vector4, type BufferGeometry, type MeshStandardMaterial } f
 import shape from '../assets/models/soap.json'
 import { soapMarks, type Dent } from '../objects/soap'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { headBorder as border, pressHeads, type PressHead } from '../simulation/pressHeads'
+import { headBorder as border, headRise as rise, pressHeads, type PressHead } from '../simulation/pressHeads'
 import { applyMasonry } from './masonryFinish'
 import { lip, raised, toolFrame, toolSkin } from './soapPiece'
 import { surfaceNoise } from './surfaceNoise'
@@ -137,14 +137,6 @@ export function applySoap(material: MeshStandardMaterial, scale: number, broken:
     shader.vertexShader = 'attribute float flattened;\nvarying float vFlattened;\n'
       + shader.vertexShader.replace('vMasonry = ', 'vFlattened = flattened;\nvMasonry = ')
   }
-}
-
-/** How far a head's surface rises above its tip, off to the side, at its real size. */
-const rise: Record<PressHead, (x: number, z: number) => number> = {
-  flat: () => 0,
-  point: (x, z) => Math.hypot(x, z) * point.length / point.radius,
-  wedge: (x, z) => Math.abs(z) >= wedge.halfLength ? Infinity : Math.abs(x) * wedge.length / wedge.halfWidth,
-  cylinder: (x, z) => Math.hypot(x, z) >= cylinder.radius ? Infinity : 0,
 }
 
 /** Moves a vertex beside an upright wall onto its rim or its foot, which the even mesh would leave jagged. */

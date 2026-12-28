@@ -105,9 +105,12 @@ export async function warmUp(
   // The press joins the scene as soon as it has loaded, well before the scene itself is compiled below.
   await loadPress().catch(() => undefined)
   if (cancelled()) return
+  const broom = particles.sweep.prepare().catch(() => undefined)
   const tools = new Group().add(...toolStandIns())
   particles.prepareWarmup()
   await compile(tools)
+  await broom
+  if (cancelled()) return
   await compile(particles.group)
 
   const casters = new Group().add(...shadowStandIns())

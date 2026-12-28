@@ -39,3 +39,12 @@ export const pressHeadIds = Object.keys(pressHeads) as PressHead[]
 export const headBorder = 0.01
 /** How much of the wedge's edge is straight, between its rounded ends. */
 export const wedgeEdge = 2 * (pressHeads.wedge.halfLength - headBorder)
+
+const { wedge, point, cylinder } = pressHeads
+/** How far a head's surface rises above its tip, off to the side, at its real size. */
+export const headRise: Record<PressHead, (x: number, z: number) => number> = {
+  flat: () => 0,
+  point: (x, z) => Math.hypot(x, z) * point.length / point.radius,
+  wedge: (x, z) => Math.abs(z) >= wedge.halfLength ? Infinity : Math.abs(x) * wedge.length / wedge.halfWidth,
+  cylinder: (x, z) => Math.hypot(x, z) >= cylinder.radius ? Infinity : 0,
+}

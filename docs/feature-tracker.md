@@ -8,7 +8,7 @@ Move features from **Idea** to **In progress**, **Tested** and **Shipped**.
 | --- | --- | --- |
 | [Replay timeline and cinematic camera](../README.md#replay) | Shipped | Scrub through the last crush, step frame by frame and jump to first contact or fracture. Offer automatic slow motion just before a break, a camera that follows a fragment and an option to hide the controls. |
 | New press attachments | Idea | Try a perforated plate for extruding clay, a grid cutter for slicing soft objects and a spike array for multiple punctures. Other candidates include a rounded dome, a gear stamp, opposing wedges and a rotating head for twisting objects under load. |
-| Persistent mess | Idea | Extend juice and dust residue with wax and graphite streaks, wet patches, mixed paint and embedded fragments. Let material stick to the press head. Add a cleanup action that leaves the objects in place. |
+| [Persistent mess](../README.md#persistent-mess) | Tested | Extend juice and dust residue with wax and graphite streaks, wet patches, mixed paint and embedded fragments. Let material stick to the press head. Add a cleanup action that leaves the objects in place. |
 | Scene presets | Idea | Load ready-to-press setups such as a bottle pyramid, a rainbow clay sandwich or an egg inside a protective structure. For now, share links should recreate only the starting setup and exclude the recorded crush. |
 
 ## Objects

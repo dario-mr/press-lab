@@ -33,11 +33,12 @@ type Props = {
   simulation?: PressSimulation
   readings?: ReturnType<PressSimulation['snapshot']>
   history: (direction: 'undo' | 'redo') => void
+  clean: () => void
   clearScene: () => void
   loaded: () => void
 }
 
-export function SceneControls({ simulation, readings, history, loaded, clearScene }: Props) {
+export function SceneControls({ simulation, readings, history, loaded, clean, clearScene }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [names, setNames] = useState<string[]>([])
   const [name, setName] = useState('')
@@ -128,6 +129,12 @@ export function SceneControls({ simulation, readings, history, loaded, clearScen
       <button disabled={!enabled || !readings.canRedo} title={blocked ?? (readings?.canRedo ? 'Redo (Ctrl/Cmd+Shift+Z)' : 'No edits to redo')} aria-label="Redo"
         onClick={() => history('redo')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m5-6H9a6 6 0 0 0-6 6v2" /></svg>
+      </button>
+      <button type="button" aria-label="Clean residue" title={blocked ?? 'Clean the bench and press heads, keeping all objects'}
+        disabled={!enabled || !readings.soiled} onClick={clean}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M21 3 13 11M10 12l2-2 3 3-2 2M10 12c-2 2-4 3-8 3 3 4 7 6 12 6l-1-6zM9 17l-2 2m4-1-1 2M3 6h5M5.5 3.5v5" />
+        </svg>
       </button>
       <button type="button" aria-label="Clear scene" title={readings?.replaying ? 'Stop replay first' : 'Remove all objects and reset the press'}
         disabled={!readings || readings.replaying || (!readings.workpieceCount && !readings.soiled && !readings.placing && readings.atTop)} onClick={clearScene}>

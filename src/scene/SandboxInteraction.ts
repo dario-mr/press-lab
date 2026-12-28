@@ -152,6 +152,17 @@ export class SandboxInteraction {
     this.moveCamera(center.clone().add(offset), center)
   }
 
+  clean() {
+    const { simulation, particles } = this
+    const before = simulation.residue
+    simulation.clean()
+    if (before === simulation.residue) return
+    const animate = !reducedMotion()
+    if (animate) particles.clean(simulation.residue, this.camera, before.dust)
+    soundEngine.broom(animate ? particles.sweep.direction : undefined)
+    this.refresh()
+  }
+
   clearScene() {
     this.cancel()
     this.select()

@@ -166,7 +166,8 @@ export default function App() {
     }}>
       <header className="intro">
         <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
-        <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded} clearScene={clearScene} />
+        <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded}
+          clean={() => interaction.current?.clean()} clearScene={clearScene} />
         <ShortcutGuide dialog={shortcuts} />
         <Settings quality={quality} setQuality={level => {
           setQuality(level)

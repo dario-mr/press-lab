@@ -47,8 +47,8 @@ describe('sounds', () => {
     const kinds = Object.keys({
       coin: 0, place: 0, scatter: 0, impact: 0, crack: 0, fracture: 0, buckle: 0, squish: 0, spring: 0, swallow: 0,
     } satisfies Record<SoundEvent['kind'], 0>) as SoundEvent['kind'][]
-    // SoundEngine plays these two itself.
-    const played = new Set(['motor-loop', 'vacuum'])
+    // SoundEngine plays these directly.
+    const played = new Set(['motor-loop', 'vacuum', 'broom'])
     for (const kind of kinds) for (const material of Object.keys(workpieceDefinitions) as WorkpieceId[]) {
       for (const fragment of [false, true]) for (const intensity of [0.1, 0.5, 1]) {
         for (const { group } of shotsFor({ kind, material, fragment, intensity })) played.add(group)
