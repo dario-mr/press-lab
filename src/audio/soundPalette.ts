@@ -22,6 +22,9 @@ export function shotsFor(event: Heard): Shot[] {
   return shots
 }
 
+/** Things made of thin glass, whose shards tinkle and crunch. */
+const bottles: readonly WorkpieceId[] = ['glass', 'bulb', 'lavalamp']
+
 function surfaceShots(event: Heard): Shot[] {
   switch (event.kind) {
     case 'coin': return [{ group: 'coin-ring', gain: 0.84, rate: [0.87, 1.12], cooldown: 0.065 }]
@@ -39,7 +42,7 @@ function surfaceShots(event: Heard): Shot[] {
         if (event.intensity < 0.22) return []
         return [{ group: 'ice-clink', gain: 0.29, rate: [0.79, 0.98], cooldown: 0.18 }]
       }
-      if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
+      if (bottles.includes(event.material) && event.fragment) {
         if (event.intensity < 0.16) return []
         return [{ group: 'glass-chip', gain: 0.34, rate: [0.92, 1.12], cooldown: 0.12 }]
       }
@@ -95,8 +98,8 @@ function surfaceShots(event: Heard): Shot[] {
         ? [{ group: 'brick-crumble', gain: 0.32, rate: [0.7, 0.86], lowpass: 2300, duration: 0.3, cooldown: 0.16 }]
         : [{ group: 'egg-crack', gain: 0.3, rate: [0.68, 0.76], duration: 0.12 }]
       if (event.material === 'egg') return [{ group: 'egg-crack', gain: 0.3, duration: 0.09 }]
-      if ((event.material === 'glass' || event.material === 'bulb') && !event.fragment) return []
-      if ((event.material === 'glass' || event.material === 'bulb') && event.fragment) {
+      if (bottles.includes(event.material) && !event.fragment) return []
+      if (bottles.includes(event.material) && event.fragment) {
         return [{ group: 'glass-crunch', gain: 0.84, rate: [0.88, 1.04], cooldown: 0.16 }]
       }
       if (['melon', 'apple'].includes(event.material)) return [{ group: 'melon-pulp', gain: 0.54, rate: [0.74, 0.94], cooldown: 0.14 }]
@@ -139,6 +142,10 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'vacuum-pop', gain: 0.72, rate: [1.22, 1.3], duration: 0.15 },
         { group: 'glass-shatter', gain: 0.68, rate: [1.29, 1.37], delay: 0.016 },
       ]
+      if (event.material === 'lavalamp') return [
+        { group: 'glass-shatter', gain: 0.84, rate: [1.02, 1.12] },
+        { group: 'splash', gain: 0.8, rate: [0.94, 1.06], delay: 0.05 },
+      ]
       if (event.material === 'mug') return [{ group: 'ceramic-smash', gain: 0.93, rate: [0.89, 0.95] }]
       // The case tears, then its keys scatter.
       if (event.material === 'laptop') return [
@@ -171,11 +178,14 @@ function surfaceShots(event: Heard): Shot[] {
       if (event.material === 'bulb') return [{ group: 'can-crush', gain: 0.58, rate: [1.15, 1.24], duration: 0.25 }]
       if (event.material === 'laptop') return [{ group: 'can-crush', gain: 0.53, rate: [0.75, 0.85], duration: 0.18 }]
       if (event.material === 'toycar') return [{ group: 'car-fold', gain: 0.62, rate: [1.1, 1.25] }]
+      // Thin spun metal, first the lid or the base and then the other.
+      if (event.material === 'lavalamp') return [{ group: 'can-crush', gain: 0.78, rate: [0.82, 0.98] }]
       if (event.material === 'carton') return [{ group: 'bottle-crunch', gain: 0.42, rate: [0.55, 0.75] }]
       return event.material === 'can'
       ? [{ group: 'can-crush', gain: 0.9, rate: [0.85, 1.1] }]
       : [{ group: 'bottle-crunch', gain: 0.51, rate: [0.94, 1.18] }]
     case 'squish':
+      if (event.material === 'lavalamp') return [{ group: 'melon-pulp', gain: 0.3, rate: [0.8, 0.98], lowpass: 2200, cooldown: 0.12 }]
       if (event.material === 'clay') return [{ group: 'melon-pulp', gain: 0.68, rate: [0.72, 0.84], lowpass: 1700 }]
       if (event.material === 'shiba') return [{ group: 'rubber-squeak', gain: 0.38, rate: [1.08, 1.32] }]
       return [{ group: 'rubber-squeak', gain: 0.45, rate: [0.9, 1.2] }]
@@ -214,6 +224,7 @@ const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
   bulb: { group: 'glass-chip', gain: 0.22, rate: [1.1, 1.3], delay: 0.1 },
   laptop: { group: 'glass-chip', gain: 0.2, rate: [0.9, 1.05], delay: 0.16 },
   toycar: { group: 'glass-chip', gain: 0.24, rate: [1, 1.2], delay: 0.14 },
+  lavalamp: { group: 'glass-chip', gain: 0.26, rate: [1, 1.2], delay: 0.16 },
   tile: { group: 'stone-hit', gain: 0.24, rate: [1.9, 2.2], delay: 0.15 },
   mug: { group: 'stone-hit', gain: 0.22, rate: [1.8, 2.1], delay: 0.15 },
   concrete: { group: 'concrete-knock', gain: 0.32, rate: [0.9, 1.1], delay: 0.18 },
@@ -238,6 +249,7 @@ const impactShots: Record<WorkpieceId, Shot> = {
   egg: { group: 'wood-knock', gain: 0.2, rate: [1.74, 1.9], lowpass: 1760, cooldown: 0.18 },
   apple: { group: 'melon-drop', gain: 0.48, rate: [1.2, 1.4] },
   bulb: { group: 'glass-set', gain: 0.38, rate: [1.38, 1.49], cooldown: 0.18 },
+  lavalamp: { group: 'glass-set', gain: 0.66, rate: [0.84, 0.92], lowpass: 4200, cooldown: 0.16 },
   mug: { group: 'glass-set', gain: 0.63, rate: [0.76, 0.84], lowpass: 3400, cooldown: 0.16 },
   concrete: { group: 'concrete-knock', gain: 0.95, rate: [0.82, 1.12], cooldown: 0.045 },
   laptop: { group: 'stone-hit', gain: 0.5, rate: [1.25, 1.4] },

@@ -75,7 +75,8 @@ function copyPieces(source: Object3D, group: Group, resources: { dispose(): void
       if (!(child instanceof BatchedMesh)) {
         const copy = new Mesh(child.geometry, child.material)
         child.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
-        whole.push(copy)
+        if (child.userData.loose) shards.set(child.uuid, [copy])
+        else whole.push(copy)
         return
       }
       for (let id = 0; id < child.instanceCount; id++) {

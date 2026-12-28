@@ -57,11 +57,17 @@ export class ReplayController {
     this.recording = { scene, start, inputs: [], duration: 0 }
   }
 
-  input(apply: () => void) {
+  /** Record an input already reflected in the live scene, such as drift between strokes. */
+  recordInput(apply: () => void) {
     if (this.playback) return
     const r = this.recording
     this.capturing = Boolean(r)
     r?.inputs.push({ step: r.duration, apply })
+  }
+
+  input(apply: () => void) {
+    if (this.playback) return
+    this.recordInput(apply)
     apply()
   }
 

@@ -7,6 +7,7 @@ import { CollisionHull } from './CollisionHull'
 import { discoShellCollider } from './discoBall'
 import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
 import { hingeLid, laptopBurst } from './laptop'
+import type { Squash } from './lavaLamp'
 import type { RigidMaterial } from './materials'
 import type { Crush } from './toyCar'
 
@@ -15,9 +16,20 @@ export interface RigidFragment {
   readonly body: RigidBody
   readonly collider: Collider
   compression?: Matrix4
-  /** How a casting of the toy car is dented, and the corners of its collider since then. */
+  /** How a casting of the toy car is dented. */
   crush?: Crush
+  /** How a piece of the lava lamp was pressed flat. */
+  squash?: readonly Squash[]
+  /** The corners of the collider, once the piece has bent. */
   points?: Float32Array
+}
+
+/** Placement and physics must leave the same clearance around each unbent piece. */
+export function fragmentClearance(geometry: FragmentGeometry, material: RigidMaterial, pattern?: readonly FragmentGeometry[]) {
+  const hinged = pattern?.[0]?.laptop === 'deck' && pattern.includes(geometry)
+  if (hinged || geometry.dollScale !== undefined || geometry.lamp) return 1
+  if ((geometry.keyboard || geometry.toyCar) && geometry.parts) return 1
+  return material.fracture?.pieceScale ?? fragmentHullScale
 }
 
 // Rapier holds a resting face at five points. Corners almost on top of each other can take up most of
@@ -39,7 +51,7 @@ function weld(vertices: Float32Array, share = 0) {
 /** Keep a flowing piece in the original body frame so its children inherit the same origin. */
 export function compressFragment(shard: RigidFragment, matrix: Matrix4, material: RigidMaterial) {
   const { geometry, body, collider } = shard
-  const clearance = material.fracture?.pieceScale ?? fragmentHullScale
+  const clearance = fragmentClearance(geometry, material)
   const vertices = Float32Array.from(geometry.vertices, v => v * clearance)
   const point = new Vector3()
   const offset = new Vector3().setFromMatrixPosition(matrix)
@@ -93,6 +105,9 @@ export function createFragments(
           velocity.add(pop.speed.clone().applyQuaternion(rotation))
           spin.add(geometry.toyCar ? pop.spin.clone().applyQuaternion(rotation) : pop.spin)
         }
+      } else if (geometry.lamp) {
+        // The metal stays where it was, and the wax only drifts apart.
+        if (geometry.lamp.kind === 'wax') velocity.addScaledVector(offset.setY(0), 0.9)
       } else if (geometry.laptop) {
         // The cracked display stays on its hinge.
         if (!hinged && !(geometry.laptop === 'screen' && geometry.children)) {
@@ -127,12 +142,13 @@ export function createFragments(
       }
       // The plate squeezes the case into the bed, which would throw it back up as the plate lifts.
       if (geometry.keyboard?.springs !== undefined) body.setLinearDamping(60)
+      if (geometry.lamp) body.setAngularDamping(geometry.lamp.kind === 'wax' ? 9 : 1.5)
       if (geometry.magnet) {
         body.setLinearDamping(2.2)
         body.setAngularDamping(18)
       }
       created.push(body)
-      const clearance = hinged || intactDoll || ((geometry.keyboard || geometry.toyCar) && geometry.parts) ? 1 : material.fracture?.pieceScale ?? fragmentHullScale
+      const clearance = fragmentClearance(geometry, material, pattern)
       const hull = (part: FragmentGeometry) => new CollisionHull(
         weld(Float32Array.from(part.vertices, coordinate => coordinate * clearance), material.fracture?.weldShare))
       const shape = geometry.disco === 'shell' ? discoShellCollider(geometry)

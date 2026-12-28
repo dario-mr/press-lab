@@ -7,11 +7,14 @@ import { contactFracture, type ToolContact } from './contactFracture'
 import { breakCrayon, crayonCell, waxFlow, waxFlowSeconds } from './crayons'
 import { flatten } from './cuboidFracture'
 import { compressFragment, createFragments, type RigidFragment } from './fracturePhysics'
+import { cupLevel, squashLamp } from './lavaLamp'
+import { LavaWax, looseWax, type WaxState } from './lavaWax'
 import { crushToyCar } from './toyCar'
 import { Soap, soapCollider, soapFlow, soapFlowSeconds, strays } from './soap'
 import { compactShell, meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, rigidCollider, type WorkpiecePhysics } from './workpiecePhysics'
 import { pressHeads, type PressHead } from '../simulation/pressHeads'
+import { fixedStep } from '../simulation/rig.mjs'
 
 export interface DeformableSurface {
   readonly id: number
@@ -110,6 +113,7 @@ export class WorkpieceInstance {
   ) {
     if (currentDefinition.id === 'apple') this.apple = new Apple()
     if (currentDefinition.id === 'soap') this.soap = new Soap()
+    if (binding && currentDefinition.id === 'lavalamp') this.wax = LavaWax.warm(spawnPose.position)
   }
 
   static spawn(world: World, definition: WorkpieceDefinition, pose = definition.defaultPose) {
@@ -147,10 +151,12 @@ export class WorkpieceInstance {
       impact: this.impact, buckled: this.shellBuckled, cracking: this.crackExtent, loadedFor: this.secondsAboveThreshold,
       yolk: this.yolk && { ...this.yolk }, stalk: this.apple?.stalk, brokenFor: this.apple?.brokenFor ?? 0,
       dents: this.soap?.dents,
+      wax: this.wax?.save(),
       fragments: this.rigidFragments?.map(shard => ({
         body: shard.body.handle, collider: shard.collider.handle, index: cells!.indexOf(shard.geometry),
         crayon: shard.geometry.crayon,
         crush: shard.crush,
+        squash: shard.squash,
         loadedFor: this.shardSeconds.get(shard) || undefined,
       })),
     }
@@ -175,17 +181,19 @@ export class WorkpieceInstance {
       instance.apple.brokenFor = state.brokenFor
     }
     if (instance.soap && state.dents) instance.soap.dents = state.dents
+    if (state.wax) instance.wax = new LavaWax(state.wax)
     instance.impact = state.impact
     if (state.fragments) {
       if (!state.impact) throw new Error('Missing fracture contact')
       const cut = contactFracture(definition, state.impact)
       instance.cutDefinition = cut
       const cells = cut.representation === 'rigid' && cut.fracturePattern?.flatMap(flatten)
-      instance.rigidFragments = state.fragments.map(({ body, collider, index, crayon, crush, loadedFor }) => {
+      instance.rigidFragments = state.fragments.map(({ body, collider, index, crayon, crush, squash, loadedFor }) => {
         const geometry = crayon ? crayonCell(crayon, state.scale) : cells && cells[index]
         if (!geometry) throw new Error('Unknown fragment in scene')
         const shard: RigidFragment = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry }
         if (crush) crushToyCar(shard, crush, state.scale, true)
+        if (squash) squashLamp(shard, squash, state.scale, true)
         if (loadedFor) {
           instance.shardSeconds.set(shard, loadedFor)
           if (crayon?.pressed) shard.compression = waxFlow(crayon, loadedFor)
@@ -215,6 +223,8 @@ export class WorkpieceInstance {
   /** The stalk and the squeezed flesh of an apple. */
   readonly apple?: Apple
   private readonly soap?: Soap
+  /** The wax that drifts in a lava lamp while its bottle is whole. */
+  wax?: LavaWax
 
   /** How hard it was squeezed in the last tick, all its pieces together. In newtons. */
   load = 0
@@ -435,9 +445,9 @@ export class WorkpieceInstance {
   }
 
   canLoadShard(shard: RigidFragment) {
-    const { children, crayon, toyCar } = shard.geometry
+    const { children, crayon, toyCar, lamp } = shard.geometry
     if (crayon?.pressed) return (this.shardSeconds.get(shard) ?? 0) < waxFlowSeconds
-    return !!(children || crayon || toyCar?.hulls)
+    return !!(children || crayon || toyCar?.hulls || lamp)
   }
 
   /** Load a loose piece, under this head if one touches it. It splits once it has carried enough for long enough. */
@@ -525,6 +535,7 @@ export class WorkpieceInstance {
   private shatter(impact: ToolContact) {
     const { binding: physics, definition } = this
     if (physics?.kind !== 'rigid' || definition.representation !== 'rigid') return
+    if (this.wax) impact = { ...impact, wax: looseWax(this.wax.particles, cupLevel) }
     const cut = this.cutDefinition ?? contactFracture(definition, impact)
     if (cut.representation !== 'rigid' || !cut.fracturePattern) throw new Error('Missing fracture geometry')
     const fragments = createFragments(this.world, physics.body, cut.fracturePattern, definition.material)
@@ -533,6 +544,7 @@ export class WorkpieceInstance {
     this.world.removeRigidBody(physics.body)
     this.binding = undefined
     this.rigidFragments = fragments
+    this.wax = undefined
     this.state = 'fractured'
   }
 
@@ -573,8 +585,31 @@ export class WorkpieceInstance {
       const points = this.binding.body.meshVertices(this.binding.mesh)
       this.renderSurface.paste = Math.max(this.renderSurface.paste ?? 0, expelledPaste(points, this.definition.size?.factor ?? 1))
     }
+    this.flow(fixedStep)
     if (!this.apple || this.state === 'spawned' || !pressing && !this.awake) return
     this.apple.update(this.world, this.definition.dimensions, this.binding?.kind === 'rigid' ? this.binding.body : undefined, this.rigidFragments)
+  }
+
+  /** Reuse the checkpoint's particle arrays. Rapier handles survive restore even when workpiece ids change. */
+  static captureIdle(pieces: readonly ReturnType<WorkpieceInstance['saveState']>[]) {
+    const states = new Map<number, WaxState>()
+    for (const { wax, handles } of pieces) {
+      if (wax && handles) states.set(handles.body, wax)
+    }
+    if (!states.size) return
+    return (restored: Iterable<WorkpieceInstance>) => {
+      for (const piece of restored) {
+        const state = piece.binding?.kind === 'rigid' && states.get(piece.binding.body.handle)
+        if (state) piece.wax = new LavaWax(state)
+      }
+    }
+  }
+
+  /** Lets the wax of a lava lamp drift. It does so even while everything else rests. */
+  flow(seconds: number) {
+    if (!this.wax || this.binding?.kind !== 'rigid') return false
+    this.wax.flow(seconds, new Vector3(0, 1, 0).applyQuaternion(new Quaternion().copy(this.binding.body.rotation()).invert()))
+    return true
   }
 
   activate() {

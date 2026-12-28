@@ -367,6 +367,27 @@
     "rising wedge": {"height":0.425,"sink":0,"contact":0.429,"damage":0.424,"fracture":0.424,"load":100,"peak":100,"work":0.5,"lowest":0.424,"pieces":1,"ejected":0.2,"spread":0.001,"settle":1.6},
     "rising wedge on the rim": {"height":0.425,"sink":0,"contact":0.429,"damage":0.424,"fracture":0.424,"load":100,"peak":100,"work":0.5,"lowest":0.424,"pieces":1,"ejected":0.2,"spread":0.001,"settle":1.6}
   },
+  "lavalamp": {
+    "standard": {"height":1.013,"sink":0,"contact":1.015,"damage":1.003,"fracture":1.007,"load":2500,"peak":2500,"work":570.7,"lowest":0.06,"pieces":33,"ejected":3.6,"spread":0.723,"settle":1.6},
+    "size 0.5": {"height":0.675,"sink":0,"contact":0.67,"damage":0.665,"fracture":0.652,"load":2500,"peak":2500,"work":223.2,"lowest":0.04,"pieces":33,"ejected":2.9,"spread":0.359,"settle":1.7},
+    "size 0.75": {"height":1.013,"sink":0,"contact":1.015,"damage":1.003,"fracture":1.007,"load":2500,"peak":2500,"work":570.7,"lowest":0.06,"pieces":33,"ejected":3.6,"spread":0.723,"settle":1.6},
+    "size 1": {"height":1.35,"sink":0,"contact":1.355,"damage":1.348,"fracture":1.348,"load":2500,"peak":2500,"work":1022,"lowest":0.08,"pieces":35,"ejected":4.4,"spread":1.16,"settle":1.6},
+    "slow": {"height":1.013,"sink":0,"contact":1.01,"damage":1.006,"fracture":1.007,"load":2500,"peak":2500,"work":430.8,"lowest":0.06,"pieces":34,"ejected":3.5,"spread":0.745,"settle":1.6},
+    "fast": {"height":1.013,"sink":0,"contact":1.01,"damage":1.003,"fracture":1.007,"load":2500,"peak":2500,"work":560.6,"lowest":0.06,"pieces":35,"ejected":3.6,"spread":0.607,"settle":2.3},
+    "weak 600 N": {"height":1.013,"sink":0,"contact":1.017,"damage":1.011,"fracture":1.011,"load":600,"peak":600,"work":180.7,"lowest":0.06,"pieces":34,"ejected":3.5,"spread":0.557,"settle":1.7},
+    "weak 1200 N": {"height":1.013,"sink":0,"contact":1.011,"damage":1.008,"fracture":1.009,"load":1200,"peak":1200,"work":373,"lowest":0.06,"pieces":34,"ejected":3.7,"spread":1.018,"settle":1.7},
+    "point": {"height":1.013,"sink":0,"contact":1.01,"damage":1.001,"fracture":1,"load":2500,"peak":2500,"work":670,"lowest":0.052,"pieces":45,"ejected":3.9,"spread":0.826,"settle":2.8},
+    "wedge": {"height":1.013,"sink":0,"contact":1.015,"damage":1.003,"fracture":1.003,"load":2500,"peak":2500,"work":491,"lowest":0.053,"pieces":21,"ejected":3.4,"spread":0.83,"settle":3},
+    "cylinder": {"height":1.013,"sink":0,"contact":1.015,"damage":1.006,"fracture":1.008,"load":2500,"peak":2500,"work":620.4,"lowest":0.053,"pieces":25,"ejected":3.6,"spread":0.662,"settle":4.8},
+    "V-block": {"height":1.014,"sink":0.105,"contact":1.21,"damage":1.201,"fracture":1.189,"load":2500,"peak":2500,"work":738.7,"lowest":0.305,"pieces":36,"ejected":3.6,"spread":0.771,"settle":2.8},
+    "spikes": {"height":1.013,"sink":0,"contact":1.215,"damage":1.201,"fracture":1.197,"load":2500,"peak":2500,"work":273.5,"lowest":0.205,"pieces":39,"ejected":4.1,"spread":1.129,"settle":5.6},
+    "on its side": {"height":0.293,"sink":0.002,"contact":0.295,"damage":0.28,"fracture":0.267,"load":2500,"peak":2500,"work":566.5,"lowest":0.06,"pieces":39,"ejected":1.9,"spread":0.567,"settle":3.9},
+    "off centre": {"height":1.013,"sink":0,"contact":1.015,"damage":1.003,"fracture":1.007,"load":2500,"peak":2500,"work":596.6,"lowest":0.06,"pieces":32,"ejected":4.6,"spread":0.898,"settle":1.6},
+    "off centre wedge": {"height":1.013,"sink":0,"contact":0.64,"peak":44.9,"work":7,"lowest":0.052,"recovered":0.289,"settle":9.2},
+    "rising force": {"height":1.013,"sink":0,"contact":1.014,"damage":1.013,"fracture":1.012,"load":236.7,"peak":236.7,"work":0.9,"lowest":1.012,"pieces":34,"ejected":0.3,"spread":0.532,"settle":4.2},
+    "rising wedge": {"height":1.013,"sink":0,"contact":1.014,"damage":1.012,"fracture":1.012,"load":153.3,"peak":153.3,"work":0.6,"lowest":1.012,"pieces":21,"ejected":0.3,"spread":0.734,"settle":8},
+    "rising wedge on the rim": {"height":1.013,"sink":0,"contact":1.014,"damage":1.012,"fracture":1.011,"load":150,"peak":150,"work":0.7,"lowest":1.011,"pieces":17,"ejected":0.3,"spread":1.382,"settle":4.8}
+  },
   "concrete": {
     "standard": {"height":0.42,"sink":0,"contact":0.425,"damage":0.414,"fracture":0.401,"load":2500,"peak":2500,"work":726.2,"lowest":0.08,"pieces":92,"ejected":2.4,"spread":0.803,"settle":1.6},
     "size 0.5": {"height":0.28,"sink":0,"contact":0.27,"damage":0.261,"fracture":0.239,"load":2500,"peak":2500,"work":193.5,"lowest":0.08,"pieces":70,"ejected":1.7,"spread":0.556,"settle":2.1},

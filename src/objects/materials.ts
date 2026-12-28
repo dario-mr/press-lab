@@ -222,6 +222,15 @@ export const lampGlass = rigid({
   },
 })
 
+/** A bottle full of liquid, on sheet metal. */
+export const lampBottle = rigid({
+  friction: 0.5, restitution: 0.03, stiffContacts: true,
+  fracture: {
+    forceThreshold: 380, sustainedSeconds: 0.06, fragmentFriction: 0.34,
+    releaseRate: 2.6, upwardReleaseScale: 0.12, secondaryForce: 20, secondaryReleaseRate: 1.2,
+  },
+})
+
 export const milledSoap = rigid({
   friction: 0.45, restitution: 0.01, stiffContacts: true,
   fracture: {

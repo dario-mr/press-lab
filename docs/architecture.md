@@ -13,7 +13,7 @@ Press Lab is one simulation object that owns the physics, and a React scene that
 | `scene` | The React Three Fiber scene, the camera, dragging and the gizmo | Everything above |
 | `ui` | Panels and controls | Everything above |
 
-The one effect of drawing on the simulation is `residue`: the particles add the stains and dust that stay on the bench, so that scenes save them.
+Particles add landed drops and dust to `residue` so scenes save them. A fracture policy can also leave a puddle directly. The simulation advances its spread on fixed ticks, including during seeks. The renderer reads that progress, and the broom and vacuum collect both kinds of spill.
 
 ## Inside the simulation
 
@@ -42,18 +42,18 @@ A shared link can wait for model downloads. `SceneControls` tracks which request
 
 1. The scene calls `simulation.advance(delta)`.
 2. The clock runs as many 1/120 s ticks as are due. It drops ticks that would take too long, so a heavy scene slows down instead of freezing.
-3. The scene updates particles and sound, then draws. When nothing moves, it stops asking for frames.
+3. The scene updates particles and sound, then draws. When nothing moves, it stops asking for frames. An intact lava lamp is the exception: `simulation.flow` moves its wax between ticks, so the scene keeps drawing.
 
 Each tick:
 
 1. `ContactPolicy` adapts the solver to the objects.
-2. `stepCompression` steps the world, then breaks whatever carried too much. Bodies are only replaced after the solve.
+2. `stepCompression` advances spreading puddles and steps the world, then breaks whatever carried too much. Bodies are only replaced after the solve.
 3. `DebrisMonitor` checks for motion.
 4. Each object updates what the solver doesn't know, such as buckling or an apple's stalk.
 5. Sounds are collected, and the press advances its stroke.
 6. Record the tick or advance the replay cursor and apply inputs for the next tick. Inputs at tick zero run when playback starts.
 
-Replay stores the starting scene, timed inputs and the first contact and fracture ticks. Rigid contact comes from tool force events. Soft contact is estimated from surface points and their contact skin within the head footprint. Seeking forward runs fixed ticks in batches with a 12 ms frame budget. Seeking backward restores the starting scene first. Seek batches discard transient audio. The renderer holds the previous frame until the seek completes and React commits the new meshes. Playback pauses at the end. Exiting replay restores the live scene and its speed.
+Replay stores the starting scene, timed inputs and the first contact and fracture ticks. Rigid contact comes from tool force events. Soft contact is estimated from surface points and their contact skin within the head footprint. Seeking forward runs fixed ticks in batches with a 12 ms frame budget. Seeking backward restores the starting scene first. Seek batches discard transient audio. The renderer holds the previous frame until the seek completes and React commits the new meshes. Playback pauses at the end. When a stroke continues, `WorkpieceInstance.captureIdle` records drift since the last tick using the checkpoint’s Rapier body handles. Exiting replay restores the live scene and its speed.
 
 The same start and inputs give the same result, which replay depends on. Keep the order in which bodies and colliders are created, and use no clock or unseeded random numbers in `objects` or `simulation` where they affect physics.
 
@@ -110,7 +110,7 @@ A wedge concentrates more when only part of its edge is supported, up to the poi
 Take the first of these that is enough:
 
 1. **Numbers in its material or definition.** `fracture`, `damping`, `stiffContacts`, `press`, `settling` and `showsFolds` cover most objects. The simulation reads the field and never asks which object it is.
-2. **A [FracturePolicy](../src/objects/fracturePolicy.ts)** in the object's own module, when its pieces break again in a way numbers can't say. The laptop, keyboard, toy car, bulb, dolls and disco ball have one. Its `give` can also bend a piece a little on every tick before it breaks.
-3. **State of its own**, like [Apple](../src/objects/apple.ts), the dents of [Soap](../src/objects/soap.ts) or the `crush` of a [toy car](../src/objects/toyCar.ts), when something lasts between ticks. Add it to `saveState` and `fromState`, or undo will lose it.
+2. **A [FracturePolicy](../src/objects/fracturePolicy.ts)** in the object's own module, when its pieces break again in a way numbers can't say. The laptop, keyboard, toy car, lava lamp, bulb, dolls and disco ball have one. Its `give` can also bend a piece a little on every tick before it breaks.
+3. **State of its own**, like [Apple](../src/objects/apple.ts), the dents of [Soap](../src/objects/soap.ts), the `crush` of a [toy car](../src/objects/toyCar.ts) or the [wax](../src/objects/lavaWax.ts) of a lava lamp, when something lasts between ticks. Add it to `saveState` and `fromState`, or undo will lose it.
 
 A few checks on a named object remain in shared code: the cuts in `contactFracture.ts`, how pieces fly apart in `fracturePhysics.ts`, sound triggers in `soundEvents.ts`, and size corrections in `scaledWorkpiece`. Each has one or two users. Move one out when a further object needs it.

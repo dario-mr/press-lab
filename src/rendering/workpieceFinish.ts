@@ -67,6 +67,15 @@ const finishes: Record<string, string> = {
     float shade = 1.0 + (0.72 * juice + 0.67 * fibre + 0.54 * pulp) * (1.0 - 0.78 * rind);
     return vec4(shade, mix(relief, 0.004 * (1.0 - d), pip), -0.61 + 0.17 * fibre + 0.22 * rind - 0.1 * pip, pip);
   `,
+  // Fine rings from the lathe that the metal was spun on.
+  lavalamp: /* glsl */ `
+    float around = p.y * 420.0 + length(p.xz) * 300.0;
+    float ring = grain(vec3(around, 1.3 * cos(angle), 1.3 * sin(angle)));
+    float fine = grain(vec3(around * 3.1, 3.0 * cos(angle), 3.0 * sin(angle)));
+    // The cup under the bottle faces down, and the skirt hides the light from it towards the waist.
+    float shade = p.y > -0.24 && p.y < 0.0 ? mix(0.42, 0.88, smoothstep(-0.24, -0.125, p.y)) : 1.0;
+    return vec4((0.86 + 0.16 * ring + 0.08 * fine) * shade, 0.00007 * ring + 0.00003 * fine, 0.16 * (ring - 0.5) + 0.06 * fine, 0.0);
+  `,
   crate: pineFinish(false),
   crateBreak: pineFinish(true),
   carton: cartonFinish,

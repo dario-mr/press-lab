@@ -17,12 +17,13 @@ import { crayonCollider, crayonFracture, crayonSize } from './crayons'
 import { geodeCollider, geodeSize } from './geode'
 import { keyboardCollider, keyboardFlatGap, keyboardFracture, keyboardSize } from './keyboard'
 import { toyCarCollider, toyCarFracture, toyCarSize } from './toyCar'
+import { lavaLampCollider, lavaLampFracture, lavaLampSize } from './lavaLamp'
 import { laptopCollider, laptopFlatGap, laptopFracture, laptopSize } from './laptop'
 import { bankCollider, bankSize } from './piggyBank'
 import { soapCollider, soapFracture, soapSize } from './soap'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  crayonWax, modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware, toyMetal,
+  crayonWax, modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampBottle, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware, toyMetal,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
@@ -110,7 +111,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'crayons' | 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop' | 'keyboard' | 'toycar'
+    readonly geometry: 'crayons' | 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop' | 'keyboard' | 'toycar' | 'lavalamp'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -368,6 +369,17 @@ const definitions = Object.freeze({
     geometry: 'toycar', collider: toyCarCollider, fracturePolicy: toyCarFracture,
     press: Object.freeze({ minGap: 0.04, hollowFor: 'narrow heads', cycle: { label: 'Crush the toy car' } }),
     ...toyMetal,
+  }),
+  lavalamp: Object.freeze({
+    id: 'lavalamp', name: 'Lava lamp', catalogueName: 'Lava lamp',
+    description: 'A glowing lamp of violet liquid and drifting wax. The bottle bursts, the wax flattens and the base folds.',
+    category: 'glass', dimensions: lavaLampSize, mass: 1.9,
+    appearance: { color: '#f4faf8', metalness: 0, roughness: 0.06 },
+    defaultPose: upright(lavaLampSize.height / 2),
+    geometry: 'lavalamp', collider: lavaLampCollider, fracturePolicy: lavaLampFracture,
+    // The bottle and the base give way, however tall they were.
+    press: Object.freeze({ minGap: 0.07, flatMinGap: 0.08, hollowFor: 'any head', cycle: { label: 'Crush the lava lamp' } }),
+    ...lampBottle,
   }),
   concrete: Object.freeze({
     id: 'concrete', name: 'Concrete block', catalogueName: 'Block',

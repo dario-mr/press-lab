@@ -1,6 +1,7 @@
 import type { World } from '@dimforge/rapier3d-compat'
 import type { Vector3 } from 'three'
 import type { PressHead } from '../simulation/pressHeads'
+import type { Stain } from '../simulation/trial'
 import type { FragmentGeometry } from './cuboidFracture'
 import type { RigidFragment } from './fracturePhysics'
 
@@ -19,6 +20,8 @@ export interface BrokenPiece {
  * object's own module. An object that only needs numbers has none: they go in its material.
  */
 export interface FracturePolicy {
+  /** Liquid left on the bed when the whole object first breaks. */
+  spill?(pieces: readonly RigidFragment[], scale: number): Stain
   /** Bends a piece that yields before it breaks. Runs on every tick for the pieces that can carry a load, even without one. */
   give?(broken: BrokenPiece & { readonly head?: PressHead; readonly tip?: Vector3 }, force: number): void
   /**

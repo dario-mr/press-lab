@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import type { CrayonPart } from './crayons'
 import type { Plank } from './crate'
 import type { KeyboardPart } from './keyboard'
+import type { LampPart } from './lavaLamp'
 import type { Dent, Squash } from './soap'
 import type { CarPart } from './toyCar'
 
@@ -21,6 +22,7 @@ export interface FragmentGeometry {
   readonly sliced?: boolean
   readonly keyboard?: KeyboardPart
   readonly toyCar?: CarPart
+  readonly lamp?: LampPart
   readonly laptop?: 'deck' | 'screen' | 'case' | 'key' | 'part'
   readonly center: Readonly<{ x: number; y: number; z: number }>
   readonly parts?: readonly FragmentGeometry[]

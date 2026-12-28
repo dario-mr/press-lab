@@ -1,7 +1,7 @@
 import { Cylinder } from '@dimforge/rapier3d-compat'
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
 import { outline } from '../objects/colliders'
-import { fragmentHullScale } from '../objects/cuboidFracture'
+import { fragmentClearance } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition, WorkpiecePose } from '../objects/workpieceDefinitions'
 import { floorY, plateHalfDepth, plateHalfWidth, pressFrame } from './rig.mjs'
@@ -41,17 +41,17 @@ export function contactSkin(definition: WorkpieceDefinition) {
 
 export function occupiedBounds(workpiece: WorkpieceInstance) {
   const box = new Box3()
-  if (workpiece.fragments) {
+  const cut = workpiece.fractureDefinition
+  if (workpiece.fragments && cut.representation === 'rigid') {
     const point = new Vector3()
-    const { material } = workpiece.definition
-    const scale = 'fracture' in material && material.fracture?.pieceScale || fragmentHullScale
     for (const { body, geometry, compression, points } of workpiece.fragments) {
       const rotation = new Quaternion().copy(body.rotation())
       const position = body.translation()
       const vertices = points ?? geometry.vertices
+      const scale = points ? 1 : fragmentClearance(geometry, cut.material, cut.fracturePattern)
       for (let i = 0; i < vertices.length; i += 3) {
         point.fromArray(vertices, i)
-        if (!points) point.multiplyScalar(scale)
+        if (scale !== 1) point.multiplyScalar(scale)
         if (compression) point.applyMatrix4(compression)
         point.applyQuaternion(rotation).add(position)
         box.expandByPoint(point)

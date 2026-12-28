@@ -60,7 +60,7 @@ it.each(['point', 'wedge', 'cylinder'] as const)('builds valid %s bodies across 
       piece.observeCompression(10000, 1, () => ({ head, point: [0.05, 0.1, 0], rotation: [0, 0, 0, 1] }))
       const cells = piece.fragments!.map(f => f.geometry)
       const volume = cells.reduce((v, cell) => v + cell.volume, 0)
-      const flat = contactFracture(base, { head: 'flat', point: [0, 0, 0], rotation: [0, 0, 0, 1] })
+      const flat = contactFracture(base, { head: 'flat', point: [0, 0, 0], rotation: [0, 0, 0, 1], wax: piece.saveState()?.impact?.wax })
       if (flat.representation !== 'rigid') throw Error('Expected rigid body')
       const initial = flat.fracturePattern!.reduce((v, cell) => v + cell.volume, 0) * 1.25 ** 3
       expect(volume / initial, base.id).toBeCloseTo(1, 3)

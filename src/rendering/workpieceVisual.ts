@@ -8,6 +8,8 @@ import { shadeBetweenPlates } from './plateShade'
 import { IceMaterial } from './ice'
 import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
+import { fillBottle, lampSilhouette, pourWax } from './lavaLamp'
+import { qualityLevels, type Quality } from './quality'
 import { markSoap, soapShaper } from './soap'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { hasImportedModel, importedMaterials, rigidAssetGeometry } from './workpieceAssets'
@@ -20,8 +22,9 @@ export const outlines = {
   deformable: new MeshBasicMaterial(outline),
 }
 /** The outline of a selected rigid object. One around each board of a crate would show between them, so it gets a box. */
-export const selectionOutline = ({ id }: WorkpieceDefinition) => ({
-  material: id === 'glass' ? outlines.glass : outlines.rigid, boxed: id === 'crate',
+export const selectionOutline = ({ id, size }: WorkpieceDefinition) => ({
+  material: id === 'glass' || id === 'lavalamp' ? outlines.glass : outlines.rigid, boxed: id === 'crate',
+  shape: id === 'lavalamp' ? lampSilhouette() : undefined, scale: 1.028 * (id === 'lavalamp' ? size?.factor ?? 1 : 1),
 })
 outlines.deformable.onBeforeCompile = shader => {
   shader.vertexShader = shader.vertexShader.replace(
@@ -40,7 +43,12 @@ export function workpieceGeometry(
   return mesh
 }
 
-export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false, preview = false) {
+export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false, preview = false, quality = qualityLevels.high) {
+  return surfaceMaterials(definition, ghost, preview, quality)
+}
+
+// Broken lamps use only the solid layers of the imported model. Leave their glass slot empty of wax.
+function surfaceMaterials(definition: WorkpieceDefinition, ghost = false, preview = false, quality?: Quality) {
   const appearance = definition.appearance
   const imported = hasImportedModel(definition.id)
   const material = definition.id === 'ice' ? new IceMaterial(definition)
@@ -64,12 +72,16 @@ export function workpieceMaterial(definition: WorkpieceDefinition, ghost = false
         `)
       }
     }
+    if (quality && definition.id === 'lavalamp' && layer instanceof MeshPhysicalMaterial && layer.name === 'Glass') {
+      fillBottle(layer, definition, quality.wax)
+    }
     if (ghost) layer.setValues({ transparent: true, opacity: layer.opacity * 0.62, depthWrite: false })
     // A lit display keeps its own light.
     if (!layer.emissiveMap) layer.setValues({ emissive: '#ffc74d', emissiveIntensity: ghost ? 0.07 : preview ? 0.19 : 0 })
     const rock = definition.id === 'geode' && layer.name === 'Rock'
     const wood = definition.id === 'dolls' && layer.name === 'Linden'
-    if (!imported || rock || wood || definition.id === 'soap' || isMasonry(definition)) applyWorkpieceFinish(layer, definition)
+    const spun = definition.id === 'lavalamp' && layer.name === 'Aluminium'
+    if (!imported || rock || wood || spun || definition.id === 'soap' || isMasonry(definition)) applyWorkpieceFinish(layer, definition)
     shadeBetweenPlates(layer)
   }
   return material
@@ -83,6 +95,9 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
 export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
   if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')].map(shadeBetweenPlates)
   if (definition.id === 'glass') return [bottleGlass(definition, 'wall'), bottleGlass(definition, 'edge')].map(shadeBetweenPlates)
+  if (definition.id === 'lavalamp') {
+    return [shadeBetweenPlates(bottleGlass(definition, 'wall', true)), ...materialLayers(surfaceMaterials(definition)), shadeBetweenPlates(bottleGlass(definition, 'edge', true))]
+  }
   // These finishes find breaks by their depth below the skin.
   if (definition.id === 'soap' || isMasonry(definition)) return [breakMaterial(definition, appearance)]
   return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
@@ -130,6 +145,7 @@ export function previewMesh({ definition, positions, indices, source, resizeCent
     soapShaper(geometry, definition)(source.dents)
     for (const layer of materialLayers(mesh.material)) markSoap(layer, source.dents)
   }
+  if (source?.wax) pourWax(materialLayers(mesh.material), source.wax)
   return mesh
 }
 

@@ -206,7 +206,7 @@ export class PressSimulation {
   get running() {
     if (this.disposed || this.placement) return false
     if (this.replaying) return !this.replay.paused && !this.replay.finished
-    return this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
+    return this.residue.spreading.length > 0 || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
       this.debris.hasMotion(this.workpieces.values())
   }
 
@@ -539,7 +539,13 @@ export class PressSimulation {
       const { recording } = this.replay
       const scene = this.checkpoint()
       if (scene && command === 'lower' && (!recording || this.press.atTop)) this.replay.record(scene, this.steps)
-      else this.replay.recording = recording
+      else {
+        this.replay.recording = recording
+        if (recording && scene) {
+          const restoreIdle = WorkpieceInstance.captureIdle(scene.pieces)
+          if (restoreIdle) this.replay.recordInput(() => restoreIdle(this.workpieces.values()))
+        }
+      }
     }
     this.replay.input(() => this.drive(command))
   }
@@ -691,6 +697,13 @@ export class PressSimulation {
       }
     }
     return false
+  }
+
+  /** Lets lamps move their wax while everything else rests. Returns whether there are any. */
+  flow(seconds: number) {
+    let flowing = false
+    for (const piece of this.workpieces.values()) flowing = piece.flow(seconds) || flowing
+    return flowing
   }
 
   advance(delta: number) {

@@ -605,7 +605,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(30)
+      expect(tiles).toHaveLength(31)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {
@@ -1072,6 +1072,34 @@ test('scrub a crush, track a fragment and hide the replay controls', async ({ pa
   await expect(page.getByLabel('Replay camera')).toHaveValue('Follow fragment')
   await page.keyboard.press('Escape')
   await expect(button('Replay last crush')).toBeEnabled()
+  expect(errors).toEqual([])
+})
+
+test('the wax in a lava lamp keeps moving at rest and spills in a crush', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  const { drop, project, selection } = await sandbox(page)
+  await drop('Lava lamp', [0, 0, 0])
+  await expect(selection.getByText('Lava lamp')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const [x, y] = project([0, 0.55, 0])
+  const look = () => page.screenshot({ clip: { x: x - 20, y: y - 30, width: 40, height: 60 } })
+  // Long after the drop has settled.
+  await page.waitForTimeout(3000)
+  const settings = page.getByRole('button', { name: 'Settings' })
+  for (const quality of ['High', 'Medium', 'Low']) {
+    await settings.click()
+    await page.getByRole('group', { name: 'Quality' }).getByRole('button', { name: quality }).click()
+    await page.keyboard.press('Escape')
+    const before = await look()
+    await expect.poll(async () => before.equals(await look())).toBe(false)
+  }
+
+  const clean = page.getByRole('button', { name: 'Clean residue' })
+  await expect(clean).toBeDisabled()
+  await page.keyboard.down('ArrowDown')
+  await expect(clean).toBeEnabled({ timeout: 15000 })
+  await page.keyboard.up('ArrowDown')
   expect(errors).toEqual([])
 })
 

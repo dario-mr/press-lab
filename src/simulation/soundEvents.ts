@@ -65,7 +65,7 @@ export class SoundMonitor {
   private falls = new WeakMap<WorkpieceInstance, { y: number; speed?: number; quietFor: number }>()
   private cracked = new WeakSet<WorkpieceInstance>()
   private surfaces = new Map<WorkpieceInstance, Surface>()
-  private folded = new WeakSet<WorkpieceInstance>()
+  private folded = new WeakSet<WorkpieceInstance | RigidBody>()
   private fragmentCounts = new WeakMap<WorkpieceInstance, number>()
 
   placed(piece: WorkpieceInstance, setDown: boolean) {
@@ -137,9 +137,17 @@ export class SoundMonitor {
         }
       }
       if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass(), dt)
-      for (const { body, geometry } of workpiece.fragments ?? []) {
-        // The wheels and the body of a car land with the weight of the whole. Only its glass tinkles.
-        this.observeBody(body, id, dt, body.linvel(), !geometry.toyCar || geometry.toyCar.piece! > 5, geometry.coin)
+      for (const { body, geometry, squash } of workpiece.fragments ?? []) {
+        // The metal and the wax of a lamp each give way once. Pieces that a scene restored flat stay silent.
+        const { lamp } = geometry
+        if (lamp && squash?.some(({ left }) => left < 0.92) && !this.folded.has(body)) {
+          this.folded.add(body)
+          if (this.bodies.has(body)) {
+            this.emit({ kind: lamp.kind === 'wax' ? 'squish' : 'buckle', material: id, intensity: 0.7, position: at(body.translation()) })
+          }
+        }
+        // The wheels and the body of a car land with the weight of the whole. Only its glass tinkles. Soft wax lands without a sound.
+        this.observeBody(body, id, dt, body.linvel(), !lamp && (!geometry.toyCar || geometry.toyCar.piece! > 5), geometry.coin, lamp?.kind === 'wax')
       }
     }
     if (!fastChips) this.scattering = false

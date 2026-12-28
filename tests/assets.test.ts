@@ -10,6 +10,7 @@ import { crayonPieces } from '../src/objects/crayons'
 import { geodeChunks } from '../src/objects/geode'
 import { keyboardPieces } from '../src/objects/keyboard'
 import { laptopPieces } from '../src/objects/laptop'
+import { lavaLampPieces } from '../src/objects/lavaLamp'
 import { toyCarPieces } from '../src/objects/toyCar'
 import { bankCells } from '../src/objects/piggyBank'
 import { isMasonry, workpieceCatalogue, workpieceDefinitions, type WorkpieceDefinition, type WorkpieceId } from '../src/objects/workpieceDefinitions'
@@ -109,7 +110,7 @@ const check = ({ attributes: { position, normal }, index }: BufferGeometry, name
 
 describe('models', () => {
   const precut: Record<string, readonly unknown[]> = {
-    crayons: crayonPieces, disco: discoPieces, dolls: splinters, geode: geodeChunks, keyboard: keyboardPieces, laptop: laptopPieces, piggy: bankCells, toycar: toyCarPieces,
+    crayons: crayonPieces, disco: discoPieces, dolls: splinters, geode: geodeChunks, keyboard: keyboardPieces, laptop: laptopPieces, lavalamp: lavaLampPieces, piggy: bankCells, toycar: toyCarPieces,
   }
 
   it.each(named(models))('%s is sound and fits its object', async (name, read) => {

@@ -74,7 +74,7 @@ export async function bakeThumbnails() {
         const center = bounds.getCenter(new Vector3())
         const radius = bounds.getBoundingSphere(new Sphere()).radius
         // See more of the painted glaze and avoid a direct reflection of the rim light.
-        scene.environment = ['bottle', 'glass', 'laptop', 'magnets', 'disco', 'ice'].includes(definition.id) ? studio.texture : null
+        scene.environment = ['bottle', 'glass', 'laptop', 'magnets', 'disco', 'ice', 'lavalamp'].includes(definition.id) ? studio.texture : null
         const softLight = definition.id === 'ice'
         rim.intensity = softLight || ['tile', 'laptop'].includes(definition.id) ? 0.35 : 2
         // Masonry, the ball and the apple are tuned for the brighter workshop lamps.

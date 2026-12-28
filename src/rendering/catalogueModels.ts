@@ -128,7 +128,7 @@ export function curvedPiece(cell: FragmentGeometry, cap: number, definition: Ext
       mugHandleNormal(dimensions, normal.fromArray(positions, i * 3))
       normals.setXYZ(i, normal.x, normal.y, normal.z)
     }
-  } else if (shape === 'glass' || shape === 'egg' || shape === 'bulb' || shape === 'mug') {
+  } else if (shape === 'glass' || shape === 'lavalamp' || shape === 'egg' || shape === 'bulb' || shape === 'mug') {
     // Restore the lathe normals around each curved shard. Preserve the slope
     // of the shoulder and the distinction between inside, outside and cut.
     for (let i = 0; i < exteriorIndexCount; i++) {

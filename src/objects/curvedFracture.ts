@@ -2,6 +2,7 @@ import { IcosahedronGeometry, Plane, Triangle, Vector3 } from 'three'
 import { appleRings, glassProfile, mugHandle, profiles } from './catalogueSolids'
 import type { Split } from './contactFracture'
 import type { FragmentGeometry } from './cuboidFracture'
+import { lampProfile } from './lavaLamp'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
 type Size = WorkpieceDefinition['dimensions']
@@ -218,10 +219,10 @@ function fruitPieces(skin: Face[], radius: number, seed: number, splits: number)
 type Cut = <T>(part: T, cell: FragmentGeometry, split: Split<T>) => T[]
 
 export function cutProfilePattern(
-  size: Size, geometry: 'glass' | 'egg' | 'bulb' | 'mug', seed: number, count: number,
+  size: Size, geometry: 'glass' | 'egg' | 'bulb' | 'mug' | 'lavalamp', seed: number, count: number,
   density: (position: Vector3) => number, cut: Cut,
 ) {
-  const profile = geometry === 'glass' ? glassProfile : profiles[geometry]
+  const profile = geometry === 'glass' ? glassProfile : geometry === 'lavalamp' ? lampProfile : profiles[geometry]
   const splits = geometry === 'glass' || geometry === 'mug' ? 2 : 1
   const random = randomSequence(seed)
   const width = Math.PI * size.depth
@@ -229,12 +230,13 @@ export function cutProfilePattern(
   // The first hollow ring above a solid base, or zero for a shell without one.
   const floor = profile[0][1] ? profile.findIndex(([, , inner]) => inner > 0) : 0
   const bottom = profile[floor][0] * size.height
+  const top = profile.at(-1)![0] * size.height
   // Sample the intact wall in material coordinates. Project each candidate
   // onto the actual shoulder/rim before evaluating the tool's stress field.
   const seeds: Vector3[] = []
   while (seeds.length < count) {
     const x = random() * width
-    const y = bottom + random() * (half - bottom)
+    const y = bottom + random() * (top - bottom)
     const i = profile.findIndex(([h], index) => index > 0 && h >= y / size.height)
     const [y0, r0] = profile[i - 1]
     const [y1, r1] = profile[i]
@@ -332,7 +334,7 @@ export function cutProfilePattern(
           if (!walls.some(({ normal, distance }) => Math.abs(normal.dot(panel[j]) - distance) < 1e-8 &&
             Math.abs(normal.dot(panel[k]) - distance) < 1e-8)) continue
           if (floor && Math.max(panel[j].y, panel[k].y) - bottom < 1e-8) continue
-          const end = Math.abs(Math.abs(panel[j].y) - half) < 1e-8 && Math.abs(panel[j].y - panel[k].y) < 1e-8
+          const end = Math.min(Math.abs(panel[j].y - bottom), Math.abs(panel[j].y - top)) < 1e-8 && Math.abs(panel[j].y - panel[k].y) < 1e-8
           // A tapered wall can twist this quad. Use the same diagonal on
           // both sides of the seam so neighbouring volumes cancel exactly.
           const quad = [outer[j], outer[k], inner[k], inner[j]]
@@ -348,7 +350,7 @@ export function cutProfilePattern(
   // The head only subdivides some primary cells. Reuse an uncut cell's
   // tessellation when attaching the secondary fracture tree.
   function build(polygon: Vector3[], depth: number, cell = wall(polygon)): FragmentGeometry {
-    if (!depth || cell.volume < (geometry === 'egg' || geometry === 'bulb' ? 0.00018 : 0.00055)) return cell
+    if (!depth || cell.volume < (geometry === 'egg' || geometry === 'bulb' || geometry === 'lavalamp' ? 0.00018 : 0.00055)) return cell
     const angle = random() * Math.PI
     const normal = new Vector3(Math.cos(angle), Math.sin(angle), 0)
     const distance = normal.dot(average(polygon))
@@ -391,7 +393,7 @@ export function cutProfilePattern(
   }
   const shell = seeds.flatMap(seed => {
     let polygon = [new Vector3(seed.x - width, bottom, 0), new Vector3(seed.x + width, bottom, 0),
-      new Vector3(seed.x + width, half, 0), new Vector3(seed.x - width, half, 0)]
+      new Vector3(seed.x + width, top, 0), new Vector3(seed.x - width, top, 0)]
     for (const other of seeds) {
       for (const shift of [-width, 0, width]) {
         if (other === seed && !shift) continue

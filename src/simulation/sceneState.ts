@@ -6,7 +6,7 @@ import type { Residue, Trial } from './trial'
 
 export const sceneFormat = 11
 
-const copyResidue = ({ juice, dust, marks }: Residue): Residue => ({ juice: [...juice], dust: [...dust], marks: [...marks] })
+const copyResidue = ({ juice, dust, marks }: Omit<Residue, 'spreading'>) => ({ juice: [...juice], dust: [...dust], marks: [...marks] })
 
 export function captureScene(trial: Trial) {
   const { world, plate, plateCollider, joint, controller, workpieces, residue } = trial
@@ -45,7 +45,9 @@ export function restoreScene(state: SceneState): Trial {
       const piece = WorkpieceInstance.fromState(world, scaledWorkpiece(base, saved.scale), saved)
       workpieces.set(piece.id, piece)
     }
-    return { ...rig, controller, workpieces, specimen: 'empty', residue: copyResidue(state.residue) }
+    const stains = copyResidue(state.residue)
+    const spreading = stains.juice.flatMap((stain, i) => stain.spreadSeconds === undefined ? [] : [i])
+    return { ...rig, controller, workpieces, specimen: 'empty', residue: { ...stains, spreading } }
   } catch (error) {
     world.free()
     throw error

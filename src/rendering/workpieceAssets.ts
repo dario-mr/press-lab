@@ -22,6 +22,8 @@ import keyboardUrl from '../assets/models/keyboard.glb?url'
 import laptopUrl from '../assets/models/laptop.glb?url'
 import { toyCarPieces, toyCarSize } from '../objects/toyCar'
 import toyCarUrl from '../assets/models/toy-car.glb?url'
+import { lavaLampPieces, lavaLampSize } from '../objects/lavaLamp'
+import lavaLampUrl from '../assets/models/lava-lamp.glb?url'
 import concreteUrl from '../assets/models/concrete.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
 import rockNormalUrl from '../assets/textures/geode-normal.webp'
@@ -72,6 +74,7 @@ export const sources: Readonly<Record<string, Source>> = {
   laptop: { url: laptopUrl },
   keyboard: { url: keyboardUrl },
   toycar: { url: toyCarUrl },
+  lavalamp: { url: lavaLampUrl },
   concrete: { url: concreteUrl },
   clay: { url: clayUrl },
   ball: { url: ballUrl },
@@ -219,7 +222,7 @@ export function bankBreaks() {
     .map(({ start, count }) => ({ index, faces: piece.attributes.restPosition.array.subarray(start * 3, (start + count) * 3) })))
 }
 
-export function precutPieces(id: 'crayons' | 'disco' | 'dolls' | 'geode' | 'keyboard' | 'laptop' | 'piggy' | 'toycar') {
+export function precutPieces(id: 'crayons' | 'disco' | 'dolls' | 'geode' | 'keyboard' | 'laptop' | 'lavalamp' | 'piggy' | 'toycar') {
   return getAsset(id).pieces!
 }
 
@@ -236,6 +239,12 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
     // The splinters only show once the panes have burst. The casting bends, so its faces share their vertices.
     const asset = precutAsset(scene, toyCarPieces, toyCarSize, (_, index) => index < 6)
     asset.pieces = asset.pieces!.map((piece, i) => toyCarPieces[i].toyCar!.hulls ? mergeVertices(piece) : piece)
+    return asset
+  }
+  if (url === lavaLampUrl) {
+    // The wax that stays in the base only shows once the bottle is gone. The metal bends, so its faces share their vertices.
+    const asset = precutAsset(scene, lavaLampPieces, lavaLampSize, name => name !== 'Wax')
+    asset.pieces = asset.pieces!.map(piece => mergeVertices(piece))
     return asset
   }
   if (url === crayonsUrl) return precutAsset(scene, crayonPieces, crayonSize, () => true)

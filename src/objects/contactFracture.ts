@@ -12,6 +12,8 @@ import { crayonPieces } from './crayons'
 import { geodeHalves } from './geode'
 import { keyboardPattern } from './keyboard'
 import { laptopPattern } from './laptop'
+import { lampPattern } from './lavaLamp'
+import type { Lump } from './lavaWax'
 import { bankCells } from './piggyBank'
 import { soapPattern, type Dent } from './soap'
 import { toyCarPattern } from './toyCar'
@@ -26,6 +28,8 @@ export interface ToolContact {
   rotation: [number, number, number, number]
   /** Every mark on a bar of soap once this tool cracks it. */
   dents?: readonly Dent[]
+  /** The loose wax in a lava lamp as its bottle burst. */
+  wax?: readonly Lump[]
 }
 
 export type Split<T> = (part: T, normal: Vector3, distance: number) => [T, T] | undefined
@@ -163,7 +167,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
   // compression across the footprint, while narrow heads cut whole solids.
   function generate(): readonly FragmentGeometry[] {
     switch (geometry) {
-      case 'glass': case 'egg': case 'bulb': case 'mug': {
+      case 'glass': case 'egg': case 'bulb': case 'mug': case 'lavalamp': {
         const density = (surface: Vector3) => {
           const local = surface.sub(point).applyQuaternion(inverse)
           const radial = Math.hypot(local.x, local.z)
@@ -174,6 +178,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
         const samples = { flat: 28, wedge: 10, point: 17, cylinder: 14 }[head]
         const walls = cutProfilePattern(size, geometry, seed, samples, density, cut)
         if (geometry === 'bulb') walls.push(bulbBase(size))
+        if (geometry === 'lavalamp') walls.unshift(...lampPattern(contact.wax ?? []))
         if (geometry === 'mug') walls.push(...handlePieces(size, 2).flatMap(solids).map(cell => secondary(cell, 1)))
         return walls
       }

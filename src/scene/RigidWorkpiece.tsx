@@ -7,6 +7,8 @@ import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
 import { surfaceCracks } from '../rendering/cracks'
 import { fruitShaper } from '../rendering/fruitDent'
 import { fragmentBatches, usesPieceWorker } from '../rendering/fractureDisplay'
+import type { Quality } from '../rendering/quality'
+import { trackWax } from '../rendering/lavaLamp'
 import { markSoap, soapShaper } from '../rendering/soap'
 import { fragmentMaterials, materialLayers, rigidDisplayGeometry, selectionOutline, workpieceMaterial } from '../rendering/workpieceVisual'
 
@@ -33,16 +35,24 @@ function BodyMesh({ body, active, hold, geometry, children }: {
   return <mesh ref={mesh} geometry={geometry} castShadow receiveShadow>{children}</mesh>
 }
 
-export function RigidWorkpiece({ workpiece, appearance, selected }: {
+export function RigidWorkpiece({ workpiece, appearance, selected, quality }: {
   workpiece: WorkpieceInstance
   appearance: WorkpieceAppearance
   selected: boolean
+  quality: Quality
 }) {
   const { definition, fractureDefinition } = workpiece
   const invalidate = useThree(state => state.invalidate)
   const fragments = workpiece.fragments
   const geometry = useMemo(() => rigidDisplayGeometry(definition), [definition, workpiece])
-  const material = useMemo(() => workpieceMaterial(definition), [definition])
+  const lampQuality = definition.id === 'lavalamp' ? quality : undefined
+  const brokenLamp = !!lampQuality && !!fragments
+  const material = useMemo(() => {
+    if (brokenLamp) return []
+    const whole = workpieceMaterial(definition, false, false, lampQuality)
+    if (lampQuality) trackWax(materialLayers(whole), workpiece)
+    return whole
+  }, [definition, workpiece, brokenLamp, lampQuality])
   const pattern = fractureDefinition.representation === 'rigid' ? fractureDefinition.fracturePattern : undefined
   const hit = !fragments && pattern ? workpiece.crackContact : undefined
   const cracks = useMemo(() => hit && surfaceCracks(fractureDefinition, hit), [fractureDefinition, hit])
@@ -89,7 +99,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected }: {
       hold={() => workpiece.lifecycle === 'fractured' && !(display && fractureDefinition === workpiece.fractureDefinition)} geometry={geometry}>
       <primitive attach="material" object={material} />
       {cracks && <primitive object={cracks.mesh} />}
-      {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={outline.boxed ? undefined : geometry} scale={1.028}>
+      {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={outline.boxed ? undefined : outline.shape ?? geometry} scale={outline.scale}>
         {outline.boxed && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
         <primitive attach="material" object={outline.material} />
       </mesh>}

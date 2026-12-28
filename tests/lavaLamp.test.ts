@@ -1,0 +1,335 @@
+import { init } from '@dimforge/rapier3d-compat'
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { shotsFor } from '../src/audio/soundPalette'
+import { lavaLampSize, squashPoint, type LampPart, type Squash } from '../src/objects/lavaLamp'
+import type { RigidFragment } from '../src/objects/fracturePhysics'
+import { cavityRadius, floor, LavaWax, stride } from '../src/objects/lavaWax'
+import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
+import { FractureParticles, ParticleDisplay } from '../src/rendering/fractureParticles'
+import { occupiedBounds } from '../src/simulation/placement'
+import { PressSimulation } from '../src/simulation/PressSimulation'
+import type { PressHead } from '../src/simulation/pressHeads'
+import { fixedStep } from '../src/simulation/rig.mjs'
+
+let simulation: PressSimulation
+beforeAll(async () => { await init() })
+beforeEach(() => { simulation = new PressSimulation('empty') })
+afterEach(() => simulation.dispose())
+
+function place({ head = 'flat', scale = 0.75, x = 0, z = 0 }: { head?: PressHead; scale?: number; x?: number; z?: number } = {}) {
+  simulation.loadSharedScene({
+    head, fixture: 'none', speed: 0.6, force: 2500,
+    pieces: [{ id: 'lavalamp', scale, pose: { position: { x, y: lavaLampSize.height * scale / 2, z }, orientation: { x: 0, y: 0, z: 0, w: 1 } } }],
+  })
+  return [...simulation.workpieces.values()][0]
+}
+const run = (ticks: number) => { for (let i = 0; i < ticks; i++) simulation.advance(fixedStep) }
+const parts = ({ fragments = [] }: WorkpieceInstance, kind: LampPart['kind']) => fragments.filter(f => f.geometry.lamp?.kind === kind)
+/** The highest corner of a piece that has bent. */
+function top({ body, points = new Float32Array() }: RigidFragment) {
+  const turn = new Quaternion().copy(body.rotation())
+  let highest = -Infinity
+  for (let i = 0; i < points.length; i += 3) highest = Math.max(highest, new Vector3().fromArray(points, i).applyQuaternion(turn).y)
+  return highest + body.translation().y
+}
+const left = (squash: readonly Squash[] = []) => squash.reduce((share, step) => Math.min(share, step.left), 1)
+/** Height of the middle of the wax. */
+const level = ({ particles }: LavaWax) => {
+  let sum = 0
+  for (let i = 1; i < particles.length; i += stride) sum += particles[i]
+  return sum * stride / particles.length
+}
+
+it('keeps the wax moving inside the bottle for as long as the lamp stands', () => {
+  const wax = LavaWax.warm({ x: 0, z: 0 })
+  const levels: number[] = []
+  for (let second = 0; second < 60; second++) {
+    wax.flow(1, new Vector3(0, 1, 0))
+    levels.push(level(wax))
+    const { particles: p } = wax
+    for (let i = 0; i < p.length; i += stride) {
+      expect(p[i + 1]).toBeGreaterThan(floor)
+      expect(Math.hypot(p[i], p[i + 2])).toBeLessThan(cavityRadius(p[i + 1]))
+    }
+  }
+  // It rises and sinks by centimetres, and never comes to rest.
+  expect(Math.max(...levels) - Math.min(...levels)).toBeGreaterThan(2)
+  for (let i = 10; i < levels.length; i++) expect(Math.max(...levels.slice(i - 10, i)) - Math.min(...levels.slice(i - 10, i))).toBeGreaterThan(0.1)
+})
+
+it('moves its wax while the simulation rests, and stops once it is broken', () => {
+  const lamp = place()
+  run(240)
+  expect(simulation.running).toBe(false)
+  const before = lamp.wax!.particles.slice()
+  expect(simulation.flow(0.5)).toBe(true)
+  expect(lamp.wax!.particles).not.toEqual(before)
+  expect(simulation.running).toBe(false)
+  simulation.move('lower')
+  run(300)
+  expect(lamp.fragments).toBeDefined()
+  expect(lamp.wax).toBeUndefined()
+  expect(simulation.flow(0.5)).toBe(false)
+})
+
+it('squashes every part steadily', () => {
+  const up = [0, 1, 0] as const
+  const lump = { center: [0, 20, 0] as const, reach: Array.from({ length: 26 }, () => 2), size: 33 }
+  const shapes: [LampPart, number, number, number][] = [
+    [{ kind: 'base' }, 0, 13.8, 5.3], [{ kind: 'lid' }, 31.9 - 34.3, 36.8 - 34.3, 2.8], [{ kind: 'wax', lump }, -2, 2, 2],
+  ]
+  for (const [part, low, high, wide] of shapes) {
+    const origin = part.kind === 'base' ? 0 : part.kind === 'lid' ? 34.3 : 20
+    let last = Infinity
+    for (const share of [1, 0.85, 0.7, 0.5, 0.35, 0.2]) {
+      const heights: number[] = []
+      for (let a = 0; a < 6.28; a += 0.3) for (let t = 0; t <= 1; t += 0.1) {
+        const radius = part.kind === 'wax' ? wide * Math.sin(Math.PI * t) : wide * 0.8
+        const p = new Vector3(radius * Math.cos(a), origin + low + (high - low) * t, radius * Math.sin(a))
+        heights.push(squashPoint(p, part, [{ up, low, high, wide, left: share }]).y)
+      }
+      const height = Math.max(...heights) - Math.min(...heights)
+      expect(height, `${part.kind} at ${share}`).toBeLessThan(last)
+      expect(height, `${part.kind} at ${share}`).toBeLessThan((high - low) * share * 1.35)
+      last = height
+    }
+  }
+})
+
+it.each([['flat', 0, 0], ['cylinder', 0, 0.05], ['wedge', 0.05, 0], ['point', 0, 0]] as const)('bursts, spills and folds under the %s at %s, %s', (head, x, z) => {
+  const lamp = place({ head, x, z })
+  run(120)
+  simulation.drainSoundEvents()
+  const effects = new FractureParticles()
+  const sounds: string[] = []
+  let burst = 0
+  simulation.move('lower')
+  for (let i = 0; i < 560; i++) {
+    run(1)
+    if (lamp.fragments && !burst) {
+      burst = simulation.press.gap
+      // The metal and the wax are still whole when the glass goes.
+      for (const { squash } of lamp.fragments) expect(left(squash)).toBe(1)
+      expect(parts(lamp, 'base')).toHaveLength(1)
+      expect(parts(lamp, 'lid')).toHaveLength(1)
+      expect(lamp.fragments.filter(f => !f.geometry.lamp).length).toBeGreaterThan(8)
+    }
+    sounds.push(...simulation.drainSoundEvents().filter(e => e.kind !== 'impact').flatMap(shotsFor).map(shot => shot.group))
+    effects.advance(simulation.workpieces, simulation.plateY, fixedStep, simulation.residue)
+  }
+  // The cap takes the load at the full height of the lamp.
+  expect(burst).toBeGreaterThan(lavaLampSize.height * 0.75 * 0.9)
+  expect(sounds.slice(0, 2)).toEqual(['glass-shatter', 'splash'])
+  expect(sounds.filter(group => group === 'splash')).toHaveLength(1)
+  expect(sounds).toContain('can-crush')
+  // One puddle among the drops.
+  expect(simulation.residue.juice.filter(({ size }) => size > 0.1)).toHaveLength(1)
+  expect(left(parts(lamp, 'base')[0].squash)).toBeLessThan(0.45)
+  if (head === 'flat') {
+    expect(parts(lamp, 'wax').some(({ squash }) => left(squash) < 0.6)).toBe(true)
+    for (const piece of lamp.fragments!.filter(f => f.geometry.lamp)) expect(top(piece), piece.geometry.lamp!.kind).toBeLessThan(simulation.press.gap + 0.02)
+  }
+  simulation.move('raise')
+  const flat = parts(lamp, 'base')[0].squash
+  let speed = 0
+  for (let i = 0; i < 1200 && simulation.running; i++) {
+    run(1)
+    speed = Math.max(speed, ...parts(lamp, 'base').map(({ body }) => body.linvel().y))
+  }
+  expect(simulation.running).toBe(false)
+  // It neither springs back nor jumps as the tool leaves.
+  expect(parts(lamp, 'base')[0].squash).toBe(flat)
+  expect(speed).toBeLessThan(0.8)
+  simulation.drainSoundEvents()
+  run(120)
+  expect(simulation.drainSoundEvents()).toEqual([])
+}, 20000)
+
+it('restores a spreading puddle at its saved size and lets it finish once', () => {
+  const lamp = place()
+  run(240)
+  simulation.move('lower')
+  for (let i = 0; i < 400 && !lamp.fragments; i++) run(1)
+  expect(lamp.fragments).toBeDefined()
+  simulation.move('stop')
+  const display = new ParticleDisplay()
+  const camera = new PerspectiveCamera()
+  const draw = (dt: number) => display.update(simulation.workpieces, simulation.plateY, camera, dt, simulation.residue)
+  const puddles = () => simulation.residue.juice.filter(stain => stain.size > 0.1)
+  try {
+    for (let i = 0; i < 40; i++) {
+      run(1)
+      draw(fixedStep)
+    }
+    const scene = simulation.saveScene()
+    const saved = structuredClone(puddles())
+    expect(saved).toHaveLength(1)
+    expect(saved[0].spreadSeconds).toBeGreaterThan(0)
+    draw(2)
+    expect(puddles()).toEqual(saved)
+    run(120)
+    expect(puddles()[0].spreadSeconds).toBeUndefined()
+    expect(simulation.loadScene(scene)).toBe(true)
+    expect(puddles()).toEqual(saved)
+    run(1)
+    expect(puddles()[0].spreadSeconds).toBeGreaterThan(saved[0].spreadSeconds!)
+    run(120)
+    expect(draw(0)).toBe(false)
+    expect(puddles()).toEqual([{ ...saved[0], spreadSeconds: undefined }])
+  } finally {
+    display.dispose()
+  }
+})
+
+it('shows the same spread when playing, seeking forward and rewinding across fracture', () => {
+  place()
+  run(240)
+  simulation.move('lower')
+  run(500)
+  simulation.move('stop')
+  run(300)
+  simulation.startReplay(1)
+  const fracture = simulation.snapshot().timeline!.fracture!
+  const halfway = fracture + 45
+  const settled = fracture + 200
+  const puddle = () => simulation.residue.juice[0]
+  function seek(tick: number) {
+    simulation.seekReplay(tick)
+    while (simulation.seeking) run(1)
+  }
+  run(halfway)
+  const partial = structuredClone(puddle())
+  expect(partial.spreadSeconds).toBeGreaterThan(0)
+  run(settled - halfway)
+  const full = structuredClone(puddle())
+  expect(full.spreadSeconds).toBeUndefined()
+  seek(halfway)
+  expect(puddle()).toEqual(partial)
+  seek(fracture - 1)
+  expect(puddle()).toBeUndefined()
+  seek(settled)
+  expect(puddle()).toEqual(full)
+})
+
+it('uses the full lid and base hulls for placement as soon as the lamp breaks', () => {
+  const lamp = place({ scale: 1 })
+  run(240)
+  simulation.move('lower')
+  for (let i = 0; i < 400 && !lamp.fragments; i++) run(1)
+  const bounds = occupiedBounds(lamp)
+  for (const { body, geometry } of lamp.fragments!) {
+    if (!geometry.lamp) continue
+    const rotation = new Quaternion().copy(body.rotation())
+    for (let i = 0; i < geometry.vertices.length; i += 3) {
+      const corner = new Vector3().fromArray(geometry.vertices, i).applyQuaternion(rotation).add(body.translation())
+      expect(bounds.containsPoint(corner)).toBe(true)
+    }
+  }
+})
+
+it('keeps drifting lamps distinct when their restore order changes', () => {
+  const first = simulation.spawn('lavalamp', { x: -0.4, z: 0 })!
+  const second = simulation.spawn('lavalamp', { x: 0.36, z: 0.1 })!
+  run(240)
+  expect(simulation.running).toBe(false)
+  const initial = [first.wax!.save(), second.wax!.save()]
+  simulation.flow(1)
+  const saved = [first.wax!.save(), second.wax!.save()]
+  expect(saved[0]).not.toEqual(initial[0])
+  expect(saved[1]).not.toEqual(initial[1])
+  expect(saved[0]).not.toEqual(saved[1])
+  const restore = WorkpieceInstance.captureIdle(simulation.saveScene().pieces)!
+  simulation.flow(1)
+  restore([second, first])
+  expect([first.wax!.save(), second.wax!.save()]).toEqual(saved)
+})
+
+it('leaves one puddle per lamp even when simultaneous bursts fill the particle pool', () => {
+  const scale = 0.75
+  const positions = [-0.4, 0, 0.4]
+  simulation.loadSharedScene({
+    head: 'flat', fixture: 'none', speed: 0.6, force: 2500,
+    pieces: positions.map(x => ({
+      id: 'lavalamp', scale, pose: { position: { x, y: lavaLampSize.height * scale / 2, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+    })),
+  })
+  run(240)
+  simulation.move('lower')
+  const effects = new FractureParticles()
+  for (let i = 0; i < 400; i++) {
+    run(1)
+    effects.advance(simulation.workpieces, simulation.plateY, fixedStep, simulation.residue)
+  }
+  const puddles = simulation.residue.juice.filter(stain => stain.size > 0.1)
+  expect(puddles).toHaveLength(positions.length)
+  for (const x of positions) expect(puddles.some(stain => Math.abs(stain.x - x) < 0.05)).toBe(true)
+}, 20000)
+
+it('lets the plate come to rest on the wreck', () => {
+  place()
+  run(120)
+  simulation.move('lower')
+  run(500)
+  simulation.move('stop')
+  run(60)
+  // The user can undo or place something as soon as the plate stands still.
+  for (let i = 0; i < 300; i++) {
+    run(1)
+    expect(simulation.canSpawn).toBe(true)
+  }
+  expect(simulation.running).toBe(false)
+}, 20000)
+
+it('replays the wax as it was after a pause above the lamp', () => {
+  const lamp = place()
+  run(240)
+  simulation.move('lower')
+  run(60)
+  simulation.move('stop')
+  run(240)
+  expect(simulation.running).toBe(false)
+  simulation.flow(9)
+  simulation.move('lower')
+  run(500)
+  simulation.move('stop')
+  run(300)
+  const crushed = () => parts(simulation.workpiece!, 'wax').map(f => [f.geometry.lamp, f.body.translation(), f.squash])
+  const live = crushed()
+  expect(lamp.fragments).toBeDefined()
+  simulation.startReplay()
+  for (let i = 0; i < 12000 && !simulation.replayPaused; i++) run(1)
+  expect(crushed()).toEqual(live)
+}, 20000)
+
+it('repeats a crush after its wax has moved, and restores one stopped halfway', () => {
+  const lamp = place()
+  run(240)
+  simulation.flow(7)
+  const state = () => simulation.workpiece!.fragments?.map(f => [f.geometry.lamp?.kind, f.body.translation(), f.squash])
+  simulation.move('lower')
+  run(330)
+  simulation.move('raise')
+  run(900)
+  const partial = state()!
+  const folded = left(parts(lamp, 'base')[0].squash)
+  expect(folded).toBeLessThan(0.98)
+  expect(folded).toBeGreaterThan(0.3)
+  const scene = structuredClone(simulation.saveScene())
+  simulation.startReplay()
+  expect(state()).toBeUndefined()
+  for (let i = 0; i < 12000 && !simulation.replayPaused; i++) run(1)
+  expect(simulation.replayPaused).toBe(true)
+  expect(state()).toEqual(partial)
+  simulation.stopReplay()
+  simulation.clear()
+  expect(simulation.loadScene(scene)).toBe(true)
+  expect(simulation.workpiece!.wax).toBeUndefined()
+  expect(state()).toEqual(partial)
+  simulation.drainSoundEvents()
+  run(60)
+  expect(simulation.drainSoundEvents()).toEqual([])
+  simulation.move('lower')
+  run(600)
+  expect(left(parts(simulation.workpiece!, 'base')[0].squash)).toBeLessThan(folded)
+}, 20000)

@@ -7,6 +7,7 @@ import { meshesAhead, type WorkpieceDefinition } from '../objects/workpieceDefin
 import { curvedPiece } from './catalogueModels'
 import { plankPiece } from './crate'
 import { pieceBatch, preparePieces } from './pieces'
+import { prepareLamp, squashedLamp } from './lavaLamp'
 import { crushedCar, prepareCar } from './toyCar'
 import { precutPieces } from './workpieceAssets'
 
@@ -20,6 +21,7 @@ export const usesPieceWorker = (definition: WorkpieceDefinition) => meshesAhead(
 export function prepareFractureModel(definition: WorkpieceDefinition) {
   if (usesPieceWorker(definition)) preparePieces(definition)
   if (definition.id === 'toycar') prepareCar()
+  if (definition.id === 'lavalamp') prepareLamp()
 }
 
 function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
@@ -35,7 +37,8 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
     } else if (base.geometry === 'crate') {
       template = cells.map(cell => plankPiece(cell, capMaterial))
     } else {
-      template = cells.map(cell => curvedPiece(cell, capMaterial, base))
+      // The metal and the wax of a lamp have skins of their own.
+      template = cells.map(cell => cell.lamp ? new BufferGeometry() : curvedPiece(cell, capMaterial, base))
     }
     templates.set(base, template)
   }
@@ -44,7 +47,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
   const matrixScale = ['laptop', 'keyboard', 'piggy', 'disco'].includes(base.geometry) ? scale : 1
   const pieces = scale === matrixScale ? template : template.map(source => {
     const piece = source.clone().scale(scale, scale, scale)
-    const rest = piece.attributes.restPosition.array
+    const rest = piece.attributes.restPosition?.array ?? []
     for (let i = 0; i < rest.length; i++) rest[i] *= scale
     return piece
   })
@@ -92,6 +95,9 @@ export function fragmentBatches(definition: WorkpieceDefinition, materials: Mesh
     }
   })
 
+  // The first material is the skin of the shards.
+  const bent = definition.id === 'lavalamp' ? squashedLamp(definition.size?.factor ?? 1, materials.slice(1)) : undefined
+  if (bent) group.add(bent.group)
   const transform = new Object3D()
   transform.scale.setScalar(matrixScale)
   let previous: readonly RigidFragment[] = []
@@ -118,6 +124,7 @@ export function fragmentBatches(definition: WorkpieceDefinition, materials: Mesh
       for (const next of fragments) visible(next, true)
       previous = fragments
     }
+    bent?.update(fragments)
     for (const fragment of fragments) {
       const { body } = fragment
       if (body.isSleeping()) {
@@ -134,5 +141,11 @@ export function fragmentBatches(definition: WorkpieceDefinition, materials: Mesh
       }
     }
   }
-  return { group, update, dispose: () => group.children.forEach(child => (child as BatchedMesh).dispose()) }
+  return {
+    group, update,
+    dispose() {
+      bent?.dispose()
+      for (const child of group.children) if (child instanceof BatchedMesh) child.dispose()
+    },
+  }
 }

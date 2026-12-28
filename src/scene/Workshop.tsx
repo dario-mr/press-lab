@@ -200,7 +200,9 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
     const soiled = simulation.soiled
     const cleaning = particles.sweep.update(delta, simulation.residue)
     const emitting = particles.update(simulation.workpieces, simulation.plateY, camera, dt, simulation.residue, simulation.press.head)
-    if (running || cleaning || (!replaying && emitting)) invalidate()
+    // A lit lamp never stands still. Its wax is part of a replay, so there it only moves with the solver.
+    const flowing = !running && !replaying && simulation.flow(dt)
+    if (running || cleaning || flowing || (!replaying && emitting)) invalidate()
     if (seeking || soiled !== simulation.soiled ||
       (stepping.current && (!running || performance.now() - lastRefresh.current >= (replaying ? 40 : 120)))) {
       lastRefresh.current = performance.now()
@@ -249,7 +251,7 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
               <group key={workpiece.id} userData={{ workpieceId: workpiece.id, material: workpiece.definition.id }}>
                 {surface
                   ? <DeformableMesh key={surface.id} surface={surface} definition={workpiece.definition} selected={highlighted} />
-                  : <RigidWorkpiece workpiece={workpiece} appearance={appearance} selected={highlighted} />}
+                  : <RigidWorkpiece workpiece={workpiece} appearance={appearance} selected={highlighted} quality={quality} />}
               </group>
             )
           })}

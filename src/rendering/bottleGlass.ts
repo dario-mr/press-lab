@@ -4,7 +4,7 @@ import { surfaceNoise } from './surfaceNoise'
 
 // Keep depth writes for overlapping shards. Transmission samples the opaque
 // workshop, with a shorter optical path through a single detached wall.
-export function bottleGlass(definition: WorkpieceDefinition, part: 'whole' | 'wall' | 'edge') {
+export function bottleGlass(definition: WorkpieceDefinition, part: 'whole' | 'wall' | 'edge', clear = false) {
   const { width, height } = definition.dimensions
   const whole = part === 'whole'
   const edge = part === 'edge'
@@ -16,6 +16,9 @@ export function bottleGlass(definition: WorkpieceDefinition, part: 'whole' | 'wa
   glass.customProgramCacheKey = () => 'bottle-' + part
   glass.onBeforeCompile = shader => {
     shader.uniforms.bottleSize = { value: [width, height, width] }
+    // How fast the glass swallows light, and the colour of a fresh edge.
+    shader.uniforms.tint = { value: clear ? [0.2, 0.11, 0.14] : [2.4, 0.97, 1.3] }
+    shader.uniforms.fresh = { value: clear ? [0.8, 0.95, 0.94] : [0.44, 0.88, 0.77] }
     shader.vertexShader = /* glsl */ `
       attribute vec3 restPosition;
       uniform vec3 bottleSize;
@@ -29,6 +32,8 @@ export function bottleGlass(definition: WorkpieceDefinition, part: 'whole' | 'wa
     shader.fragmentShader = /* glsl */ `
       varying vec3 bottlePoint;
       varying vec3 bottleView;
+      uniform vec3 tint;
+      uniform vec3 fresh;
       ${surfaceNoise}
       ${shader.fragmentShader}`.replace('#include <normal_fragment_maps>', /* glsl */ `
         #include <normal_fragment_maps>
@@ -45,7 +50,7 @@ export function bottleGlass(definition: WorkpieceDefinition, part: 'whole' | 'wa
         vec3 eye = normalize(vViewPosition);
         float grazing = 1.0 - abs(dot(normal, eye));
         float path = 1.5 * grazing + 1.7 * heel + 0.72 * crown;
-        totalDiffuse *= exp(-path * vec3(2.4,0.97,1.3));
+        totalDiffuse *= exp(-path * tint);
         ${whole ? `
           // The transmission buffer excludes this bottle. Project the back
           // of the standing ring along the local view ray through the cavity.
@@ -57,7 +62,7 @@ export function bottleGlass(definition: WorkpieceDefinition, part: 'whole' | 'wa
         ` : ''}
         ${edge ? `
           float glint = smoothstep(0.56,0.92,wave);
-          totalSpecular += vec3(0.44,0.88,0.77) * (0.028 + 0.92 * glint + 0.47 * grazing);
+          totalSpecular += fresh * (0.028 + 0.92 * glint + 0.47 * grazing);
         ` : ''}
       `)
   }
