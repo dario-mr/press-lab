@@ -5,6 +5,10 @@ import { pressHeads } from './pressHeads'
 import { pressSettings, type PressController } from './PressController'
 import { defaultSolverIterations, fixedStep } from './rig.mjs'
 
+// Above this many stiff fragments the speculative contacts between small parts
+// dominate the solver cost in the multi-clock benchmark.
+const crowdedFragmentCount = 100
+
 export type Substeps = 1 | 2 | 3 | 4
 export type SolverIterations = 4 | 5 | 6 | 7 | 8
 
@@ -27,7 +31,7 @@ export class ContactPolicy {
   substeps: Substeps = 1
   solverIterations: SolverIterations = defaultSolverIterations
   private rigid?: { world: World; stiff: boolean }
-  private soft?: { world: World; localPressure: boolean; mode: 'idle' | 'single' | 'crowded' }
+  private contacts?: { world: World; localPressure: boolean; recovery: boolean; crowded: boolean }
 
   /** Apply the session's settings. A replaced world starts with its own. */
   configure(world: World) {
@@ -38,7 +42,7 @@ export class ContactPolicy {
   /** Adapt the solver to the objects before a tick. */
   update(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, press: PressController) {
     this.updateRigid(world, workpieces)
-    this.updateSoft(world, workpieces, press)
+    this.updateContacts(world, workpieces, press)
   }
 
   // Contacts give in proportion to a body's weight. Only a press pushes hard enough for that to show,
@@ -55,14 +59,20 @@ export class ContactPolicy {
 
   // Recovery untangles a shell while the platen folds or holds it. Elsewhere it can keep fighting
   // a crossing it cannot resolve, which shows as endless vibration, so it only runs under contact.
-  private updateSoft(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, press: PressController) {
+  private updateContacts(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, press: PressController) {
     const loadGap = press.gap - 0.03
     const [halfX, halfZ] = pressHeads[press.head].footprint
     const sharp = press.head === 'point' || press.head === 'wedge'
     let localPressure = false
     let loaded = 0
+    let piles = 0
+    let fragments = 0
     for (const piece of workpieces.values()) {
       const { definition, surface } = piece
+      if (definition.representation === 'rigid' && definition.material.stiffContacts && piece.fragments?.length) {
+        piles++
+        fragments += piece.fragments.length
+      }
       const plasticSolid = sharp && definition.representation === 'volumetric' && definition.material.plasticity
       if (!plasticSolid && (definition.representation !== 'thin-shell' || !definition.crossingRecovery)) continue
       if (!surface || surface.maxY < loadGap) continue
@@ -76,14 +86,14 @@ export class ContactPolicy {
       else loaded++
       if (loaded >= 2 && (!sharp || localPressure)) break
     }
-    const mode = !loaded ? 'idle' : loaded > 1 ? 'crowded' : 'single'
-    if (this.soft?.world === world && this.soft.mode === mode && this.soft.localPressure === localPressure) return
-    // Predict one tick of nominal platen travel when several shells can fold together.
-    // The usual 20 mm margin generates many speculative contacts between nearby folds.
-    world.integrationParameters.normalizedPredictionDistance = mode === 'crowded'
-      ? pressSettings.speed.initial * fixedStep
-      : 0.02
-    setCrossingRecovery(world, loaded > 0, localPressure)
-    this.soft = { world, mode, localPressure }
+    const recovery = loaded > 0
+    // Predict one tick of platen travel for crowded shells and large piles of stiff debris.
+    // The usual 20 mm margin creates many speculative contacts between small parts.
+    const crowded = loaded > 1 || (piles > 1 && fragments >= crowdedFragmentCount)
+    const previous = this.contacts
+    if (previous?.world === world && previous.crowded === crowded && previous.recovery === recovery && previous.localPressure === localPressure) return
+    world.integrationParameters.normalizedPredictionDistance = crowded ? pressSettings.speed.initial * fixedStep : 0.02
+    setCrossingRecovery(world, recovery, localPressure)
+    this.contacts = { world, recovery, crowded, localPressure }
   }
 }

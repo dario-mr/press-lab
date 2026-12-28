@@ -3,6 +3,7 @@ import {
 } from 'three'
 import { isMasonry, type WorkpieceAppearance, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
+import { clockSilhouette } from './alarmClock'
 import { bottleGlass } from './bottleGlass'
 import { shadeBetweenPlates } from './plateShade'
 import { IceMaterial } from './ice'
@@ -22,10 +23,13 @@ export const outlines = {
   deformable: new MeshBasicMaterial(outline),
 }
 /** The outline of a selected rigid object. One around each board of a crate would show between them, so it gets a box. */
-export const selectionOutline = ({ id, size }: WorkpieceDefinition) => ({
-  material: id === 'glass' || id === 'lavalamp' ? outlines.glass : outlines.rigid, boxed: id === 'crate',
-  shape: id === 'lavalamp' ? lampSilhouette() : undefined, scale: 1.028 * (id === 'lavalamp' ? size?.factor ?? 1 : 1),
-})
+export function selectionOutline({ id, size }: WorkpieceDefinition) {
+  const shape = id === 'lavalamp' ? lampSilhouette() : id === 'alarmclock' ? clockSilhouette() : undefined
+  return {
+    material: id === 'glass' || id === 'lavalamp' ? outlines.glass : outlines.rigid,
+    boxed: id === 'crate', shape, scale: 1.028 * (shape ? size?.factor ?? 1 : 1),
+  }
+}
 outlines.deformable.onBeforeCompile = shader => {
   shader.vertexShader = shader.vertexShader.replace(
     '#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.013;',

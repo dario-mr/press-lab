@@ -1,8 +1,9 @@
 import {
-  Ball, CoefficientCombineRule, ColliderDesc, Compound, JointData, RigidBodyDesc,
+  ActiveHooks, Ball, CoefficientCombineRule, ColliderDesc, Compound, JointData, RigidBodyDesc,
   type Collider, type RevoluteImpulseJoint, type RigidBody, type World,
 } from '@dimforge/rapier3d-compat'
 import { type Matrix4, Quaternion, Vector3 } from 'three'
+import type { Bent } from './clockDeformation'
 import { CollisionHull } from './CollisionHull'
 import { discoShellCollider } from './discoBall'
 import { fragmentHullScale, type FragmentGeometry } from './cuboidFracture'
@@ -15,20 +16,29 @@ export interface RigidFragment {
   readonly geometry: FragmentGeometry
   readonly body: RigidBody
   readonly collider: Collider
+  /** A surface overlapping this piece after a shape change. Contact resumes once they separate. */
+  trappedBy?: Collider
   compression?: Matrix4
   /** How a casting of the toy car is dented. */
   crush?: Crush
   /** How a piece of the lava lamp was pressed flat. */
   squash?: readonly Squash[]
+  /** How a part of the alarm clock is bent. */
+  bent?: Bent
   /** The corners of the collider, once the piece has bent. */
   points?: Float32Array
+}
+
+export function allowOverlap(part: RigidFragment, surface: Collider) {
+  part.trappedBy = surface
+  part.collider.setActiveHooks(ActiveHooks.FILTER_CONTACT_PAIRS)
 }
 
 /** Placement and physics must leave the same clearance around each unbent piece. */
 export function fragmentClearance(geometry: FragmentGeometry, material: RigidMaterial, pattern?: readonly FragmentGeometry[]) {
   const hinged = pattern?.[0]?.laptop === 'deck' && pattern.includes(geometry)
   if (hinged || geometry.dollScale !== undefined || geometry.lamp) return 1
-  if ((geometry.keyboard || geometry.toyCar) && geometry.parts) return 1
+  if (geometry.clearance !== undefined) return geometry.clearance
   return material.fracture?.pieceScale ?? fragmentHullScale
 }
 
@@ -99,11 +109,11 @@ export function createFragments(
       } else if (intactDoll) {
         // The inner doll falls out of the seat without the shell's outward kick.
         velocity.copy(linear)
-      } else if (geometry.keyboard || geometry.toyCar) {
-        const { pop } = geometry.keyboard ?? geometry.toyCar!
-        if (pop) {
-          velocity.add(pop.speed.clone().applyQuaternion(rotation))
-          spin.add(geometry.toyCar ? pop.spin.clone().applyQuaternion(rotation) : pop.spin)
+      } else if (geometry.release) {
+        if (geometry.release !== 'inherit') {
+          const kick = geometry.release
+          velocity.add(kick.velocity.clone().applyQuaternion(rotation))
+          spin.add(kick.spinSpace === 'world' ? kick.spin : kick.spin.clone().applyQuaternion(rotation))
         }
       } else if (geometry.lamp) {
         // The metal stays where it was, and the wax only drifts apart.
@@ -140,8 +150,8 @@ export function createFragments(
         body.setLinearDamping(geometry.disco === 'shell' ? 8 : 1.4)
         body.setAngularDamping(geometry.disco === 'shell' ? 16 : 4)
       }
-      // The plate squeezes the case into the bed, which would throw it back up as the plate lifts.
-      if (geometry.keyboard?.springs !== undefined) body.setLinearDamping(60)
+      if (geometry.damping?.linear !== undefined) body.setLinearDamping(geometry.damping.linear)
+      if (geometry.damping?.angular !== undefined) body.setAngularDamping(geometry.damping.angular)
       if (geometry.lamp) body.setAngularDamping(geometry.lamp.kind === 'wax' ? 9 : 1.5)
       if (geometry.magnet) {
         body.setLinearDamping(2.2)
@@ -184,5 +194,19 @@ export function createFragments(
   } catch (error) {
     for (const body of created) world.removeRigidBody(body)
     throw error
+  }
+}
+
+/**
+ * A creased plate still joins two halves at these points, before scaling. A real hinge would fight the press as it
+ * squeezes them apart, and throw them when it lifts, so a damped spring at either end of the crease gives a little instead.
+ */
+export function hinge(world: World, [left, right]: readonly RigidFragment[], points: readonly Vector3[], scale: number) {
+  const mass = (left.body.mass() + right.body.mass()) / 8
+  const rate = 40
+  for (const point of points) {
+    const [from, to] = [left, right].map(({ geometry }) => point.clone().multiplyScalar(scale).sub(geometry.center))
+    world.createImpulseJoint(JointData.spring(0, rate ** 2 * mass, 2 * rate * mass, from, to), left.body, right.body, true)
+      .setContactsEnabled(false)
   }
 }

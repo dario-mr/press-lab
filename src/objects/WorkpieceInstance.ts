@@ -7,6 +7,8 @@ import { contactFracture, type ToolContact } from './contactFracture'
 import { breakCrayon, crayonCell, waxFlow, waxFlowSeconds } from './crayons'
 import { flatten } from './cuboidFracture'
 import { compressFragment, createFragments, type RigidFragment } from './fracturePhysics'
+import { bendClock } from './alarmClock'
+import { clockParts } from './clockModel'
 import { cupLevel, squashLamp } from './lavaLamp'
 import { LavaWax, looseWax, type WaxState } from './lavaWax'
 import { crushToyCar } from './toyCar'
@@ -157,6 +159,7 @@ export class WorkpieceInstance {
         crayon: shard.geometry.crayon,
         crush: shard.crush,
         squash: shard.squash,
+        bent: shard.bent, trappedBy: shard.trappedBy?.handle,
         loadedFor: this.shardSeconds.get(shard) || undefined,
       })),
     }
@@ -188,12 +191,14 @@ export class WorkpieceInstance {
       const cut = contactFracture(definition, state.impact)
       instance.cutDefinition = cut
       const cells = cut.representation === 'rigid' && cut.fracturePattern?.flatMap(flatten)
-      instance.rigidFragments = state.fragments.map(({ body, collider, index, crayon, crush, squash, loadedFor }) => {
+      instance.rigidFragments = state.fragments.map(({ body, collider, index, crayon, crush, squash, bent, trappedBy, loadedFor }) => {
         const geometry = crayon ? crayonCell(crayon, state.scale) : cells && cells[index]
         if (!geometry) throw new Error('Unknown fragment in scene')
         const shard: RigidFragment = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry }
         if (crush) crushToyCar(shard, crush, state.scale, true)
         if (squash) squashLamp(shard, squash, state.scale, true)
+        if (trappedBy !== undefined) shard.trappedBy = world.getCollider(trappedBy)
+        if (bent) bendClock(shard, bent, state.scale, true)
         if (loadedFor) {
           instance.shardSeconds.set(shard, loadedFor)
           if (crayon?.pressed) shard.compression = waxFlow(crayon, loadedFor)
@@ -445,9 +450,9 @@ export class WorkpieceInstance {
   }
 
   canLoadShard(shard: RigidFragment) {
-    const { children, crayon, toyCar, lamp } = shard.geometry
+    const { children, crayon, toyCar, lamp, clock } = shard.geometry
     if (crayon?.pressed) return (this.shardSeconds.get(shard) ?? 0) < waxFlowSeconds
-    return !!(children || crayon || toyCar?.hulls || lamp)
+    return !!(children || crayon || toyCar?.hulls || lamp || clock && clockParts[clock.piece].bends)
   }
 
   /** Load a loose piece, under this head if one touches it. It splits once it has carried enough for long enough. */

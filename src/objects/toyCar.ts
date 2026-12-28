@@ -1,15 +1,15 @@
 import { Compound } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import model from '../assets/models/toy-car.json'
-import { pressHeads, type PressHead } from '../simulation/pressHeads'
+import type { PressHead } from '../simulation/pressHeads'
 import { fixedStep } from '../simulation/rig.mjs'
 import { CollisionHull } from './CollisionHull'
 import type { Collider } from './colliders'
 import type { ToolContact } from './contactFracture'
 import type { FragmentGeometry } from './cuboidFracture'
-import type { RigidFragment } from './fracturePhysics'
+import { hinge, type RigidFragment } from './fracturePhysics'
 import type { BrokenPiece, FracturePolicy } from './fracturePolicy'
-import { hinge } from './keyboard'
+import { nearness, type Dent } from './dent'
 
 export interface CarPart {
   /** Its mesh in the model. */
@@ -20,23 +20,6 @@ export interface CarPart {
   readonly has?: 'glass and wheels' | 'wheels'
   /** Half of a folded car: which end it is, and where it bends against the other one. */
   readonly half?: { readonly side: -1 | 1; readonly crease: number }
-  /** How a wheel or a splinter leaves: its speed and its spin. */
-  readonly pop?: { readonly speed: Vector3; readonly spin: Vector3 }
-}
-
-type Triple = [number, number, number]
-
-/** Where a tool has pushed the bodywork in. Everything is in the unscaled frame of the car. */
-export interface Dent {
-  readonly head: PressHead
-  /** The tip of the tool where it first touched, the way up from it, and one side of it. */
-  readonly tip: Triple
-  readonly up: Triple
-  readonly side: Triple
-  /** The heights along `up` that the dent started at and that it cannot pass. */
-  readonly top: number
-  readonly base: number
-  readonly depth: number
 }
 
 /** What the press has done to a casting so far: how far its springs are down, and its dents in the order they came. */
@@ -92,7 +75,7 @@ function casting(toyCar: CarPart, volume: number, children?: readonly FragmentGe
     const center = [0, 1, 2].map(axis => points.filter((_, i) => i % 3 === axis).reduce((sum, v) => sum + v, 0) / (points.length / 3))
     return loose(at(center), points.map((v, i) => v - center[i % 3]), 0, {})
   })
-  return { ...loose(new Vector3(), hulls.flat(), volume, toyCar), parts, children }
+  return { ...loose(new Vector3(), hulls.flat(), volume, toyCar), parts, children, clearance: 1, release: 'inherit' }
 }
 
 const wheelShare = 0.045
@@ -123,39 +106,26 @@ export function toyCarPattern({ head, point }: ToolContact): readonly FragmentGe
     return casting({ hulls, half: { side, crease } }, castingShare * share)
   })
   const bare = casting({ hulls: whole }, castingShare, halves)
-  const wheeled = casting({ hulls: whole, has: 'wheels' }, castingShare + 4 * wheelShare, [...wheelPieces.map((wheel, i) => {
+  const releasedWheels = wheelPieces.map((wheel, i): FragmentGeometry => {
     const out = Math.sign(wheel.center.z)
     const roll = 0.55 * random(i, 0)
-    return { ...wheel, toyCar: { ...wheel.toyCar, pop: {
-      speed: new Vector3(roll, 0.15, out * (1.7 + 0.25 * random(i, 1))),
-      // It rolls the way it goes, and starts to tip over.
-      spin: new Vector3(out * (2.2 + 1.8 * random(i, 2)), 0, -roll / wheels.radius),
-    } } }
-  }), bare])
-  return [casting({ hulls: whole, has: 'glass and wheels' }, 1, [...glassPieces.map((pane, i) => {
+    const velocity = new Vector3(roll, 0.15, out * (1.7 + 0.25 * random(i, 1)))
+    // It rolls the way it goes, and starts to tip over.
+    const spin = new Vector3(out * (2.2 + 1.8 * random(i, 2)), 0, -roll / wheels.radius)
+    return { ...wheel, release: { velocity, spin, spinSpace: 'local' } }
+  })
+  const wheeled = casting({ hulls: whole, has: 'wheels' }, castingShare + 4 * wheelShare, [...releasedWheels, bare])
+  const releasedGlass = glassPieces.map((pane, i): FragmentGeometry => {
     const [x, , z] = splinters[i].out
     const [a, b, c] = [0, 1, 2].map(n => random(i + 7, n))
-    return { ...pane, toyCar: { ...pane.toyCar, pop: {
-      speed: new Vector3(x, 0, z).multiplyScalar(1.15 + 0.5 * a).add(new Vector3(0.3 * b, 0.25 + 0.35 * c, 0.3 * a)),
-      spin: new Vector3(b, c, a).multiplyScalar(7),
-    } } }
-  }), wheeled])]
+    const velocity = new Vector3(x, 0, z).multiplyScalar(1.15 + 0.5 * a).add(new Vector3(0.3 * b, 0.25 + 0.35 * c, 0.3 * a))
+    const spin = new Vector3(b, c, a).multiplyScalar(7)
+    return { ...pane, release: { velocity, spin, spinSpace: 'local' } }
+  })
+  return [casting({ hulls: whole, has: 'glass and wheels' }, 1, [...releasedGlass, wheeled])]
 }
 
 const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low, value))
-
-/** How close a point is to a narrow tool: 1 right under it, falling to 0 away from it. */
-function nearness(dent: Dent, x: number, y: number, z: number, scale: number) {
-  if (dent.head === 'flat') return 1
-  const { tip, up, side } = dent
-  const [dx, dy, dz] = [x - tip[0], y - tip[1], z - tip[2]]
-  const rise = dx * up[0] + dy * up[1] + dz * up[2]
-  const across = dx * side[0] + dy * side[1] + dz * side[2]
-  const away2 = Math.max(0, dx * dx + dy * dy + dz * dz - rise * rise - across * across)
-  const distance = dent.head === 'wedge' ? Math.hypot(across, Math.max(0, Math.sqrt(away2) - pressHeads.wedge.halfLength / scale))
-    : Math.max(0, Math.hypot(across, Math.sqrt(away2)) - (dent.head === 'cylinder' ? pressHeads.cylinder.radius / scale : 0))
-  return Math.exp(-((distance / 0.11) ** 2))
-}
 
 /**
  * Moves a point of the casting to where its dents have left it. Collisions and the model on screen both use

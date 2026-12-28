@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import type { ClockPart } from './clockModel'
 import type { CrayonPart } from './crayons'
 import type { Plank } from './crate'
 import type { KeyboardPart } from './keyboard'
@@ -7,6 +8,15 @@ import type { Dent, Squash } from './soap'
 import type { CarPart } from './toyCar'
 
 export interface FragmentGeometry {
+  /** Inherit the parent's motion instead of the material's radial burst. Extra velocity is in the parent frame. */
+  readonly release?: 'inherit' | {
+    readonly velocity: Vector3
+    readonly spin: Vector3
+    readonly spinSpace: 'local' | 'world'
+  }
+  /** Scale about the fragment centre, used by both placement and physics. */
+  readonly clearance?: number
+  readonly damping?: { readonly linear?: number; readonly angular?: number }
   /** Relative height of an intact nested doll, independent of placement scale. */
   readonly dollScale?: number
   readonly magnet?: { radius: number; layer: number }
@@ -23,6 +33,7 @@ export interface FragmentGeometry {
   readonly keyboard?: KeyboardPart
   readonly toyCar?: CarPart
   readonly lamp?: LampPart
+  readonly clock?: ClockPart
   readonly laptop?: 'deck' | 'screen' | 'case' | 'key' | 'part'
   readonly center: Readonly<{ x: number; y: number; z: number }>
   readonly parts?: readonly FragmentGeometry[]

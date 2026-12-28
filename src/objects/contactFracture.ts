@@ -8,6 +8,7 @@ import { applePattern, cutProfilePattern, handlePieces, melonPattern, randomSequ
 import { ballGrid } from './magneticBalls'
 import { discoPattern } from './discoBall'
 import { dollPattern } from './dolls'
+import { alarmClockPattern } from './alarmClock'
 import { crayonPieces } from './crayons'
 import { geodeHalves } from './geode'
 import { keyboardPattern } from './keyboard'
@@ -197,6 +198,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
       case 'laptop': return laptopPattern
       case 'keyboard': return keyboardPattern(contact, scale)
       case 'toycar': return toyCarPattern(contact)
+      case 'alarmclock': return alarmClockPattern
       case 'sphere': case 'apple': {
         const fruit = geometry === 'sphere' ? melonPattern : applePattern
         return fruit(size, flat ? seed : undefined).flatMap(solids)

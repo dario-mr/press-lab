@@ -6,6 +6,7 @@ import { contactFracture } from '../src/objects/contactFracture'
 import { flatten } from '../src/objects/cuboidFracture'
 import { discoPieces } from '../src/objects/discoBall'
 import { splinters } from '../src/objects/dolls'
+import { alarmClockPieces } from '../src/objects/alarmClock'
 import { crayonPieces } from '../src/objects/crayons'
 import { geodeChunks } from '../src/objects/geode'
 import { keyboardPieces } from '../src/objects/keyboard'
@@ -110,7 +111,7 @@ const check = ({ attributes: { position, normal }, index }: BufferGeometry, name
 
 describe('models', () => {
   const precut: Record<string, readonly unknown[]> = {
-    crayons: crayonPieces, disco: discoPieces, dolls: splinters, geode: geodeChunks, keyboard: keyboardPieces, laptop: laptopPieces, lavalamp: lavaLampPieces, piggy: bankCells, toycar: toyCarPieces,
+    alarmclock: alarmClockPieces, crayons: crayonPieces, disco: discoPieces, dolls: splinters, geode: geodeChunks, keyboard: keyboardPieces, laptop: laptopPieces, lavalamp: lavaLampPieces, piggy: bankCells, toycar: toyCarPieces,
   }
 
   it.each(named(models))('%s is sound and fits its object', async (name, read) => {

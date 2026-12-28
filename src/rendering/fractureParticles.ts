@@ -5,6 +5,7 @@ import {
 } from 'three'
 import { waxColors } from '../objects/crayons'
 import type { RigidFragment } from '../objects/fracturePhysics'
+import { clockParts } from '../objects/clockModel'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import { headRise, pressHeads, type PressHead } from '../simulation/pressHeads'
@@ -82,6 +83,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'spark', count: 22, color: '#ff8b23' },
   ],
   toycar: [{ kind: 'glass', count: 44, color: '#a9cfd0' }],
+  alarmclock: [{ kind: 'glass', count: 40, color: '#d5e4e0' }],
   lavalamp: [{ kind: 'glass', count: 60, color: '#cfe6e2' }, { kind: 'juice', count: 130, color: '#4a2ec0' }],
   keyboard: [
     { kind: 'chip', count: 20, color: '#14424c' },
@@ -255,10 +257,11 @@ export class FractureParticles {
         && (!keyboard || (!snapped && shard.geometry.keyboard!.crease))
         // Only the windows of a car shatter.
         && (!shard.geometry.toyCar || shard.geometry.toyCar.piece! > 5)
+        && (!shard.geometry.clock || clockParts[shard.geometry.clock.piece].kind === 'splinter')
         // The bottle of a lamp shatters and holds the liquid. Its metal and wax only bend.
         && !shard.geometry.lamp)
       // A laptop's hinge gives first. Its glass sprays as the display cracks, and its battery sparks as the case bursts.
-      const firstBreak = laptop ? previous?.length === 2 || sources.some(shard => shard.geometry.laptop === 'part') : keyboard || piece.definition.id === 'toycar' || !previous
+      const firstBreak = laptop ? previous?.length === 2 || sources.some(shard => shard.geometry.laptop === 'part') : keyboard || ['toycar', 'alarmclock'].includes(piece.definition.id) || !previous
       if (!sources.length || particles.length >= capacity) continue
       const sample = debrisSites(piece.fractureDefinition, sources, previous)
       const lamp = piece.definition.id === 'lavalamp'

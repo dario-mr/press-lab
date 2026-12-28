@@ -22,6 +22,9 @@ import keyboardUrl from '../assets/models/keyboard.glb?url'
 import laptopUrl from '../assets/models/laptop.glb?url'
 import { toyCarPieces, toyCarSize } from '../objects/toyCar'
 import toyCarUrl from '../assets/models/toy-car.glb?url'
+import { alarmClockPieces } from '../objects/alarmClock'
+import { alarmClockSize, clockParts } from '../objects/clockModel'
+import alarmClockUrl from '../assets/models/alarm-clock.glb?url'
 import { lavaLampPieces, lavaLampSize } from '../objects/lavaLamp'
 import lavaLampUrl from '../assets/models/lava-lamp.glb?url'
 import concreteUrl from '../assets/models/concrete.glb?url'
@@ -74,6 +77,7 @@ export const sources: Readonly<Record<string, Source>> = {
   laptop: { url: laptopUrl },
   keyboard: { url: keyboardUrl },
   toycar: { url: toyCarUrl },
+  alarmclock: { url: alarmClockUrl },
   lavalamp: { url: lavaLampUrl },
   concrete: { url: concreteUrl },
   clay: { url: clayUrl },
@@ -222,7 +226,7 @@ export function bankBreaks() {
     .map(({ start, count }) => ({ index, faces: piece.attributes.restPosition.array.subarray(start * 3, (start + count) * 3) })))
 }
 
-export function precutPieces(id: 'crayons' | 'disco' | 'dolls' | 'geode' | 'keyboard' | 'laptop' | 'lavalamp' | 'piggy' | 'toycar') {
+export function precutPieces(id: 'alarmclock' | 'crayons' | 'disco' | 'dolls' | 'geode' | 'keyboard' | 'laptop' | 'lavalamp' | 'piggy' | 'toycar') {
   return getAsset(id).pieces!
 }
 
@@ -239,6 +243,12 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
     // The splinters only show once the panes have burst. The casting bends, so its faces share their vertices.
     const asset = precutAsset(scene, toyCarPieces, toyCarSize, (_, index) => index < 6)
     asset.pieces = asset.pieces!.map((piece, i) => toyCarPieces[i].toyCar!.hulls ? mergeVertices(piece) : piece)
+    return asset
+  }
+  if (url === alarmClockUrl) {
+    // The movement and the splinters only show once the clock is open. The parts bend, so their faces share their vertices.
+    const asset = precutAsset(scene, alarmClockPieces, alarmClockSize, (_, index) => clockParts[index].exterior)
+    asset.pieces = asset.pieces!.map((piece, i) => clockParts[i].bends ? mergeVertices(piece) : piece)
     return asset
   }
   if (url === lavaLampUrl) {

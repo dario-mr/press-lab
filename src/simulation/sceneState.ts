@@ -4,7 +4,7 @@ import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefin
 import { PressController } from './PressController'
 import type { Residue, Trial } from './trial'
 
-export const sceneFormat = 11
+export const sceneFormat = 12
 
 const copyResidue = ({ juice, dust, marks }: Omit<Residue, 'spreading'>) => ({ juice: [...juice], dust: [...dust], marks: [...marks] })
 

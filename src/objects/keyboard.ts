@@ -1,4 +1,4 @@
-import { Compound, JointData, type World } from '@dimforge/rapier3d-compat'
+import { Compound } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import model from '../assets/models/keyboard.json'
 import { pressHeads, type PressHead } from '../simulation/pressHeads'
@@ -6,14 +6,12 @@ import { CollisionHull } from './CollisionHull'
 import type { Collider } from './colliders'
 import type { ToolContact } from './contactFracture'
 import { flatten, type FragmentGeometry } from './cuboidFracture'
-import type { RigidFragment } from './fracturePhysics'
+import { hinge } from './fracturePhysics'
 import type { FracturePolicy } from './fracturePolicy'
 
 export interface KeyboardPart {
   /** Its mesh in the model. A body that still holds several parts has none. */
   readonly piece?: number
-  /** How a cap leaves: its speed and its spin. */
-  readonly pop?: { readonly speed: Vector3; readonly spin: Vector3 }
   /** The force that breaks this body again, at normal size. */
   readonly holds?: number
   /** Its caps are pinned under the plate. The springs throw them once it has lifted, one wave after the other. */
@@ -91,7 +89,9 @@ function body(children: FragmentGeometry[], blocks: number[][], keyboard: Keyboa
     const offset = new Vector3().copy(part.center).sub(center).toArray()
     return part.vertices.map((value, i) => value + offset[i % 3])
   })
-  return { children, center, volume, keyboard, parts, vertices, indices: [], exteriorIndexCount: 0 }
+  // Slow a pinned half so the bed doesn't throw it up as the plate lifts.
+  const damping = keyboard.springs !== undefined ? { linear: 60 } : undefined
+  return { children, center, volume, keyboard, parts, vertices, indices: [], exteriorIndexCount: 0, release: 'inherit', clearance: 1, damping }
 }
 
 /** Half extents of what a tool pushes in, in metres. A tip or an edge is about one key wide: the rod above it stays clear of the caps. */
@@ -132,9 +132,9 @@ export function keyboardPattern({ head, point, rotation }: ToolContact, scale: n
       : from.setY(0).normalize().multiplyScalar((distance ? 0.9 : 1.3) + 0.35 * a).applyQuaternion(turn)
     // The tool is still above the nearest ones.
     if (!flat) speed.y += distance ? 1.7 + 0.6 * b : 0.25
-    const pop = { speed: speed.multiplyScalar(Math.sqrt(scale)), spin: new Vector3(b, c, a).multiplyScalar(distance ? 16 : 4) }
+    const spin = new Vector3(b, c, a).multiplyScalar(distance ? 16 : 4)
     const center = flat ? new Vector3().copy(cap.center).addScaledVector(up, -travel) : cap.center
-    const loose: FragmentGeometry = { ...cap, center, keyboard: { ...cap.keyboard, pop } }
+    const loose: FragmentGeometry = { ...cap, center, release: { velocity: speed.multiplyScalar(Math.sqrt(scale)), spin, spinSpace: 'world' } }
     return { cap: loose, distance, bent: Math.abs(x - crease.x) < half }
   })
   const nearest = Math.min(...ranked.map(({ distance }) => distance))
@@ -174,20 +174,6 @@ export const keyboardCollider: Collider = size => {
   const scale = size.width / width
   const hulls = [wholeCase, everyCap].map(points => new CollisionHull(Float32Array.from(points, value => value * scale)))
   return new Compound(hulls, hulls.map(() => new Vector3()), hulls.map(() => new Quaternion()))
-}
-
-/**
- * A creased plate still joins two halves at these points, before scaling. A real hinge would fight the press as it
- * squeezes them apart, and throw them when it lifts, so a damped spring at either end of the crease gives a little instead.
- */
-export function hinge(world: World, [left, right]: readonly RigidFragment[], points: readonly Vector3[], scale: number) {
-  const mass = (left.body.mass() + right.body.mass()) / 8
-  const rate = 40
-  for (const point of points) {
-    const [from, to] = [left, right].map(({ geometry }) => point.clone().multiplyScalar(scale).sub(geometry.center))
-    world.createImpulseJoint(JointData.spring(0, rate ** 2 * mass, 2 * rate * mass, from, to), left.body, right.body, true)
-      .setContactsEnabled(false)
-  }
 }
 
 export const keyboardFracture: FracturePolicy = {

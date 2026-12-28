@@ -380,7 +380,7 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     ['Spring', 'Spring'], ['Bottle', 'Bottle'], ['Tile', 'Ceramic tile'],
     ['Glass', 'Glass bottle'], ['Crate', 'Wooden crate'], ['Box', 'Cardboard box'],
     ['Melon', 'Watermelon'], ['Egg', 'Egg'], ['Bulb', 'Light bulb'], ['Mug', 'Ceramic mug'],
-    ['Apple', 'Apple'], ['Laptop', 'Laptop'], ['Keyboard', 'Mechanical keyboard'], ['Toy car', 'Toy car'], ['Block', 'Concrete block'], ['Shiba', 'Rubber Shiba'], ['Piggy bank', 'Piggy bank'], ['Geode', 'Geode'],
+    ['Apple', 'Apple'], ['Laptop', 'Laptop'], ['Keyboard', 'Mechanical keyboard'], ['Toy car', 'Toy car'], ['Alarm clock', 'Alarm clock'], ['Block', 'Concrete block'], ['Shiba', 'Rubber Shiba'], ['Piggy bank', 'Piggy bank'], ['Geode', 'Geode'],
     ['Nesting dolls', 'Nested Russian dolls'], ['Magnets', 'Magnetic cube'], ['Disco ball', 'Disco ball'], ['Ice cube', 'Ice cube'], ['Clay', 'Rainbow clay'], ['Soap', 'Bar of soap'], ['Toothpaste', 'Toothpaste tube'], ['Crayons', 'Crayon bundle'],
   ]) {
     const tile = catalogue.getByRole('button', { name: label, exact: true })
@@ -393,6 +393,29 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
     await expect(clear).toBeDisabled()
   }
   expect(graphicsErrors).toEqual([])
+})
+
+test('selecting the alarm clock leaves its dial visible through the glass', async ({ page }) => {
+  const { drop, selection, project } = await sandbox(page)
+  await drop('Alarm clock', [0, 0, 0.4])
+  await expect(selection.getByRole('button', { name: 'Move' })).toBeEnabled()
+  // Sample the lower left of the dial, clear of the move gizmo and the brass rim.
+  const [x, y] = project([-0.085, 0.26, 0.54])
+  const dial = await page.screenshot({ clip: { x: x - 5, y: y - 5, width: 10, height: 10 } })
+  const yellow = await page.evaluate(async data => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + data
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')!
+    ctx.drawImage(image, 0, 0)
+    const pixels = ctx.getImageData(0, 0, 10, 10).data
+    let count = 0
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] > 220 && pixels[i + 1] > 160 && pixels[i + 2] < 135) count++
+    }
+    return count
+  }, dial.toString('base64'))
+  expect(yellow).toBeLessThan(10)
 })
 
 test('a slow tile does not delay placing other models', async ({ page }) => {
@@ -613,7 +636,7 @@ test.describe('mobile layout', () => {
           const { x, y, width } = button.getBoundingClientRect()
           return { x, y, width }
         }))
-      expect(tiles).toHaveLength(31)
+      expect(tiles).toHaveLength(32)
       expect(tiles[0].x).toBeLessThan(tiles[1].x)
       expect(tiles[1].x).toBeLessThan(tiles[2].x)
       for (const [index, tile] of tiles.entries()) {

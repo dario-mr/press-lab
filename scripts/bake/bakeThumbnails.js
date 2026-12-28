@@ -70,11 +70,13 @@ export async function bakeThumbnails() {
           wall.opacity = 0.78
           wall.color.set('#66a6bb')
         }
+        // Chrome is black with nothing to reflect. The paint is bright enough without it.
+        if (definition.id === 'toycar') materialLayers(mesh.material).find(layer => layer.name === 'Fittings').envMap = studio.texture
         const bounds = new Box3().setFromObject(mesh, definition.id === 'geode')
         const center = bounds.getCenter(new Vector3())
         const radius = bounds.getBoundingSphere(new Sphere()).radius
         // See more of the painted glaze and avoid a direct reflection of the rim light.
-        scene.environment = ['bottle', 'glass', 'laptop', 'magnets', 'disco', 'ice', 'lavalamp'].includes(definition.id) ? studio.texture : null
+        scene.environment = ['alarmclock', 'bottle', 'glass', 'laptop', 'magnets', 'disco', 'ice', 'lavalamp'].includes(definition.id) ? studio.texture : null
         const softLight = definition.id === 'ice'
         rim.intensity = softLight || ['tile', 'laptop'].includes(definition.id) ? 0.35 : 2
         // Masonry, the ball and the apple are tuned for the brighter workshop lamps.

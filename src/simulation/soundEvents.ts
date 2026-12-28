@@ -1,6 +1,8 @@
 import type { RigidBody, Vector } from '@dimforge/rapier3d-compat'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { RigidFragment } from '../objects/fracturePhysics'
+import { clockCase } from '../objects/alarmClock'
+import { clockParts } from '../objects/clockModel'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 
 // Intensities are normalised to 0..1 so the audio layer never needs solver units.
@@ -31,6 +33,13 @@ const crushFraction = 0.04
 // Summed edge plastic strain a shell must gain over consecutive deforming frames to crunch.
 // A real crush adds about 1 per step; a held load only creeps.
 const crunchStrain = 0.5
+const clockSounds = {
+  handle: { kind: 'buckle', intensity: 0.4, fragment: true },
+  bells: { kind: 'crack', intensity: 0.7 },
+  glass: { kind: 'fracture', intensity: 0.8 },
+  case: { kind: 'buckle', intensity: 0.75 },
+  movement: { kind: 'spring', intensity: 0.7 },
+} as const
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 // Copied, so a solver that reuses its vectors cannot move a queued sound.
 const at = ({ x, y, z }: Vector): Vector => ({ x, y, z })
@@ -109,10 +118,13 @@ export class SoundMonitor {
         const previous = this.fragmentCounts.get(workpiece) ?? workpiece.restoredFragments?.length
         const count = workpiece.fragments.length
         if (count > (previous ?? 0)) {
-          const position = positionOf(workpiece)
+          // The clock's first fragment is the handle once it flies off.
+          const clock = id === 'alarmclock' ? clockCase(workpiece.fragments) : undefined
+          const position = clock ? at(clock.core.body.translation()) : positionOf(workpiece)
           if (id === 'laptop' && count === 2) this.emit({ kind: 'buckle', material: id, intensity: 0.66, position })
           // A car creaks on its springs before its windows burst.
           else if (id === 'toycar' && !previous) this.emit({ kind: 'spring', material: id, intensity: 0.6, position })
+          else if (clock) this.emit({ ...clockSounds[clock.stage], material: id, position })
           else if (id === 'toycar' && folds) this.emit({ kind: 'buckle', material: id, intensity: 0.75, position })
           // The case holds most of a laptop's parts, and its burst is the main break. The glass only cracks.
           // Caps pop off a keyboard before its case snaps.
@@ -139,7 +151,7 @@ export class SoundMonitor {
       if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass(), dt)
       for (const { body, geometry, squash } of workpiece.fragments ?? []) {
         // The metal and the wax of a lamp each give way once. Pieces that a scene restored flat stay silent.
-        const { lamp } = geometry
+        const { lamp, clock } = geometry
         if (lamp && squash?.some(({ left }) => left < 0.92) && !this.folded.has(body)) {
           this.folded.add(body)
           if (this.bodies.has(body)) {
@@ -147,7 +159,11 @@ export class SoundMonitor {
           }
         }
         // The wheels and the body of a car land with the weight of the whole. Only its glass tinkles. Soft wax lands without a sound.
-        this.observeBody(body, id, dt, body.linvel(), !lamp && (!geometry.toyCar || geometry.toyCar.piece! > 5), geometry.coin, lamp?.kind === 'wax')
+        // The bells of a clock ring, its small parts tinkle, and its glass is only heard as it bursts.
+        const kind = clock && clockParts[clock.piece].kind
+        const small = !lamp && (!geometry.toyCar || geometry.toyCar.piece! > 5) && kind !== 'sheet'
+        const silent = lamp?.kind === 'wax' || kind === 'splinter'
+        this.observeBody(body, id, dt, body.linvel(), small, geometry.coin || kind === 'bell', silent)
       }
     }
     if (!fastChips) this.scattering = false

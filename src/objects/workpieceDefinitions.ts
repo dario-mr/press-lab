@@ -13,6 +13,8 @@ import { discoCollider, discoFracture, discoSize } from './discoBall'
 import { magnetSize } from './magneticBalls'
 import { dollCollider, dollFracture, dollSize } from './dolls'
 import type { FracturePolicy } from './fracturePolicy'
+import { alarmClockCollider, alarmClockFracture } from './alarmClock'
+import { alarmClockSize } from './clockModel'
 import { crayonCollider, crayonFracture, crayonSize } from './crayons'
 import { geodeCollider, geodeSize } from './geode'
 import { keyboardCollider, keyboardFlatGap, keyboardFracture, keyboardSize } from './keyboard'
@@ -23,7 +25,7 @@ import { bankCollider, bankSize } from './piggyBank'
 import { soapCollider, soapFracture, soapSize } from './soap'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  crayonWax, modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, glass, ice, lampBottle, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware, toyMetal,
+  crayonWax, modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, enamelledTin, glass, ice, lampBottle, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware, toyMetal,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
@@ -111,7 +113,7 @@ export type WorkpieceDefinition = DefinitionMetadata & (
   }
   | {
     readonly representation: 'rigid'
-    readonly geometry: 'crayons' | 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop' | 'keyboard' | 'toycar' | 'lavalamp'
+    readonly geometry: 'crayons' | 'soap' | 'ice' | 'disco' | 'magnets' | 'dolls' | 'geode' | 'piggy' | 'chip' | 'cuboid' | 'cored-brick' | 'crate' | 'glass' | 'sphere' | 'egg' | 'bulb' | 'mug' | 'apple' | 'laptop' | 'keyboard' | 'toycar' | 'lavalamp' | 'alarmclock'
     readonly material: RigidMaterial
     readonly collider: Collider
     readonly fracturePattern?: readonly FragmentGeometry[]
@@ -369,6 +371,18 @@ const definitions = Object.freeze({
     geometry: 'toycar', collider: toyCarCollider, fracturePolicy: toyCarFracture,
     press: Object.freeze({ minGap: 0.04, hollowFor: 'narrow heads', cycle: { label: 'Crush the toy car' } }),
     ...toyMetal,
+  }),
+  alarmclock: Object.freeze({
+    id: 'alarmclock', name: 'Alarm clock', catalogueName: 'Alarm clock',
+    description: 'A wind-up clock whose bells fly off before its glass cracks, its case buckles and its gears and springs spill out.',
+    category: 'metals', dimensions: alarmClockSize, mass: 4.5,
+    appearance: { color: '#3a9682', metalness: 0, roughness: 0.3 },
+    defaultPose: upright(alarmClockSize.height / 2),
+    geometry: 'alarmclock', collider: alarmClockCollider, fracturePolicy: alarmClockFracture,
+    // The movement lies in a heap that goes on trembling.
+    settling: { travel: 0.01, turn: 0.5, creeps: true },
+    press: Object.freeze({ minGap: 0.04, hollowFor: 'narrow heads', solidRod: true, cycle: { label: 'Crush the alarm clock' } }),
+    ...enamelledTin,
   }),
   lavalamp: Object.freeze({
     id: 'lavalamp', name: 'Lava lamp', catalogueName: 'Lava lamp',

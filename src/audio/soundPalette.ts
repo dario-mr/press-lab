@@ -27,7 +27,13 @@ const bottles: readonly WorkpieceId[] = ['glass', 'bulb', 'lavalamp']
 
 function surfaceShots(event: Heard): Shot[] {
   switch (event.kind) {
-    case 'coin': return [{ group: 'coin-ring', gain: 0.84, rate: [0.87, 1.12], cooldown: 0.065 }]
+    case 'coin':
+      if (event.material !== 'alarmclock') return [{ group: 'coin-ring', gain: 0.84, rate: [0.87, 1.12], cooldown: 0.065 }]
+      if (event.intensity < 0.12) return []
+      return [
+        { group: 'coin-ring', gain: 0.6, rate: [0.4, 0.46], cooldown: 0.16 },
+        { group: 'spring-land', gain: 0.2, rate: [1.9, 2.1], cooldown: 0.16 },
+      ]
     case 'scatter': return [{ group: 'poker-scatter', gain: 0.8, rate: [0.94, 1.04], cooldown: 0.45 }]
     case 'impact':
       if (event.material === 'egg' && event.fragment) return []
@@ -46,6 +52,9 @@ function surfaceShots(event: Heard): Shot[] {
         if (event.intensity < 0.16) return []
         return [{ group: 'glass-chip', gain: 0.34, rate: [0.92, 1.12], cooldown: 0.12 }]
       }
+      // Gears and hands.
+      if (event.material === 'alarmclock' && event.fragment) return event.intensity < 0.16 ? []
+        : [{ group: 'coin-ring', gain: 0.2, rate: [0.8, 1.15], cooldown: 0.12 }]
       if (event.material === 'toycar' && event.fragment) return event.intensity < 0.2 ? []
         : [{ group: 'glass-chip', gain: 0.24, rate: [1.12, 1.34], cooldown: 0.12 }]
       // Keys and shards rain down together. Let only the clear landings click.
@@ -83,6 +92,13 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'glass-crunch', gain: 0.72, rate: [0.94, 1.1], cooldown: 0.09 },
         { group: 'tile-break', gain: 0.4, rate: [1.25, 1.45], duration: 0.075 },
       ] : []
+      // The posts snap, and both bells ring as they fly off.
+      if (event.material === 'alarmclock') return [
+        { group: 'car-snap', gain: 0.4, rate: [1.5, 1.65] },
+        { group: 'coin-ring', gain: 0.9, rate: [0.42, 0.44] },
+        { group: 'spring-land', gain: 0.4, rate: [1.95, 2.05] },
+        { group: 'coin-ring', gain: 0.6, rate: [0.36, 0.38], delay: 0.07 },
+      ]
       // The axles snap and drop the wheels.
       if (event.material === 'toycar') return [
         { group: 'car-snap', gain: 0.52, rate: [1.3, 1.45] },
@@ -153,6 +169,7 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'tile-break', gain: 0.5 },
         { group: 'poker-scatter', gain: 0.5, rate: [1.08, 1.2], delay: 0.07 },
       ]
+      if (event.material === 'alarmclock') return [{ group: 'glass-shatter', gain: 0.45, rate: [1.18, 1.28] }]
       // The windows burst as the roof caves in.
       if (event.material === 'toycar') return [{ group: 'glass-shatter', gain: 0.62, rate: [1.12, 1.22] }]
       if (event.material === 'keyboard') return [{ group: 'keyboard-snap', gain: 0.96, rate: [0.92, 1.04] }]
@@ -177,6 +194,9 @@ function surfaceShots(event: Heard): Shot[] {
       ]
       if (event.material === 'bulb') return [{ group: 'can-crush', gain: 0.58, rate: [1.15, 1.24], duration: 0.25 }]
       if (event.material === 'laptop') return [{ group: 'can-crush', gain: 0.53, rate: [0.75, 0.85], duration: 0.18 }]
+      // The thin handle bends first. The front, the back and the case follow.
+      if (event.material === 'alarmclock') return event.fragment ? [{ group: 'car-fold', gain: 0.26, rate: [1.6, 1.75], duration: 0.3 }]
+        : [{ group: 'can-crush', gain: 0.5, rate: [0.72, 0.82], lowpass: 2400 }, { group: 'car-fold', gain: 0.24, rate: [1.05, 1.15], lowpass: 2600 }]
       if (event.material === 'toycar') return [{ group: 'car-fold', gain: 0.62, rate: [1.1, 1.25] }]
       // Thin spun metal, first the lid or the base and then the other.
       if (event.material === 'lavalamp') return [{ group: 'can-crush', gain: 0.78, rate: [0.82, 0.98] }]
@@ -194,10 +214,14 @@ function surfaceShots(event: Heard): Shot[] {
       const [low, high] = shot.rate ?? [0.95, 1.05]
       return { ...shot, rate: [low * 0.82, high * 0.82], lowpass: Math.min(shot.lowpass ?? Infinity, 3600) }
     })
-    // Bed springs, sped up to the pitch of a much smaller coil.
-    case 'spring': return event.material === 'toycar'
-      ? [{ group: 'spring-squeeze', gain: 0.34, rate: [2, 2.3] }]
-      : [{ group: 'spring-squeeze', gain: 0.6, rate: [1.6, 1.85] }]
+    // Bed springs, sped up to the pitch of a much smaller coil. The wheels of a clock clatter down after its springs.
+    case 'spring':
+      if (event.material === 'alarmclock') return [
+        { group: 'spring-land', gain: 0.55, rate: [1.35, 1.5] },
+        { group: 'coin-spill', gain: 0.4, rate: [0.82, 0.92], delay: 0.06 },
+      ]
+      if (event.material === 'toycar') return [{ group: 'spring-squeeze', gain: 0.34, rate: [2, 2.3] }]
+      return [{ group: 'spring-squeeze', gain: 0.6, rate: [1.6, 1.85] }]
     case 'place': {
       if (event.material === 'chips') return [{ group: 'poker-stack', gain: 0.78, cooldown: 0.1 }]
       const touch = impactShots[event.material]
@@ -220,6 +244,7 @@ const bodyLayers: Partial<Record<WorkpieceId, Shot>> = {
 
 // Pieces settling just after the break.
 const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
+  alarmclock: { group: 'glass-chip', gain: 0.22, rate: [1.15, 1.35], delay: 0.13 },
   glass: { group: 'glass-chip', gain: 0.3, rate: [0.95, 1.15], delay: 0.14 },
   bulb: { group: 'glass-chip', gain: 0.22, rate: [1.1, 1.3], delay: 0.1 },
   laptop: { group: 'glass-chip', gain: 0.2, rate: [0.9, 1.05], delay: 0.16 },
@@ -255,6 +280,8 @@ const impactShots: Record<WorkpieceId, Shot> = {
   laptop: { group: 'stone-hit', gain: 0.5, rate: [1.25, 1.4] },
   // On its tyres.
   toycar: { group: 'ball-bounce', gain: 0.5, rate: [1.05, 1.2], lowpass: 900, cooldown: 0.1 },
+  // Its feet touch down one after the other.
+  alarmclock: { group: 'clock-set', gain: 0.18, rate: [0.94, 1.06], duration: 0.12, cooldown: 0.12 },
   keyboard: { group: 'keyboard-land', gain: 0.52, rate: [0.94, 1.04], cooldown: 0.12 },
   brick: { group: 'stone-hit', gain: 0.9, rate: [0.85, 1.1] },
   tile: { group: 'stone-hit', gain: 0.6, rate: [1.4, 1.8] },

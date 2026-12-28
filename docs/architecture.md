@@ -34,6 +34,8 @@ Particles add landed drops and dust to `residue` so scenes save them. A fracture
 
 Rapier applies solver settings to the whole world, so an object that needs its own also changes the objects beside it. `ContactPolicy` keeps those cases in one place and uses a load threshold for stiff rigid contacts. For shell recovery it checks height and horizontal overlap with the fitted head, including the shell’s contact skin. These bounds approximate contact. Pressing a tile and a brick together still gives the brick the tile's stiffer contacts.
 
+When two shells are under load, or several broken objects have at least 100 stiff fragments between them, the solver predicts contacts over one tick of travel at the default press speed. The usual 20 mm margin would add many contacts between nearby small parts.
+
 When a stroke starts from the top with at least three cans or PET bottles under the flat head, `PressSimulation` asks each intact, nearly stationary shell to use fewer collision triangles. The fold pattern and rebound can change with mesh resolution. The visible models, mass, material, solver iterations and 120 Hz step stay the same. A shell keeps its mesh once it yields. Before that, a smaller group or a narrow head can switch it back on the next stroke. Copies, resizes and shared setups use the catalogue definition and the user's placement. Saved scenes and replay retain the live collision mesh.
 
 A shared link can wait for model downloads. `SceneControls` tracks which request is newest and checks `PressSimulation.editRevision` before applying it. History operations and changes to ram speed or force advance that counter. The renderer uses `sceneRevision` to detect mesh changes during a frame.
@@ -48,7 +50,7 @@ Each tick:
 
 1. `ContactPolicy` adapts the solver to the objects.
 2. `stepCompression` advances spreading puddles and steps the world, then breaks whatever carried too much. Bodies are only replaced after the solve.
-3. `DebrisMonitor` checks for motion.
+3. `DebrisMonitor` tracks translation and rotation separately. For bent fragments it measures translation at the centre of mass. A loose sheet can still have its origin at the centre of its former parent.
 4. Each object updates what the solver doesn't know, such as buckling or an apple's stalk.
 5. Sounds are collected, and the press advances its stroke.
 6. Record the tick or advance the replay cursor and apply inputs for the next tick. Inputs at tick zero run when playback starts.
@@ -110,7 +112,11 @@ A wedge concentrates more when only part of its edge is supported, up to the poi
 Take the first of these that is enough:
 
 1. **Numbers in its material or definition.** `fracture`, `damping`, `stiffContacts`, `press`, `settling` and `showsFolds` cover most objects. The simulation reads the field and never asks which object it is.
-2. **A [FracturePolicy](../src/objects/fracturePolicy.ts)** in the object's own module, when its pieces break again in a way numbers can't say. The laptop, keyboard, toy car, lava lamp, bulb, dolls and disco ball have one. Its `give` can also bend a piece a little on every tick before it breaks.
-3. **State of its own**, like [Apple](../src/objects/apple.ts), the dents of [Soap](../src/objects/soap.ts), the `crush` of a [toy car](../src/objects/toyCar.ts) or the [wax](../src/objects/lavaWax.ts) of a lava lamp, when something lasts between ticks. Add it to `saveState` and `fromState`, or undo will lose it.
+2. **A [FracturePolicy](../src/objects/fracturePolicy.ts)** in the object's own module, when its pieces break again in a way numbers can't say. The laptop, keyboard, toy car, alarm clock, lava lamp, bulb, dolls and disco ball have one. Its `give` can also bend a piece a little on every tick before it breaks.
+3. **State of its own**, like [Apple](../src/objects/apple.ts), the dents of [Soap](../src/objects/soap.ts), the `crush` of a [toy car](../src/objects/toyCar.ts), the `bent` of an [alarm clock](../src/objects/clockDeformation.ts) or the [wax](../src/objects/lavaWax.ts) of a lava lamp, when something lasts between ticks. Add it to `saveState` and `fromState`, or undo will lose it.
+
+For a piece that stays with its parent or flies off in a particular direction, set `FragmentGeometry.release`. Use `'inherit'` to keep the parent's motion, or add a velocity in the parent's frame and a spin in local or world coordinates. The same geometry can set damping and the collider scale (`clearance`) used by both placement and physics.
+
+If a deforming surface folds around a loose part, `allowOverlap` records that surface in `trappedBy`. The simulation filters only that pair until it separates. Other objects, including copies of the same model, still collide with both parts. Saved scenes store the collider handle so the pair survives undo.
 
 A few checks on a named object remain in shared code: the cuts in `contactFracture.ts`, how pieces fly apart in `fracturePhysics.ts`, sound triggers in `soundEvents.ts`, and size corrections in `scaledWorkpiece`. Each has one or two users. Move one out when a further object needs it.

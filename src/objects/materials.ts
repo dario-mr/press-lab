@@ -302,6 +302,11 @@ export const toyMetal = rigid({
   fracture: { forceThreshold: 140, sustainedSeconds: 0.008, fragmentFriction: 0.35, releaseRate: 1, secondarySeconds: 0.05 },
 })
 
+export const enamelledTin = rigid({
+  friction: 0.5, restitution: 0.04, stiffContacts: true, hollow: { drop: 0.08, turning: 1.4 },
+  fracture: { forceThreshold: 120, sustainedSeconds: 0.008, fragmentFriction: 0.4, releaseRate: 1, secondarySeconds: 0.03 },
+})
+
 export const eggshell = rigid({
   friction: 0.54, restitution: 0.03,
   fracture: { forceThreshold: 135, sustainedSeconds: 0.045, fragmentFriction: 0.28, releaseRate: 1.6, secondaryForce: 12 },

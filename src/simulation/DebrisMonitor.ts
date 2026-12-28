@@ -52,12 +52,14 @@ export class DebrisMonitor {
         } else anchor.samples++
         continue
       }
-      for (const { body } of looseBodies(piece) ?? []) {
+      for (const part of looseBodies(piece) ?? []) {
+        const { body } = part
         if (body.isSleeping()) {
           this.resting.delete(body)
           continue
         }
-        const position = body.translation()
+        // A bent sheet keeps its parent's origin. That point can swing widely as the sheet rocks in place.
+        const position = 'points' in part && part.points ? body.worldCom() : body.translation()
         const rotation = new Quaternion().copy(body.rotation())
         const anchor = this.resting.get(body)
         if (!anchor || anchor.position.distanceToSquared(position) > travel ** 2 ||

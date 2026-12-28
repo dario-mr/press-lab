@@ -26,7 +26,7 @@ function place(x = 0, z = 0) {
 }
 const run = (ticks: number) => { for (let i = 0; i < ticks; i++) simulation.advance(fixedStep) }
 const until = (done: () => boolean) => { for (let i = 0; i < 900 && !done(); i++) simulation.advance(fixedStep) }
-const loose = ({ fragments = [] }: WorkpieceInstance) => fragments.filter(f => f.geometry.keyboard!.pop)
+const loose = ({ fragments = [] }: WorkpieceInstance) => fragments.filter(f => f.geometry.release && f.geometry.release !== 'inherit')
 const halves = ({ fragments = [] }: WorkpieceInstance) => fragments.filter(f => f.geometry.keyboard!.crease)
 const bend = (keyboard: WorkpieceInstance) => {
   const [a, b] = halves(keyboard).map(({ body }) => new Quaternion().copy(body.rotation()))

@@ -1,5 +1,5 @@
 import { attractMagnets } from '../objects/magneticBalls'
-import type { Collider, EventQueue } from '@dimforge/rapier3d-compat'
+import { ActiveHooks, SolverFlags, type PhysicsHooks, type Collider, type EventQueue } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import type { ToolContact } from '../objects/contactFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
@@ -23,19 +23,30 @@ interface Load {
   shard?: RigidFragment
 }
 
-// Only count contacts above the piece. Its supporting reaction below would
-// otherwise count the same compression twice.
-function transmittedImpulse({ world, plateCollider, controller }: Trial, collider: Collider) {
-  let impulse = 0
-  world.contactPairsWith(collider, (other) => {
-    if (other.handle === plateCollider.handle || other.handle === controller.headCollider?.handle) return
-    world.contactPair(collider, other, (manifold, flipped) => {
-      const vertical = manifold.normal().y * (flipped ? -1 : 1)
-      if (vertical <= 0) return
-      for (let j = 0; j < manifold.numContacts(); j++) impulse += vertical * manifold.contactImpulse(j)
+// Read each manifold once, even when both bodies carry loads. Only the lower body
+// receives compression. Tool impulses come from the force events instead.
+function transmitLoads({ world, plateCollider, controller }: Trial, loads: Map<number, Load>) {
+  const { narrowPhase, bodies } = world
+  const head = controller.headCollider?.handle
+  const normal = new Vector3()
+  for (const [handle, load] of loads) {
+    narrowPhase.contactPairsWith(handle, other => {
+      if (other === plateCollider.handle || other === head) return
+      const neighbour = loads.get(other)
+      if (neighbour && other < handle) return
+      narrowPhase.contactPair(handle, other, bodies, (manifold, flipped) => {
+        const count = manifold.numContacts()
+        if (!count) return
+        const vertical = manifold.normal(normal).y * (flipped ? -1 : 1)
+        const lower = vertical > 0 ? load : neighbour
+        if (!lower || !vertical) return
+        let impulse = 0
+        for (let j = 0; j < count; j++) impulse += Math.abs(vertical) * manifold.contactImpulse(j)
+        lower.impulse += impulse
+        lower.stress += impulse
+      })
     })
-  })
-  return impulse
+  }
 }
 
 // Read the contact patch when a rind yields or a tool breaks a body.
@@ -91,6 +102,17 @@ function headConcentration({ world, controller }: Trial, { piece, collider, shar
   return Math.min(pressHeads.point.concentration, concentration / Math.min(1, supported))
 }
 
+// Only the two colliders that were pressed into one another may overlap. Rapier cannot
+// be queried inside a hook, so collect the pairs before stepping the world.
+function contactFilter(pairs: Map<number, number>): PhysicsHooks {
+  return {
+    filterContactPair(a, b) {
+      return pairs.get(a) === b || pairs.get(b) === a ? null : SolverFlags.COMPUTE_IMPULSE
+    },
+    filterIntersectionPair: () => true,
+  }
+}
+
 /** Resolve one fixed tick before replacing any fractured bodies in the world. */
 export function stepCompression(trial: Trial, events: EventQueue, substeps: number, detectContact: boolean) {
   const { world, workpieces, plateCollider, controller } = trial
@@ -100,20 +122,32 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
   controller.ramCollider?.setEnabled([...workpieces.values()].some(({ definition }) => definition.representation === 'wire' || definition.press?.solidRod))
   let contact = false
   const loads = new Map<number, Load>()
+  let trapped: Map<number, number> | undefined
   for (const piece of workpieces.values()) {
     piece.load = 0
     const collider = piece.loadCollider
     const { material } = piece.definition
     const everyShard = 'stiffContacts' in material && material.stiffContacts
     for (const shard of piece.fragments ?? []) {
+      if (shard.trappedBy) {
+        const { collider, trappedBy } = shard
+        if (trappedBy.isValid() && collider.contactCollider(trappedBy, 0.002)) {
+          trapped ??= new Map()
+          trapped.set(collider.handle, trappedBy.handle)
+        } else {
+          collider.setActiveHooks(ActiveHooks.NONE)
+          shard.trappedBy = undefined
+        }
+      }
       if (piece.canLoadShard(shard) || everyShard) loads.set(shard.collider.handle, { piece, collider: shard.collider, shard, impulse: 0, stress: 0, support: 0 })
     }
     if (collider) loads.set(collider.handle, { piece, collider, impulse: 0, stress: 0, support: 0 })
   }
 
+  const hooks = trapped && contactFilter(trapped)
   for (let step = 0; step < substeps; step++) {
     attractMagnets(workpieces.values(), world.timestep)
-    world.step(loads.size || detectContact ? events : undefined)
+    world.step(loads.size || detectContact ? events : undefined, hooks)
     if (!loads.size && !detectContact) continue
     // Compound platen contacts can have zero manifold impulses after a coupled
     // soft/rigid solve. Use force events for the plate, manifolds for stacks.
@@ -139,13 +173,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
         ? headConcentration(trial, entry) * event.totalForceMagnitude() * world.timestep
         : vertical
     })
-    if (workpieces.size > 1 || loads.size > 1) {
-      for (const load of loads.values()) {
-        const transmitted = transmittedImpulse(trial, load.collider)
-        load.impulse += transmitted
-        load.stress += transmitted
-      }
-    }
+    if (workpieces.size > 1 || loads.size > 1) transmitLoads(trial, loads)
   }
 
   let changed = 0

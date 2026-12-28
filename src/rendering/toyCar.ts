@@ -1,9 +1,10 @@
 import {
-  BatchedMesh, Group, MathUtils, Matrix4, Quaternion, Vector3, type BufferGeometry, type MeshStandardMaterial,
+  Group, MathUtils, Matrix4, Quaternion, Vector3, type MeshStandardMaterial,
 } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
-import { crushPoint, toyCarPieces, type Crush, type Dent } from '../objects/toyCar'
-import { bend, bentSkin, pointsOf } from './bentSkin'
+import { crushPoint, toyCarPieces, type Crush } from '../objects/toyCar'
+import type { Dent } from '../objects/dent'
+import { batchPieces, bend, bentSkin, pointsOf } from './bentSkin'
 import { precutPieces } from './workpieceAssets'
 
 /** How far on either side of the crease the sheet metal bends from one half into the other. */
@@ -18,14 +19,6 @@ let restingPoints: ReturnType<typeof pointsOf>[] | undefined
 /** Takes longer than a frame, so the game does it before the first crush. */
 export const prepareCar = () => restingPoints ??= [0, panes].map(piece => pointsOf(precutPieces('toycar')[piece]))
 
-function batch(pieces: readonly BufferGeometry[], material: MeshStandardMaterial) {
-  const mesh = new BatchedMesh(pieces.length, pieces.reduce((sum, piece) => sum + piece.attributes.position.count, 0), 0, material)
-  mesh.castShadow = mesh.receiveShadow = true
-  mesh.frustumCulled = false
-  for (const piece of pieces) mesh.setVisibleAt(mesh.addInstance(mesh.addGeometry(piece)), false)
-  return mesh
-}
-
 /**
  * The casting is one skin that follows its dents, and that stretches over the crease once it has folded into two
  * bodies. The wheels and the splinters are rigid.
@@ -35,8 +28,8 @@ export function crushedCar(scale: number, materials: MeshStandardMaterial[]) {
   const layer = (piece: number) => materials[pieces[piece].groups[0].materialIndex!]
   const restingPoints = prepareCar()
   const skins = [pieces[0], pieces[panes]].map((rest, i) => bentSkin(rest, materials, restingPoints[i]))
-  const wheels = batch(pieces.slice(firstWheel, panes), layer(firstWheel))
-  const splinters = batch(pieces.slice(firstSplinter), layer(firstSplinter))
+  const wheels = batchPieces(pieces.slice(firstWheel, panes), layer(firstWheel))
+  const splinters = batchPieces(pieces.slice(firstSplinter), layer(firstSplinter))
   const group = new Group().add(skins[0].mesh, skins[1].mesh, wheels, splinters)
 
   const size = one.clone().multiplyScalar(scale)

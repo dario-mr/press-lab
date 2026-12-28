@@ -1,3 +1,4 @@
+import { crushedClock, prepareClock } from './alarmClock'
 import { looseCrayons } from './crayonPieces'
 import { looseMagnets } from './magneticBalls'
 import { Vector3, BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, type MeshStandardMaterial } from 'three'
@@ -22,6 +23,7 @@ export function prepareFractureModel(definition: WorkpieceDefinition) {
   if (usesPieceWorker(definition)) preparePieces(definition)
   if (definition.id === 'toycar') prepareCar()
   if (definition.id === 'lavalamp') prepareLamp()
+  if (definition.id === 'alarmclock') prepareClock()
 }
 
 function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
@@ -64,6 +66,7 @@ function fracturePieces(definition: WorkpieceDefinition, capMaterial: number) {
 export function fragmentBatches(definition: WorkpieceDefinition, materials: MeshStandardMaterial[], invalidate?: () => void) {
   if (definition.id === 'crayons') return looseCrayons(definition.size?.factor ?? 1, materials[0])
   if (definition.id === 'toycar') return crushedCar(definition.size?.factor ?? 1, materials)
+  if (definition.id === 'alarmclock') return crushedClock(definition.size?.factor ?? 1, materials)
   if (definition.id === 'magnets') return looseMagnets(definition.dimensions.width, materials[0])
   if (usesPieceWorker(definition)) return pieceBatch(definition, materials, invalidate)
   const display = fracturePieces(definition, materials.length - 1)
