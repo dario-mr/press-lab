@@ -182,7 +182,7 @@ async function soakPage(url, scenes, { framePress, homePosition, homeTarget }) {
         await click('Stop replay')
         await click('Reset press')
         await page.waitForFunction(element => element.disabled, await button('Reset press').elementHandle())
-        await click('Clear scene')
+        await click('Remove all')
         for (const direction of ['Undo', 'Redo', 'Undo', 'Redo']) await click(direction)
       }
       // Reallocate the mirror and shadow maps with debris on the bench, then

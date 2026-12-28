@@ -27,17 +27,25 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
   flex-direction: column;
   height: 100dvh;
   min-height: 600px;
-  padding: 0 clamp(12px, 1.4vw, 24px) clamp(12px, 1.4vw, 24px);
+  --sidebar-width: clamp(225px, 19.25vw, 290px);
+  --page-gap: 16px;
+  --top-bar-height: 65px;
+  --bar-tool-height: 33px;
+  padding: 0 var(--page-gap) var(--page-gap);
   overflow: hidden;
   background: radial-gradient(ellipse at 38% 0%, #1a2328, transparent 65%), #14191d;
 }
 
-.intro { padding: clamp(13px, 1.45vw, 24px) 9px; }
+/* Padding, not a fixed height, lets a notice add a row. */
+.intro { padding: calc((var(--top-bar-height) - var(--bar-tool-height)) / 2) 9px; }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 12px;
+  /* Start the tools above the left edge of the stage: 9px of bar padding and an 8px gap come first. */
+  flex: 0 0 calc(var(--sidebar-width) + var(--page-gap) - 17px);
+  height: var(--bar-tool-height);
   margin: 0;
   font-size: clamp(21px, 1.85vw, 31px);
   line-height: 1.15;
@@ -89,9 +97,8 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
   display: grid;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr);
-  --sidebar-width: clamp(225px, 19.25vw, 290px);
   grid-template-columns: calc(var(--sidebar-width) * (1 - var(--replay-open))) minmax(0, 1fr);
-  column-gap: calc(clamp(8px, 1vw, 16px) * (1 - var(--replay-open)));
+  column-gap: calc(var(--page-gap) * (1 - var(--replay-open)));
 }
 
 .workbench-sidebar {
@@ -391,16 +398,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
     grid-auto-rows: max-content;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: #687a81 transparent;
-    padding: 0 4px 2px 0;
-    margin-right: -4px;
-  }
-  /* Keep the scroll cue visible even with macOS overlay scrollbars. */
-  @supports selector(::-webkit-scrollbar) {
-    .catalogue-grid { scrollbar-width: auto; scrollbar-color: auto; }
-    .catalogue-grid::-webkit-scrollbar { width: 5px; }
-    .catalogue-grid::-webkit-scrollbar-thumb { background: #687a81; border-radius: 5px; }
+    /* The tiles cut off at the bottom show that it scrolls. */
+    scrollbar-width: none;
+    padding-bottom: 2px;
   }
   .catalogue-item {
     font-size: clamp(12px, 4.5cqw, 13px);
@@ -411,16 +411,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .catalogue-item:focus-visible { outline-offset: -2px; }
   .catalogue-item .workpiece-thumbnail { width: min(100%, clamp(44px, 18cqw, 52px)); }
 }
-@media (max-height: 810px) {
-  .intro { padding-block: 10px; }
-  .lab { padding-bottom: 10px; }
-}
-
 @media (max-width: 768px), (max-width: 950px) and (hover: none) and (pointer: coarse) {
   .lab {
     height: auto;
     min-height: 100dvh;
-    padding-inline: 10px;
+    --page-gap: 10px;
     overflow: visible;
   }
 
@@ -441,6 +436,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .catalogue h2 { margin-bottom: 0; }
   .press-actions > button, .press-buttons button { min-height: 40px; }
   .intro { padding-block: 8px; }
+  .brand { flex-basis: auto; }
 }
 
 .intro, .scene-tools, .setting, .scene-heading, .saved-scene, .scene-dialog form {
@@ -448,8 +444,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   align-items: center;
   gap: 8px;
 }
-.intro, .scene-heading { justify-content: space-between; }
-.scene-tools { margin-left: auto; }
+.scene-heading { justify-content: space-between; }
+.scene-tools { flex: 1; }
+.scenes-button { margin-left: auto; }
 .intro button, .scene-dialog input {
   font: inherit;
   font-size: 13px;
@@ -461,7 +458,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   padding: 6px 10px;
   cursor: pointer;
 }
-.scene-tools > button[aria-label], .intro > button { padding: 7px; }
+.intro .bar-tool { display: flex; align-items: center; gap: 6px; height: var(--bar-tool-height); white-space: nowrap; }
+.intro .bar-tool:not(.scenes-button) { background: none; border-color: transparent; }
+.intro .compact { justify-content: center; width: var(--bar-tool-height); padding: 0; }
+.compact span { display: none; }
+.bar-tool[data-destructive] svg { color: #efa09b; }
+.history-tools { display: flex; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); }
 .intro svg { display: block; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .intro button:disabled { opacity: 0.42; cursor: default; }
 .intro button:hover:enabled { border-color: var(--amber); }
@@ -476,7 +478,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 }
 /* Opens below its button, or in the middle of the page in browsers without anchors. */
 @supports (top: anchor(bottom)) {
-  .intro > button[popovertarget="settings"] { anchor-name: --settings; }
+  .intro > [popovertarget="settings"] { anchor-name: --settings; }
   #settings { position-anchor: --settings; inset: anchor(bottom) anchor(right) auto auto; margin: 8px 0 0; }
 }
 .setting { display: flex; align-items: center; gap: 6px; font-size: 13px; }
@@ -496,12 +498,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 }
 .scene-dialog::backdrop { background: #060c11aa; }
 .scene-dialog h2 { font-size: 20px; margin: 0; }
+.scene-dialog h3 { font-size: 14px; margin: 0; }
 .scene-dialog p { color: var(--muted); font-size: 13px; }
 .scene-dialog [role=alert] { color: #ffa89d; }
 .scene-dialog input { flex: 1; min-width: 0; cursor: text; background: #131a1e; }
 .scene-dialog form button { background: var(--amber); color: #211b0d; }
 .saved-scene { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.saved-scene span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
+.saved-scene p { margin: 0; }
+.saved-scene span, .saved-scene div { flex: 1; overflow-wrap: anywhere; min-width: 0; }
 
 .placement-tools, .placement-tools form, .placement-tools label, .placement-tools button {
   display: flex;
@@ -561,12 +565,35 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   text-align: center;
 }
 
-@media (max-width: 580px) {
-  .intro { padding-inline: 0; gap: 4px; }
-  /* The title takes all the shrinking, so it wraps before the buttons do. */
-  .brand { flex-shrink: 99999; gap: 6px; font-size: 18px; }
-  .scene-tools { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+/* A narrow bar has no room for the notice beside the tools. */
+@media (max-width: 1000px) {
+  .intro { align-items: flex-start; }
+  .scene-tools { flex-wrap: wrap; }
   .scene-notice { order: 1; flex-basis: 100%; text-align: right; }
+}
+
+@media (max-width: 640px) {
+  .intro { --bar-tool-height: 43px; padding: 3px 0; gap: 0; }
+  /* Only the mark fits. The name stays for screen readers. */
+  .brand { gap: 0; font-size: 0; }
+  .scene-tools { gap: 0; }
+  /* Every tool gets a label under its icon, as touch has no tooltips. */
+  .intro .bar-tool {
+    flex-direction: column;
+    gap: 2px;
+    width: auto;
+    /* Tighten below 356px so all six still fit one row at 320px. */
+    padding: 4px clamp(2px, (100vw - 296px) / 12, 5px);
+    font-size: 11px;
+    line-height: 14px;
+    background: none;
+    border-color: transparent;
+  }
+  .compact span { display: inline; }
+  .history-tools { box-shadow: none; }
+}
+
+@media (max-width: 580px) {
   .replay-launch span { display: none; }
   .press-actions { grid-template-columns: minmax(0, 1fr) 36px auto 36px 100px; gap: 4px; }
   .playback-speed { margin-left: 3px; }
@@ -597,12 +624,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 }
 
 .intro .shortcut-button {
-  flex: none;
-  width: 33px;
-  height: 33px;
-  padding: 0;
-  font-size: 16px;
-  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 12px;
 }
 .shortcut-guide { width: min(475px, 94vw); }
 .shortcut-guide h3 { margin: 15px 0 6px; font-size: 13px; color: var(--amber); }
@@ -610,7 +636,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .shortcut-guide dl div, .shortcut-guide dd { display: flex; align-items: center; gap: 5px; }
 .shortcut-guide dl div { justify-content: space-between; padding: 3px 0; }
 .shortcut-guide dd { flex-wrap: wrap; justify-content: flex-end; margin: 0; }
-.shortcut-guide kbd {
+.shortcut-guide kbd, .shortcut-button kbd {
   background: #2b383e;
   border: 1px solid #47575f;
   border-bottom-width: 2px;
@@ -622,10 +648,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .shortcut-guide p { margin-bottom: 0; }
 
 @media (max-width: 430px) {
-  .brand { font-size: 16px; }
-  .press-mark { display: none; }
-  .scene-tools > button[aria-label], .intro > button:not(.shortcut-button) { padding: 6px; }
-  .scene-tools > button:not([aria-label]) { padding-inline: 6px; }
   .shortcut-guide { padding: 14px; }
   .shortcut-guide dl div { padding: 2px 0; }
 }

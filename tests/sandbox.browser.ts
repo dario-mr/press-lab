@@ -9,7 +9,7 @@ async function sandbox(page: Page, url = '/') {
   const canvas = page.locator('.viewport canvas')
   const catalogue = page.getByRole('complementary', { name: 'Catalogue' })
   const selection = page.getByRole('region', { name: 'Selected object' })
-  const clear = page.getByRole('button', { name: 'Clear scene' })
+  const clear = page.getByRole('button', { name: 'Remove all' })
   const reset = page.getByRole('button', { name: 'Reset press' })
   // Wait for the renderer to size the canvas before projecting scene coordinates.
   await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(500)
@@ -341,6 +341,14 @@ test('shows shortcut help, protects dialog input and drives the press with Space
   await expect(guide).toBeHidden()
   await expect(lower).toBeFocused()
   await expect(reset).toBeDisabled()
+  const settings = page.getByRole('button', { name: 'Settings' })
+  await settings.click()
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
+  await expect(guide).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(guide).toBeHidden()
+  await expect(settings).toBeFocused()
+  await lower.focus()
   await page.keyboard.down('Space')
   await expect(reset).toBeEnabled()
   await page.keyboard.up('Space')
@@ -734,15 +742,16 @@ test('selects, duplicates, deletes and restores a group across reloads', async (
 test('opens only the latest shared link, and never over newer work', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const copyLink = async () => {
-    await page.getByRole('button', { name: 'Share this scene as a link' }).click()
+    await page.getByRole('button', { name: 'Scenes' }).click()
+    await page.getByRole('button', { name: 'Copy link' }).click()
     await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible()
+    await page.getByRole('button', { name: 'Close scenes' }).click()
     return page.evaluate(() => navigator.clipboard.readText())
   }
   const first = await sandbox(page)
   await first.drop('Brick', [-0.4, 0, 0.4])
   const brickLink = await copyLink()
   await first.drop('Tile', [0.5, 0, 0.4])
-  await expect(page.getByRole('button', { name: 'Share this scene as a link' })).toBeVisible()
   const tileLink = await copyLink()
 
   let release = () => {}
@@ -1095,7 +1104,7 @@ test('the wax in a lava lamp keeps moving at rest and spills in a crush', async 
     await expect.poll(async () => before.equals(await look())).toBe(false)
   }
 
-  const clean = page.getByRole('button', { name: 'Clean residue' })
+  const clean = page.getByRole('button', { name: 'Clean', exact: true })
   await expect(clean).toBeDisabled()
   await page.keyboard.down('ArrowDown')
   await expect(clean).toBeEnabled({ timeout: 15000 })
@@ -1105,7 +1114,7 @@ test('the wax in a lava lamp keeps moving at rest and spills in a crush', async 
 
 test('cleaning a crush keeps the objects and can be undone', async ({ page }) => {
   const { drop, clear } = await sandbox(page)
-  const clean = page.getByRole('button', { name: 'Clean residue' })
+  const clean = page.getByRole('button', { name: 'Clean', exact: true })
   await expect(clean).toBeDisabled()
   await drop('Brick', [0, 0, 0])
   await page.keyboard.down('ArrowDown')

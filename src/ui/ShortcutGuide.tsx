@@ -38,9 +38,7 @@ const groups = [
 ] as const
 
 export function ShortcutGuide({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }) {
-  return <>
-    <button className="shortcut-button" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"
-      aria-keyshortcuts="?" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>?</button>
+  return (
     <dialog ref={dialog} className="scene-dialog shortcut-guide" aria-labelledby="shortcuts-title">
       <div className="scene-heading">
         <h2 id="shortcuts-title">Keyboard shortcuts</h2>
@@ -54,5 +52,5 @@ export function ShortcutGuide({ dialog }: { dialog: RefObject<HTMLDialogElement 
         </div>)}</dl>
       </section>)}
     </dialog>
-  </>
+  )
 }

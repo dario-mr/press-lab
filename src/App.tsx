@@ -169,7 +169,7 @@ export default function App() {
         <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded}
           clean={() => interaction.current?.clean()} clearScene={clearScene} />
         <ShortcutGuide dialog={shortcuts} />
-        <Settings quality={quality} setQuality={level => {
+        <Settings quality={quality} showShortcuts={() => shortcuts.current?.showModal()} setQuality={level => {
           setQuality(level)
           saveQuality(level)
         }} />

@@ -17,13 +17,13 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 
 ## Persistent mess
 
-Wax, graphite, wet patches, paint and tiny shards build up alongside juice and dust. Some of the mess sticks to the press head. Once the press stops, **Clean residue** sends a broom across the bed. The objects and broken pieces stay in place. You can undo cleanup or save a scene with its mess intact.
+Wax, graphite, wet patches, paint and tiny shards build up alongside juice and dust. Some of the mess sticks to the press head. Once the press stops, **Clean** sends a broom across the bed. The objects and broken pieces stay in place. You can undo cleanup or save a scene with its mess intact.
 
 ## Shortcuts
 
 | Action | Shortcut |
 | --- | --- |
-| Open the shortcut guide | **?** |
+| Open the shortcut guide | **?**, or **Settings** > **Keyboard shortcuts** |
 | Place a catalogue item | Focus its tile, press **Enter**, move with the arrows and press **Enter** again |
 | Select the previous or next object | **[** or **]** |
 | Move one object with the keyboard | **G**, then **Shift+arrow** to start moving |
@@ -56,9 +56,9 @@ Use the expand icon or **H** to hide the controls. Double-click or press **H** o
 
 ## Saving and sharing
 
-**Scenes** saves the current state on this device, including damage and debris. **Share** copies a link that rebuilds the setup before crushing. Replay pauses on the last frame. Press **Play** to watch it again or **Exit replay** to return to your scene.
+**Scenes** saves the current state on this device, including damage and debris. **Copy link** in the same window shares the setup as it was before crushing. Replay pauses on the last frame. Press **Play** to watch it again or **Exit replay** to return to your scene.
 
-**Reset press** raises the ram. **Restore object** replaces the selected damaged object at its last placed position, rotation and size, resting on whatever is below. **Clear scene** removes the objects and residue and raises the ram.
+**Reset press** raises the ram. **Restore object** replaces the selected damaged object at its last placed position, rotation and size, resting on whatever is below. **Remove all** clears the objects and residue and raises the ram.
 
 ## Run locally
 

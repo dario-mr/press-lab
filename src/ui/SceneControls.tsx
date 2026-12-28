@@ -89,7 +89,7 @@ export function SceneControls({ simulation, readings, history, loaded, clean, cl
     if (!simulation) return
     const scene = simulation.shareScene()
     const problem = sharingProblem(scene)
-    setNotice(problem ?? '')
+    setError(problem ?? '')
     if (problem) return
     try {
       const url = `${location.origin}${location.pathname}${location.search}${shareKey}${await encodeScene(scene)}`
@@ -115,6 +115,7 @@ export function SceneControls({ simulation, readings, history, loaded, clean, cl
 
   function open() {
     setName('')
+    setNotice('')
     setDeleting(undefined)
     dialog.current?.showModal()
     void run(async () => setNames((await storage(store => store.getAllKeys())).map(String)))
@@ -122,36 +123,37 @@ export function SceneControls({ simulation, readings, history, loaded, clean, cl
 
   return (
     <div className="scene-tools">
-      <button disabled={!enabled || !readings.canUndo} aria-keyshortcuts="Meta+Z Control+Z" title={blocked ?? (readings?.canUndo ? 'Undo (Ctrl/Cmd+Z)' : 'No edits to undo')} aria-label="Undo"
-        onClick={() => history('undo')}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h11a6 6 0 0 1 6 6v2" /></svg>
-      </button>
-      <button disabled={!enabled || !readings.canRedo} title={blocked ?? (readings?.canRedo ? 'Redo (Ctrl/Cmd+Shift+Z)' : 'No edits to redo')} aria-label="Redo"
-        onClick={() => history('redo')}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m5-6H9a6 6 0 0 0-6 6v2" /></svg>
-      </button>
-      <button type="button" aria-label="Clean residue" title={blocked ?? 'Clean the bench and press heads, keeping all objects'}
+      <div className="history-tools" role="group" aria-label="History">
+        <button className="bar-tool compact" disabled={!enabled || !readings.canUndo} aria-keyshortcuts="Meta+Z Control+Z" title={blocked ?? (readings?.canUndo ? 'Undo (Ctrl/Cmd+Z)' : 'No edits to undo')} aria-label="Undo"
+          onClick={() => history('undo')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h11a6 6 0 0 1 6 6v2" /></svg>
+          <span>Undo</span>
+        </button>
+        <button className="bar-tool compact" disabled={!enabled || !readings.canRedo} title={blocked ?? (readings?.canRedo ? 'Redo (Ctrl/Cmd+Shift+Z)' : 'No edits to redo')} aria-label="Redo"
+          onClick={() => history('redo')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m5-6H9a6 6 0 0 0-6 6v2" /></svg>
+          <span>Redo</span>
+        </button>
+      </div>
+      <button type="button" className="bar-tool" title={blocked ?? 'Clean the bench and press heads, keeping all objects'}
         disabled={!enabled || !readings.soiled} onClick={clean}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M21 3 13 11M10 12l2-2 3 3-2 2M10 12c-2 2-4 3-8 3 3 4 7 6 12 6l-1-6zM9 17l-2 2m4-1-1 2M3 6h5M5.5 3.5v5" />
         </svg>
+        <span>Clean</span>
       </button>
-      <button type="button" aria-label="Clear scene" title={readings?.replaying ? 'Stop replay first' : 'Remove all objects and reset the press'}
+      <button type="button" className="bar-tool" data-destructive title={readings?.replaying ? 'Stop replay first' : 'Remove all objects and reset the press'}
         disabled={!readings || readings.replaying || (!readings.workpieceCount && !readings.soiled && !readings.placing && readings.atTop)} onClick={clearScene}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
         </svg>
+        <span>Remove all</span>
       </button>
       {notice && <span role="status" className="scene-notice">{notice}</span>}
-      <button disabled={!readings?.workpieceCount} aria-label={copied || 'Share this scene as a link'} title={readings?.workpieceCount ? 'Copy a link to the setup before crushing' : 'Add an object to share a setup'}
-        aria-description="The link recreates the setup before crushing."
-        onClick={() => void share()}>
-        {copied || <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
-          <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
-        </svg>}
+      <button className="bar-tool scenes-button" disabled={!enabled || busy} title={blocked ?? 'Save, load or share a scene'} onClick={open}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11z" /></svg>
+        <span>Scenes</span>
       </button>
-      <button disabled={!enabled || busy} title={blocked ?? 'Save or load the current physical scene on this device'} onClick={open}>Scenes</button>
       <dialog ref={dialog} aria-labelledby="scene-title" className="scene-dialog">
         <div className="scene-heading">
           <h2 id="scene-title">Scenes</h2>
@@ -172,6 +174,14 @@ export function SceneControls({ simulation, readings, history, loaded, clean, cl
           <button disabled={busy || !name.trim()}>{names.includes(name.trim()) ? 'Overwrite' : 'Save'}</button>
         </form>
         {error && <p role="alert">{error}</p>}
+        <div className="saved-scene">
+          <div>
+            <h3>Share this setup</h3>
+            <p>The link rebuilds the setup before crushing.</p>
+          </div>
+          <button type="button" disabled={!readings?.workpieceCount} title={readings?.workpieceCount ? undefined : 'Add an object to share a setup'}
+            onClick={() => void share()}>{copied || 'Copy link'}</button>
+        </div>
         {names.map(key => <div className="saved-scene" key={key}>
           <span>{key}</span>
           {deleting === key ? <>
