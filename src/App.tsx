@@ -2,7 +2,8 @@ import { init } from '@dimforge/rapier3d-compat'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { soundEngine } from './audio/SoundEngine'
 import { ObjectCatalogue, useCatalogueThumbnails } from './ui/ObjectCatalogue'
-import { SceneControls } from './ui/SceneControls'
+import type { ScenePreset } from './presets/catalogue'
+import { SceneControls, useSceneSetup } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
 import { ReplayControls } from './ui/ReplayControls'
 import { PressControls, PressSetup } from './ui/PressControls'
@@ -25,6 +26,7 @@ export default function App() {
   const [mode, setMode] = useState<GizmoMode>('translate')
   const [quality, setQuality] = useState(savedQuality)
   const shortcuts = useRef<HTMLDialogElement>(null)
+  const capturePreview = useRef<() => string>(null)
   const interaction = useRef<SandboxInteraction>(null)
   const { images, availability } = useCatalogueThumbnails()
   const selected = selectedId === undefined ? undefined : simulation?.workpieces.get(selectedId)
@@ -86,10 +88,14 @@ export default function App() {
     refresh()
   }, [selectedIds, simulation, refresh])
 
-  const loaded = useCallback(() => {
+  const [activePreset, setActivePreset] = useState<ScenePreset>()
+  const loaded = useCallback((preset?: ScenePreset) => {
+    setActivePreset(preset)
     interaction.current?.select()
     refresh()
   }, [refresh])
+
+  const setup = useSceneSetup(simulation, loaded)
 
   const history = useCallback((direction: 'undo' | 'redo') => {
     if (!simulation?.canSpawn || !(direction === 'undo' ? readings?.canUndo : readings?.canRedo)) return
@@ -110,12 +116,13 @@ export default function App() {
 
   function clearScene() {
     interaction.current?.clearScene()
+    setActivePreset(undefined)
     refresh()
   }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], #settings:popover-open')) return
+      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], :popover-open')) return
       const sandbox = interaction.current
       if (document.activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
       const key = event.key.toLowerCase()
@@ -139,8 +146,6 @@ export default function App() {
       } else if (key === '0') {
         sandbox?.resetCamera()
       } else if (key === 'escape') {
-        // It closes the settings first.
-        if (document.querySelector(':popover-open')) return
         if (!sandbox?.cancel()) sandbox?.select()
       } else if (selectedId !== undefined && !sandbox?.busy) {
         if (key === 'delete' || key === 'backspace') {
@@ -166,7 +171,7 @@ export default function App() {
     }}>
       <header className="intro">
         <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
-        <SceneControls simulation={simulation} readings={readings} history={history} loaded={loaded}
+        <SceneControls capturePreview={capturePreview} setup={setup} simulation={simulation} readings={readings} history={history} loaded={loaded}
           clean={() => interaction.current?.clean()} clearScene={clearScene} />
         <ShortcutGuide dialog={shortcuts} />
         <Settings quality={quality} showShortcuts={() => shortcuts.current?.showModal()} setQuality={level => {
@@ -186,7 +191,7 @@ export default function App() {
         <section className="stage" aria-label="Compression test" onContextMenu={(event) => event.preventDefault()}>
           <div className="viewport" aria-label="Interactive 3D hydraulic press">
             {simulation
-              ? <Workshop simulation={simulation} interaction={interaction} selectedIds={selectedIds} select={select}
+              ? <Workshop capturePreview={capturePreview} simulation={simulation} interaction={interaction} selectedIds={selectedIds} select={select}
                   refresh={refresh} mode={mode} snapping={snapping} quality={quality} />
               : <div className="viewport-message" role={error ? 'alert' : 'status'}>
                 {error ? 'The physics engine could not start.' : 'Preparing the press…'}
@@ -195,6 +200,18 @@ export default function App() {
           {simulation && readings?.timeline ? (
             <ReplayControls simulation={simulation} timeline={readings.timeline} speed={readings.simulationSpeed} refresh={refresh} />
           ) : <>
+            {activePreset && (
+              <div className="preset-badge" role="group" aria-label="Preset controls">
+                <span aria-live="polite">{activePreset.name}</span>
+                <button disabled={!readings?.canSpawn || setup.opening} aria-label="Restart preset"
+                  title={`Restart ${activePreset.name}`} onClick={() => void setup.openSetup(activePreset)}>
+                  <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 8a7 7 0 1 1 1.2 6M3 3v5h5" />
+                  </svg>
+                </button>
+              </div>
+            )}
             <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
               canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
               duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />

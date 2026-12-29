@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
-import type { WorkpieceId } from '../objects/workpieceDefinitions'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { presetCategories, scenePresets, softBodyPresets, surprisePreset, type ScenePreset } from '../presets/catalogue'
+import { settledPreset } from '../presets/settled'
+import { workpieceDefinitions, type WorkpieceId } from '../objects/workpieceDefinitions'
 import { prioritize } from '../rendering/catalogueLoader'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAssets'
-import { sceneFormat, type SceneState } from '../simulation/sceneState'
+import { deleteScene, listScenes, readScene, writeScene } from './sceneStorage'
+import { sceneFormat } from '../simulation/sceneState'
 import { decodeScene, encodeScene, sharingProblem } from '../simulation/sharedScene'
 
+const tabs = ['Presets', 'My scenes'] as const
+const filters = ['All', ...presetCategories] as const
 const shareKey = '#scene='
 
 function loadAssets(ids: readonly WorkpieceId[]) {
@@ -13,112 +18,173 @@ function loadAssets(ids: readonly WorkpieceId[]) {
   return Promise.all(ids.filter(hasImportedModel).map(loadWorkpieceAsset))
 }
 
-function storage<T>(request: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('press-lab', 1)
-    open.onupgradeneeded = () => open.result.createObjectStore('scenes')
-    open.onerror = () => reject(open.error)
-    open.onsuccess = () => {
-      const db = open.result
-      const tx = db.transaction('scenes', 'readwrite')
-      const result = request(tx.objectStore('scenes'))
-      tx.oncomplete = () => resolve(result.result)
-      tx.onabort = () => reject(tx.error)
-      db.close()
+function SceneCard({ name, image, preset, disabled, onClick }: {
+  name: string
+  image?: string
+  preset?: ScenePreset
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <button className="scene-card" disabled={disabled} onClick={onClick}
+      aria-label={preset ? `Open preset ${name}` : `Load ${name}`}
+      aria-describedby={preset && `teaser-${preset.id}`}>
+      {image && <img src={image} alt="" />}
+      <span>
+        {preset && <small>{preset.category}</small>}
+        <strong>{name}</strong>
+        {preset && <span id={`teaser-${preset.id}`}>{preset.teaser}</span>}
+      </span>
+    </button>
+  )
+}
+
+// The gallery, preset badge and incoming links share one load order.
+export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (preset?: ScenePreset) => void) {
+  const [notice, setNotice] = useState('')
+  const [opening, setOpening] = useState(false)
+  const previous = useRef<ScenePreset>(undefined)
+  // Only the most recent request may replace the scene.
+  const requests = useRef(0)
+  const openSetup = useCallback(async (source: ScenePreset | string, gallery?: HTMLDialogElement, report = setNotice) => {
+    if (!simulation) return
+    const link = typeof source === 'string'
+    const request = ++requests.current
+    const revision = simulation.editRevision
+    const current = () => request === requests.current && (!gallery || gallery.open)
+    if (!link) setOpening(true)
+    setNotice('')
+    try {
+      const scene = link ? await decodeScene(source) : source.scene
+      if (!scene) throw new Error('Invalid link')
+      const [snapshot] = await Promise.all([
+        link ? undefined : settledPreset(source.id),
+        loadAssets(scene.pieces.map(piece => piece.id)),
+      ])
+      if (!current()) return
+      if (simulation.editRevision !== revision) {
+        report(link ? 'The scene changed while the link was loading. Open it again.'
+          : 'The scene changed while the preset was loading. Try again.')
+        return
+      }
+      const opened = snapshot ? simulation.loadScene(snapshot, { settled: true })
+        : simulation.loadSharedScene(scene, { settle: !link })
+      if (!opened) throw new Error('Scene unavailable')
+      if (!link) previous.current = source
+      loaded(link ? undefined : source)
+      gallery?.close()
+    } catch {
+      if (current()) report(link ? 'This shared scene could not be opened.' : 'Could not load the preset. Check your connection and reopen the page to try again.')
+    } finally {
+      if (!link) setOpening(false)
     }
-  })
+  }, [simulation, loaded])
+
+  // Pasting a link into an open tab changes only the hash, without a reload.
+  useEffect(() => {
+    if (!simulation) return
+    function openShared() {
+      if (!location.hash.startsWith(shareKey)) return
+      const code = location.hash.slice(shareKey.length)
+      window.history.replaceState(null, '', location.pathname + location.search)
+      void openSetup(code)
+    }
+    openShared()
+    window.addEventListener('hashchange', openShared)
+    return () => window.removeEventListener('hashchange', openShared)
+  }, [simulation, openSetup])
+
+  return { requests, notice, setNotice, openSetup, opening, previous }
 }
 
 type Props = {
+  capturePreview: RefObject<(() => string) | null>
   simulation?: PressSimulation
   readings?: ReturnType<PressSimulation['snapshot']>
   history: (direction: 'undo' | 'redo') => void
   clean: () => void
   clearScene: () => void
   loaded: () => void
+  setup: ReturnType<typeof useSceneSetup>
 }
 
-export function SceneControls({ simulation, readings, history, loaded, clean, clearScene }: Props) {
+export function SceneControls({ capturePreview, simulation, readings, history, loaded, clean, clearScene, setup }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [names, setNames] = useState<string[]>([])
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [tab, setTab] = useState<typeof tabs[number]>('Presets')
+  const [filter, setFilter] = useState<typeof filters[number]>('All')
+  const [query, setQuery] = useState('')
+  const search = query.trim().toLowerCase()
+  const visiblePresets = scenePresets.filter(({ name, teaser, category, scene }) =>
+    (filter === 'All' || category === filter) &&
+    [name, teaser, category, ...scene.pieces.map(piece => workpieceDefinitions[piece.id].name)]
+      .some(text => text.toLowerCase().includes(search)))
+  const [saved, setSaved] = useState(new Map<string, string | undefined>())
   const [name, setName] = useState('')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState<string>()
-  const [notice, setNotice] = useState('')
+  const copyTimer = useRef<number>(undefined)
   const [copied, setCopied] = useState('')
-  // Counts the links opened. A newer one overrules any load still in progress.
-  const requests = useRef(0)
   const enabled = readings?.canSpawn
   const blocked = readings?.placing ? 'Finish placement first' : readings?.replaying ? 'Stop replay first'
     : !enabled ? 'Wait for the press to stop' : undefined
 
-  // A shared link opens straight into its scene; the hash is dropped so later edits are not mistaken for it.
-  // Pasting a link into an open tab changes only the hash, without a reload.
-  useEffect(() => {
-    if (!simulation) return
-    async function openShared() {
-      if (!location.hash.startsWith(shareKey)) return
-      const code = location.hash.slice(shareKey.length)
-      window.history.replaceState(null, '', location.pathname + location.search)
-      setNotice('')
-      const request = ++requests.current
-      const revision = simulation!.editRevision
-      try {
-        const scene = await decodeScene(code)
-        if (!scene) throw new Error('Invalid link')
-        await loadAssets(scene.pieces.map(piece => piece.id))
-        if (request !== requests.current) return
-        // Work done in the meantime is newer than the link.
-        if (simulation!.editRevision !== revision) {
-          setNotice('The scene changed while the link was loading. Open it again.')
-          return
-        }
-        if (!simulation!.loadSharedScene(scene)) throw new Error('Scene unavailable')
-        loaded()
-      } catch {
-        if (request === requests.current) setNotice('This shared scene could not be opened.')
-      }
-    }
-    void openShared()
-    window.addEventListener('hashchange', openShared)
-    return () => window.removeEventListener('hashchange', openShared)
-  }, [simulation, loaded])
+  const { requests, notice, openSetup } = setup
+  const busy = saving || setup.opening
+
+  function open() {
+    setup.setNotice('')
+    dialog.current?.showModal()
+    for (const preset of softBodyPresets) void settledPreset(preset.id)
+    dialog.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus()
+  }
+
+  function openPreset(preset: ScenePreset) {
+    setError('')
+    void openSetup(preset, dialog.current!, setError)
+  }
 
   async function share() {
     if (!simulation) return
     const scene = simulation.shareScene()
     const problem = sharingProblem(scene)
+    window.clearTimeout(copyTimer.current)
+    setCopied('')
     setError(problem ?? '')
     if (problem) return
     try {
-      const url = `${location.origin}${location.pathname}${location.search}${shareKey}${await encodeScene(scene)}`
-      await navigator.clipboard.writeText(url)
-      setCopied('Link copied')
+      // Start the clipboard write during the click, while compression is still pending.
+      const base = location.origin + location.pathname + location.search + shareKey
+      const link = encodeScene(scene).then(code => new Blob([base, code], { type: 'text/plain' }))
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': link })])
+      setCopied('Copied')
     } catch {
       setCopied('Copy failed')
     }
-    window.setTimeout(() => setCopied(''), 2500)
+    copyTimer.current = window.setTimeout(() => setCopied(''), 2500)
   }
 
   async function run(action: () => Promise<void>) {
     setError('')
-    setBusy(true)
+    setSaving(true)
     try {
       await action()
     } catch {
       setError('Could not access this scene. Check browser storage or try another save.')
     } finally {
-      setBusy(false)
+      setSaving(false)
     }
   }
 
-  function open() {
-    setName('')
-    setNotice('')
+  function selectTab(next: typeof tab) {
+    if (busy || next === tab) return
+    setTab(next)
     setDeleting(undefined)
-    dialog.current?.showModal()
-    void run(async () => setNames((await storage(store => store.getAllKeys())).map(String)))
+    setError('')
+    if (next === 'My scenes') {
+      void run(async () => setSaved(await listScenes()))
+    }
   }
 
   return (
@@ -150,64 +216,126 @@ export function SceneControls({ simulation, readings, history, loaded, clean, cl
         <span>Remove all</span>
       </button>
       {notice && <span role="status" className="scene-notice">{notice}</span>}
-      <button className="bar-tool scenes-button" disabled={!enabled || busy} title={blocked ?? 'Save, load or share a scene'} onClick={open}>
+      <button ref={trigger} className="bar-tool scenes-button" disabled={!enabled || busy} title={blocked ?? 'Save, load or share a scene'} onClick={open}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11z" /></svg>
         <span>Scenes</span>
       </button>
-      <dialog ref={dialog} aria-labelledby="scene-title" className="scene-dialog">
+      <dialog ref={dialog} aria-labelledby="scene-title" className="scene-dialog" onClose={() => {
+        setCopied('')
+        setName('')
+        setSaved(new Map())
+        setError('')
+        setTab('Presets')
+        setFilter('All')
+        setQuery('')
+        setDeleting(undefined)
+        trigger.current?.focus()
+      }}>
         <div className="scene-heading">
           <h2 id="scene-title">Scenes</h2>
+          <div className="share-setup">
+            <button disabled={busy || !readings?.workpieceCount} aria-describedby="share-description"
+              aria-live="polite" onClick={() => void share()}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d={copied === 'Copied' ? 'M4 12l5 5L20 6' : 'M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2'} />
+              </svg>
+              {copied || 'Share setup'}
+            </button>
+            <span id="share-description" role="tooltip">{readings?.workpieceCount
+              ? 'Copy a link to the setup before crushing, without damage or debris.'
+              : 'Add an object to the scene to share your setup.'}</span>
+          </div>
           <button aria-label="Close scenes" onClick={() => dialog.current?.close()}>×</button>
         </div>
-        <p>Save the current scene, including damage and debris.</p>
-        <form onSubmit={event => {
-          event.preventDefault()
-          if (!simulation || !name.trim() || busy) return
-          void run(async () => {
-            const scene = simulation.saveScene()
-            await storage(store => store.put(scene, name.trim()))
-            dialog.current?.close()
-          })
-        }}>
-          <input autoFocus aria-label="Scene name" placeholder="Scene name" maxLength={60}
-            value={name} onChange={event => setName(event.target.value)} />
-          <button disabled={busy || !name.trim()}>{names.includes(name.trim()) ? 'Overwrite' : 'Save'}</button>
-        </form>
-        {error && <p role="alert">{error}</p>}
-        <div className="saved-scene">
-          <div>
-            <h3>Share this setup</h3>
-            <p>The link rebuilds the setup before crushing.</p>
-          </div>
-          <button type="button" disabled={!readings?.workpieceCount} title={readings?.workpieceCount ? undefined : 'Add an object to share a setup'}
-            onClick={() => void share()}>{copied || 'Copy link'}</button>
+        <div className="scene-tabs" role="tablist" aria-label="Scenes">
+          {tabs.map((label, index) => <button key={label} role="tab" id={`scene-tab-${index}`}
+            aria-controls={`scene-panel-${index}`} aria-selected={tab === label} tabIndex={tab === label ? 0 : -1}
+            aria-disabled={busy} onClick={() => selectTab(label)} onKeyDown={event => {
+              if (busy) return
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                : event.key === 'ArrowRight' ? (index + 1) % tabs.length
+                : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : undefined
+              if (next === undefined) return
+              event.preventDefault()
+              selectTab(tabs[next])
+              document.getElementById(`scene-tab-${next}`)?.focus()
+            }}>{label}</button>)}
         </div>
-        {names.map(key => <div className="saved-scene" key={key}>
-          <span>{key}</span>
-          {deleting === key ? <>
-            <button disabled={busy} onClick={() => setDeleting(undefined)}>Cancel</button>
-            <button disabled={busy} onClick={() => void run(async () => {
-              await storage(store => store.delete(key))
-              setNames(names.filter(item => item !== key))
-              setDeleting(undefined)
-            })}>Confirm delete</button>
-          </> : <>
-            <button disabled={busy} aria-label={`Load ${key}`} onClick={() => void run(async () => {
-              const request = ++requests.current
-              const scene = await storage<SceneState>(store => store.get(key))
-              if (scene.format !== sceneFormat) {
-                setError('This scene was saved in an incompatible format.')
-                return
-              }
-              await loadAssets(scene.pieces.map(piece => piece.id))
-              if (!dialog.current?.open || request !== requests.current) return
-              if (!simulation?.loadScene(scene)) throw new Error('Scene unavailable')
-              loaded()
+        <div role="tabpanel" id="scene-panel-0" aria-labelledby="scene-tab-0" hidden={tab !== 'Presets'}>
+          <div className="preset-search">
+            <input type="search" aria-label="Search presets" placeholder="Search presets or objects" value={query}
+              onChange={event => setQuery(event.target.value)} />
+            <button className="surprise-button" aria-label="Surprise me" disabled={busy || !enabled || !visiblePresets.length}
+              onClick={() => openPreset(surprisePreset(visiblePresets, setup.previous.current))}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-3.5M14 9.5C16 7 17 6 19 6h2m-3-3 3 3-3 3" />
+              </svg>
+              <span role="tooltip">Surprise me</span>
+            </button>
+          </div>
+          <div className="preset-filters" role="group" aria-label="Preset category">
+            {filters.map(category => <button key={category} aria-pressed={filter === category}
+              disabled={busy}
+              onClick={() => setFilter(category)}>{category}</button>)}
+          </div>
+          <div className="scene-grid" key={filter + search}>
+            {!visiblePresets.length && <p role="status">No matching presets. Try another search or category.</p>}
+            {visiblePresets.map(preset => <SceneCard key={preset.id} preset={preset}
+              name={preset.name} image={preset.thumbnail} disabled={busy || !enabled}
+              onClick={() => openPreset(preset)} />)}
+          </div>
+        </div>
+        <div role="tabpanel" id="scene-panel-1" aria-labelledby="scene-tab-1" hidden={tab !== 'My scenes'}>
+          <p>Save the current scene, including damage and debris.</p>
+          <form onSubmit={event => {
+            event.preventDefault()
+            if (!simulation || !name.trim() || busy) return
+            void run(async () => {
+              const scene = simulation.saveScene()
+              const image = capturePreview.current!()
+              await writeScene(name.trim(), scene, image)
               dialog.current?.close()
-            })}>Load</button>
-            <button disabled={busy} aria-label={`Delete ${key}`} onClick={() => setDeleting(key)}>Delete</button>
-          </>}
-        </div>)}
+            })
+          }}>
+            <input aria-label="Scene name" placeholder="Scene name" maxLength={60}
+              value={name} onChange={event => setName(event.target.value)} />
+            <button disabled={busy || !name.trim()}>{saved.has(name.trim()) ? 'Overwrite' : 'Save'}</button>
+          </form>
+          <div className="scene-grid saved-list">
+            {Array.from(saved, ([key, image]) => <div className="saved-scene" key={key}>
+              <SceneCard name={key} image={image} disabled={busy || deleting === key}
+                onClick={() => void run(async () => {
+                  const request = ++requests.current
+                  const scene = await readScene(key)
+                  if (scene.format !== sceneFormat) {
+                    setError('This scene was saved in an incompatible format.')
+                    return
+                  }
+                  await loadAssets(scene.pieces.map(piece => piece.id))
+                  if (!dialog.current?.open || request !== requests.current) return
+                  if (!simulation?.loadScene(scene)) throw new Error('Scene unavailable')
+                  loaded()
+                  dialog.current?.close()
+                })} />
+              {deleting === key ? <div className="delete-confirmation" role="group" aria-label={`Delete ${key}`}>
+                <button autoFocus disabled={busy} onClick={() => setDeleting(undefined)}>Cancel</button>
+                <button disabled={busy} onClick={() => void run(async () => {
+                  await deleteScene(key)
+                  const next = new Map(saved)
+                  next.delete(key)
+                  setSaved(next)
+                  setDeleting(undefined)
+                })}>Confirm delete</button>
+              </div> :
+                <button disabled={busy} aria-label={`Delete ${key}`} title="Delete scene" data-destructive onClick={() => setDeleting(key)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+                  </svg>
+                </button>}
+            </div>)}
+          </div>
+        </div>
+        {error && <p role="alert">{error}</p>}
       </dialog>
     </div>
   )

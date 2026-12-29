@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { workpieceCatalogue, type WorkpieceId } from '../objects/workpieceDefinitions'
 import { getAvailability, loadCatalogue, prioritize, subscribe, type Availability } from '../rendering/catalogueLoader'
 
@@ -26,6 +26,10 @@ export function ObjectCatalogue({ images, enabled, availability, start }: {
   availability: ReadonlyMap<string, Availability>
   start: (id: WorkpieceId, event?: PointerEvent<HTMLButtonElement>) => void
 }) {
+  const [query, setQuery] = useState('')
+  const search = query.trim().toLowerCase()
+  const items = workpieceCatalogue.filter(({ name, catalogueName }) =>
+    name.toLowerCase().includes(search) || catalogueName?.toLowerCase().includes(search))
   const hold = useRef<{ timer: number; x: number; y: number; id: number }>(undefined)
   const dragging = useRef(false)
   const clearHold = () => {
@@ -54,8 +58,11 @@ export function ObjectCatalogue({ images, enabled, availability, start }: {
         <span className="hint-pointer">Drag into the scene</span>
         <span className="hint-touch">Hold and drag into the scene</span>
       </p>
-      <div className="catalogue-grid">
-        {workpieceCatalogue.map(({ id, name, catalogueName }) => (
+      <input type="search" aria-label="Search catalogue" placeholder="Search objects" value={query}
+        onChange={event => setQuery(event.target.value)} />
+      <div className="catalogue-grid" key={search}>
+        {!items.length && <p role="status">No matching objects.</p>}
+        {items.map(({ id, name, catalogueName }) => (
           <button key={id} type="button" className="catalogue-item"
             aria-description="Press Enter, move with the arrow keys, then press Enter to place or Escape to cancel."
             title={!enabled ? 'Stop the press and finish replay first' : availability.get(id) === 'failed' ? 'Model failed to load'

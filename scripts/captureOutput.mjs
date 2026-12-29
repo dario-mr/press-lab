@@ -1,6 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
+/**
+ * @param {string} root
+ * @param {string} name
+ */
 export function captureFolder(root, name) {
   if (!/^[\w-]+$/.test(name)) throw new Error(`"${name}" is not a plain folder name`)
   return join(root, name)
@@ -8,6 +12,11 @@ export function captureFolder(root, name) {
 
 // Finish every picture and the report before replacing a previous run. Only remove
 // directories created by this invocation, even if publishing or rollback fails.
+/**
+ * @param {string} root
+ * @param {string} name
+ * @param {(folder: string) => void | Promise<void>} write
+ */
 export async function publishCapture(root, name, write) {
   const destination = captureFolder(root, name)
   mkdirSync(root, { recursive: true })

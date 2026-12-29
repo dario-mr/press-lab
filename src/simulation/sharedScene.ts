@@ -3,14 +3,16 @@ import { bedFixtureIds, type BedFixture } from './bedFixtures'
 import { pressHeadIds, type PressHead } from './pressHeads'
 import { workshopReach } from './rig.mjs'
 
+type SharedPiece = Readonly<{ id: WorkpieceId; scale: number; pose: WorkpiecePose }>
+
 /** The setup of a scene, small enough to travel in a link. Damage and motion are not shared. */
-export type SharedScene = {
+export type SharedScene = Readonly<{
   head: PressHead
   fixture: BedFixture
   speed: number
   force: number
-  pieces: { id: WorkpieceId; scale: number; pose: WorkpiecePose }[]
-}
+  pieces: readonly SharedPiece[]
+}>
 
 const maxPieces = 100
 // Far more than a full scene needs, as a code or as the text inside it.
@@ -54,7 +56,7 @@ export async function decodeScene(code: string): Promise<SharedScene | undefined
     const [head, fixture, speed, force, pieces] = JSON.parse(text)
     if (!pressHeadIds.includes(head) || !bedFixtureIds.includes(fixture)) return
     if (!Number.isFinite(speed) || !Number.isFinite(force) || !Array.isArray(pieces)) return
-    const parsed: SharedScene['pieces'] = []
+    const parsed: SharedPiece[] = []
     for (const piece of pieces) {
       if (!Array.isArray(piece) || piece.length !== 9) return
       const [id, scale, ...numbers] = piece

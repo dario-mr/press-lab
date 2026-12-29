@@ -11,6 +11,7 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 - **Crushable objects**, from cans and bricks to eggs, watermelons and laptops, each failing in its own way: shattering, crumpling, splintering, tearing or bursting.
 - **Configurable press:** ram speed, force limit, four heads and three bed fixtures.
 - **Replay** with frame stepping, slow motion through the aftermath of a break and a camera that follows a fragment.
+- [**Scene presets**](#scene-presets) with 12 ready-to-crush setups and one-click restart.
 - **Scene building** with snapping, stacking, undo and redo, and scenes saved in your browser.
 - [**Persistent mess**](#persistent-mess) that builds up across crushes.
 - **Spatial audio** and particle effects.
@@ -54,11 +55,31 @@ After stopping the press, choose **Replay** (the circular arrow around a play ic
 
 Use the expand icon or **H** to hide the controls. Double-click or press **H** or **Esc** to bring them back. You can drag to orbit while the controls are hidden. With controls visible, **Esc** exits replay.
 
+Replay pauses on the last frame. Press **Play** to watch it again or **Exit replay** to return to your scene.
+
+## Scene presets
+
+Open **Scenes → Presets** to pick one of [12 setups](docs/scene-presets.md#first-release). Try **Bottle Pyramid** for a cascade of glass or **Save the Egg** to see if you can crack a brick bridge without breaking the egg underneath. Lower the press when you’re ready. Loading a preset replaces the current scene in one undoable edit.
+
+Search the catalogue by object name. In **Presets**, search by preset or object name and choose a category to narrow the results. The shuffle icon (**Surprise me**) picks from the visible matches and skips the last preset when there’s another choice.
+
+The badge at the top left of the viewport shows the active preset’s name. You can move, resize or add objects and change the press settings before crushing.
+
+| Action | Result |
+| --- | --- |
+| **Restart preset** (circular arrow beside the preset name) | Restores the original objects and press settings on a clean bed. |
+| **Reset press** (up arrow on the press controls) | Raises the ram and leaves the objects and debris in place. |
+| **Undo** immediately after a restart | Brings back the previous scene, including damage and residue. |
+
+Loading a save or link, clearing the bed, or using Undo or Redo ends the preset session. To start it again, pick the preset from **Scenes**.
+
 ## Saving and sharing
 
-**Scenes** saves the current state on this device, including damage and debris. **Copy link** in the same window shares the setup as it was before crushing. Replay pauses on the last frame. Press **Play** to watch it again or **Exit replay** to return to your scene.
+Use **Scenes → My scenes** to save a personal copy on this device, including damage and debris. Saving or overwriting a scene updates its preview. Your edits leave the built-in preset unchanged.
 
-**Reset press** raises the ram. **Restore object** replaces the selected damaged object at its last placed position, rotation and size, resting on whatever is below. **Remove all** clears the objects and residue and raises the ram.
+**Scenes → Share setup** copies a link to the edited starting setup, including object positions, sizes, rotations and press settings. The link opens with a clean bed and a raised ram. Damage, residue and replay stay out of the link.
+
+**Restore object** replaces the selected damaged object at its last placed position, rotation and size, resting on whatever is below. **Remove all** clears the objects and residue and raises the ram.
 
 ## Run locally
 

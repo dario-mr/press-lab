@@ -17,7 +17,7 @@ import { stepCompression } from './compression'
 import { SoundMonitor, type MachineSound } from './soundEvents'
 import { pressHeadIds, pressHeads, type PressHead } from './pressHeads'
 import { fixedStep, openPlateY, plateHalfHeight } from './rig.mjs'
-import { cleanResidue, createTrial, disposeTrial, spawnStack, type Specimen } from './trial'
+import { cleanResidue, createTrial, disposeTrial, settleSteps, spawnStack, type Specimen } from './trial'
 import type { SharedScene } from './sharedScene'
 
 const experimentOpenGap = 1.98
@@ -79,10 +79,11 @@ export class PressSimulation {
     disposeTrial(previous)
   }
 
-  loadScene(scene: SceneState) {
+  loadScene(scene: SceneState, { settled = false } = {}) {
     if (!this.canSpawn) return false
     const before = this.saveScene()
     this.restore(scene)
+    if (settled) this.stroke.reset()
     this.remember(before)
     return true
   }
@@ -99,13 +100,20 @@ export class PressSimulation {
   }
 
   /** Rebuild a shared setup on a fresh bench, as one undoable edit. */
-  loadSharedScene(scene: SharedScene) {
+  loadSharedScene(scene: SharedScene, { settle = false } = {}) {
     if (!this.canSpawn) return false
     const before = this.saveScene()
     try {
       this.replaceTrial('empty', true, { ...scene, maxForce: scene.force })
       for (const { id, scale, pose } of scene.pieces) {
         this.addWorkpiece(scaledWorkpiece(workpieceDefinitions[id], scale), pose)
+      }
+      if (settle) {
+        // Resolve contacts before the first preset frame, without advancing the display clock.
+        // Bound the work in case a future stack never comes to rest.
+        for (let i = 0; i < settleSteps * 3 && this.running; i++) this.step()
+        this.refreshGeometry()
+        this.sounds.drain()
       }
     } catch (error) {
       this.restore(before)

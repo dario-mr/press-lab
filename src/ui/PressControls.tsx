@@ -98,7 +98,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
       const key = event.key.toLowerCase()
       const binding = keys[key]
       const target = event.target
-      if (!binding || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], #settings:popover-open') || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      if (!binding || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], :popover-open') || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
       if (target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable="true"]')) return
       const [direction, button] = binding
       if (!button.current || button.current.disabled) return

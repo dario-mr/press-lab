@@ -2,7 +2,7 @@ import { pasteRibbon } from '../rendering/toothpaste'
 import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react'
-import { BufferAttribute, DynamicDrawUsage, Mesh, PerspectiveCamera, type Group } from 'three'
+import { BufferAttribute, DynamicDrawUsage, Mesh, PerspectiveCamera, Vector3, type Group } from 'three'
 import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -123,6 +123,7 @@ function DeformableMesh({ surface, definition, selected }: {
 
 interface WorkshopProps {
   simulation: PressSimulation
+  capturePreview: RefObject<(() => string) | null>
   interaction: RefObject<SandboxInteraction | null>
   selectedIds: number[]
   select: (ids: number[]) => void
@@ -145,7 +146,7 @@ function Gizmo({ interaction, mode, snapping }: { interaction: SandboxInteractio
     onObjectChange={() => interaction.gizmoChange()} onMouseUp={() => interaction.gizmoEnd()} />
 }
 
-function Scene({ simulation, interaction, selectedIds, select, refresh, mode, snapping, onDrawn, quality }: Omit<WorkshopProps, 'quality'> & {
+function Scene({ simulation, capturePreview, interaction, selectedIds, select, refresh, mode, snapping, onDrawn, quality }: Omit<WorkshopProps, 'quality'> & {
   onDrawn: () => void
   quality: Quality
 }) {
@@ -165,6 +166,33 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
   ), [simulation, camera, gl, particles, select, refresh, invalidate])
   useLayoutEffect(() => { controller.snapping = snapping }, [controller, snapping])
   useImperativeHandle(interaction, () => controller, [controller])
+  const overlays = useRef<Group>(null)
+  useImperativeHandle(capturePreview, () => () => {
+    const source = gl.domElement
+    const preview = document.createElement('canvas')
+    preview.width = 360
+    preview.height = 240
+    // Frame the bed at home. Respect the player's framing after orbiting or zooming.
+    const home = camera.position.distanceTo(new Vector3(...homePosition)) < 0.01
+      && orbit.current && orbit.current.target.distanceTo(new Vector3(...homeTarget)) < 0.01
+    const center = home ? new Vector3(0, 0.75, 0).project(camera) : new Vector3()
+    const width = home ? new Vector3(2, 0.75, 0).project(camera).x * source.width
+      : Math.min(source.width, source.height * preview.width / preview.height)
+    const height = width * preview.height / preview.width
+    // Draw and copy in the same frame so the GPU can discard its buffer as usual.
+    const tools = overlays.current!
+    tools.visible = false
+    try {
+      gl.render(scene, camera)
+      preview.getContext('2d')!.drawImage(source,
+        (source.width - width) / 2, (source.height * (1 - center.y) - height) / 2, width, height,
+        0, 0, preview.width, preview.height)
+    } finally {
+      tools.visible = true
+      invalidate()
+    }
+    return preview.toDataURL('image/webp', 0.88)
+  }, [gl, scene, camera, invalidate])
   useEffect(() => controller.connect(), [controller])
   const [, updateMeshTopology] = useReducer((current: number) => current + 1, 0)
   const renderedRevision = simulation.sceneRevision
@@ -259,9 +287,11 @@ function Scene({ simulation, interaction, selectedIds, select, refresh, mode, sn
         <group ref={previews} />
         <primitive object={controller.vortex.group} />
       </group>
-      <primitive object={controller.guides} />
       <primitive object={controller.pivot} />
-      {gizmoVisible && <Gizmo interaction={controller} mode={gizmoMode} snapping={snapping} />}
+      <group ref={overlays}>
+        <primitive object={controller.guides} />
+        {gizmoVisible && <Gizmo interaction={controller} mode={gizmoMode} snapping={snapping} />}
+      </group>
     </>
   )
 }

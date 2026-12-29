@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "bake:presets": "node scripts/bake/presets.mjs",
     "bake": "node scripts/bake/bake-assets.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "test:performance": "node scripts/benchmark.mjs --check",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.183.0",
