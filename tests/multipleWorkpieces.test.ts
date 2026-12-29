@@ -2,6 +2,7 @@ import { init, World } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
+import { scenePresets } from '../src/presets/catalogue'
 import type { Placement } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
@@ -27,6 +28,15 @@ function stack(...ids: WorkpieceId[]) {
     run(90)
   }
   return items
+}
+
+function predictionDistance() {
+  const world = World.restoreSnapshot(simulation.saveScene().bytes)
+  try {
+    return world.integrationParameters.normalizedPredictionDistance
+  } finally {
+    world.free()
+  }
 }
 
 beforeAll(async () => { await init() })
@@ -87,15 +97,6 @@ it('rejects overlapping or out-of-bounds placements and makes room for extra obj
 })
 
 it('narrows speculative contacts only while loading a multi-shell scene', () => {
-  function predictionDistance() {
-    const world = World.restoreSnapshot(simulation.saveScene().bytes)
-    try {
-      return world.integrationParameters.normalizedPredictionDistance
-    } finally {
-      world.free()
-    }
-  }
-
   const cans = [-0.4, 0.4].map(x => spawn('can', { x, z: 0 }))
   run(120)
   const normal = predictionDistance()
@@ -323,17 +324,33 @@ it('folds three bottles on lighter meshes and preserves the crushed bodies acros
   restored.forEach((piece, i) => expect(piece.surface).toBe(damaged[i]))
 })
 
-it('restores full can meshes when the group shrinks before first contact', () => {
-  const cans = [[-0.4, 0.35], [0.4, 0.35], [0, -0.35]].map(([x, z]) => spawn('can', { x, z }))
+it('restores full bottle meshes when the group shrinks before first contact', () => {
+  const bottles = [[-0.4, 0.35], [0.4, 0.35], [0, -0.35]].map(([x, z]) => spawn('bottle', { x, z }))
   run(240)
-  const full = cans[0].surface!.positions.length
+  const full = bottles[0].surface!.positions.length
   simulation.move('lower')
   simulation.move('stop')
-  expect(cans[0].surface!.positions.length).toBeLessThan(full / 2)
-  expect(simulation.remove(cans[2].id)).toBe(true)
+  expect(bottles[0].surface!.positions.length).toBeLessThan(full / 2)
+  expect(simulation.remove(bottles[2].id)).toBe(true)
   simulation.move('lower')
-  expect(cans[0].surface!.positions.length).toBe(full)
-  expect(cans[1].surface!.positions.length).toBe(full)
+  expect(bottles[0].surface!.positions.length).toBe(full)
+  expect(bottles[1].surface!.positions.length).toBe(full)
+})
+
+it('folds a stack of two cans in place, with the short contact range from the first touch', () => {
+  const stack = scenePresets.find(({ id }) => id === 'accordion')!.scene
+  expect(simulation.loadSharedScene(stack, { settle: true })).toBe(true)
+  run(240)
+  const cans = [...simulation.workpieces.values()]
+  const top = Math.max(...cans.map(can => can.surface!.maxY))
+  simulation.move('lower')
+  while (simulation.press.gap > top * 0.8) run(1)
+  // The plate has not reached the lower can yet, but it already carries the load.
+  expect(cans[0].surface!.maxY).toBeLessThan(simulation.press.gap - 0.03)
+  expect(predictionDistance()).toBeLessThan(0.01)
+  while (simulation.press.gap > top * 0.45) run(1)
+  const [lower, upper] = cans.map(can => can.pose!.position)
+  expect(Math.hypot(upper.x - lower.x, upper.z - lower.z)).toBeLessThan(0.05)
 })
 
 it('does not count a shell on the distant floor towards a crowded stroke', () => {

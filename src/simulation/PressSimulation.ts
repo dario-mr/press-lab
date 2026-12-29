@@ -564,7 +564,7 @@ export class PressSimulation {
     if (!this.press.atTop) return
     const shells = [...this.workpieces.values()].filter(piece => {
       const { definition, surface } = piece
-      return definition.representation === 'thin-shell' && definition.compact &&
+      return definition.representation === 'thin-shell' &&
         surface && surface.maxY < this.press.gap - 0.03 && overBed(occupiedBounds(piece))
     })
     const compact = this.press.head === 'flat' && shells.length >= 3

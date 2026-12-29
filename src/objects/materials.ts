@@ -135,7 +135,7 @@ export const aluminium = shell({
   edgeDampingRatio: 2.5,
   bendFrequency: 130,
   bendDampingRatio: 2.9,
-  plasticity: Object.freeze({ yield: 0.24, creep: 24, limit: 0.48 }),
+  plasticity: Object.freeze({ yield: 0.24, creep: 24, limit: 0.7 }),
   // The formed shell is stiff until enough plastic strain creates a buckle.
   // After yield, let panels hinge much more readily than they stretch.
   buckling: Object.freeze({ strain: 0.12, edgeFrequency: 117, bendFrequency: 46.8, yield: 0.035 }),

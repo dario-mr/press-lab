@@ -34,7 +34,7 @@ Particles add landed drops and dust to `residue` so scenes save them. A fracture
 
 Rapier applies solver settings to the whole world, so an object that needs its own also changes the objects beside it. `ContactPolicy` keeps those cases in one place and uses a load threshold for stiff rigid contacts. For shell recovery it checks height and horizontal overlap with the fitted head, including the shell’s contact skin. These bounds approximate contact. Pressing a tile and a brick together still gives the brick the tile's stiffer contacts.
 
-When two shells are under load, or several broken objects have at least 100 stiff fragments between them, the solver predicts contacts over one tick of travel at the default press speed. The usual 20 mm margin would add many contacts between nearby small parts.
+When two shells are under the head and one of them is loaded, or several broken objects have at least 100 stiff fragments between them, the solver predicts contacts over one tick of travel at the default press speed. The usual 20 mm margin would add many contacts between nearby small parts.
 
 When a stroke starts from the top with at least three cans or PET bottles under the flat head, `PressSimulation` asks each intact, nearly stationary shell to use fewer collision triangles. The fold pattern and rebound can change with mesh resolution. The visible models, mass, material, solver iterations and 120 Hz step stay the same. A shell keeps its mesh once it yields. Before that, a smaller group or a narrow head can switch it back on the next stroke. Copies, resizes and shared setups use the catalogue definition and the user's placement. Saved scenes and replay retain the live collision mesh.
 

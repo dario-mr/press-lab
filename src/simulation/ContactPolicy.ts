@@ -64,7 +64,8 @@ export class ContactPolicy {
     const [halfX, halfZ] = pressHeads[press.head].footprint
     const sharp = press.head === 'point' || press.head === 'wedge'
     let localPressure = false
-    let loaded = 0
+    let loaded = false
+    let shells = 0
     let piles = 0
     let fragments = 0
     for (const piece of workpieces.values()) {
@@ -75,21 +76,23 @@ export class ContactPolicy {
       }
       const plasticSolid = sharp && definition.representation === 'volumetric' && definition.material.plasticity
       if (!plasticSolid && (definition.representation !== 'thin-shell' || !definition.crossingRecovery)) continue
-      if (!surface || surface.maxY < loadGap) continue
+      if (!surface) continue
       // A tall shell beside the tool can reach its height without carrying any of its load.
       const { min, max } = occupiedBounds(piece)
       const skin = definition.material.particleRadius
       if (max.x < -halfX - skin || min.x > halfX + skin || max.z < -halfZ - skin || min.z > halfZ + skin) continue
+      // A shell under another one takes its load before the tool reaches it.
+      if (!plasticSolid) shells++
+      if (surface.maxY < loadGap) continue
       // One average reaction across the whole contact patch lets a tip slip through
       // clay. Resolve pressure separately across the patch while the tool touches it.
       if (plasticSolid) localPressure = true
-      else loaded++
-      if (loaded >= 2 && (!sharp || localPressure)) break
+      else loaded = true
     }
-    const recovery = loaded > 0
+    const recovery = loaded
     // Predict one tick of platen travel for crowded shells and large piles of stiff debris.
     // The usual 20 mm margin creates many speculative contacts between small parts.
-    const crowded = loaded > 1 || (piles > 1 && fragments >= crowdedFragmentCount)
+    const crowded = (loaded && shells > 1) || (piles > 1 && fragments >= crowdedFragmentCount)
     const previous = this.contacts
     if (previous?.world === world && previous.crowded === crowded && previous.recovery === recovery && previous.localPressure === localPressure) return
     world.integrationParameters.normalizedPredictionDistance = crowded ? pressSettings.speed.initial * fixedStep : 0.02
