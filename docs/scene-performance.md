@@ -6,6 +6,8 @@ A scene runs at full speed when one physics tick takes about 6 ms or less. The g
 
 There is a cliff at 6 ms. Above it a second tick no longer fits, so the speed falls from 100% straight to about 50%. It stays there until a tick takes longer than a whole frame. A fix that ends just above 6 ms gains much less than one that ends just below.
 
+For the cost of each object alone and in groups, see the [catalogue benchmark and optimization experiments](object-performance.md).
+
 ## Production browser results
 
 On 29 December 2026, all 16 presets ran on the same Apple M2 Pro in Chromium 160. The baseline is `5691546`, before restoring lighter meshes for crowds and reinforcing enlarged bottles. Speed is simulated time divided by wall time from the first contact frame. Low is the slowest rolling half second. FPS shows baseline → revised. The remaining columns describe the revised build in milliseconds.
