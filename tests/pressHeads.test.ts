@@ -1,4 +1,5 @@
 import { init, Ray, type RigidBody, type RoundCylinder } from '@dimforge/rapier3d-compat'
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { bedFixtureIds } from '../src/simulation/bedFixtures'
@@ -222,4 +223,32 @@ it.each([0, 1])('reaches into the mug and only breaks it against the floor, cent
   expect(mug.lifecycle).toBe('active')
   run(520)
   expect(mug.lifecycle).toBe('fractured')
+})
+
+// Soft shells collide at their vertices, so large stiff triangles let a sharp tip through.
+it.each([['can', 0], ['can', -0.14]] as const)('dents a %s on its side with the point, without passing through its wall (%s m along)', (id, along) => {
+  const half = workpieceDefinitions[id].dimensions.height / 2
+  sim.loadSharedScene({
+    ...sim.shareScene(), head: 'point', speed: 0.6, force: 2500,
+    pieces: [{ id, scale: 1, pose: { position: { x: half + along, y: 0.3, z: 0 }, orientation: { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } } }],
+  }, { settle: true })
+  const { surface } = [...sim.workpieces.values()][0]
+  const geometry = new BufferGeometry().setIndex(new BufferAttribute(surface!.indices, 1))
+  const wall = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }))
+  const up = new Vector3(0, 1, 0)
+  let touched = false
+  sim.move('lower')
+  for (let i = 0; i < 500; i++) {
+    run(1)
+    const { gap } = sim.press
+    if (gap > surface!.maxY) continue
+    touched = true
+    geometry.setAttribute('position', new BufferAttribute(surface!.positions, 3))
+    geometry.computeBoundingSphere()
+    const [skin] = new Raycaster(new Vector3(0, gap, 0), up).intersectObject(wall)
+    expect(skin?.distance ?? 0).toBeLessThan(0.04)
+  }
+  expect(touched).toBe(true)
+  geometry.dispose()
+  wall.material.dispose()
 })

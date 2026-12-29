@@ -16,7 +16,7 @@ Measured on 29 December 2026 at commit `1fb3337`. The clay, toothpaste and can s
 | To do | Bottle Pyramid | 69% | 50% | 60 | 10.3 ms | 12.8 ms | 3.8 ms |
 | Improved | Rainbow Sandwich | 53% | 40% | 57 | 6.4 ms | 11.8 ms | – |
 | Improved | The Weakest Link | 64% | 50% | 60 | 8.0 ms | 9.9 ms | – |
-| Fixed | Accordion | 97% | 80% | 60 | 3.4 ms | 6.6 ms | 6.7 ms |
+| Fixed | Accordion | 97% | 85% | 60 | 3.2 ms | 6.3 ms | 8.2 ms |
 | Fixed | Mint Condition | 95% | 90% | 60 | 5.4 ms | 6.3 ms | 9.0 ms |
 | Minor | Disco Inferno | 92% | 72% | 57 | 4.2 ms | 5.5 ms | 13.0 ms |
 | Minor | Wax Factory | 98% | 95% | 53 | 2.7 ms | 3.0 ms | 23.5 ms |
@@ -36,7 +36,7 @@ The causes were measured. The ideas have not been tried.
 
 ## Fixed
 
-- [x] **Can: Accordion.** It went from 52% to 97% of full speed, and the crush from 5.2 to 2.8 seconds. The can has 264 triangles instead of 520 in every scene, so its separate mesh for crowds is gone. A coarse can hinged over and slid out sideways. [Every other ring of the wall](../src/objects/canSurface.mjs) now leans in slightly, so it pleats in place. [ContactPolicy](../src/simulation/ContactPolicy.ts) also counts the can underneath, which the plate hasn't reached yet, and shortens the contact range from the first touch. Ruled out: fewer solver passes and extra substeps (barely faster), and a thicker skin (the rim touches itself at rest).
+- [x] **Can: Accordion.** It went from 52% to 97% of full speed, and the crush from 5.2 to 2.8 seconds. The can has 288 triangles instead of 520 in every scene, so its separate mesh for crowds is gone. A coarse can hinged over and slid out sideways. [Every other ring of the wall](../src/objects/canSurface.mjs) now leans in slightly, so it pleats in place. [ContactPolicy](../src/simulation/ContactPolicy.ts) also counts the can underneath, which the plate hasn't reached yet, and shortens the contact range from the first touch. Ruled out: fewer solver passes and extra substeps (barely faster), and a thicker skin (the rim touches itself at rest). Soft shells only collide at their vertices, so the coarser wall first let the pointed head through a can on its side. Softer bending and one more ring in the lid stopped that. The point still goes through the lid of an upright can, as it did before.
 - [x] **Toothpaste: Mint Condition.** It went from 31% to 95% of full speed and from 38 to 60 fps. The collision mesh has 288 triangles instead of 544, which keeps four tubes just under 6 ms per tick. [Bending the detailed model](../src/rendering/workpieceModels.ts) took 16 ms per frame. Most of that was spent bending the rigid nozzle and then overwriting it, and on vector objects in the inner loop. Slower computers may still fall over the 6 ms cliff.
 - [x] **Ram jitter.** After a release, clay kept kicking the held ram by about 1 mm, 20 times a second. The press never counted as stopped, so **Scenes** stayed disabled. [PressCycle](../src/simulation/PressCycle.ts) now locks a ram that vibrates in place, and frees it when the scene or the force changes.
 

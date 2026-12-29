@@ -131,14 +131,15 @@ export const rubber = volumetric({
 })
 
 export const aluminium = shell({
-  edgeFrequency: 279.5,
+  edgeFrequency: 200,
   edgeDampingRatio: 2.5,
-  bendFrequency: 130,
+  // Stiffer in bending, and a pointed head slips through the wall of a can on its side.
+  bendFrequency: 30,
   bendDampingRatio: 2.9,
-  plasticity: Object.freeze({ yield: 0.24, creep: 24, limit: 0.7 }),
+  plasticity: Object.freeze({ yield: 0.24, creep: 60, limit: 0.6 }),
   // The formed shell is stiff until enough plastic strain creates a buckle.
   // After yield, let panels hinge much more readily than they stretch.
-  buckling: Object.freeze({ strain: 0.12, edgeFrequency: 117, bendFrequency: 46.8, yield: 0.035 }),
+  buckling: Object.freeze({ strain: 0.06, edgeFrequency: 84, bendFrequency: 30, yield: 0.035 }),
   particleRadius: 0.012,
   friction: 0.63,
   linearDamping: 3,

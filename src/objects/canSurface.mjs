@@ -9,6 +9,8 @@ const wallEnd = 7
 const profile = [
   [0, 0.289], [0.1, 0.356], [0.256, 0.356], [0.412, 0.356], [0.568, 0.356], [0.724, 0.356], [0.88, 0.356],
   [0.97, 0.326], [1.035, 0.294], [canHeight, 0.301], [1.043, 0.267],
+  // Splits the lid, so a pointed head doesn't slip through it as easily.
+  [1.043, 0.13],
 ]
 
 export const canWallStart = wallStart * segments * 6
@@ -49,7 +51,7 @@ export function canSurface() {
 
   // Chords across the rolled seams keep the ends round as the wall folds.
   const braces = []
-  for (const ring of [0, profile.length - 2]) {
+  for (const ring of [0, profile.length - 3]) {
     for (let i = 0; i < segments; i++) {
       braces.push(ring * segments + i, ring * segments + (i + segments / 4) % segments)
     }
