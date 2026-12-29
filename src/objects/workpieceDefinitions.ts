@@ -1,7 +1,7 @@
 import { tubeSize, tubeSurface } from './toothpaste'
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { canDiameter, canHeight, canSurface } from './canSurface.mjs'
-import { bottleDiameter, bottleHeight, bottleSurface, compactBottle, springCoil, springSize } from './catalogueGeometry'
+import { bottleDiameter, bottleHeight, bottleSurface, springCoil, springSize } from './catalogueGeometry'
 import { cartonSize, cartonSurface } from './catalogueSolids'
 import {
   chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, glassCollider, mugCollider, profileCollider,
@@ -101,7 +101,6 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly material: ShellMaterial
     readonly selfContacts: boolean
     readonly crossingRecovery?: boolean
-    readonly compact?: { readonly vertexCount: number; readonly geometry: ShellGeometry }
     /** Keep a record of how sharply each edge has folded, for finishes that show creases. */
     readonly showsFolds?: boolean
   }
@@ -222,7 +221,7 @@ const definitions = Object.freeze({
     defaultPose: upright(bottlePlastic.material.particleRadius + 0.008),
     appearance: Object.freeze({ color: '#528cce', metalness: 0.04, roughness: 0.29, doubleSided: true }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run bottle test' }), minGap: 0.38 }),
-    geometry: bottleSurface, compact: compactBottle,
+    geometry: bottleSurface,
     ...bottlePlastic,
     selfContacts: true,
     crossingRecovery: true,
@@ -581,13 +580,6 @@ export function findWorkpiece(id: WorkpieceId | 'empty'): WorkpieceDefinition | 
 
 export const workpieceScaleLimits = { min: 0.5, max: 2 }
 export const defaultCatalogueScale = 0.75
-
-/** Use the same dimensions, mass and material with fewer collision triangles. */
-export function compactShell(definition: WorkpieceDefinition) {
-  const base = definition.size?.definition ?? definition
-  if (base.representation !== 'thin-shell' || !base.compact) return
-  return scaledWorkpiece({ ...base, geometry: base.compact.geometry, compact: undefined }, definition.size?.factor ?? 1)
-}
 
 export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number): WorkpieceDefinition {
   const base = definition.size?.definition ?? definition

@@ -78,46 +78,36 @@ function subdivide(positions: number[], indices: number[]) {
 export const bottleHeight = 1.08
 // Widest diameter of the simulated shell.
 export const bottleDiameter = 0.44
-export const bottleSegments = 18
+export const bottleSegments = 10
+// Every other ring of the wall leans in, so a wall with few rings crumples in place. The last four rings are the
+// shoulder, the neck and the lip.
 const bottleProfile = [
-  [0, 0.28], [0.05, 0.312], [0.12, 0.322], [0.2, 0.312],
-  [0.3, 0.32], [0.41, 0.312], [0.51, 0.32], [0.6, 0.316],
-  [0.7, 0.322], [0.8, 0.276], [0.87, 0.17], [0.93, 0.112],
-  [0.99, 0.112], [1.01, 0.13], [bottleHeight, 0.128],
+  [0, 0.28], [0.12, 0.302], [0.265, 0.322], [0.41, 0.292], [0.555, 0.322], [0.7, 0.302],
+  [0.8, 0.276], [0.87, 0.17], [0.99, 0.112], [bottleHeight, 0.128],
 ]
+const shoulder = 6
 
-// Keep the shoulder, cap and base on the lighter cage too.
-const compactBottleSegments = 8
-const compactBottleProfile = [0, 2, 4, 5, 6, 8, 9, 10, 12, 14].map(i => bottleProfile[i])
-
-export const compactBottle = {
-  vertexCount: compactBottleProfile.length * compactBottleSegments + 1,
-  geometry: () => bottleSurface(true),
+/** Where the shoulder and the lip start in the shell's vertices. */
+export const bottleCapRings = {
+  neckStart: shoulder * bottleSegments,
+  lipStart: (bottleProfile.length - 1) * bottleSegments,
 }
 
-/** Both cages keep the shoulder ring and finish with the lip, then one base vertex. */
-export function bottleCapRings(vertexCount: number) {
-  const compact = vertexCount === compactBottle.vertexCount
-  const segments = compact ? compactBottleSegments : bottleSegments
-  return { segments, lipStart: vertexCount - 1 - segments, neckStart: (compact ? 6 : 9) * segments }
-}
-
-export function bottleSurface(compact = false) {
+export function bottleSurface() {
   const vertices: number[] = []
   const faces: number[] = []
-  const segments = compact ? compactBottleSegments : bottleSegments
-  const rings = compact ? compactBottleProfile : bottleProfile
-  for (const [ring, [y, radius]] of rings.entries()) {
+  const segments = bottleSegments
+  for (const [ring, [y, radius]] of bottleProfile.entries()) {
     for (let segment = 0; segment < segments; segment++) {
       const t = segment / segments * 2 * Math.PI
-      const imperfection = ring < (compact ? 7 : 10) ? 0.004 * Math.sin(3 * t + 0.8 * ring) : 0
+      const imperfection = ring <= shoulder ? 0.004 * Math.sin(3 * t + 0.8 * ring) : 0
       const radialDistance = (radius + imperfection) * bottleDiameter / 0.652
       vertices.push(radialDistance * Math.cos(t), y, radialDistance * Math.sin(t))
       const a = ring * segments + segment
       const b = ring * segments + (segment + 1) % segments
       const c = a + segments
       const d = b + segments
-      if (ring === rings.length - 1) continue
+      if (ring === bottleProfile.length - 1) continue
       if ((ring + segment) % 2 === 0) faces.push(a, c, b, b, c, d)
       else faces.push(a, c, d, a, d, b)
     }

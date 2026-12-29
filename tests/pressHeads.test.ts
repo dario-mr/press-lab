@@ -226,7 +226,7 @@ it.each([0, 1])('reaches into the mug and only breaks it against the floor, cent
 })
 
 // Soft shells collide at their vertices, so large stiff triangles let a sharp tip through.
-it.each([['can', 0], ['can', -0.14]] as const)('dents a %s on its side with the point, without passing through its wall (%s m along)', (id, along) => {
+it.each([['can', 0], ['can', -0.14], ['bottle', 0], ['bottle', -0.14]] as const)('dents a %s on its side with the point, without passing through its wall (%s m along)', (id, along) => {
   const half = workpieceDefinitions[id].dimensions.height / 2
   sim.loadSharedScene({
     ...sim.shareScene(), head: 'point', speed: 0.6, force: 2500,

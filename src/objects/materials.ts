@@ -184,13 +184,14 @@ export const laminate = shell({
 export const bottlePlastic = shell({
   // The moulded shell holds its shape standing or on its side. Like the can,
   // it softens only once the press has folded it.
-  edgeFrequency: 450,
+  edgeFrequency: 200,
   edgeDampingRatio: 2.5,
-  bendFrequency: 450,
+  // Stiffer in bending, and a pointed head slips through the wall of a bottle on its side.
+  bendFrequency: 60,
   bendDampingRatio: 2.5,
-  neckReinforcement: Object.freeze({ start: 0.86, frequency: 525 }),
-  plasticity: Object.freeze({ yield: 0.12, creep: 5, limit: 0.24 }),
-  buckling: Object.freeze({ strain: 0.06, edgeFrequency: 187.5, bendFrequency: 75, yield: 0.06 }),
+  neckReinforcement: Object.freeze({ start: 0.86, frequency: 350 }),
+  plasticity: Object.freeze({ yield: 0.12, creep: 5, limit: 0.3 }),
+  buckling: Object.freeze({ strain: 0.03, edgeFrequency: 110, bendFrequency: 44, yield: 0.06 }),
   particleRadius: 0.008,
   friction: 0.8,
   linearDamping: 2.5,
