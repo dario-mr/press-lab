@@ -1,6 +1,6 @@
 # Scene presets
 
-Give players a ready-to-press experiment they can load, crush, rewind and redesign. The first release includes 12 built-in setups using existing objects. Each step below can be implemented and verified separately.
+Give players a ready-to-press experiment they can load, crush, rewind and redesign. The gallery includes 16 built-in setups using existing objects. The first release shipped 12 of them, following the steps below.
 
 ## Preparing presets for fast loading
 
@@ -8,7 +8,7 @@ Run `pnpm bake:presets` after changing soft-body presets, their physics or the R
 
 Opening the gallery starts downloading these snapshots. Opening or restarting a preset restores a fresh world from the cached snapshot. Rigid setups settle locally, as do soft-body setups if a download fails. Shared links still use their own object placements.
 
-## First release
+## Built-in presets
 
 The [preset catalogue](../src/presets/catalogue.ts) defines the layouts and press settings. Use the last column to check the results after changing object geometry or material behavior.
 
@@ -17,15 +17,19 @@ The [preset catalogue](../src/presets/catalogue.ts) defines the layouts and pres
 | Satisfying | Rainbow Sandwich | Stack three six-layer rainbow clay blocks under the flat head. | The colored layers spread sideways and stay flattened after release. |
 | Satisfying | Accordion | Stack two empty cans vertically under the flat head. | The cans buckle in stages while the stack stays under the plate. |
 | Satisfying | Wax Factory | Lay crayon bundles side by side under the flat head. | The wrappers break and colored wax flakes spread across the bed. |
+| Satisfying | Mint Condition | Lay four small toothpaste tubes flat in a pinwheel, with their nozzles pointing toward different edges of the bed. Lower the flat head slowly. | Each tube squeezes out its own ribbon of paste. Rotate the tubes to change the pattern. |
 | Chaos | Bottle Pyramid | Layer six horizontal glass bottles in rows of three, two and one between two low brick stops. | The stack holds until contact, then glass breaks in a cascade. |
 | Chaos | Payday | Fit three piggy banks under the flat head. | All three banks crack and spill coins. |
 | Chaos | Monday Morning | Group a laptop, keyboard, mug and alarm clock within the press footprint. | Keycaps, ceramic shards and clock parts are visible in replay. |
+| Chaos | Disco Inferno | Center a disco ball between two upright lava lamps under the flat head, all the same height. | The lamps and ball reach the plate together. Slow replay shows the mirror tiles scattering through the wax. |
 | Experiments | Glass vs Plastic | Match the heights of an upright glass bottle and a plastic bottle under the flat head. | Both touch the plate together so players can compare shattering with buckling. |
 | Experiments | Jawbreaker | Center a geode in the V-block beneath the wedge. | The split exposes the crystal interior. |
 | Experiments | Double Trouble | Place a watermelon between the point and the spike bed. | Slow replay makes it possible to spot where the rind breaks first. |
+| Experiments | The Weakest Link | Stack a clay brick, a block of rainbow clay and a second brick under the flat head. | The clay gives way before either brick. Swap the middle and top layers and repeat at the same speed and force. |
 | Challenges | Save the Egg | Center the wedge over a brick bridge with an egg underneath. | Can you crack the bridge and keep the egg intact? |
 | Challenges | Precision Strike | Line up three glass bottles with the point over the middle one. | Can you break only the middle bottle? |
 | Challenges | Safe Parking | Aim the point at a wooden crate spanning two brick supports above a toy car. | Can you collapse the crate without damaging the car? |
+| Challenges | Nested Destruction | Stand a set of nesting dolls in the center of the bed under the cylinder at low speed. | Can you split each shell in turn and stop with the smallest doll intact? |
 
 Challenges are self-directed. Show the objective on the card and let players inspect the result in replay. Leave automatic scoring, medals and force budgets for a later release.
 
@@ -59,6 +63,7 @@ Open **Scenes → Presets** and choose **Jawbreaker** to test the loading path.
 
 - **Save the Egg** and **Safe Parking** reward a short stroke. Stop just after the bridge cracks or the crate starts to split. In the [simulation tests](../tests/presets.test.ts), stopping 12 ticks after the first damage leaves the egg or car intact. Lowering again breaks it.
 - **Precision Strike** breaks only the middle bottle with the point. Switch to the flat head to break all three.
+- **Nested Destruction** rewards stopping after each shell. Stopping 12 ticks after the fourth one splits leaves the smallest doll whole. Lowering again breaks it.
 
 ### 4. Support repeat attempts and remixes
 
@@ -72,17 +77,6 @@ Open **Scenes → Presets** and choose **Jawbreaker** to test the loading path.
 
 The [simulation tests](../tests/presets.test.ts) cover link round-trips and the [browser tests](../tests/sandbox.browser.ts) cover the gallery and preset controls. The production preview passed the desktop and emulated touch checks in Chromium.
 
-- [x] Verify all 12 entries have distinct IDs, working thumbnails and shareable setups. Round-trip each through the existing link encoder and decoder, allowing for pose rounding.
+- [x] Verify all 16 entries have distinct IDs, working thumbnails and shareable setups. Round-trip each through the existing link encoder and decoder, allowing for pose rounding.
 - [x] Run the simulation and browser tests. Smoke-test loading, crushing, replay, restarting, undoing and sharing on desktop and touch layouts.
 - [x] Document the controls in the [README](../README.md) and update the [feature tracker](feature-tracker.md) as testing and release are completed.
-
-## Later preset ideas
-
-These four proposals are candidates for the next release. Playtest each setup before adding it to the gallery.
-
-| Category | Preset | Starting setup | What to watch for |
-| --- | --- | --- | --- |
-| Chaos | Disco Inferno | Center a disco ball between two upright lava lamps under the flat head. Adjust the scales so the lamps and ball reach the plate together. | Can you catch the mirror tiles scattering through the glowing wax in slow motion? |
-| Satisfying | Mint Condition | Lay four small toothpaste tubes flat in a pinwheel, with their nozzles pointing toward different edges of the bed. Lower the flat head slowly. | Look for four distinct ribbons of paste. Rotate the tubes to change the pattern. |
-| Challenges | Nested Destruction | Stand a set of nesting dolls in the center of the bed. Use the flat head at low speed. | Can you split each shell in turn and stop with the smallest doll intact? Check the final shell in replay. |
-| Experiments | The Weakest Link | Stack a clay brick, a block of rainbow clay and a second brick under the flat head. Predict which layer will give way first. | Watch for the first permanent deformation or crack. Swap the middle and top layers and repeat at the same speed and force. |

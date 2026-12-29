@@ -1399,18 +1399,18 @@ test.describe('mobile scene gallery', () => {
   })
 })
 
-test('shows all twelve preset thumbnails and filters the gallery by category', async ({ page }) => {
+test('shows all sixteen preset thumbnails and filters the gallery by category', async ({ page }) => {
   await sandbox(page)
   await page.getByRole('button', { name: 'Scenes', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Scenes' })
   const cards = dialog.getByRole('button', { name: /^Open preset / })
-  await expect(cards).toHaveCount(12)
+  await expect(cards).toHaveCount(16)
   await expect.poll(() => cards.locator('img').evaluateAll(images =>
     images.every(img => img instanceof HTMLImageElement && img.naturalWidth > 0))).toBe(true)
   for (const category of ['Satisfying', 'Chaos', 'Experiments', 'Challenges']) {
     await dialog.getByRole('button', { name: category, exact: true }).click()
-    await expect(cards).toHaveCount(3)
-    await expect(cards.locator('small')).toHaveText([category, category, category])
+    await expect(cards).toHaveCount(4)
+    await expect(cards.locator('small')).toHaveText(Array(4).fill(category))
   }
   await dialog.getByRole('button', { name: 'Open preset Safe Parking' }).click()
   await expect(dialog).toBeHidden()

@@ -21,7 +21,7 @@ function run(ticks: number) {
 }
 
 it('gives each preset a distinct ID and thumbnail', () => {
-  expect(scenePresets).toHaveLength(12)
+  expect(scenePresets).toHaveLength(16)
   expect(new Set(scenePresets.map(preset => preset.id)).size).toBe(scenePresets.length)
   expect(new Set(scenePresets.map(preset => preset.thumbnail)).size).toBe(scenePresets.length)
 })
@@ -73,6 +73,52 @@ it('matches the settled heights of the two bottles', () => {
   sim.loadSharedScene(setup('glass-vs-plastic'), { settle: true })
   const [glass, plastic] = [...sim.workpieces.values()].map(item => boundsFor(item).max.y)
   expect(Math.abs(glass - plastic)).toBeLessThan(0.002)
+})
+
+it('brings the disco ball and both lava lamps to the plate together', () => {
+  sim.loadSharedScene(setup('disco-inferno'), { settle: true })
+  const tops = [...sim.workpieces.values()].map(item => boundsFor(item).max.y)
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(0.002)
+})
+
+it('squeezes a full ribbon from every tube in Mint Condition', () => {
+  sim.loadSharedScene(setup('mint-condition'), { settle: true })
+  sim.move('lower')
+  run(900)
+  for (const tube of sim.workpieces.values()) expect(tube.surface!.paste).toBeGreaterThan(0.3)
+})
+
+it.each(['between the bricks', 'on top'])('makes the clay %s the weakest link', place => {
+  const scene = setup('the-weakest-link')
+  let { pieces } = scene
+  if (place === 'on top') {
+    const [bottom, clay, top] = pieces
+    const thickness = 2 * bottom.pose.position.y
+    const raise = (piece: typeof clay, y: number) => ({ ...piece, pose: { ...piece.pose, position: { ...piece.pose.position, y } } })
+    pieces = [bottom, raise(clay, clay.pose.position.y + thickness), raise(top, bottom.pose.position.y + thickness)]
+  }
+  sim.loadSharedScene({ ...scene, pieces }, { settle: true })
+  const layers = [...sim.workpieces.values()]
+  sim.move('lower')
+  for (let i = 0; i < 600 && layers.every(layer => !layer.damaged); i++) run(1)
+  expect(layers.map(layer => layer.damaged)).toEqual([false, true, false])
+})
+
+it('leaves the smallest doll whole when the press stops after the fourth shell', () => {
+  sim.loadSharedScene(setup('nested-destruction'), { settle: true })
+  const [dolls] = sim.workpieces.values()
+  // Every shell adds its splinters to the count. The last doll breaks into the remaining four.
+  for (const pieces of [17, 33, 49, 65]) {
+    sim.move('lower')
+    for (let i = 0; i < 900 && (dolls.fragments?.length ?? 0) < pieces; i++) run(1)
+    run(12)
+    sim.move('stop')
+    run(240)
+    expect(dolls.fragments).toHaveLength(pieces)
+  }
+  sim.move('lower')
+  run(600)
+  expect(dolls.fragments).toHaveLength(68)
 })
 
 it('keeps the geode intact in the V-block until the wedge splits it', () => {
@@ -145,12 +191,13 @@ it.each(['point', 'flat'] as const)('shows the effect of the %s head in Precisio
 it.each([
   'rainbow-sandwich', 'accordion', 'wax-factory', 'bottle-pyramid',
   'payday', 'monday-morning', 'glass-vs-plastic', 'double-trouble',
+  'mint-condition', 'disco-inferno', 'the-weakest-link', 'nested-destruction',
 ])(
   'damages every object under the press in %s', id => {
     sim.loadSharedScene(setup(id), { settle: true })
     const pieces = [...sim.workpieces.values()]
     sim.move('lower')
-    for (let i = 0; i < 600 && pieces.some(piece => !piece.damaged); i++) run(1)
+    for (let i = 0; i < 900 && pieces.some(piece => !piece.damaged); i++) run(1)
     for (const piece of pieces) expect(piece.damaged, piece.definition.id).toBe(true)
   },
 )

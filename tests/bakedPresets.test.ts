@@ -18,7 +18,7 @@ it.each(softBodyPresets)('restores, crushes and restarts the baked $id', async (
     const pieces = [...sim.workpieces.values()]
     expect(pieces.every(piece => !piece.damaged)).toBe(true)
     sim.move('lower')
-    for (let i = 0; i < 600 && pieces.some(piece => !piece.damaged); i++) sim.advance(fixedStep)
+    for (let i = 0; i < 900 && pieces.some(piece => !piece.damaged); i++) sim.advance(fixedStep)
     expect(pieces.every(piece => piece.damaged)).toBe(true)
     sim.move('stop')
     for (let i = 0; i < 240 && !sim.canSpawn; i++) sim.advance(fixedStep)
