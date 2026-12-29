@@ -41,6 +41,27 @@ it('keeps all clay layers inside a deep dent when the top nearly meets the bed',
   geometry.dispose()
 })
 
+it('shades deformed clay like Three.js across repeated updates', () => {
+  const definition = workpieceDefinitions.clay
+  const { positions } = createPlacementDraft(definition, definition.defaultPose)
+  const bounds = new Box3().setFromArray(positions)
+  const size = bounds.getSize(new Vector3())
+  const geometry = new BoxGeometry(size.x, size.y, size.z, 7, 3, 5).translate(...bounds.getCenter(new Vector3()).toArray())
+  const skin = bindClay(geometry, positions, bounds)
+  for (const depth of [0.2, 0.6]) {
+    const dent = positions.slice()
+    for (let i = 0; i < dent.length; i += 3) {
+      if (dent[i + 1] === bounds.max.y) dent[i + 1] -= depth * Math.exp(-10 * (dent[i] ** 2 + dent[i + 2] ** 2))
+    }
+    skin.update(dent)
+    const expected = geometry.clone()
+    expected.computeVertexNormals()
+    expect(geometry.attributes.normal.array).toEqual(expected.attributes.normal.array)
+    expected.dispose()
+  }
+  geometry.dispose()
+})
+
 it('carries the spring model along its wire without thinning it', () => {
   const rest = Float32Array.from(springCoil())
   const sides = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]

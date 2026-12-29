@@ -321,6 +321,36 @@ export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, heig
   return bindWeightedSurface(geometry, indices, weights, ends)
 }
 
+// The six clay sheets alone have over 23,000 triangles. Accumulate their
+// area-weighted normals directly into packed buffers during deformation.
+function updateNormals(geometry: BufferGeometry) {
+  const { position, normal } = geometry.attributes
+  const indices = geometry.index?.array
+  if (!indices || !normal || position.itemSize !== 3 || normal.itemSize !== 3
+    || 'isInterleavedBufferAttribute' in position || 'isInterleavedBufferAttribute' in normal
+    || !(position.array instanceof Float32Array) || !(normal.array instanceof Float32Array)) {
+    geometry.computeVertexNormals()
+    return
+  }
+  const p = position.array
+  const n = normal.array
+  n.fill(0)
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3
+    const ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2]
+    const vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2]
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx
+    for (let j = i; j < i + 3; j++) {
+      const offset = indices[j] * 3
+      n[offset] += x
+      n[offset + 1] += y
+      n[offset + 2] += z
+    }
+  }
+  geometry.normalizeNormals()
+  normal.needsUpdate = true
+}
+
 /** Each model vertex follows a fixed range of weighted offsets into the collision skin. */
 export function bindWeightedSurface(geometry: BufferGeometry, indices: number[], weights: number[], ends: Uint32Array) {
   const { position } = geometry.attributes
@@ -341,7 +371,7 @@ export function bindWeightedSurface(geometry: BufferGeometry, indices: number[],
         position.setXYZ(i, x, y, z)
       }
       position.needsUpdate = true
-      geometry.computeVertexNormals()
+      updateNormals(geometry)
       joinSeams(geometry, seams)
       geometry.boundingBox = geometry.boundingSphere = null
     },

@@ -238,12 +238,14 @@ it.each([
   checkTipContact()
 })
 
-it.each([[0, 0], [0.08, 0], [0, -0.2]])('supports the point on the Shiba at offset (%s, %s)', (x, z) => {
+it.each([
+  ['shiba', 0, 0], ['shiba', 0.08, 0], ['shiba', 0, -0.2], ['clay', 0.05, 0.04],
+] as const)('supports the point on %s at offset (%s, %s)', (id, x, z) => {
   const scale = 0.75
-  const { position, orientation } = scaledWorkpiece(workpieceDefinitions.shiba, scale).defaultPose
+  const { position, orientation } = scaledWorkpiece(workpieceDefinitions[id], scale).defaultPose
   sim.loadSharedScene({
     ...sim.shareScene(), head: 'point', speed: 0.6, force: 2500,
-    pieces: [{ id: 'shiba', scale, pose: { position: { ...position, x, z }, orientation } }],
+    pieces: [{ id, scale, pose: { position: { ...position, x, z }, orientation } }],
   })
   run(120)
   checkTipContact()

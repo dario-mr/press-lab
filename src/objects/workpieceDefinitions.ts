@@ -499,7 +499,7 @@ const definitions = Object.freeze({
     appearance: Object.freeze({ color: '#eb3249', metalness: 0, roughness: 0.63 }),
     settling: { whole: 'always' as const },
     press: { cycle: { label: 'Flatten the clay' } },
-    geometry: Object.freeze({ shape: 'block', latticeSpacing: 0.46 }),
+    geometry: Object.freeze({ shape: 'block', latticeSpacing: 0.55 }),
     ...modellingClay,
   }),
   soap: Object.freeze({
@@ -624,8 +624,10 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
 
   const particleRadius = base.material.particleRadius * factor
   if (base.representation === 'volumetric') {
-    // The full press load slips through a Shiba below its default size unless the solver works harder.
-    const solverPasses = base.id === 'shiba' && factor < 0.75 ? 6 : base.material.solverPasses
+    // At full force the plate can pass through light toys or push clay into the bed.
+    let solverPasses = base.material.solverPasses
+    if (base.id === 'shiba' && factor < 0.75) solverPasses = 6
+    if (base.id === 'clay' && factor < 0.55) solverPasses = 8
     return {
       ...base, ...metadata, material: { ...base.material, particleRadius, solverPasses },
       geometry: {

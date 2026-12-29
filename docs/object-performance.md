@@ -1,8 +1,33 @@
 # Object performance
 
-**One and four default-size rubber Shibas now run in real time.** Rainbow clay is next in the original ranking at 41% speed with four blocks. Cardboard boxes and rubber balls both ran at 51% with four copies.
+**Four default-size clay blocks now run close to real time.** The next crowded cases to tackle are cardboard and rubber balls, both at 51% speed in the original survey.
 
 The [catalogue survey](#catalogue-results) covers all 32 entries at `2de2e51` on 29 December 2026. The [preset results](scene-performance.md) cover mixed objects and stacks.
+
+## Rainbow clay follow-up
+
+The baseline is `94f4f30`. Both builds used the same production Chromium setup as the catalogue survey. The default block is 0.75×. The half-size case stresses the solver with lighter blocks, and the presets check contact between layers. Tick and callback times are milliseconds.
+
+| Scene | Speed | FPS | Median tick | Tick p95 | Other p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One block | 100% → 100% | 60 → 60 | 1.9 → 1.5–1.7 | 2.1 → 1.8–1.9 | 4.2 → 2–2.1 |
+| Four blocks | 40% → 99–100% | 47 → 60 | 7.1 → 4.6–4.7 | 7.5 → 4.9 | 13.5 → 4.6–4.8 |
+| One half-size block | 100% → 100% | 60 → 60 | 3.5 → 2.9 | 4 → 3.4 | 4.2 → 1.8 |
+| Four half-size blocks | 38% → 50% | 46 → 60 | 8 → 8.4 | 8.3 → 8.7 | 13.4 → 4.5 |
+| Rainbow Sandwich | 44% → 68% | 50 → 60 | 6.5 → 5.1 | 13.2 → 9.6 | 10.6 → 3.7 |
+| The Weakest Link | 59% → 62% | 60 → 60 | 8.2 → 7 | 10.9 → 8.4 | 4.6 → 2.4 |
+
+Each row compares one baseline run with one revised run, except the default single and four-block rows, which include two revised runs. The four default blocks shared the load and stopped at a 483 mm gap, up from 455 mm. Rainbow Sandwich finished at 320 mm versus 317 mm. The Weakest Link hit the nine-second limit on both builds, so those numbers describe only part of its stroke.
+
+**What changed.** The [collision grid](../src/objects/catalogueGeometry.ts) went from 8 × 3 × 6 to 8 × 2 × 4, reducing the surface from 360 to 224 triangles. Increasing lattice spacing from 0.46 to 0.55 cut the default block from 80 to 63 internal particles. Material properties and the physics clock are unchanged. A faster 6 × 2 × 4 trial with a much coarser lattice and softer material reached 100% speed with four blocks but let the point through by 33 mm at the end of the stroke. The limit in the existing test is 20 mm.
+
+**Rendering.** The original six sheets, textures and interpolation remain intact. For indexed meshes with packed float positions and normals, [the renderer](../src/rendering/workpieceModels.ts) now accumulates area-weighted normals directly in the vertex buffer. A [comparison test](../tests/workpieceVisual.test.ts) checks every normal on a test mesh against Three.js after two different dents. Rubber balls and Shibas share this path. A browser check with four of each kept Shibas at full speed and rubber balls at 51%, both at 60 FPS.
+
+**Behavior.** In [calibration](../tests/calibration.json), the standard flat stroke reached the same 219 mm gap and settled in 1.6 s on both builds. After release the clay retained 45.5% of its height, up from 44.3%. The layers still spread and keep a permanent dent through save and reload. The point now leaves a flatter block with less upward curling. The point and wedge stopped at 112 and 197 mm, up from 80 and 159 mm. The cylinder took longer to settle, 7.1 s versus 1.8 s. The [point regression test](../tests/pressHeads.test.ts) also checks an offset of 50 mm across and 40 mm along the bed throughout 500 ticks.
+
+**Small blocks.** Below 0.55×, eight extra solver passes replace four. Six still let a 0.52× block sink 180 mm into the bed under sustained maximum load. With eight, peak bed overlap stayed below 10 mm in trials from 0.50× through 0.54× at 0.01 increments. The [automated tests](../tests/cataloguePhysics.test.ts) repeat the 0.50× and 0.52× cases at 3,000 N and 0.85 m/s. At half size the standard calibration now settles in 1.6 s instead of 6.9 s. The four-block median tick rose from 8.0 to 8.4 ms, but cheaper rendering raised the frame rate and simulation speed. The baseline timed out at a 192 mm gap. The revised run reached a 240 mm gap and finished. These strokes cover different loads and intervals.
+
+Repeat with `pnpm benchmark:scenes --objects clay-1 clay-4`, add `--half-size` for the smaller blocks and use `pnpm benchmark:scenes rainbow-sandwich the-weakest-link` for the stacks.
 
 ## Rubber Shiba follow-up
 
@@ -42,7 +67,7 @@ With six extra passes, 36 centered trials at 3,000 N covered 0.50× through 0.74
 
 ## Where to spend time
 
-1. **Clay, cardboard and rubber balls.** All three run at full speed alone. With four copies, 99–100% of measured tick time was inside Rapier. Cardboard has a [second braced liner](../src/objects/catalogueSolids.ts). Test fewer braces separately from reducing the outer grid and verify that the box stays upright. Clay also spent 13.3 ms outside the solver at p95. Profile [layer deformation](../src/rendering/clayLayers.ts) alongside contact cost. Use Rainbow Sandwich as a second check because stacking changes the load.
+1. **Cardboard and rubber balls.** Both run at full speed alone. With four copies, 99–100% of measured tick time was inside Rapier. Cardboard has a [second braced liner](../src/objects/catalogueSolids.ts). Test fewer braces separately from reducing the outer grid and verify that the box stays upright. For rubber balls, the lower-detail trial below barely changed speed. Check lattice cost and shape recovery together.
 2. **Magnets and disco balls.** Four cubes produced 864 loose magnets and four disco balls produced 807 pieces. Rapier took 81% and 93% of tick time respectively. First measure active bodies and contacts as the piles settle. For magnets, also time the [attraction pass](../src/objects/magneticBalls.ts) before changing it. The entire non-Rapier share is only 19%.
 3. **PET bottles and toothpaste.** Both ran at full speed alone. Four copies dropped to 75–76%, with p95 ticks of 7.0–7.5 ms. Keep both the [three-bottle benchmark](scene-performance.md#crowded-sandbox-scenes) and the four-bottle browser case. They differ in size, layout, rendering and measurement interval as well as count.
 4. **Crayons, lamps and toy cars.** Four of each spent 39.7, 25.5 and 16.1 ms respectively outside physics at p95. Start by timing [wax mesh creation](../src/rendering/crayonPieces.ts), [lamp updates](../src/rendering/lavaLamp.ts) and [car deformation](../src/rendering/toyCar.ts). For crates, low FPS with cheap ticks and a low callback p95 calls for a browser trace covering work between callbacks and the GPU.
@@ -59,7 +84,7 @@ Each experiment changed one parameter or grid for its object. These were single 
 
 ## Catalogue results
 
-This table preserves the original measurements before the Shiba changes. Paired values show **one / four**. Speed is the percentage of real time simulated. Frame rate is in FPS. All timings are in milliseconds. World is the four-copy share of total tick time inside Rapier's `world.step`, rounded to the nearest percent. Other is the p95 animation callback time outside the ticks. Worst is the longest complete animation callback, including physics. Rows are sorted by four-copy speed.
+This table preserves the original measurements before the Shiba and clay changes. Paired values show **one / four**. Speed is the percentage of real time simulated. Frame rate is in FPS. All timings are in milliseconds. World is the four-copy share of total tick time inside Rapier's `world.step`, rounded to the nearest percent. Other is the p95 animation callback time outside the ticks. Worst is the longest complete animation callback, including physics. Rows are sorted by four-copy speed.
 
 | Object | One | Four | FPS | Tick median | Tick p95 | World | Other | Worst |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

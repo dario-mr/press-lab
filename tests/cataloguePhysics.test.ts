@@ -791,6 +791,28 @@ it('breaks the bulb stem separately and buckles a single metal base under renewe
   expect(bulb.fragments!.reduce((mass, f) => mass + f.body.mass(), 0)).toBeCloseTo(bulb.definition.mass, 4)
 })
 
+it.each([0.5, 0.52])('keeps clay at %s times size between the plate and bed under sustained full load', scale => {
+  const { position, orientation } = scaledWorkpiece(workpieceDefinitions.clay, scale).defaultPose
+  simulation.loadSharedScene({
+    ...simulation.shareScene(), speed: pressSettings.speed.max, force: pressSettings.force.max,
+    pieces: [{ id: 'clay', scale, pose: { position, orientation } }],
+  })
+  const clay = simulation.workpiece!
+  advance(120)
+  const height = clay.height!
+  simulation.move('lower')
+  const surface = clay.surface!
+  for (let tick = 0; tick < 650; tick++) {
+    simulation.advance(fixedStep)
+    expect(surface.minY).toBeGreaterThan(-0.02)
+    expect(surface.maxY).toBeLessThan(simulation.press.gap + 0.02)
+  }
+  simulation.move('raise')
+  for (let tick = 0; tick < 600 && simulation.running; tick++) simulation.advance(fixedStep)
+  expect(clay.height!).toBeLessThan(height * 0.65)
+  expect(simulation.running).toBe(false)
+}, 15_000)
+
 it('keeps the first clay dent through a save and spreads further on the next stroke', () => {
   let clay = place('clay')
   const height = clay.height!

@@ -1,6 +1,6 @@
 # Slow scenes
 
-Rainbow Sandwich, The Weakest Link and Bottle Pyramid lose the most simulation time. Disco Inferno and Mint Condition also fall below 90% in the latest run. Prioritize time under load and check the [crowded sandbox scenes](#crowded-sandbox-scenes) before accepting a faster preset.
+Rainbow Sandwich, The Weakest Link and Bottle Pyramid lose the most simulation time. Disco Inferno and Mint Condition also fall below 90% in the full survey. Prioritize time under load and check the [crowded sandbox scenes](#crowded-sandbox-scenes) before accepting a faster preset.
 
 A scene runs at full speed when one physics tick takes about 6 ms or less. The game needs two ticks per frame at 60 fps, and [SimulationClock](../src/simulation/SimulationClock.ts) stops solving after 12 ms and drops the ticks it missed. Everything then moves slower instead of stuttering.
 
@@ -39,7 +39,7 @@ The earlier optimization notes below use historical timings. The paired measurem
 
 ## What to fix
 
-- [ ] **Clay: Rainbow Sandwich and The Weakest Link.** Improved, but still below full speed. Rapier makes about three contacts for each triangle of skin that touches something, so the skin now has 360 triangles instead of 752, over a coarser lattice. In the same test, Rainbow Sandwich went from 32% to 53% and The Weakest Link from 52% to 64%. Three blocks still need 6.4 ms before they are flat, just over the cliff. Already ruled out: colliding with the lattice instead of the skin (sinks into the bed), fewer `solverPasses` (the plate goes through the clay), a 0.5 lattice (the clay rears up around the cone) and a 6 × 3 × 4 skin (no faster in the game). Next idea: let SimulationClock use more of each frame. That trades frame rate for speed, and only helps while a tick takes between 6 and about 10 ms.
+- [ ] **Rainbow Sandwich and The Weakest Link.** In the [clay follow-up](object-performance.md#rainbow-clay-follow-up), Rainbow Sandwich improved from 44% to 68% speed and The Weakest Link from 59% to 62%. Both drew at 60 FPS. The collision surface now has 224 triangles, and the renderer updates normals in packed buffers. The remaining cost is highest when multiple surfaces touch. Rainbow Sandwich still takes 9.6 ms per tick at p95. The Weakest Link hits the nine-second test limit. Check interlayer contact and brick debris separately before simplifying the clay further.
 - [ ] **Bottle Pyramid.** Six bottles break into about 500 pieces. Rapier takes 71% and our own code the rest. Ideas: profile our share first, then try fewer shards per bottle when many break together.
 - [ ] **Scenes that stay awake.** Bottle Pyramid was still simulating 8 seconds after the ram was raised. Accordion took 11.5 seconds to rest before the can was fixed, and takes 17 now, at a lower cost per tick. The Weakest Link took 7 seconds to rest. Until they rest they keep using the processor.
 - [ ] **Short hitches.** Wax Factory has one 65 ms frame at the first break, nearly all of it JavaScript outside the solver. Safe Parking has one 133 ms frame, of which only 24 ms is JavaScript. The rest may be shader compilation.
