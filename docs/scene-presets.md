@@ -78,7 +78,11 @@ The [simulation tests](../tests/presets.test.ts) cover link round-trips and the 
 
 ## Later preset ideas
 
-- **Disco Inferno** pairs a disco ball with two lava lamps for mirror fragments and glowing wax.
-- **Mint Condition** points toothpaste tubes in different directions for a radial spray.
-- **Nested Destruction** uses a slow press to reveal each nesting doll in turn.
-- **The Weakest Link** stacks dissimilar materials and asks players to predict which one fails first.
+These four proposals are candidates for the next release. Playtest each setup before adding it to the gallery.
+
+| Category | Preset | Starting setup | What to watch for |
+| --- | --- | --- | --- |
+| Chaos | Disco Inferno | Center a disco ball between two upright lava lamps under the flat head. Adjust the scales so the lamps and ball reach the plate together. | Can you catch the mirror tiles scattering through the glowing wax in slow motion? |
+| Satisfying | Mint Condition | Lay four small toothpaste tubes flat in a pinwheel, with their nozzles pointing toward different edges of the bed. Lower the flat head slowly. | Look for four distinct ribbons of paste. Rotate the tubes to change the pattern. |
+| Challenges | Nested Destruction | Stand a set of nesting dolls in the center of the bed. Use the flat head at low speed. | Can you split each shell in turn and stop with the smallest doll intact? Check the final shell in replay. |
+| Experiments | The Weakest Link | Stack a clay brick, a block of rainbow clay and a second brick under the flat head. Predict which layer will give way first. | Watch for the first permanent deformation or crack. Swap the middle and top layers and repeat at the same speed and force. |
