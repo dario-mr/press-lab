@@ -78,7 +78,6 @@ function subdivide(positions: number[], indices: number[]) {
 export const bottleHeight = 1.08
 // Widest diameter of the simulated shell.
 export const bottleDiameter = 0.44
-export const bottleSegments = 10
 // Every other ring of the wall leans in, so a wall with few rings crumples in place. The last four rings are the
 // shoulder, the neck and the lip.
 const bottleProfile = [
@@ -87,16 +86,26 @@ const bottleProfile = [
 ]
 const shoulder = 6
 
-/** Where the shoulder and the lip start in the shell's vertices. */
-export const bottleCapRings = {
-  neckStart: shoulder * bottleSegments,
-  lipStart: (bottleProfile.length - 1) * bottleSegments,
+/** Each ring has the same number of points, followed by one vertex at the base. */
+export function bottleCapRings(vertexCount: number) {
+  const segments = (vertexCount - 1) / bottleProfile.length
+  return { segments, neckStart: shoulder * segments, lipStart: vertexCount - 1 - segments }
 }
 
-export function bottleSurface() {
+const compactSegments = 8
+export const compactBottle = {
+  vertexCount: bottleProfile.length * compactSegments + 1,
+  geometry: () => buildBottle(compactSegments),
+}
+
+export function bottleSurface(scale = 1) {
+  // Wider bottles need closer contacts around the wall to catch the pointed head.
+  return buildBottle(scale > 1 ? 12 : 10)
+}
+
+function buildBottle(segments: number) {
   const vertices: number[] = []
   const faces: number[] = []
-  const segments = bottleSegments
   for (const [ring, [y, radius]] of bottleProfile.entries()) {
     for (let segment = 0; segment < segments; segment++) {
       const t = segment / segments * 2 * Math.PI

@@ -1,7 +1,7 @@
 import { foldDamage } from '../objects/foldDamage'
 import { Box3, type BufferGeometry, Matrix4, Quaternion, Triangle, Vector3, Vector4 } from 'three'
 import { findSeams, joinSeams } from './seams'
-import { bottleCapRings, bottleSegments, springTurnPoints } from '../objects/catalogueGeometry'
+import { bottleCapRings, springTurnPoints } from '../objects/catalogueGeometry'
 
 export interface BottleCapRange {
   readonly start: number
@@ -12,7 +12,7 @@ function bindBottleCap(geometry: BufferGeometry, rest: ArrayLike<number>, { star
   const { position, normal } = geometry.attributes
   const offsets = new Float32Array(count * 3)
   const normals = new Float32Array(count * 3)
-  const { lipStart, neckStart } = bottleCapRings
+  const { segments, lipStart, neckStart } = bottleCapRings(rest.length / 3)
   const center = new Vector3()
   const neck = new Vector3()
   const point = new Vector3()
@@ -24,15 +24,15 @@ function bindBottleCap(geometry: BufferGeometry, rest: ArrayLike<number>, { star
 
   function average(input: ArrayLike<number>, ring: number, result: Vector3) {
     result.set(0, 0, 0)
-    for (let i = 0; i < bottleSegments; i++) result.add(point.fromArray(input, (ring + i) * 3))
-    result.divideScalar(bottleSegments)
+    for (let i = 0; i < segments; i++) result.add(point.fromArray(input, (ring + i) * 3))
+    result.divideScalar(segments)
   }
 
   function readNeck(input: ArrayLike<number>) {
     average(input, lipStart, center)
     average(input, neckStart, neck)
     y.subVectors(center, neck)
-    x.fromArray(input, lipStart * 3).sub(point.fromArray(input, (lipStart + bottleSegments / 2) * 3))
+    x.fromArray(input, lipStart * 3).sub(point.fromArray(input, (lipStart + segments / 2) * 3))
     if (y.lengthSq() < 1e-10) return
     y.normalize()
     x.addScaledVector(y, -x.dot(y))

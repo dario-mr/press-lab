@@ -226,11 +226,14 @@ it.each([0, 1])('reaches into the mug and only breaks it against the floor, cent
 })
 
 // Soft shells collide at their vertices, so large stiff triangles let a sharp tip through.
-it.each([['can', 0], ['can', -0.14], ['bottle', 0], ['bottle', -0.14]] as const)('dents a %s on its side with the point, without passing through its wall (%s m along)', (id, along) => {
-  const half = workpieceDefinitions[id].dimensions.height / 2
+it.each([
+  ['can', 0, 1], ['can', -0.14, 1], ['bottle', 0, 1], ['bottle', -0.14, 1],
+  ['bottle', 0, 1.5], ['bottle', 0.05, 1.5], ['bottle', 0, 2],
+] as const)('dents a %s on its side without piercing the wall (%s m along, scale %s)', (id, along, scale) => {
+  const half = workpieceDefinitions[id].dimensions.height * scale / 2
   sim.loadSharedScene({
     ...sim.shareScene(), head: 'point', speed: 0.6, force: 2500,
-    pieces: [{ id, scale: 1, pose: { position: { x: half + along, y: 0.3, z: 0 }, orientation: { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } } }],
+    pieces: [{ id, scale, pose: { position: { x: half + along, y: scale > 1 ? 0.5 : 0.3, z: 0 }, orientation: { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } } }],
   }, { settle: true })
   const { surface } = [...sim.workpieces.values()][0]
   const geometry = new BufferGeometry().setIndex(new BufferAttribute(surface!.indices, 1))

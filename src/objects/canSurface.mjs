@@ -1,6 +1,6 @@
 export const canHeight = 1.06
 export const canDiameter = 0.58
-const segments = 12
+const fullSegments = 12
 const wallStart = 1
 const wallEnd = 7
 
@@ -13,13 +13,25 @@ const profile = [
   [1.043, 0.13],
 ]
 
-export const canWallStart = wallStart * segments * 6
-export const canWallEnd = wallEnd * segments * 6
+export const canWallStart = wallStart * fullSegments * 6
+export const canWallEnd = wallEnd * fullSegments * 6
+
+// A broad plate can load the wall through fewer points and needs no extra ring in the lid.
+const compactSegments = 8
+const compactProfile = [...profile.slice(0, 8), profile[9], profile[10]]
+export const compactCan = {
+  vertexCount: compactProfile.length * compactSegments + 2,
+  geometry: () => buildCan(compactProfile, compactSegments),
+}
 
 export function canSurface() {
+  return buildCan()
+}
+
+function buildCan(rings = profile, segments = fullSegments) {
   const vertices = []
   const faces = []
-  for (const [ring, [y, radius]] of profile.entries()) {
+  for (const [ring, [y, radius]] of rings.entries()) {
     for (let segment = 0; segment < segments; segment++) {
       const t = segment / segments * Math.PI * 2
       // Every other ring leans in, so the wall pleats in place. Without that the can hinges over.
@@ -29,7 +41,7 @@ export function canSurface() {
       const radialDistance = (radius + imperfection) * (canDiameter / 0.712)
       vertices.push(radialDistance * Math.cos(t), y, radialDistance * Math.sin(t))
 
-      if (ring < profile.length - 1) {
+      if (ring < rings.length - 1) {
         const a = ring * segments + segment
         const b = ring * segments + (segment + 1) % segments
         const c = a + segments
@@ -42,7 +54,7 @@ export function canSurface() {
 
   const bottom = vertices.length / 3
   const top = bottom + 1
-  const lid = (profile.length - 1) * segments
+  const lid = (rings.length - 1) * segments
   vertices.push(0, 0.026, 0, 0, 1.043, 0)
   for (let i = 0; i < segments; i++) {
     const next = (i + 1) % segments
@@ -51,7 +63,7 @@ export function canSurface() {
 
   // Chords across the rolled seams keep the ends round as the wall folds.
   const braces = []
-  for (const ring of [0, profile.length - 3]) {
+  for (const ring of [0, rings.findIndex(([y]) => y === canHeight)]) {
     for (let i = 0; i < segments; i++) {
       braces.push(ring * segments + i, ring * segments + (i + segments / 4) % segments)
     }

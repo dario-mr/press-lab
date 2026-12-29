@@ -6,7 +6,7 @@ import { Box3, type BufferAttribute, Quaternion, Ray, Vector3 } from 'three'
 import { measureShell } from '../scripts/shell-diagnostics.mjs'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
-import { bottleSegments } from '../src/objects/catalogueGeometry'
+import { bottleCapRings } from '../src/objects/catalogueGeometry'
 import { scaledWorkpiece, workpieceCatalogue, workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
 import { boundsFor, keepDraftBottom } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -117,6 +117,7 @@ it('stiffens the edges of the bottle neck and no others', () => {
 it('buckles the bottle, then recovers some length and keeps permanent strain', () => {
   const bottle = place('bottle')
   const { positions } = bottle.surface!
+  const { segments: bottleSegments } = bottleCapRings(positions.length / 3)
   const neck = new Vector3()
   const point = new Vector3()
   function bottleLength() {

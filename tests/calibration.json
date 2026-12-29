@@ -84,7 +84,7 @@
     "size 0.5": {"height":0.539,"sink":-0.004,"contact":0.55,"damage":0.49,"peak":26.7,"work":8.5,"lowest":0.08,"recovered":0.466,"strain":43.7,"settle":1.6},
     "size 0.75": {"height":0.809,"sink":-0.006,"contact":0.825,"damage":0.74,"peak":78.9,"work":40.6,"lowest":0.08,"recovered":0.438,"strain":53,"settle":3.1},
     "size 1": {"height":1.079,"sink":-0.008,"contact":1.095,"damage":0.991,"peak":182.6,"work":123.6,"lowest":0.08,"recovered":0.388,"strain":71.6,"settle":2.3},
-    "size 1.5": {"height":1.618,"sink":-0.012,"contact":1.645,"damage":1.499,"peak":381.1,"work":732.7,"lowest":0.08,"recovered":0.451,"strain":75.9,"settle":2.9},
+    "size 1.5": {"height":1.618,"sink":-0.012,"contact":1.645,"damage":1.518,"peak":412.3,"work":821.9,"lowest":0.08,"recovered":0.418,"strain":110.6,"settle":3.3},
     "slow": {"height":0.809,"sink":-0.006,"contact":0.823,"damage":0.748,"peak":56.4,"work":34,"lowest":0.08,"recovered":0.439,"strain":59.9,"settle":2.5},
     "fast": {"height":0.809,"sink":-0.006,"contact":0.826,"damage":0.741,"peak":89.4,"work":43.5,"lowest":0.08,"recovered":0.414,"strain":49.8,"settle":2.4},
     "weak 600 N": {"height":0.809,"sink":-0.006,"contact":0.827,"damage":0.742,"peak":68.5,"work":37.8,"lowest":0.08,"recovered":0.483,"strain":54.2,"settle":2.4},
