@@ -1,6 +1,6 @@
 # Slow scenes
 
-Six of the 16 [scene presets](scene-presets.md) play in slow motion while they are crushed. Work through them from the top, one at a time. Update the table after each fix.
+Five of the 16 [scene presets](scene-presets.md) play in slow motion while they are crushed. Work through them from the top, one at a time. Update the table after each fix.
 
 A scene runs at full speed when one physics tick takes about 6 ms or less. The game needs two ticks per frame at 60 fps, and [SimulationClock](../src/simulation/SimulationClock.ts) stops solving after 12 ms and drops the ticks it missed. Everything then moves slower instead of stuttering.
 
@@ -8,16 +8,16 @@ There is a cliff at 6 ms. Above it a second tick no longer fits, so the speed fa
 
 ## Results
 
-Measured on 29 December 2026 at commit `1fb3337`. The two clay scenes were measured again after their fix. Speed is the share of real time that was simulated, from first contact until the ram stopped.
+Measured on 29 December 2026 at commit `1fb3337`. The clay, toothpaste and can scenes were measured again after their fixes. Speed is the share of real time that was simulated, from first contact until the ram stopped.
 
 | Status | Preset | Speed | Slowest half second | FPS | Tick, median | Tick, p95 | Other frame work, p95 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| To do | Mint Condition | 33% | 29% | 37 | 10.7 ms | 12.2 ms | 17.8 ms |
-| To do | Accordion | 42% | 27% | 41 | 9.8 ms | 16.6 ms | 13.7 ms |
+| To do | Accordion | 50% | 32% | 51 | 9.7 ms | 15.7 ms | 9.9 ms |
 | To do | Glass vs Plastic | 60% | 39% | 56 | 7.4 ms | 16.0 ms | 5.3 ms |
 | To do | Bottle Pyramid | 69% | 50% | 60 | 10.3 ms | 12.8 ms | 3.8 ms |
 | Improved | Rainbow Sandwich | 53% | 40% | 57 | 6.4 ms | 11.8 ms | – |
 | Improved | The Weakest Link | 64% | 50% | 60 | 8.0 ms | 9.9 ms | – |
+| Fixed | Mint Condition | 95% | 90% | 60 | 5.4 ms | 6.3 ms | 9.0 ms |
 | Minor | Disco Inferno | 92% | 72% | 57 | 4.2 ms | 5.5 ms | 13.0 ms |
 | Minor | Wax Factory | 98% | 95% | 53 | 2.7 ms | 3.0 ms | 23.5 ms |
 | Minor | Safe Parking | 98% | 82% | 59 | 0.9 ms | 1.9 ms | 6.2 ms |
@@ -29,14 +29,14 @@ Save the Egg and Monday Morning ran at full speed in the same test. Payday, Jawb
 The causes were measured. The ideas have not been tried.
 
 - [ ] **Clay: Rainbow Sandwich and The Weakest Link.** Improved, but still below full speed. Rapier makes about three contacts for each triangle of skin that touches something, so the skin now has 360 triangles instead of 752, over a coarser lattice. In the same test, Rainbow Sandwich went from 32% to 53% and The Weakest Link from 52% to 64%. Three blocks still need 6.4 ms before they are flat, just over the cliff. Already ruled out: colliding with the lattice instead of the skin (sinks into the bed), fewer `solverPasses` (the plate goes through the clay), a 0.5 lattice (the clay rears up around the cone) and a 6 × 3 × 4 skin (no faster in the game). Next idea: let SimulationClock use more of each frame. That trades frame rate for speed, and only helps while a tick takes between 6 and about 10 ms.
-- [ ] **Toothpaste: Mint Condition.** Rapier takes 99%, with four tubes in contact with the plate at once. This scene also has the most work outside physics of the six. Ideas: a compact collision mesh like the one cans and bottles have, and a profile of the tube and ribbon updates in [toothpaste.ts](../src/rendering/toothpaste.ts).
-- [ ] **Cans and plastic bottles: Accordion and Glass vs Plastic.** Rapier takes 96–99%. Ticks are slowest once the walls have folded. Ideas: check whether these scenes use the compact shells, and profile self-contact and crossing recovery.
+- [ ] **Cans and plastic bottles: Accordion and Glass vs Plastic.** Rapier takes 96–99% of the simulation time. Ticks are slowest once the walls have folded. Accordion went from about 38% to 50% when bending the detailed models became cheaper, which still takes about 9 ms per frame there. Ideas: check whether these scenes use the compact shells, and profile self-contact and crossing recovery.
 - [ ] **Bottle Pyramid.** Six bottles break into about 500 pieces. Rapier takes 71% and our own code the rest. Ideas: profile our share first, then try fewer shards per bottle when many break together.
 - [ ] **Scenes that stay awake.** Accordion and Bottle Pyramid were still simulating 8 seconds after the ram was raised, and The Weakest Link took 7 seconds to rest. Until they rest they keep using the processor.
 - [ ] **Short hitches.** Wax Factory has one 65 ms frame at the first break, nearly all of it JavaScript outside the solver. Safe Parking has one 133 ms frame, of which only 24 ms is JavaScript. The rest may be shader compilation.
 
 ## Fixed
 
+- [x] **Toothpaste: Mint Condition.** It went from 31% to 95% of full speed and from 38 to 60 fps. The collision mesh has 288 triangles instead of 544, which keeps four tubes just under 6 ms per tick. [Bending the detailed model](../src/rendering/workpieceModels.ts) took 16 ms per frame. Most of that was spent bending the rigid nozzle and then overwriting it, and on vector objects in the inner loop. Slower computers may still fall over the 6 ms cliff.
 - [x] **Ram jitter.** After a release, clay kept kicking the held ram by about 1 mm, 20 times a second. The press never counted as stopped, so **Scenes** stayed disabled. [PressCycle](../src/simulation/PressCycle.ts) now locks a ram that vibrates in place, and frees it when the scene or the force changes.
 
 ## Measuring again

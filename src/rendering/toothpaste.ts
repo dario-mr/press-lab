@@ -24,31 +24,41 @@ function nozzleFrame() {
 }
 
 export function bindTube(geometry: BufferGeometry, rest: Float32Array, indices: Uint32Array) {
-  const shell = bindSurfaceDetail(geometry, rest, indices, { blend: true, blendWidth: 0.024 })
   const frame = nozzleFrame()
   const initial = frame(rest)
   const inverse = initial.clone().invert()
   const local = geometry.attributes.position.clone(), normals = geometry.attributes.normal.clone()
   const tip = new Vector3().setFromMatrixPosition(initial)
   const width = geometry.boundingBox!.getSize(new Vector3()).x
-  const rigid: number[] = []
+  const rigid = new Set<number>()
   const p = new Vector3()
   for (let i = 0; i < local.count; i++) {
     p.fromBufferAttribute(local, i)
     // Last 1.23 cm of the 16.66 cm model, including the thread root.
     if (p.x < tip.x - width * 1.23 / 16.66) continue
-    rigid.push(i)
+    rigid.add(i)
     p.applyMatrix4(inverse).toArray(local.array, 3 * i)
     p.fromBufferAttribute(normals, i).transformDirection(inverse).toArray(normals.array, 3 * i)
   }
+  const shell = bindSurfaceDetail(geometry, rest, indices, { blend: true, blendWidth: 0.024, rigid })
+  const nozzle = Uint32Array.from(rigid)
   return {
     geometry,
     update(points: Float32Array) {
       shell.update(points)
-      const matrix = frame(points)
-      for (const i of rigid) {
-        p.fromBufferAttribute(local, i).applyMatrix4(matrix).toArray(geometry.attributes.position.array, 3 * i)
-        p.fromBufferAttribute(normals, i).transformDirection(matrix).toArray(geometry.attributes.normal.array, 3 * i)
+      const { elements: m } = frame(points)
+      const { position, normal } = geometry.attributes
+      // Plain numbers for the same reason as in the shell's update.
+      for (const i of nozzle) {
+        const j = 3 * i
+        const x = local.array[j], y = local.array[j + 1], z = local.array[j + 2]
+        position.array[j] = m[0] * x + m[4] * y + m[8] * z + m[12]
+        position.array[j + 1] = m[1] * x + m[5] * y + m[9] * z + m[13]
+        position.array[j + 2] = m[2] * x + m[6] * y + m[10] * z + m[14]
+        const nx = normals.array[j], ny = normals.array[j + 1], nz = normals.array[j + 2]
+        normal.array[j] = m[0] * nx + m[4] * ny + m[8] * nz
+        normal.array[j + 1] = m[1] * nx + m[5] * ny + m[9] * nz
+        normal.array[j + 2] = m[2] * nx + m[6] * ny + m[10] * nz
       }
     },
   }

@@ -1455,7 +1455,7 @@ test('keeps Surprise me in the gallery and skips the current preset', async ({ p
   await scenes.click()
   await dialog.getByRole('button', { name: 'Experiments' }).click()
   await dialog.getByRole('button', { name: 'Surprise me' }).click()
-  await expect(controls.locator('span')).toHaveText(/^(Glass vs Plastic|Double Trouble)$/)
+  await expect(controls.locator('span')).toHaveText(/^(Glass vs Plastic|Double Trouble|The Weakest Link)$/)
   const previous = await controls.locator('span').innerText()
   await expect(controls.getByRole('button')).toHaveCount(1)
   await scenes.click()

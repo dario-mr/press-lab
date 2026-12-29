@@ -98,8 +98,8 @@ function updateCageFrame(face: CageFace, points: ArrayLike<number>) {
 
 export function bindSurfaceDetail(
   geometry: BufferGeometry, vertices: ArrayLike<number>, faces: ArrayLike<number>,
-  { cap, metal, blend = metal, blendWidth = metal ? 0.04 : 0.1, damage }: {
-    cap?: BottleCapRange; metal?: boolean; blend?: boolean; blendWidth?: number; damage?: Float32Array
+  { cap, rigid, metal, blend = metal, blendWidth = metal ? 0.04 : 0.1, damage }: {
+    cap?: BottleCapRange; rigid?: ReadonlySet<number>; metal?: boolean; blend?: boolean; blendWidth?: number; damage?: Float32Array
   } = {},
 ) {
   // A finish that shows wear reads the fold under each point from here.
@@ -164,13 +164,14 @@ export function bindSurfaceDetail(
   const folds = metal && !damage ? foldDamage(vertices, faces) : undefined
 
   // Each anchor holds a face index, blend weight, barycentric coordinates,
-  // local offset and local shading normal. Empty ranges belong to the cap.
+  // local offset and local shading normal. Empty ranges belong to the cap or to rigid points,
+  // which the caller places.
   const ends = new Uint32Array(position.count)
   const data: number[] = []
   const stride = 11
   for (let i = 0; i < position.count; i++) {
     const start = data.length
-    if (cap && i >= cap.start && i < cap.start + cap.count) {
+    if (rigid?.has(i) || (cap && i >= cap.start && i < cap.start + cap.count)) {
       ends[i] = start
       continue
     }
@@ -197,49 +198,73 @@ export function bindSurfaceDetail(
     ends[i] = data.length
   }
   const anchors = new Float32Array(data)
-  const blended = new Vector3()
-  const blendedNormal = new Vector3()
+  // Each face's three corners, then its tangent, bitangent and normal.
+  const frames = new Float64Array(cage.length * 18)
   return {
     geometry,
     update(points: Float32Array) {
-      for (const face of cage) updateCageFrame(face, points)
+      for (const face of cage) {
+        updateCageFrame(face, points)
+        const { triangle, tangent, bitangent, normal, index } = face
+        const axes = [triangle.a, triangle.b, triangle.c, tangent, bitangent, normal]
+        for (let j = 0; j < 6; j++) axes[j].toArray(frames, index * 18 + j * 3)
+      }
       folds?.update(points)
       const bends = damage ?? folds?.weights
       let k = 0
+      // Plain numbers, since vector objects make this loop several times slower.
       for (let i = 0; i < ends.length; i++) {
         if (k === ends[i]) continue
-        blended.set(0, 0, 0)
-        blendedNormal.set(0, 0, 0)
+        let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0
         for (; k < ends[i]; k += stride) {
-          const faceIndex = anchors[k]
+          const face = anchors[k] * 18
           const weight = anchors[k + 1]
-          const { triangle, tangent, bitangent, normal } = cage[faceIndex]
-          point.copy(triangle.a).multiplyScalar(anchors[k + 2])
-            .addScaledVector(triangle.b, anchors[k + 3]).addScaledVector(triangle.c, anchors[k + 4])
-            .addScaledVector(tangent, anchors[k + 5]).addScaledVector(bitangent, anchors[k + 6])
-            .addScaledVector(normal, anchors[k + 7])
-          shadingNormal.copy(tangent).multiplyScalar(anchors[k + 8]).addScaledVector(bitangent, anchors[k + 9])
-            .addScaledVector(normal, anchors[k + 10])
+          let x = 0, y = 0, z = 0, sx = 0, sy = 0, sz = 0
+          for (let j = 0; j < 6; j++) {
+            const axis = face + j * 3
+            const offset = anchors[k + 2 + j]
+            x += frames[axis] * offset
+            y += frames[axis + 1] * offset
+            z += frames[axis + 2] * offset
+            if (j < 3) continue
+            const shade = anchors[k + 5 + j]
+            sx += frames[axis] * shade
+            sy += frames[axis + 1] * shade
+            sz += frames[axis + 2] * shade
+          }
           if (bends) {
             let crease = 0
             for (let j = 0; j < 3; j++) {
-              crease = Math.max(crease, bends[faceIndex * 3 + j] * (1 - 4 * anchors[k + 2 + j]))
+              crease = Math.max(crease, bends[anchors[k] * 3 + j] * (1 - 4 * anchors[k + 2 + j]))
             }
             wear?.setX(i, crease)
             if (crease > 0) {
               crease = metal ? Math.min(1, crease * 1.6) : Math.min(0.85, crease)
+              const fx = frames[face + 15], fy = frames[face + 16], fz = frames[face + 17]
               // Only metal pinches inward. Folded board would be pushed through itself.
-              if (metal) point.addScaledVector(normal, -0.055 * triangle.a.distanceTo(triangle.b) * crease)
-              const side = Math.sign(shadingNormal.dot(normal))
-              shadingNormal.multiplyScalar(1 - crease).addScaledVector(normal, side * crease)
+              if (metal) {
+                const { a, b } = cage[anchors[k]].triangle
+                const pinch = 0.055 * a.distanceTo(b) * crease
+                x -= fx * pinch
+                y -= fy * pinch
+                z -= fz * pinch
+              }
+              const side = Math.sign(sx * fx + sy * fy + sz * fz) * crease
+              sx += fx * side - sx * crease
+              sy += fy * side - sy * crease
+              sz += fz * side - sz * crease
             }
           }
-          blended.addScaledVector(point, weight)
-          blendedNormal.addScaledVector(shadingNormal, weight)
+          px += x * weight
+          py += y * weight
+          pz += z * weight
+          nx += sx * weight
+          ny += sy * weight
+          nz += sz * weight
         }
-        blendedNormal.normalize()
-        position.setXYZ(i, blended.x, blended.y, blended.z)
-        shadingNormals.setXYZ(i, blendedNormal.x, blendedNormal.y, blendedNormal.z)
+        const length = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
+        position.setXYZ(i, px, py, pz)
+        shadingNormals.setXYZ(i, nx / length, ny / length, nz / length)
       }
       updateCap?.(points)
       position.needsUpdate = true

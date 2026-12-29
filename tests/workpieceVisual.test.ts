@@ -4,6 +4,7 @@ import { expect, it } from 'vitest'
 import { bindClay } from '../src/rendering/clayLayers'
 import { detailedSurface } from '../src/rendering/deformableDetail'
 import { fragmentDisplayGeometry } from '../src/rendering/fragmentGeometry'
+import { bindTube } from '../src/rendering/toothpaste'
 import { bindRubberToy, bindSurfaceDetail, bindWire } from '../src/rendering/workpieceModels'
 import { fragmentMaterials } from '../src/rendering/workpieceVisual'
 import { springCoil, springTurnPoints, springWire } from '../src/objects/catalogueGeometry'
@@ -110,6 +111,36 @@ it.each([false, true])('keeps the bottle cap rigid while the neck and shell dist
     }
   } finally {
     cap.dispose()
+  }
+})
+
+it('keeps the toothpaste nozzle rigid while the sleeve folds', () => {
+  const definition = workpieceDefinitions.toothpaste
+  const { positions: rest, indices } = createPlacementDraft(definition, definition.defaultPose)
+  const box = new Box3().setFromArray(rest)
+  const { x, y, z } = box.getSize(new Vector3())
+  const geometry = new BoxGeometry(x, y, z, 60, 2, 2).translate(...box.getCenter(new Vector3()).toArray())
+  geometry.computeBoundingBox()
+  try {
+    const { position } = geometry.attributes
+    const before = Float32Array.from(position.array)
+    const nozzleStart = box.max.x - x * 0.07
+    // Flatten the sleeve and swing the whole tube, nozzle included.
+    const flat = rest.map((value, i) => i % 3 === 1 && rest[i - 1] < nozzleStart ? value * 0.3 : value)
+    bindTube(geometry, rest, indices!).update(transformed(flat))
+    const a = new Vector3(), b = new Vector3(), points: number[] = []
+    for (let i = 0; i < position.count; i++) if (before[i * 3] > nozzleStart) points.push(i)
+    expect(points.length).toBeGreaterThan(20)
+    for (const i of points) {
+      expect(a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, points[0])))
+        .toBeCloseTo(a.fromArray(before, i * 3).distanceTo(b.fromArray(before, points[0] * 3)), 5)
+    }
+    const expected = transformed(before.map((value, i) => i % 3 === 1 ? value * 0.3 : value))
+    for (let i = 0; i < position.count; i++) {
+      if (before[i * 3] < x * -0.1) expect(a.fromBufferAttribute(position, i).distanceTo(b.fromArray(expected, i * 3))).toBeLessThan(y)
+    }
+  } finally {
+    geometry.dispose()
   }
 })
 

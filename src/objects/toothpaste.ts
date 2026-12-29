@@ -3,14 +3,15 @@ import { Vector3 } from 'three'
 // Centimetres in the Blender generator, enlarged to fill the press bed.
 const unit = 0.09
 export const tubeSize = Object.freeze({ width: 16.66 * unit, height: 3.5 * unit, depth: 5.5 * unit })
-export const segments = 16
-export const shoulder = 15
+// Four tubes at once have to fit in a tick, so the shell is only as fine as its folds need.
+export const segments = 12
+export const shoulder = 10
 export const lip = shoulder + 2
 
 export function tubeSurface() {
   const vertices: number[] = [], faces: number[] = [], braces: number[] = []
   for (let i = 0; i <= lip; i++) {
-    const x = i <= shoulder ? i : i === lip ? 16.66 : 15.55
+    const x = i <= shoulder ? i * 15 / shoulder : i === lip ? 16.66 : 15.55
     const t = Math.max(0, Math.min(1, (x - 0.7) / 10))
     const h = i > shoulder ? 0.64 : 0.14 + 1.61 * t * t * (3 - 2 * t)
     // Keep the perimeter of the laminate as the circular section tapers to the seal.
