@@ -4,18 +4,20 @@ Six of the 16 [scene presets](scene-presets.md) play in slow motion while they a
 
 A scene runs at full speed when one physics tick takes about 6 ms or less. The game needs two ticks per frame at 60 fps, and [SimulationClock](../src/simulation/SimulationClock.ts) stops solving after 12 ms and drops the ticks it missed. Everything then moves slower instead of stuttering.
 
+There is a cliff at 6 ms. Above it a second tick no longer fits, so the speed falls from 100% straight to about 50%. It stays there until a tick takes longer than a whole frame. A fix that ends just above 6 ms gains much less than one that ends just below.
+
 ## Results
 
-Measured on 29 December 2026 at commit `1fb3337`. Speed is the share of real time that was simulated, from first contact until the ram stopped.
+Measured on 29 December 2026 at commit `1fb3337`. The two clay scenes were measured again after their fix. Speed is the share of real time that was simulated, from first contact until the ram stopped.
 
 | Status | Preset | Speed | Slowest half second | FPS | Tick, median | Tick, p95 | Other frame work, p95 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| To do | Rainbow Sandwich | 30% | 16% | 36 | 14.1 ms | 39.5 ms | 10.2 ms |
 | To do | Mint Condition | 33% | 29% | 37 | 10.7 ms | 12.2 ms | 17.8 ms |
 | To do | Accordion | 42% | 27% | 41 | 9.8 ms | 16.6 ms | 13.7 ms |
-| To do | The Weakest Link | 45% | 18% | 48 | 11.6 ms | 38.7 ms | 4.4 ms |
 | To do | Glass vs Plastic | 60% | 39% | 56 | 7.4 ms | 16.0 ms | 5.3 ms |
 | To do | Bottle Pyramid | 69% | 50% | 60 | 10.3 ms | 12.8 ms | 3.8 ms |
+| Improved | Rainbow Sandwich | 53% | 40% | 57 | 6.4 ms | 11.8 ms | – |
+| Improved | The Weakest Link | 64% | 50% | 60 | 8.0 ms | 9.9 ms | – |
 | Minor | Disco Inferno | 92% | 72% | 57 | 4.2 ms | 5.5 ms | 13.0 ms |
 | Minor | Wax Factory | 98% | 95% | 53 | 2.7 ms | 3.0 ms | 23.5 ms |
 | Minor | Safe Parking | 98% | 82% | 59 | 0.9 ms | 1.9 ms | 6.2 ms |
@@ -26,7 +28,7 @@ Save the Egg and Monday Morning ran at full speed in the same test. Payday, Jawb
 
 The causes were measured. The ideas have not been tried.
 
-- [ ] **Clay: Rainbow Sandwich and The Weakest Link.** Rapier takes 98–100% of the simulation time. Ticks get about three times slower as the clay is squeezed flat, so the end of the stroke is the worst part. Ideas: a coarser lattice for small blocks (`latticeSpacing`), fewer `solverPasses`, or two blocks instead of three.
+- [ ] **Clay: Rainbow Sandwich and The Weakest Link.** Improved, but still below full speed. Rapier makes about three contacts for each triangle of skin that touches something, so the skin now has 360 triangles instead of 752, over a coarser lattice. In the same test, Rainbow Sandwich went from 32% to 53% and The Weakest Link from 52% to 64%. Three blocks still need 6.4 ms before they are flat, just over the cliff. Already ruled out: colliding with the lattice instead of the skin (sinks into the bed), fewer `solverPasses` (the plate goes through the clay), a 0.5 lattice (the clay rears up around the cone) and a 6 × 3 × 4 skin (no faster in the game). Next idea: let SimulationClock use more of each frame. That trades frame rate for speed, and only helps while a tick takes between 6 and about 10 ms.
 - [ ] **Toothpaste: Mint Condition.** Rapier takes 99%, with four tubes in contact with the plate at once. This scene also has the most work outside physics of the six. Ideas: a compact collision mesh like the one cans and bottles have, and a profile of the tube and ribbon updates in [toothpaste.ts](../src/rendering/toothpaste.ts).
 - [ ] **Cans and plastic bottles: Accordion and Glass vs Plastic.** Rapier takes 96–99%. Ticks are slowest once the walls have folded. Ideas: check whether these scenes use the compact shells, and profile self-contact and crossing recovery.
 - [ ] **Bottle Pyramid.** Six bottles break into about 500 pieces. Rapier takes 71% and our own code the rest. Ideas: profile our share first, then try fewer shards per bottle when many break together.
@@ -35,7 +37,7 @@ The causes were measured. The ideas have not been tried.
 
 ## Fixed
 
-- [x] **Ram jitter.** After a release, clay kept kicking the held ram by about 1 mm, 20 times a second. The press never counted as stopped, so **Scenes** stayed disabled. [PressCycle](../src/simulation/PressCycle.ts) now locks a ram that vibrates in place.
+- [x] **Ram jitter.** After a release, clay kept kicking the held ram by about 1 mm, 20 times a second. The press never counted as stopped, so **Scenes** stayed disabled. [PressCycle](../src/simulation/PressCycle.ts) now locks a ram that vibrates in place, and frees it when the scene or the force changes.
 
 ## Measuring again
 

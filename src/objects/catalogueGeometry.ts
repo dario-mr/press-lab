@@ -2,7 +2,7 @@ import { BoxGeometry, BufferGeometry, Float32BufferAttribute, IcosahedronGeometr
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { WorkpieceDefinition } from './workpieceDefinitions'
 
-export const claySegments = [10, 6, 8] as const
+export const claySegments = [8, 3, 6] as const
 
 export function volumeSurface({ geometry, dimensions }: Extract<WorkpieceDefinition, { representation: 'volumetric' }>) {
   if (geometry.shape === 'block') return new BoxGeometry(dimensions.width, dimensions.height, dimensions.depth, ...claySegments)

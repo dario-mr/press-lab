@@ -499,7 +499,7 @@ const definitions = Object.freeze({
     appearance: Object.freeze({ color: '#eb3249', metalness: 0, roughness: 0.63 }),
     settling: { whole: 'always' as const },
     press: { cycle: { label: 'Flatten the clay' } },
-    geometry: Object.freeze({ shape: 'block', latticeSpacing: 0.32 }),
+    geometry: Object.freeze({ shape: 'block', latticeSpacing: 0.46 }),
     ...modellingClay,
   }),
   soap: Object.freeze({
