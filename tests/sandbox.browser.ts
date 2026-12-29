@@ -1425,6 +1425,7 @@ test('restarts an edited preset as one undoable change and forgets it on history
   await expect(restart).toBeHidden()
   await button('Scenes').click()
   await button('Open preset Jawbreaker').click()
+  await expect(speed).toHaveValue('0.4')
   await speed.press('Home')
   await expect(speed).toHaveValue('0.1')
   await restart.click()

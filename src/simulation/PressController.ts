@@ -47,7 +47,7 @@ export class PressController {
   private lowerGap: number
   private upperGap = openGap
   private holdY = openPlateY
-  private locked = false
+  locked = false
 
   constructor(private readonly rig: ReturnType<typeof createRig>) {
     this.lowerGap = this.requestedMinGap = rig.minGap

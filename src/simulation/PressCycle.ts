@@ -11,6 +11,7 @@ export class PressCycle {
   private idleSteps = 0
   private stillSteps = 0
   private stillGap = 0
+  private locked = false
   private cycleTravel = 0
 
   get settling() { return this.idleSteps > 0 }
@@ -63,6 +64,8 @@ export class PressCycle {
   }
 
   step(press: PressController) {
+    // A freed ram has to settle against its new load before it can lock again.
+    if (this.locked && !press.locked) this.stillSteps = 0
     // A soft stack can vibrate around a fixed height. Measure net travel over
     // the stall window instead of requiring perfectly quiet consecutive ticks.
     const gap = press.gap
@@ -73,6 +76,7 @@ export class PressCycle {
       this.stillSteps++
     }
     if (press.command === 'stop' && !press.stopped && this.stillSteps >= stallSteps) press.lock()
+    this.locked = press.locked
     if (this.idleSteps > 0) this.idleSteps--
     // Measure the requested stroke so a slowly yielding specimen cannot delay the test indefinitely.
     if (this.cycle === 'lowering') this.cycleTravel += press.speed * fixedStep
