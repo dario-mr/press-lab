@@ -41,9 +41,8 @@ export function detailedSurface(
       detail.update(positions)
       return detail
     }
-    const blendRadius = { shiba: 0.19, ball: 0.17 }[definition.id as string]
-    const detail = blendRadius
-      ? bindRubberToy(geometry, rest, definition.dimensions.height * blendRadius)
+    const detail = definition.id === 'shiba' || definition.id === 'ball'
+      ? bindRubberToy(geometry, rest, definition.dimensions.height, definition.id)
       : bindSurfaceDetail(geometry, rest, indices, {
           cap: geometry.userData.bottleCap, metal: definition.id === 'can', blend: true, damage,
         })

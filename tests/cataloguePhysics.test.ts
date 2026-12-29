@@ -642,18 +642,26 @@ it('squashes the rubber Shiba and recovers its shape after a manual stroke', () 
   expect(maxChange).toBeLessThan(0.02)
 }, 30_000)
 
-it.each([0.5, 0.65])('keeps a Shiba at %s times size under the flat plate at full force', scale => {
+it.each([0.5, 0.52, 0.65])('keeps a Shiba at %s times size under the flat plate at full force', scale => {
   simulation.setSpeed(pressSettings.speed.max)
   simulation.setMaxForce(pressSettings.force.max)
   const { position, orientation } = scaledWorkpiece(workpieceDefinitions.shiba, scale).defaultPose
   simulation.loadSharedScene({ ...simulation.shareScene(), pieces: [{ id: 'shiba', scale, pose: { position, orientation } }] })
   const toy = simulation.workpiece!
-  for (let tick = 0; tick < 60; tick++) simulation.advance(fixedStep)
+  advance(120)
   const height = toy.height!
   simulation.move('lower')
-  for (let tick = 0; tick < 500; tick++) simulation.advance(fixedStep)
+  advance(500)
   expect(toy.height!).toBeLessThan(height * 0.3)
   expect(toy.surface!.maxY).toBeLessThan(simulation.press.gap + 0.05)
+  // A prolonged hold can leave enough energy to eject the toy on release.
+  advance(340)
+  simulation.move('raise')
+  for (let tick = 0; tick < 900 && simulation.running; tick++) simulation.advance(fixedStep)
+  expect(toy.awake).toBe(false)
+  const { x, z } = toy.pose!.position
+  expect(Math.hypot(x, z)).toBeLessThan(0.25)
+  expect(toy.height!).toBeCloseTo(height, 2)
 })
 
 it.each(['egg', 'bulb', 'apple', 'mug', 'laptop', 'concrete'] as const)(

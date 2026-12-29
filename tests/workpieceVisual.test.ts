@@ -239,7 +239,7 @@ it('keeps Shiba details aligned inside and outside the moving rubber skin', () =
   const points = new Float32BufferAttribute([0, 0, 0, 0.15, 0.59, 0.28, 0.02, 0.25, 0.58], 3)
   geometry.setAttribute('position', points)
   const expected = transformed(points.array)
-  const detail = bindRubberToy(geometry, positions, definition.dimensions.height * 0.19)
+  const detail = bindRubberToy(geometry, positions, definition.dimensions.height, 'shiba')
   detail.update(transformed(positions))
   expected.forEach((value, i) => expect(points.array[i]).toBeCloseTo(value, 5))
   geometry.dispose()
@@ -250,7 +250,7 @@ it('shades the squashed ball smoothly across its texture seam', () => {
   const { positions } = createPlacementDraft(definition, definition.defaultPose)
   const geometry = new SphereGeometry(definition.dimensions.width / 2, 24, 16)
   const { position, normal } = geometry.attributes
-  bindRubberToy(geometry, positions, definition.dimensions.height * 0.17)
+  bindRubberToy(geometry, positions, definition.dimensions.height, 'ball')
     .update(positions.map((value, i) => i % 3 === 1 ? value * 0.6 : value))
   // The first and last vertex of each ring meet at the seam.
   for (let ring = 1; ring < 16; ring++) {

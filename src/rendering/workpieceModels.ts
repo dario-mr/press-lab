@@ -280,7 +280,10 @@ export function bindSurfaceDetail(
 // Fit a local affine transform to the nearby cage vertices (weighted least
 // squares). Precompute its weights so a moving fold cannot switch the face
 // driving a vertex, and seams and overlapping parts deform together.
-export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, radius: number) {
+export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, height: number, toy: 'shiba' | 'ball') {
+  // The Shiba's fit fades smoothly to zero at 1.8 blend radii. Distant parts of
+  // the toy then cost nothing during deformation, even with four models moving.
+  const radius = height * (toy === 'shiba' ? 0.19 * 1.8 : 0.17)
   const { position } = geometry.attributes
   const point = new Vector3()
   const normalMatrix = new Matrix4()
@@ -295,7 +298,8 @@ export function bindRubberToy(geometry: BufferGeometry, rest: Float32Array, radi
     for (let j = 0; j < offsets.length; j++) {
       const d = offsets[j].set((rest[j * 3] - point.x) / radius, (rest[j * 3 + 1] - point.y) / radius,
         (rest[j * 3 + 2] - point.z) / radius, 1)
-      const weight = Math.exp(1 - d.lengthSq())
+      const squared = d.lengthSq() - 1
+      const weight = toy === 'shiba' ? Math.max(0, 1 - squared) ** 3 : Math.exp(-squared)
       influences[j] = weight
       if (weight < 1e-6) continue
       for (let col = 0; col < 4; col++) {

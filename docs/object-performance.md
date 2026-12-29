@@ -1,20 +1,55 @@
 # Object performance
 
-**Start with the rubber Shiba.** It was the only single object below 90% speed. One Shiba ran at 48%, and four ran at 16%. The next problems depend on how people use the press. Four clay blocks ran at 41%. Four cardboard boxes and four rubber balls both ran at 51%, even at 60 FPS.
+**One and four default-size rubber Shibas now run in real time.** Rainbow clay is next in the original ranking at 41% speed with four blocks. Cardboard boxes and rubber balls both ran at 51% with four copies.
 
-These are production Chromium measurements of commit `2de2e51` on 29 December 2026. The [preset results](scene-performance.md) cover mixed objects and stacks. This report isolates each of the 32 catalogue entries.
+The [catalogue survey](#catalogue-results) covers all 32 entries at `2de2e51` on 29 December 2026. The [preset results](scene-performance.md) cover mixed objects and stacks.
+
+## Rubber Shiba follow-up
+
+The same production Chromium benchmark ran once at `15009a2` and twice with the changes below. Ranges include both repeats. The default scale is 0.75×. Timings are milliseconds.
+
+| Copies | Build | Simulation speed | FPS | Median tick | Tick p95 | Other p95 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Original | 47% | 53 | 10.5 | 13.9 | 6.9 |
+| 1 | Optimized | 100% | 60 | 1.3–1.5 | 2.0 | 3.4–3.6 |
+| 4 | Original | 15% | 19 | 28.8 | 30.3 | 26.2 |
+| 4 | Optimized | 100–101% | 58–60 | 3.5–3.6 | 4.0–4.2 | 8.9–9.0 |
+
+The original four-copy run timed out after 108 contact ticks at a 626 mm gap. Both optimized runs reached the shared force limit at 564 mm after 142–144 ticks. The runs cover different portions of the stroke. A reported 101% reflects frame sampling. The slowest optimized four-copy callback took 25.1 ms, so individual frames can still miss 60 FPS.
+
+**Physics.** The [collision surface](../src/objects/catalogueGeometry.ts) now has 356 triangles instead of 1,008. The extra samples follow the spine, shoulders and underside, keeping the paws flat. Increasing lattice spacing from 0.16 to 0.44 reduced the internal particle count from 429 to 57. The coarser body resisted compression more, so the Shiba’s Young’s modulus dropped from 14,000 to 3,700.
+
+**Rendering.** The visible model and textures are unchanged. The [deformation fit](../src/rendering/workpieceModels.ts) smoothly reduces the influence of distant contacts to zero. A preliminary lighter body with the old fit reached full simulation speed but only 46 FPS with four copies. The final fit reproduced a rigid transform of all 6,537 source vertices to within 0.001 mm per axis. Side views at rest, mid-stroke, compressed, releasing and settled showed less tipping on release.
+
+**Behavior.** The [calibration](../tests/calibration.json) changed in 17 Shiba cases. The standard 935 mm toy reached a 197 mm gap instead of 177 mm. Peak force over the first half fell from 735 to 635 N. It settled upright in 1.6 s instead of tipping and settling in 5.7 s. The biggest change for a weaker press was at 1,200 N, where the gap increased from 236 to 413 mm. At 600 N it decreased from 630 to 570 mm. The point and wedge did more work during the stroke, from 136 to 327 J and 132 to 542 J respectively.
+
+The [physics tests](../tests/cataloguePhysics.test.ts) check compression below a quarter of resting height, shape recovery within 20 mm and small toys under maximum force. New [point tests](../tests/pressHeads.test.ts) check the center and two offsets for 500 ticks each. Measured maximum overlap along the tip axis was 17 mm at center, 5 mm at x = 80 mm and 19 mm at z = −200 mm. Other placements can produce different overlaps.
+
+### Half-size stress test
+
+The 0.5× toy needs extra solver passes under the full load. Run `pnpm benchmark:scenes --objects --half-size shiba-1 shiba-4` to repeat these cases.
+
+| Copies | Build | Simulation speed | FPS | Median tick | Tick p95 | Other p95 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Original | 34% | 41 | 14.8 | 24.0 | 7.0 |
+| 1 | Optimized | 100% | 60 | 1.9 | 2.5 | 3.3–3.8 |
+| 4 | Original | 12% | 14 | 43.7 | 60.6 | 25.6 |
+| 4 | Optimized | 86–87% | 50–51 | 5.1–5.2 | 5.5–5.7 | 9.3–9.5 |
+
+The original four-copy case timed out after 67 contact ticks. The optimized runs finished after 154–155. Keeping ten extra passes on the new body yielded 62% simulation speed and 57 FPS in one trial. Six trade some frame rate for faster simulation. Four let a 0.52× toy fly off the bed on release.
+
+With six extra passes, 36 centered trials at 3,000 N covered 0.50× through 0.74× in 0.01 increments at 0.85 m/s and 11 of those sizes at 0.6 m/s. After 840 lowering ticks and release, all recovered upright within 53 mm horizontally of the starting position. The worst overlap was 44 mm at the plate and 19 mm at the bed. The automated tests repeat the prolonged press and release at 0.50×, 0.52× and 0.65×.
 
 ## Where to spend time
 
-1. **Rubber Shiba.** The median tick took 10.5 ms, nearly twice the 6 ms budget for two ticks per frame. Nearly all of it was inside Rapier. The [collision surface](../src/objects/catalogueGeometry.ts) subdivides every triangle into four, producing 1,008 triangles. Keep fine contacts around feet and narrow features when testing a lighter body. Verify rebound, small sizes at full force and off-centre pointed strokes.
-2. **Clay, cardboard and rubber balls.** All three run at full speed alone. With four copies, 99–100% of measured tick time was inside Rapier. Cardboard has a [second braced liner](../src/objects/catalogueSolids.ts). Test fewer braces separately from reducing the outer grid and verify that the box stays upright. Clay also spent 13.3 ms outside the solver at p95. Profile [layer deformation](../src/rendering/clayLayers.ts) alongside contact cost. Use Rainbow Sandwich as a second check because stacking changes the load.
-3. **Magnets and disco balls.** Four cubes produced 864 loose magnets and four disco balls produced 807 pieces. Rapier took 81% and 93% of tick time respectively. First measure active bodies and contacts as the piles settle. For magnets, also time the [attraction pass](../src/objects/magneticBalls.ts) before changing it. The entire non-Rapier share is only 19%.
-4. **PET bottles and toothpaste.** Both ran at full speed alone. Four copies dropped to 75–76%, with p95 ticks of 7.0–7.5 ms. Keep both the [three-bottle benchmark](scene-performance.md#crowded-sandbox-scenes) and the four-bottle browser case. They differ in size, layout, rendering and measurement interval as well as count.
-5. **Crayons, lamps and toy cars.** Four of each spent 39.7, 25.5 and 16.1 ms respectively outside physics at p95. Start by timing [wax mesh creation](../src/rendering/crayonPieces.ts), [lamp updates](../src/rendering/lavaLamp.ts) and [car deformation](../src/rendering/toyCar.ts). For crates, low FPS with cheap ticks and a low callback p95 calls for a browser trace covering work between callbacks and the GPU.
+1. **Clay, cardboard and rubber balls.** All three run at full speed alone. With four copies, 99–100% of measured tick time was inside Rapier. Cardboard has a [second braced liner](../src/objects/catalogueSolids.ts). Test fewer braces separately from reducing the outer grid and verify that the box stays upright. Clay also spent 13.3 ms outside the solver at p95. Profile [layer deformation](../src/rendering/clayLayers.ts) alongside contact cost. Use Rainbow Sandwich as a second check because stacking changes the load.
+2. **Magnets and disco balls.** Four cubes produced 864 loose magnets and four disco balls produced 807 pieces. Rapier took 81% and 93% of tick time respectively. First measure active bodies and contacts as the piles settle. For magnets, also time the [attraction pass](../src/objects/magneticBalls.ts) before changing it. The entire non-Rapier share is only 19%.
+3. **PET bottles and toothpaste.** Both ran at full speed alone. Four copies dropped to 75–76%, with p95 ticks of 7.0–7.5 ms. Keep both the [three-bottle benchmark](scene-performance.md#crowded-sandbox-scenes) and the four-bottle browser case. They differ in size, layout, rendering and measurement interval as well as count.
+4. **Crayons, lamps and toy cars.** Four of each spent 39.7, 25.5 and 16.1 ms respectively outside physics at p95. Start by timing [wax mesh creation](../src/rendering/crayonPieces.ts), [lamp updates](../src/rendering/lavaLamp.ts) and [car deformation](../src/rendering/toyCar.ts). For crates, low FPS with cheap ticks and a low callback p95 calls for a browser trace covering work between callbacks and the GPU.
 
 ## Experiments in a separate build
 
-Each experiment changed one parameter or grid for its object. These were single browser trials to choose the next investigation. The game still uses the original settings.
+Each experiment changed one parameter or grid for its object. These were single browser trials to choose the next investigation. These trials predate the Shiba follow-up.
 
 | Case | Trial | Median tick | Speed | Outcome |
 | --- | --- | ---: | ---: | --- |
@@ -22,11 +57,9 @@ Each experiment changed one parameter or grid for its object. These were single 
 | Four cardboard boxes | Panel grid 6 × 4 × 5 → 5 × 4 × 4 | 7.9 → 6.2 ms | 51 → 64% | Both cardboard tests passed. Check sharp heads and folds before reducing the grid again. |
 | Four rubber balls | Icosahedron detail 5 → 4 | 7.3 → 6.3 ms | 51 → 53% | The focused ball tests passed, but the second tick still rarely fit. |
 
-The Shiba result points to a useful next experiment. Sweep intermediate lattice spacings while holding the outer skin fixed, reject any that fail compression or recovery, then benchmark the survivors. The 0.22 trial stopped the ram at 243 mm instead of 185 mm. The unmodified Shiba repeated at 47% with a 10.6 ms median tick.
-
 ## Catalogue results
 
-Paired values show **one / four**. Speed is the percentage of real time simulated. Frame rate is in FPS. All timings are in milliseconds. World is the four-copy share of total tick time inside Rapier's `world.step`, rounded to the nearest percent. Other is the p95 animation callback time outside the ticks. Worst is the longest complete animation callback, including physics. Rows are sorted by four-copy speed.
+This table preserves the original measurements before the Shiba changes. Paired values show **one / four**. Speed is the percentage of real time simulated. Frame rate is in FPS. All timings are in milliseconds. World is the four-copy share of total tick time inside Rapier's `world.step`, rounded to the nearest percent. Other is the p95 animation callback time outside the ticks. Worst is the longest complete animation callback, including physics. Rows are sorted by four-copy speed.
 
 | Object | One | Four | FPS | Tick median | Tick p95 | World | Other | Worst |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -76,5 +109,5 @@ Run `pnpm benchmark:scenes --objects` for the whole catalogue or `pnpm benchmark
 - Apple M2 Pro, Chromium 160 with Metal, High quality, 1440 × 840 at 2×. Each case uses a fresh page, a three-second wait and the flat plate at 0.6 m/s and 2,500 N.
 - The main table is one pass per case. One specimen sits in the middle. Four share the load in a two-by-two grid, except keyboards and toothpaste tubes which fit in four rows. Each poker chip stack contains 11 chips.
 - Catalogue scales are 0.75× except cans at 0.65× and keyboards at 1×. To fit four on the bed, laptops use 0.69×, piggy banks 0.70× and crayon bundles 0.63×. These comparisons include different deformation and fracture patterns.
-- Measurements start at the replay contact marker and continue until the ram stops, including at least one simulated second for short objects, subject to a nine-second wall limit from pressing Lower. Four Shibas reached the limit after 112 contact ticks. The table excludes the return stroke, long-term settling and asset loading.
+- Measurements start at the replay contact marker and continue until the ram stops, including at least one simulated second for short objects, subject to a nine-second wall limit from pressing Lower. In the original survey four Shibas reached the limit after 112 contact ticks. The table excludes the return stroke, long-term settling and asset loading.
 - Timings cover CPU callbacks. GPU work and other browser tasks can reduce FPS without appearing in the callback times. Use the worst frame as a reason to repeat a case before drawing conclusions.

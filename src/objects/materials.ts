@@ -345,7 +345,8 @@ export const stoneware = rigid({
 export const softRubber = volumetric({
   edgeFrequency: 14,
   edgeDampingRatio: 1,
-  youngModulus: 14_000,
+  // The coarser Shiba lattice resists compression more at the same modulus.
+  youngModulus: 3_700,
   poissonRatio: 0.4,
   elasticDampingRatio: 1,
   particleRadius: 0.012,

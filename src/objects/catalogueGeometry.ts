@@ -21,14 +21,19 @@ function shibaSurface({ width, height, depth }: WorkpieceDefinition['dimensions'
     [-3.84, 0.34, 3.28, 4.03], [-3.38, 0.78, 2.7, 4.38],
     [-3.12, 0.91, 0.03, 4.48], [-2.64, 1.02, 0, 4.39],
     [-2.42, 0.94, 0.08, 4.28], [-2.21, 0.88, 1.67, 4.15],
-    [-1.66, 0.88, 1.7, 3.38], [-1.08, 0.93, 1.58, 3.65],
+    // The short span behind the shoulders supports a point pressing into the back.
+    [-1.66, 0.88, 1.7, 3.38], [-1.3, 0.91, 1.64, 3.51], [-1.08, 0.93, 1.58, 3.65],
     [-0.82, 0.97, 1.38, 4.76], [-0.6, 1.01, 0, 5.03],
-    [-0.22, 1.056, 0, 5.46], [0.06, 1.056, 0, 5.69],
+    [-0.35, 1.04, 0, 5.25], [-0.22, 1.056, 0, 5.46], [0.06, 1.056, 0, 5.69],
     [0.29, 0.99, 1.7, 5.32], [0.71, 0.86, 2.26, 4.96],
     [1.01, 0.51, 3.23, 4.51], [1.507, 0.19, 3.97, 4.36],
   ]
-  const ring = [[0.8, 0], [1, 0.32], [1, 0.7], [0.68, 1],
-    [-0.68, 1], [-1, 0.7], [-1, 0.32], [-0.8, 0]]
+  // Keep a contact down the centre of the back and between the paws. A point or
+  // wedge can pass between the two shoulders if the ring only has side vertices.
+  const ring = [
+    [1, 0.32], [1, 0.7], [0.68, 1], [0, 1], [-0.68, 1],
+    [-1, 0.7], [-1, 0.32], [-0.8, 0], [0, 0], [0.8, 0],
+  ]
   const positions: number[] = []
   const indices: number[] = []
   const n = ring.length
@@ -45,34 +50,10 @@ function shibaSurface({ width, height, depth }: WorkpieceDefinition['dimensions'
   })
   const end = (sections.length - 1) * n
   for (let i = 1; i < n - 1; i++) indices.push(0, i + 1, i, end, end + i, end + i + 1)
-  const faces = subdivide(positions, indices)
   const mesh = new BufferGeometry()
   mesh.setAttribute('position', new Float32BufferAttribute(positions, 3))
-  mesh.setIndex(faces)
+  mesh.setIndex(indices)
   return mesh
-}
-
-// Soft bodies only collide at skin vertices: a narrow head slips through a face wider than itself.
-function subdivide(positions: number[], indices: number[]) {
-  const midpoints = new Map<number, number>()
-  const vertexCount = positions.length / 3
-  const midpoint = (a: number, b: number) => {
-    const key = Math.min(a, b) * vertexCount + Math.max(a, b)
-    let index = midpoints.get(key)
-    if (index === undefined) {
-      index = positions.length / 3
-      for (let axis = 0; axis < 3; axis++) positions.push((positions[a * 3 + axis] + positions[b * 3 + axis]) / 2)
-      midpoints.set(key, index)
-    }
-    return index
-  }
-  const faces: number[] = []
-  for (let i = 0; i < indices.length; i += 3) {
-    const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]]
-    const [ab, bc, ca] = [midpoint(a, b), midpoint(b, c), midpoint(c, a)]
-    faces.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
-  }
-  return faces
 }
 
 export const bottleHeight = 1.08
