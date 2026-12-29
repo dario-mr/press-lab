@@ -1,4 +1,4 @@
-import RAPIER, { type Collider, type RigidBody } from '@dimforge/rapier3d-compat'
+import RAPIER, { RigidBodyType, type Collider, type RigidBody } from '@dimforge/rapier3d-compat'
 import { createFixtureBody, fixtureFloor, type BedFixture } from './bedFixtures'
 import { headBorder, pressHeads, ramRadius, type PressHead } from './pressHeads'
 import { closedPlateY, defaultForce, openPlateY, plateHalfHeight, type createRig } from './rig.mjs'
@@ -47,6 +47,7 @@ export class PressController {
   private lowerGap: number
   private upperGap = openGap
   private holdY = openPlateY
+  private locked = false
 
   constructor(private readonly rig: ReturnType<typeof createRig>) {
     this.lowerGap = this.requestedMinGap = rig.minGap
@@ -71,6 +72,8 @@ export class PressController {
 
   /** Read the ram's force once per step. Between steps, a command that has yet to move the plate would look like a jam. */
   measureThrust() {
+    // A locked ram no longer gives under its load. Keep the last reading.
+    if (this.locked) return
     const velocity = this.rig.plate.linvel().y
     const force = this.command === 'raise' ? 0
       : this.command === 'lower' ? driveGain * (velocity + this.speed)
@@ -127,7 +130,20 @@ export class PressController {
     return this.gap <= this.minGap + 0.001 && this.stopped
   }
 
+  /** Holds the ram rigidly. Squashed clay and trapped debris can kick the hold's spring for good. */
+  lock() {
+    this.rig.plate.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    this.setLocked(true)
+  }
+
+  private setLocked(locked: boolean) {
+    this.locked = locked
+    // Locking only its translation would let the load tip a narrow head over.
+    this.rig.plate.setBodyType(locked ? RigidBodyType.Fixed : RigidBodyType.Dynamic, true)
+  }
+
   move(command: PressCommand) {
+    this.setLocked(false)
     this.command = command
     if (command === 'stop') {
       const currentY = this.rig.plate.translation().y
@@ -149,6 +165,8 @@ export class PressController {
     this.lowerGap = minGap
     this.upperGap = maxGap
     this.rig.joint.setLimits(minGap - openGap, maxGap - openGap)
+    // Limits are set again after every edit, which can take the load away.
+    this.setLocked(false)
   }
 
   setSpeed(speed: number) {
@@ -159,6 +177,8 @@ export class PressController {
   setMaxForce(force: number) {
     this.maxForce = Math.min(pressSettings.force.max, Math.max(pressSettings.force.min, force))
     this.rig.joint.setMotorMaxForce(this.maxForce)
+    // A weaker hold may have to give way.
+    this.setLocked(false)
   }
 
   private drive() {

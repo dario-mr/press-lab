@@ -80,3 +80,5 @@ The [simulation tests](../tests/presets.test.ts) cover link round-trips and the 
 - [x] Verify all 16 entries have distinct IDs, working thumbnails and shareable setups. Round-trip each through the existing link encoder and decoder, allowing for pose rounding.
 - [x] Run the simulation and browser tests. Smoke-test loading, crushing, replay, restarting, undoing and sharing on desktop and touch layouts.
 - [x] Document the controls in the [README](../README.md) and update the [feature tracker](feature-tracker.md) as testing and release are completed.
+
+Some presets play in slow motion during the crush. [Slow scenes](scene-performance.md) lists them with their causes.

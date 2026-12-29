@@ -72,6 +72,7 @@ export class PressCycle {
     } else {
       this.stillSteps++
     }
+    if (press.command === 'stop' && !press.stopped && this.stillSteps >= stallSteps) press.lock()
     if (this.idleSteps > 0) this.idleSteps--
     // Measure the requested stroke so a slowly yielding specimen cannot delay the test indefinitely.
     if (this.cycle === 'lowering') this.cycleTravel += press.speed * fixedStep

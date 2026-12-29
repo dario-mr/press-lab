@@ -121,6 +121,29 @@ it('leaves the smallest doll whole when the press stops after the fourth shell',
   expect(dolls.fragments).toHaveLength(68)
 })
 
+it.each([['rainbow-sandwich', 420], ['the-weakest-link', 700]] as const)('holds the ram still on squashed clay in %s', (id, ticks) => {
+  sim.loadSharedScene(setup(id), { settle: true })
+  sim.move('lower')
+  run(ticks)
+  sim.move('stop')
+  run(60)
+  const { gap, thrust } = sim.press
+  expect(thrust).toBeGreaterThan(500)
+  for (let i = 0; i < 60; i++) {
+    run(1)
+    expect(sim.canSpawn).toBe(true)
+    expect(sim.press.gap).toBeCloseTo(gap, 5)
+  }
+
+  // Nothing is left to carry the load, so the gauge has to drop.
+  sim.removeMany([...sim.workpieces.keys()])
+  run(30)
+  expect(sim.press.thrust).toBeLessThan(20)
+  sim.move('raise')
+  run(60)
+  expect(sim.press.gap).toBeGreaterThan(gap + 0.1)
+})
+
 it('keeps the geode intact in the V-block until the wedge splits it', () => {
   expect(sim.loadSharedScene(jawbreaker)).toBe(true)
   const [stone] = sim.workpieces.values()
