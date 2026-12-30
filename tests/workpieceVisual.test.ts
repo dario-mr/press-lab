@@ -15,7 +15,7 @@ import { bindRubberToy, bindSurfaceDetail, bindWire } from '../src/rendering/wor
 import { fragmentMaterials } from '../src/rendering/workpieceVisual'
 import { springCoil, springTurnPoints, springWire } from '../src/objects/catalogueGeometry'
 import { fragmentHullScale } from '../src/objects/cuboidFracture'
-import { compactShell, scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { compactWorkpiece, scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { createPlacementDraft } from '../src/simulation/placementDraft'
 
 const poseChange = new Matrix4().makeRotationZ(0.7).setPosition(0.5, 0.3, -0.5)
@@ -116,7 +116,7 @@ it('deforms a textured mesh with the simulation surface and preserves its UVs', 
 it.each([
   ['standard', workpieceDefinitions.bottle],
   ['enlarged', scaledWorkpiece(workpieceDefinitions.bottle, 1.5)],
-  ['compact', compactShell(workpieceDefinitions.bottle)!],
+  ['compact', compactWorkpiece(workpieceDefinitions.bottle)!],
 ] as const)('keeps the %s bottle cap rigid while the neck and shell distort', (_, definition) => {
   const { positions, indices } = createPlacementDraft(definition, definition.defaultPose)
   const cap = new BoxGeometry(0.08, 0.035, 0.08).translate(0, definition.dimensions.height, 0)
@@ -146,7 +146,7 @@ it.each([
 
 it.each([
   ['standard', workpieceDefinitions.toothpaste],
-  ['compact', compactShell(workpieceDefinitions.toothpaste)!],
+  ['compact', compactWorkpiece(workpieceDefinitions.toothpaste)!],
 ] as const)('keeps the %s toothpaste nozzle rigid while the sleeve folds', (_, definition) => {
   const { positions: rest, indices } = createPlacementDraft(definition, definition.defaultPose)
   const box = new Box3().setFromArray(rest)

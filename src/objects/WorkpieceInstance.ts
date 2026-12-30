@@ -13,7 +13,7 @@ import { cupLevel, squashLamp } from './lavaLamp'
 import { LavaWax, looseWax, type WaxState } from './lavaWax'
 import { crushToyCar } from './toyCar'
 import { Soap, soapCollider, soapFlow, soapFlowSeconds, strays } from './soap'
-import { compactShell, meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
+import { compactWorkpiece, meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
 import { createWorkpiecePhysics, rigidCollider, type WorkpiecePhysics } from './workpiecePhysics'
 import { pressHeads, type PressHead } from '../simulation/pressHeads'
 import { fixedStep } from '../simulation/rig.mjs'
@@ -146,6 +146,7 @@ export class WorkpieceInstance {
       ? definition.fracturePattern?.flatMap(flatten) : undefined
     return {
       id: definition.id, scale: definition.size?.factor ?? 1,
+      compactLattice: this.compactDefinition?.representation === 'volumetric' ? true : undefined,
       paste: this.surface?.paste,
       folds: this.surface?.folds?.weights.slice(),
       handles: this.handles, rest: this.surface?.restPositions,
@@ -171,10 +172,10 @@ export class WorkpieceInstance {
     instance.spawnPose = state.spawnPose
     instance.placement = state.placement
     instance.shellBuckled = state.buckled
-    // Rapier restores the live mesh. Match its topology for rest-shape checks.
-    if (definition.representation === 'thin-shell' && definition.compact &&
-        state.rest?.length === 3 * definition.compact.vertexCount) {
-      instance.compactDefinition = compactShell(definition)
+    // A compact clay lattice has the same surface vertex count as the full one.
+    if (state.compactLattice || (definition.representation === 'thin-shell' && definition.compact &&
+        state.rest?.length === 3 * definition.compact.vertexCount)) {
+      instance.compactDefinition = compactWorkpiece(definition)
     }
     instance.crackExtent = state.cracking
     instance.secondsAboveThreshold = state.loadedFor
@@ -347,13 +348,13 @@ export class WorkpieceInstance {
       && (!surface || !nearRestShape(definition, surface))
   }
 
-  /** Change the collision mesh only before loading an intact, stationary shell. */
-  prepareShell(compact: boolean) {
+  /** Change the collision mesh only before loading an intact, stationary piece. */
+  prepareMesh(compact: boolean) {
     const physics = this.binding
     if (Boolean(this.compactDefinition) === compact || physics?.kind !== 'deformable') return false
     if (this.shellBuckled || !this.canResize || this.damage?.maxPlasticStrain) return false
     if (physics.body.particleVelocities().some(v => Math.abs(v) > 0.02)) return false
-    const definition = compact ? compactShell(this.definition) : this.definition
+    const definition = compact ? compactWorkpiece(this.definition) : this.definition
     const pose = this.authoredPose
     if (!definition || !pose || !this.replaceSoftBody(definition, pose)) return false
     // Keep the catalogue definition and the user's last placement for copies and sharing.

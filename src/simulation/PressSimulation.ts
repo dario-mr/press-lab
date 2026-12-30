@@ -7,7 +7,7 @@ import { PlacementController } from './PlacementController'
 import { PressCycle } from './PressCycle'
 import { ReplayController } from './ReplayController'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, workpieceDefinitions, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
+import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, smallClay, workpieceDefinitions, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { contactSkin, findPlacement, occupiedBounds, overBed, type Placement } from './placement'
 import { bedFixtureIds, fixtureBounds, fixtureFloor, type BedFixture } from './bedFixtures'
 import { boundsFor, createPlacementDraft, liftOverSupports, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
@@ -110,7 +110,7 @@ export class PressSimulation {
       }
       if (settle) {
         // Settle the meshes the first stroke will use. Swapping them later wakes the stack.
-        this.prepareShells()
+        this.prepareMeshes()
         // Resolve contacts before the first preset frame, without advancing the display clock.
         // Bound the work in case a future stack never comes to rest.
         for (let i = 0; i < settleSteps * 3 && this.running; i++) this.step()
@@ -560,24 +560,32 @@ export class PressSimulation {
     this.replay.input(() => this.drive(command))
   }
 
-  // The collision cost of several folded walls dominates a stroke. Choose the cage
-  // once, before contact, so replay makes the same choice at any playback speed.
-  private prepareShells() {
+  // Choose meshes before contact so replay makes the same choice at any playback speed.
+  // Count shells and clay separately. They have different costs under the flat head.
+  private prepareMeshes() {
     if (!this.press.atTop) return
-    const shells = [...this.workpieces.values()].filter(piece => {
+    const shells: WorkpieceInstance[] = []
+    const clay: WorkpieceInstance[] = []
+    for (const piece of this.workpieces.values()) {
       const { definition, surface } = piece
-      return definition.representation === 'thin-shell' && definition.compact &&
-        surface && surface.maxY < this.press.gap - 0.03 && overBed(occupiedBounds(piece))
-    })
-    const compact = this.press.head === 'flat' && shells.length >= 3
-    for (const piece of shells) if (piece.prepareShell(compact)) this.revision++
+      if (!surface || surface.maxY >= this.press.gap - 0.03) continue
+      if (definition.representation === 'thin-shell' && definition.compact) {
+        if (overBed(occupiedBounds(piece))) shells.push(piece)
+      } else if (smallClay(definition)) {
+        if (overBed(occupiedBounds(piece))) clay.push(piece)
+      }
+    }
+    for (const group of [shells, clay]) {
+      const compact = this.press.head === 'flat' && group.length >= 3
+      for (const piece of group) if (piece.prepareMesh(compact)) this.revision++
+    }
   }
 
   private drive(command: PressCommand) {
     this.stroke.manual()
     if (command === 'lower') this.referenceHeight ??= this.height
     if (this.experiment && command === 'lower') {
-      this.prepareShells()
+      this.prepareMeshes()
       // Small flat pieces need travel below the standard bottom stop.
       let gap = closedGap
       for (const piece of this.workpieces.values()) {
@@ -660,7 +668,7 @@ export class PressSimulation {
     if (this.disposed || this.placement || this.cycleActive || this.press.command !== 'stop') return
     if (this.experiment) {
       if (!this.press.atTop) return
-      this.prepareShells()
+      this.prepareMeshes()
       const limit = this.strokeLimit()
       if (limit === undefined) return
       this.press.setTravelLimits(limit, this.press.maxGap)

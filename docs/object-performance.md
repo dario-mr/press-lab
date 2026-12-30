@@ -9,13 +9,17 @@ Production Chromium on an M2 Pro, High quality. These follow-up measurements use
 | Object | One tick, 1 copy | One tick, 4 copies | Speed, 4 copies | Speed, 4 at 0.5× |
 | --- | ---: | ---: | ---: | ---: |
 | Shiba | 1.3–1.5 | 3.5–3.6 | 100% | 86–87% |
-| Rainbow clay | 1.5–1.7 | 4.6–4.7 | 99–100% | 50% |
+| Rainbow clay | 1.5–1.7 | 4.6–4.7 | 99–100% | 94% |
 | Cardboard box | 1.2–1.4 | 4.1–4.2 | 100% | 100% |
 | Rubber ball | 1.7–2.0 | 4.3 | 96–100% | 54% |
 | PET bottle | 1.8 | 3.1 | 99% | 100% |
 | Toothpaste tube | 2.3 | 3.7 | 98–99% | 98% |
 
-Half-size balls and clay still exceed the 6 ms tick budget in groups. With eight stacked half-size balls, loaded frame p95 fell from 25.2 to 14.7 ms, but initial settling p95 rose from 9.7 to 11.7 ms. Recheck both phases with `pnpm benchmark --eight-balls`.
+With the [lighter lattice for clay groups](scene-performance.md#clay-stacks), four half-size blocks went from 50% to 94% speed. Median tick time fell from 8.4 to 5.0 ms and p95 was 5.3 ms. Repeat with `pnpm benchmark:scenes --objects --half-size clay-4`.
+
+Sharp tools still use the full lattice on intact blocks. Extending the [offset point test](../tests/pressHeads.test.ts) from 0.75× to 0.5×, 0.55× and 0.6× exposed penetration beyond 40 mm at all three smaller sizes with the original lattice. Check those sizes before reducing solver passes.
+
+Half-size balls still exceed the 6 ms tick budget in groups. With eight stacked half-size balls, loaded frame p95 fell from 25.2 to 14.7 ms, but initial settling p95 rose from 9.7 to 11.7 ms. Recheck both phases with `pnpm benchmark --eight-balls`.
 
 ## Fracture rendering
 

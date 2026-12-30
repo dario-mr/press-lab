@@ -112,6 +112,15 @@ it('shortens contact prediction only while both dense fragment piles are present
   expect(predictionDistance()).toBe(normal)
 })
 
+it('shortens prediction as the two bricks around the clay break into debris', () => {
+  const scene = scenePresets.find(({ id }) => id === 'the-weakest-link')!.scene
+  expect(simulation.loadSharedScene(scene, { settle: true })).toBe(true)
+  const normal = predictionDistance()
+  simulation.move('lower')
+  run(600)
+  expect(predictionDistance()).toBeLessThan(normal)
+})
+
 it('narrows speculative contacts only while loading a multi-shell scene', () => {
   const cans = [-0.4, 0.4].map(x => spawn('can', { x, z: 0 }))
   run(120)
@@ -369,6 +378,26 @@ it('crushes both stacks on light meshes and keeps the folds during release', () 
     expect(can.surface).toBe(surfaces[i])
     expect(can.height!).toBeLessThan(0.4)
   })
+})
+
+it('restores the full clay lattice for a pointed stroke after saving an intact stack', () => {
+  const scene = scenePresets.find(({ id }) => id === 'rainbow-sandwich')!.scene
+  expect(simulation.loadSharedScene(scene)).toBe(true)
+  function particles() {
+    return [...simulation.workpieces.values()].map(({ physics }) =>
+      physics?.kind === 'deformable' ? physics.body.particlePositions().length / 3 : 0)
+  }
+  const full = particles()
+  expect(simulation.loadSharedScene(scene, { settle: true })).toBe(true)
+  const compact = particles()
+  compact.forEach((count, i) => expect(count).toBeLessThan(full[i]))
+  expect(simulation.loadScene(simulation.saveScene())).toBe(true)
+  expect(particles()).toEqual(compact)
+  simulation.setHead('point')
+  expect(simulation.press.head).toBe('point')
+  simulation.move('lower')
+  // Settling tilts the blocks slightly, so the regenerated lattice can differ from the original.
+  particles().forEach((count, i) => expect(count).toBeGreaterThan(compact[i]))
 })
 
 it('restores the wall contacts before a pointed stroke on an intact crowd', () => {

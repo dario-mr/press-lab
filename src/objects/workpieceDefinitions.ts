@@ -582,11 +582,19 @@ export function findWorkpiece(id: WorkpieceId | 'empty'): WorkpieceDefinition | 
 export const workpieceScaleLimits = { min: 0.5, max: 2 }
 export const defaultCatalogueScale = 0.75
 
-/** Use the same dimensions, mass and material with fewer collision triangles. */
-export function compactShell(definition: WorkpieceDefinition) {
+export function smallClay(definition: WorkpieceDefinition) {
+  return definition.id === 'clay' && (definition.size?.factor ?? 1) < defaultCatalogueScale
+}
+
+/** Use the same dimensions, mass and material with fewer shell triangles or internal clay particles. */
+export function compactWorkpiece(definition: WorkpieceDefinition) {
   const base = definition.size?.definition ?? definition
+  const scale = definition.size?.factor ?? 1
+  if (base.representation === 'volumetric' && smallClay(definition)) {
+    return scaledWorkpiece({ ...base, geometry: { ...base.geometry, latticeSpacing: 0.62 } }, scale)
+  }
   if (base.representation !== 'thin-shell' || !base.compact) return
-  return scaledWorkpiece({ ...base, geometry: base.compact.geometry, compact: undefined }, definition.size?.factor ?? 1)
+  return scaledWorkpiece({ ...base, geometry: base.compact.geometry, compact: undefined }, scale)
 }
 
 export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number): WorkpieceDefinition {

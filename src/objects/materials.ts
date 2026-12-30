@@ -155,6 +155,7 @@ export const casinoClay = rigid({
 export const rigidTestMaterial = rigid({ friction: 0.7 })
 
 export const firedClay = rigid({
+  denseFragments: true,
   friction: 0.35,
   restitution: 0.02,
   fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13, pieceScale: 0.985, secondaryForce: 110, secondaryReleaseRate: 3 }),
