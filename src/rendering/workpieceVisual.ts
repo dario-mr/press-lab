@@ -1,39 +1,43 @@
 import {
-  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
+  BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
+  NotEqualStencilFunc, ReplaceStencilOp,
 } from 'three'
 import { isMasonry, type WorkpieceAppearance, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
-import { clockSilhouette } from './alarmClock'
 import { bottleGlass } from './bottleGlass'
 import { shadeBetweenPlates } from './plateShade'
 import { IceMaterial } from './ice'
 import { catalogueModel } from './catalogueModels'
 import { detailedSurface } from './deformableDetail'
-import { fillBottle, lampSilhouette, pourWax } from './lavaLamp'
+import { fillBottle, pourWax } from './lavaLamp'
 import { qualityLevels, type Quality } from './quality'
 import { markSoap, soapShaper } from './soap'
 import { applyWorkpieceFinish } from './workpieceFinish'
 import { hasImportedModel, importedMaterials, rigidAssetGeometry } from './workpieceAssets'
 
-const outline = { color: '#ffca52', side: BackSide, toneMapped: false }
-/** Shared by every selected object. */
+/** Only the main camera sees this layer. The mirror in the bed has no stencil, so there the outline would cover the object. */
+export const outlineLayer = 1
+export const outlineCopies = 8
+/** Shared by every selected object. The mask marks what they cover, then shifted copies draw a line around it. */
 export const outlines = {
-  rigid: new MeshBasicMaterial(outline),
-  glass: new MeshBasicMaterial({ ...outline, transparent: true }),
-  deformable: new MeshBasicMaterial(outline),
+  mask: new MeshBasicMaterial({
+    side: DoubleSide, transparent: true, colorWrite: false, depthWrite: false, depthTest: false,
+    stencilWrite: true, stencilRef: 1, stencilZPass: ReplaceStencilOp,
+  }),
+  line: new MeshBasicMaterial({
+    color: '#ffca52', toneMapped: false, side: DoubleSide, transparent: true, depthWrite: false,
+    stencilWrite: true, stencilRef: 1, stencilFunc: NotEqualStencilFunc,
+  }),
 }
-/** The outline of a selected rigid object. One around each board of a crate would show between them, so it gets a box. */
-export function selectionOutline({ id, size }: WorkpieceDefinition) {
-  const shape = id === 'lavalamp' ? lampSilhouette() : id === 'alarmclock' ? clockSilhouette() : undefined
-  return {
-    material: id === 'glass' || id === 'lavalamp' ? outlines.glass : outlines.rigid,
-    boxed: id === 'crate', shape, scale: 1.028 * (shape ? size?.factor ?? 1 : 1),
-  }
-}
-outlines.deformable.onBeforeCompile = shader => {
-  shader.vertexShader = shader.vertexShader.replace(
-    '#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.013;',
-  )
+outlines.line.onBeforeCompile = shader => {
+  // The width is a share of the view's height. Moving the line nearer keeps the bed from hiding it along the bottom.
+  shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `
+    #include <project_vertex>
+    vec4 nearer = projectionMatrix * vec4(mvPosition.xy, mvPosition.z * 0.99, 1.0);
+    gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+    float turn = float(gl_InstanceID) * PI2 / ${outlineCopies}.0;
+    gl_Position.xy += 0.005 * gl_Position.w * vec2(cos(turn) * projectionMatrix[0][0] / projectionMatrix[1][1], sin(turn));
+  `)
 }
 
 export function workpieceGeometry(

@@ -50,7 +50,8 @@ function toolStandIns() {
   const gizmo = { depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false }
   return [
     new Mesh(speck(), crackMaterial()),
-    ...Object.values(outlines).map(material => new Mesh(speck(), material)),
+    new Mesh(speck(), outlines.mask),
+    new InstancedMesh(speck(), outlines.line, 1),
     new Mesh(speck(), new MeshBasicMaterial({ ...gizmo, side: DoubleSide })),
     new Line(speck(), new LineBasicMaterial(gizmo)),
   ]

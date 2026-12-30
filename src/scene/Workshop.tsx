@@ -21,8 +21,9 @@ import { BedFixture, HydraulicPress } from './HydraulicPress'
 import { RigidWorkpiece } from './RigidWorkpiece'
 import { homePosition, homeTarget, framePress } from './pressView'
 import { SandboxInteraction, type GizmoMode } from './SandboxInteraction'
+import { SelectionOutline } from './SelectionOutline'
 import { detailedSurface } from '../rendering/deformableDetail'
-import { materialLayers, outlines, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
+import { materialLayers, outlineLayer, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function LightingAndFloor({ quality }: { quality: Quality }) {
   const { gl, scene, invalidate, size } = useThree()
@@ -116,9 +117,7 @@ function DeformableMesh({ surface, definition, selected }: {
       {paste && <mesh geometry={paste.geometry} raycast={() => null} frustumCulled={false} castShadow receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.21} />
       </mesh>}
-      {selected && <mesh geometry={geometry} raycast={() => null} frustumCulled={false} userData={{ outline: true }}>
-        <primitive attach="material" object={outlines.deformable} />
-      </mesh>}
+      {selected && <SelectionOutline geometry={geometry} />}
     </mesh>
   )
 }
@@ -156,6 +155,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || !size.width || !size.height) return
     framePress(camera, size.width, size.height)
+    camera.layers.enable(outlineLayer)
   }, [camera, size.width, size.height])
   const previews = useRef<Group>(null)
   const workpieces = useRef<Group>(null)
@@ -317,7 +317,7 @@ export function Workshop(props: WorkshopProps) {
   const quality = qualityLevels[props.quality]
   return (
     <ViewportBoundary>
-      <Canvas resize={{ debounce: 0 }} frameloop="demand" shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
+      <Canvas gl={{ stencil: true }} resize={{ debounce: 0 }} frameloop="demand" shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} onDrawn={() => setDrawn(true)} quality={quality} />
       </Canvas>

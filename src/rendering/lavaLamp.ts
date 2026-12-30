@@ -1,6 +1,6 @@
 import {
   Data3DTexture, DataUtils, Group, HalfFloatType, IcosahedronGeometry, LinearFilter, MeshPhysicalMaterial, Quaternion,
-  LatheGeometry, RGFormat, Vector2, Vector3, type Material, type MeshStandardMaterial,
+  RGFormat, Vector3, type Material, type MeshStandardMaterial,
 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import model from '../assets/models/lava-lamp.json' with { type: 'json' }
@@ -211,12 +211,6 @@ export function fillBottle(glass: MeshPhysicalMaterial, { size, dimensions }: Wo
       `)
   }
 }
-
-let silhouette: LatheGeometry | undefined
-/** A closed skin around the whole lamp at normal size. The metal is an open sheet, which has no outside to outline. */
-export const lampSilhouette = () => silhouette ??= new LatheGeometry(
-  [[0, 0], ...model.base, ...model.glass.filter(([y]) => y > model.rim), ...model.lid, [model.tall, 0]]
-    .map(([y, r]) => new Vector2(r * lampUnit, (y - model.tall / 2) * lampUnit)), 48)
 
 const deformed = [0, 1]
 let resting: ReturnType<typeof lampSkins> | undefined

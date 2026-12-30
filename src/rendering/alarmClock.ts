@@ -1,21 +1,10 @@
-import { Group, LatheGeometry, Matrix4, Quaternion, Vector2, Vector3, type MeshStandardMaterial } from 'three'
-import model from '../assets/models/alarm-clock.json'
+import { Group, Matrix4, Quaternion, Vector3, type MeshStandardMaterial } from 'three'
 import { clockCase } from '../objects/alarmClock'
 import { caseSkin, centerOf, clockParts, firstRigid, firstSplinter, glassSkin, handleSkin } from '../objects/clockModel'
 import { clockDeformation, untouched, type Bent } from '../objects/clockDeformation'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import { batchPieces, bend, bentSkin, pointsOf } from './bentSkin'
 import { precutPieces } from './workpieceAssets'
-
-let silhouette: LatheGeometry | undefined
-/** A closed case keeps the back-facing selection outline behind the dial, even through the glass. */
-export function clockSilhouette() {
-  const { drum, bezel, middle, front } = model
-  return silhouette ??= new LatheGeometry([
-    [0, drum[3][1]], ...drum.slice().reverse(), bezel[1], bezel[0], [0, bezel[0][1]],
-  ].map(([radius, z]) => new Vector2(radius, z)), 64)
-    .rotateX(Math.atan2(front[2], front[1])).translate(middle[0], middle[1], middle[2])
-}
 
 let restingPoints: ReturnType<typeof pointsOf>[] | undefined
 /** Takes longer than a frame, so the game does it before the first crush. */

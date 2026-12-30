@@ -396,28 +396,30 @@ test('renders, places and removes all catalogue workpieces', async ({ page }) =>
   expect(graphicsErrors).toEqual([])
 })
 
-test('selecting the alarm clock leaves its dial visible through the glass', async ({ page }) => {
-  const { drop, selection, project } = await sandbox(page)
-  await drop('Alarm clock', [0, 0, 0.4])
-  await expect(selection.getByRole('button', { name: 'Move' })).toBeEnabled()
-  // Sample the lower left of the dial, clear of the move gizmo and the brass rim.
-  const [x, y] = project([-0.085, 0.26, 0.54])
-  const dial = await page.screenshot({ clip: { x: x - 5, y: y - 5, width: 10, height: 10 } })
-  const yellow = await page.evaluate(async data => {
-    const image = new Image()
-    image.src = 'data:image/png;base64,' + data
-    await image.decode()
-    const ctx = document.createElement('canvas').getContext('2d')!
-    ctx.drawImage(image, 0, 0)
-    const pixels = ctx.getImageData(0, 0, 10, 10).data
-    let count = 0
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i] > 220 && pixels[i + 1] > 160 && pixels[i + 2] < 135) count++
-    }
-    return count
-  }, dial.toString('base64'))
-  expect(yellow).toBeLessThan(10)
-})
+// Both points are on the lower left, clear of the move gizmo. The clock's is inside the brass rim.
+for (const [name, point] of [['Alarm clock', [-0.085, 0.26, 0.54]], ['Disco ball', [-0.1, 0.2, 0.6]]] as [string, Point][]) {
+  test(`selecting the ${name.toLowerCase()} leaves its surface visible`, async ({ page }) => {
+    const { drop, selection, project } = await sandbox(page)
+    await drop(name, [0, 0, 0.4])
+    await expect(selection.getByRole('button', { name: 'Move' })).toBeEnabled()
+    const [x, y] = project(point)
+    const patch = await page.screenshot({ clip: { x: x - 5, y: y - 5, width: 10, height: 10 } })
+    const yellow = await page.evaluate(async data => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      const pixels = ctx.getImageData(0, 0, 10, 10).data
+      let count = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] > 220 && pixels[i + 1] > 160 && pixels[i + 2] < 135) count++
+      }
+      return count
+    }, patch.toString('base64'))
+    expect(yellow).toBeLessThan(10)
+  })
+}
 
 test('a slow tile does not delay placing other models', async ({ page }) => {
   let release!: () => void

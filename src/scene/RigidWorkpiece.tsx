@@ -10,7 +10,8 @@ import { fragmentBatches, usesPieceWorker } from '../rendering/fractureDisplay'
 import type { Quality } from '../rendering/quality'
 import { trackWax } from '../rendering/lavaLamp'
 import { markSoap, soapShaper } from '../rendering/soap'
-import { fragmentMaterials, materialLayers, rigidDisplayGeometry, selectionOutline, workpieceMaterial } from '../rendering/workpieceVisual'
+import { fragmentMaterials, materialLayers, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
+import { SelectionOutline } from './SelectionOutline'
 
 function BodyMesh({ body, active, hold, geometry, children }: {
   body: RigidBody
@@ -91,7 +92,6 @@ export function RigidWorkpiece({ workpiece, appearance, selected, quality }: {
   }, [fragmentMaterial, selected])
 
   const physics = workpiece.physics
-  const outline = selectionOutline(definition)
   // Drawing the hidden pieces beside the whole object uploads them ahead of the break.
   return <>
     {display && <primitive object={display.group} />}
@@ -99,10 +99,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected, quality }: {
       hold={() => workpiece.lifecycle === 'fractured' && !(display && fractureDefinition === workpiece.fractureDefinition)} geometry={geometry}>
       <primitive attach="material" object={material} />
       {cracks && <primitive object={cracks.mesh} />}
-      {selected && <mesh userData={{ outline: true }} raycast={() => null} geometry={outline.boxed ? undefined : outline.shape ?? geometry} scale={outline.scale}>
-        {outline.boxed && <boxGeometry args={[definition.dimensions.width, definition.dimensions.height, definition.dimensions.depth]} />}
-        <primitive attach="material" object={outline.material} />
-      </mesh>}
+      {selected && <SelectionOutline geometry={geometry} />}
     </BodyMesh>}
   </>
 }
