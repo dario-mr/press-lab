@@ -8,6 +8,8 @@ export const closedPlateY = 0.18
 // The bed and the flat plate share one footprint.
 export const plateHalfWidth = 1
 export const plateHalfDepth = 1
+/** Each side of the bed's flat top, inside its rounded edge. */
+export const bedTop = 1.97
 export const floorY = -0.65
 /** How far the workshop floor reaches from the press, and so where objects can stand. */
 export const workshopReach = 32.5

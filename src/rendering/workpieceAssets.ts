@@ -1,6 +1,7 @@
 import { RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture, type Object3D, Box3, BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { isPaint, paintIndex } from '../objects/paintTubes'
 import { stackParts } from '../objects/stackParts'
 import type { FragmentGeometry } from '../objects/cuboidFracture'
 import { discoPieces, discoSize } from '../objects/discoBall'
@@ -53,9 +54,10 @@ import bottleUrl from '../assets/models/plastic-bottle.glb?url'
 import shibaUrl from '../assets/models/shiba.glb?url'
 import soapUrl from '../assets/models/soap.glb?url'
 import springUrl from '../assets/models/spring.glb?url'
+import paintTubeUrl from '../assets/models/paint-tube.glb?url'
 import toothpasteUrl from '../assets/models/toothpaste.glb?url'
 import tileUrl from '../assets/models/tile.glb?url'
-import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import type { WorkpieceDefinition, WorkpieceId } from '../objects/workpieceDefinitions'
 import { clipGeometry } from './clipGeometry'
 import type { BottleCapRange } from './workpieceModels'
 
@@ -89,6 +91,7 @@ export const sources: Readonly<Record<string, Source>> = {
   soap: { url: soapUrl },
   spring: { url: springUrl },
   toothpaste: { url: toothpasteUrl },
+  paint: { url: paintTubeUrl },
   tile: { url: tileUrl },
 }
 
@@ -123,8 +126,11 @@ export function hasVertexAlpha(id: string) {
   return assets.get(id)?.geometry.attributes.color?.itemSize === 4
 }
 
+/** The paint tubes share one model. */
+const modelOf = (id: string) => isPaint(id as WorkpieceId) ? 'paint' : id
+
 export function hasImportedModel(id: string) {
-  return id in sources
+  return modelOf(id) in sources
 }
 
 // A shared vertex on two different exterior patches lies on their seam.
@@ -287,7 +293,8 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
   return { geometry, materials, size }
 }
 
-export function loadWorkpieceAsset(id: string) {
+export function loadWorkpieceAsset(piece: string) {
+  const id = modelOf(piece)
   let pending = loading.get(id)
   if (!pending) {
     pending = Promise.all([
@@ -316,7 +323,7 @@ export function loadWorkpieceAsset(id: string) {
 }
 
 function getAsset(id: string) {
-  const asset = assets.get(id)
+  const asset = assets.get(modelOf(id))
   if (!asset) throw new Error(`The ${id} model is unavailable.`)
   return asset
 }
@@ -325,9 +332,16 @@ function getAsset(id: string) {
 export function importedGeometry(id: string, box: Box3) {
   const { geometry, size } = getAsset(id)
   const target = box.getSize(new Vector3())
-  return geometry.clone()
+  const model = geometry.clone()
     .scale(target.x / size.x, target.y / size.y, target.z / size.z)
     .translate(...box.getCenter(new Vector3()).toArray())
+  // Their labels lie side by side in one texture.
+  const label = paintIndex(id as WorkpieceId)
+  if (label > 0) {
+    const { uv } = model.attributes
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + label / 3)
+  }
+  return model
 }
 
 /** The model filling the workpiece's dimensions around its centre. */
@@ -337,6 +351,12 @@ export function rigidAssetGeometry(definition: WorkpieceDefinition): BufferGeome
       .map(({ definition, pose }) => rigidAssetGeometry(definition)
         .applyQuaternion(pose.orientation).translate(...pose.position.toArray()))
     const stack = mergeGeometries(parts)
+    // Pieces with several materials repeat them in the same order.
+    let start = 0
+    for (const { groups, index, attributes } of parts) {
+      for (const group of groups) stack.addGroup(start + group.start, group.count, group.materialIndex)
+      start += (index ?? attributes.position).count
+    }
     for (const part of parts) part.dispose()
     return stack
   }

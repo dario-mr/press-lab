@@ -192,6 +192,11 @@ function surfaceShots(event: Heard): Shot[] {
         { group: 'bottle-crunch', gain: 0.26, rate: [1.18, 1.32], duration: 0.16 },
         { group: 'melon-pulp', gain: 0.76, rate: [1.08, 1.24], lowpass: 2700, cooldown: 0.19 },
       ]
+      // Thin foil crackles over the wet paint.
+      if (event.material.endsWith('paint')) return [
+        { group: 'can-crush', gain: 0.24, rate: [1.5, 1.75], duration: 0.16 },
+        { group: 'melon-pulp', gain: 0.62, rate: [1.16, 1.34], lowpass: 2900, cooldown: 0.19 },
+      ]
       if (event.material === 'bulb') return [{ group: 'can-crush', gain: 0.58, rate: [1.15, 1.24], duration: 0.25 }]
       if (event.material === 'laptop') return [{ group: 'can-crush', gain: 0.53, rate: [0.75, 0.85], duration: 0.18 }]
       // The thin handle bends first. The front, the back and the case follow.
@@ -257,7 +262,10 @@ const debrisLayers: Partial<Record<WorkpieceId, Shot>> = {
   crate: { group: 'wood-knock', gain: 0.3, rate: [1.3, 1.6], delay: 0.16 },
 }
 
+const paintImpact: Shot = { group: 'can-crush', gain: 0.2, rate: [1.6, 1.85], duration: 0.1, lowpass: 3600 }
+
 const impactShots: Record<WorkpieceId, Shot> = {
+  paint: paintImpact, yellowpaint: paintImpact, redpaint: paintImpact,
   soap: { group: 'wood-knock', gain: 0.34, rate: [0.78, 0.9], lowpass: 1500, cooldown: 0.1 },
   ice: { group: 'ice-clink', gain: 0.43, rate: [0.68, 0.8], cooldown: 0.11 },
   disco: { group: 'glass-chip', gain: 0.38, rate: [0.94, 1.22], cooldown: 0.09 },

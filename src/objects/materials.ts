@@ -184,6 +184,14 @@ export const laminate = shell({
   particleRadius: 0.009, friction: 0.85, linearDamping: 5,
 })
 
+// Thin soft aluminium. It creases like the laminate and hardly springs back.
+export const foil = shell({
+  edgeFrequency: 320, edgeDampingRatio: 2.5, bendFrequency: 150, bendDampingRatio: 2.8,
+  plasticity: { yield: 0.06, creep: 34, limit: 1.2 },
+  buckling: { strain: 0.04, edgeFrequency: 185, bendFrequency: 60, yield: 0.022 },
+  particleRadius: 0.008, friction: 0.8, linearDamping: 5,
+})
+
 export const bottlePlastic = shell({
   // The moulded shell holds its shape standing or on its side. Like the can,
   // it softens only once the press has folded it.

@@ -76,12 +76,13 @@ export async function bakeThumbnails() {
         const center = bounds.getCenter(new Vector3())
         const radius = bounds.getBoundingSphere(new Sphere()).radius
         // See more of the painted glaze and avoid a direct reflection of the rim light.
-        scene.environment = ['alarmclock', 'bottle', 'glass', 'laptop', 'magnets', 'disco', 'ice', 'lavalamp'].includes(definition.id) ? studio.texture : null
+        scene.environment = ['alarmclock', 'bottle', 'glass', 'laptop', 'magnets', 'disco', 'ice', 'lavalamp', 'paint'].includes(definition.id) ? studio.texture : null
         const softLight = definition.id === 'ice'
-        rim.intensity = softLight || ['tile', 'laptop'].includes(definition.id) ? 0.35 : 2
+        rim.intensity = softLight || ['tile', 'laptop', 'paint'].includes(definition.id) ? 0.35 : 2
         // Masonry, the ball and the apple are tuned for the brighter workshop lamps.
         key.intensity = softLight ? 1.6 : isMasonry(definition) || ['ball', 'apple'].includes(definition.id) ? 7 : 3.2
-        const direction = definition.id === 'chips' ? new Vector3(0.75, 1.1, 1).normalize()
+        const direction = definition.id === 'paint' ? new Vector3(0, 1.25, 1).normalize()
+          : definition.id === 'chips' ? new Vector3(0.75, 1.1, 1).normalize()
           : definition.id === 'magnets' ? new Vector3(0.68, 0.64, 1).normalize()
           : definition.id === 'disco' ? new Vector3(0.28, 0.32, 1).normalize()
           : definition.id === 'dolls' ? new Vector3(0.13, 0.14, 1).normalize()

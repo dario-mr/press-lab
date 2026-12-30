@@ -2,6 +2,7 @@ import { World, type PrismaticImpulseJoint } from '@dimforge/rapier3d-compat'
 import { stackParts } from '../objects/stackParts'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { findWorkpiece, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
+import type { BedPaint } from './bedPaint'
 import { setCrossingRecovery } from './ContactPolicy'
 import type { PressHead } from './pressHeads'
 import { PressController } from './PressController'
@@ -22,6 +23,7 @@ export interface Residue {
   juice: Stain[]
   dust: Splat[]
   marks: Mark[]
+  paint?: BedPaint
   /** Indices into the append-only juice array. Rebuilt on restore. */
   spreading: number[]
 }
@@ -110,6 +112,7 @@ export function spawnStack(trial: Trial, stack: WorkpieceDefinition, pose: Workp
       const piece = WorkpieceInstance.spawn(trial.world, part.definition, part.pose)
       pieces.push(piece)
       piece.activate()
+      piece.synchronise()
     }
   } catch (error) {
     for (const piece of pieces) piece.dispose()

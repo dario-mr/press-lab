@@ -76,7 +76,8 @@ async function expectReopened(tolerance = 0.012) {
   })
 }
 
-const soft = workpieceCatalogue.filter(({ representation }) => representation !== 'rigid').map(({ id }) => id)
+// One paint tube has room to move without the other two.
+const soft = workpieceCatalogue.filter(({ representation }) => representation !== 'rigid').map(({ id }) => id === 'paint' ? 'yellowpaint' : id)
 
 it.each(workpieceCatalogue.map(({ id }) => id))('reopens a placed %s from its link', async id => {
   place(id)

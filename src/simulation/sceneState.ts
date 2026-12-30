@@ -1,12 +1,15 @@
 import { version, World, type PrismaticImpulseJoint } from '@dimforge/rapier3d-compat'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefinitions'
+import { copyPaint } from './bedPaint'
 import { PressController } from './PressController'
 import type { Residue, Trial } from './trial'
 
 export const sceneFormat = 12
 
-const copyResidue = ({ juice, dust, marks }: Omit<Residue, 'spreading'>) => ({ juice: [...juice], dust: [...dust], marks: [...marks] })
+const copyResidue = ({ juice, dust, marks, paint }: Omit<Residue, 'spreading'>) => ({
+  juice: [...juice], dust: [...dust], marks: [...marks], paint: paint && copyPaint(paint),
+})
 
 export function captureScene(trial: Trial) {
   const { world, plate, plateCollider, joint, controller, workpieces, residue } = trial

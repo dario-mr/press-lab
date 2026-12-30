@@ -18,7 +18,7 @@ Follow the [object workflow](adding-objects.md). Move objects from **Idea** to *
 | Object | Status | Intended behavior |
 | --- | --- | --- |
 | [Alarm clock](../src/objects/alarmClock.ts) | Shipped | The glass face cracks, the casing buckles and the bells come loose. Gears and springs spill out as the case opens. |
-| Paint tubes | Idea | Each tube folds around the tool and squeezes paint through its nozzle. Trails of different colors mix where they meet and remain on the bed after release. |
+| [Paint tubes](../src/objects/paintTubes.ts) | Shipped | Each tube folds around the tool and squeezes paint through its nozzle. Trails of different colors mix where they meet and remain on the bed after release. |
 | Mechanical wristwatch | Idea | The articulated bracelet folds against the bed. The crystal shatters, the hands bend and the metal case opens, exposing tiny gears and a mainspring that unwinds as it comes free. |
 | [Lava lamp](../src/objects/lavaLamp.ts) | Shipped | The glass vessel fractures and liquid spreads across the bed. Colored wax blobs flatten under the head while the metal base folds. |
 | [Toy car](../src/objects/toyCar.ts) | Shipped | The suspension compresses first. The windows shatter as the roof caves in, then the wheels detach and the chassis folds under continued pressure. |

@@ -1,7 +1,7 @@
 import { bindTube } from './toothpaste'
 import { Box3, type BufferGeometry } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { hasImportedModel, importedGeometry } from './workpieceAssets'
+import { hasImportedModel, importedGeometry, rigidAssetGeometry } from './workpieceAssets'
 import { bindClay } from './clayLayers'
 import { cartonModel } from './carton'
 import { bindRubberToy, bindSurfaceDetail, bindWire } from './workpieceModels'
@@ -26,13 +26,15 @@ export function detailedSurface(
     detail.update(positions)
     return detail
   }
+  // A set is only drawn whole before it is dropped.
+  if (definition.stackCount) return { geometry: rigidAssetGeometry(definition), update() {} }
   if (hasImportedModel(definition.id)) {
     if (!indices) throw new Error('The simulation surface requires triangle indices.')
     // Fit the model to the simulated surface, which is what the skin is bound to.
     const bounds = new Box3().setFromArray(rest)
     const geometry = importedGeometry(definition.id, bounds)
-    if (definition.id === 'toothpaste') {
-      const detail = bindTube(geometry, rest, indices)
+    if (definition.tube) {
+      const detail = bindTube(geometry, rest, indices, definition.tube.spout)
       detail.update(positions)
       return detail
     }

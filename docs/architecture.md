@@ -13,7 +13,7 @@ Press Lab is one simulation object that owns the physics, and a React scene that
 | `scene` | The React Three Fiber scene, the camera, dragging and the gizmo | Everything above |
 | `ui` | Panels and controls | Everything above |
 
-Particles add landed drops and dust to `residue` so scenes save them. A fracture policy can also leave a puddle directly. The simulation advances its spread on fixed ticks, including during seeks. The renderer reads that progress, and the broom and vacuum collect both kinds of spill.
+Particles add landed drops and dust to `residue` so scenes save them. A fracture policy can also leave a puddle directly. The simulation advances its spread on fixed ticks, including during seeks. The renderer reads that progress, and the broom and vacuum collect both kinds of spill. Paint is a third kind. [bedPaint.ts](../src/simulation/bedPaint.ts) keeps it as a grid of depths in `residue` and moves it on the same ticks.
 
 ## Inside the simulation
 
@@ -36,7 +36,7 @@ Rapier applies solver settings to the whole world, so an object that needs its o
 
 The solver shortens its contact prediction distance to one tick of travel at the default press speed when two or more shells are under the head and one is loaded. It does the same for two or more piles with at least 100 fragments in total, counting materials with stiff contacts or densely packed fragments. The usual 20 mm margin would add many contacts between nearby small parts.
 
-When a stroke starts from the top with at least three cans, PET bottles or toothpaste tubes under the flat head, `PressSimulation` asks each intact, nearly stationary shell to use fewer collision triangles. Presets make this choice before settling so the first stroke leaves resting objects in place. The fold pattern and rebound can change with mesh resolution. The visible models, mass, material, solver iterations and 120 Hz step stay the same. A shell keeps its mesh once it yields. Before that, a smaller group or a narrow head can switch it back on the next stroke. Copies, resizes and shared setups use the catalogue definition and the user's placement. Saved scenes and replay retain the live collision mesh.
+When a stroke starts from the top with at least three cans, PET bottles, toothpaste tubes or paint tubes under the flat head, `PressSimulation` asks each intact, nearly stationary shell to use fewer collision triangles. Presets make this choice before settling so the first stroke leaves resting objects in place. The fold pattern and rebound can change with mesh resolution. The visible models, mass, material, solver iterations and 120 Hz step stay the same. A shell keeps its mesh once it yields. Before that, a smaller group or a narrow head can switch it back on the next stroke. Copies, resizes and shared setups use the catalogue definition and the user's placement. Saved scenes and replay retain the live collision mesh.
 
 A shared link can wait for model downloads. `SceneControls` tracks which request is newest and checks `PressSimulation.editRevision` before applying it. History operations and changes to ram speed or force advance that counter. The renderer uses `sceneRevision` to detect mesh changes during a frame.
 

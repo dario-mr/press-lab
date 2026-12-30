@@ -9,6 +9,8 @@ import { ReplayController } from './ReplayController'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, smallClay, workpieceDefinitions, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { contactSkin, findPlacement, occupiedBounds, overBed, type Placement } from './placement'
+import { isPaint } from '../objects/paintTubes'
+import { paintShows, spreadPaint, squeezePaint } from './bedPaint'
 import { bedFixtureIds, fixtureBounds, fixtureFloor, type BedFixture } from './bedFixtures'
 import { boundsFor, createPlacementDraft, liftOverSupports, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
 import { closedGap, pressSettings, toolClearance, type PressCommand, type PressController } from './PressController'
@@ -216,7 +218,7 @@ export class PressSimulation {
   get running() {
     if (this.disposed || this.placement) return false
     if (this.replaying) return !this.replay.paused && !this.replay.finished
-    return this.residue.spreading.length > 0 || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
+    return this.residue.spreading.length > 0 || this.residue.paint?.flowing || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
       this.debris.hasMotion(this.workpieces.values())
   }
 
@@ -394,8 +396,8 @@ export class PressSimulation {
   }
 
   get soiled() {
-    const { juice, dust, marks } = this.residue
-    if (juice.length || dust.length || marks.length) return true
+    const { juice, dust, marks, paint } = this.residue
+    if (juice.length || dust.length || marks.length || paint && paintShows(paint)) return true
     for (const piece of this.workpieces.values()) if (piece.yolk) return true
     return false
   }
@@ -590,7 +592,7 @@ export class PressSimulation {
       let gap = closedGap
       for (const piece of this.workpieces.values()) {
         const { definition } = piece
-        if (definition.representation !== 'rigid' || !definition.material.fracture) continue
+        if (definition.representation === 'rigid' ? !definition.material.fracture : !definition.press?.hollowFor) continue
         const box = occupiedBounds(piece)
         const { minGap = closedGap, flatMinGap = minGap, hollowFor } = definition.press ?? {}
         const flat = this.press.head === 'flat'
@@ -693,7 +695,12 @@ export class PressSimulation {
     this.revision += changed
     // One crack a frame, or objects touched together would stall it.
     if (tick % 2 && [...this.workpieces.values()].some(workpiece => workpiece.crackAhead())) this.revision++
-    for (const workpiece of this.workpieces.values()) workpiece.update(this.press.command !== 'stop')
+    for (const workpiece of this.workpieces.values()) {
+      const squeezed = workpiece.surface?.paste ?? 0
+      workpiece.update(this.press.command !== 'stop')
+      if (isPaint(workpiece.definition.id)) squeezePaint(this.residue, workpiece, squeezed)
+    }
+    spreadPaint(this.residue, this.press, this.workpieces.values())
     this.sounds.observeMotion(this.workpieces.values(), fixedStep, pressing)
 
     this.stroke.step(this.press)

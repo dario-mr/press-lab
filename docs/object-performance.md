@@ -41,6 +41,17 @@ Run `pnpm benchmark:scenes --objects bottle-1 bottle-4 toothpaste-1 toothpaste-4
 
 In the [shell benchmark](scene-performance.md#crowded-sandbox-scenes), three bottles maintained full speed. Frame p95 fell from 11.1 to 8.4 ms on the downstroke and from 7.4 to 5.7 ms on release. Median release time per frame rose from 3.3 to 3.7 ms.
 
+## Paint tubes
+
+Run `pnpm benchmark:scenes --objects paint-1 paint-4` and repeat with `--half-size`. One copy is a set of three tubes, so it uses the compact shells at once.
+
+| Sets | Median tick (ms) | p95 tick (ms) | Speed | Speed at 0.5× |
+| --- | ---: | ---: | ---: | ---: |
+| One, three tubes | 5.2 | 5.5 | 99% | 92% |
+| Four, twelve tubes at 0.51× | 20.3 | 21.5 | 26% | 26% |
+
+Without the compact shells, one set ran at 54% speed with a p95 of 9.8 ms. Moving the paint on the bed takes about 0.6 ms of a tick for one set. Four sets stay far over the budget, mostly in Rapier.
+
 ## Magnetic cubes and disco balls
 
 Run `pnpm benchmark:scenes --objects magnets-1 magnets-4 disco-1 disco-4` and repeat with `--half-size`. With four copies at 0.75×, the shorter prediction distance reduced speculative contacts. The magnet sweep also skips distant strips of the bed while preserving pair order.

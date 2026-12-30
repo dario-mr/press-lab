@@ -10,7 +10,8 @@ import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import { headRise, pressHeads, type PressHead } from '../simulation/pressHeads'
 import { spreadTime, type Mark, type Residue } from '../simulation/trial'
-import { floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
+import { bedTop, floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
+import { PaintDisplay } from './bedPaint'
 import { BroomSweep } from './broomSweep'
 import { crackSite, debrisSites } from './debrisSeams'
 import { surfaceNoise } from './surfaceNoise'
@@ -420,7 +421,7 @@ const seenThroughGlass = { blending: CustomBlending }
 // Every settled puff is painted into one texture over the bed, so drawing the dust costs the same after every crush.
 class DustFilm {
   private static readonly cells = 128
-  private static readonly width = 1.97 // inside the bed's rounded edge
+  private static readonly width = bedTop
   private readonly texture = new DataTexture(new Uint8Array(DustFilm.cells ** 2 * 4), DustFilm.cells, DustFilm.cells)
   readonly mesh = new Mesh(new PlaneGeometry(DustFilm.width, DustFilm.width).rotateX(-Math.PI / 2), new MeshStandardMaterial({
     map: this.texture, color: '#a4a4a4', roughness: 1, ...seenThroughGlass, depthWrite: false,
@@ -539,6 +540,12 @@ function liquidBatch(width: number, height: number, limit: number) {
   return mesh
 }
 
+function disposeDabs(mesh: ReturnType<PaintDisplay['dabs']>) {
+  mesh.dispose()
+  mesh.geometry.dispose()
+  mesh.material.dispose()
+}
+
 export class ParticleDisplay {
   readonly group = new Group()
   private readonly simulation = new FractureParticles()
@@ -548,6 +555,7 @@ export class ParticleDisplay {
   private readonly dust = dustBatch()
   readonly sweep = new BroomSweep()
   private readonly film = new DustFilm(this.sweep)
+  private readonly paint = new PaintDisplay(this.sweep)
   private readonly chips = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
   private readonly glass = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.12, metalness: 0.45 }), capacity)
   private readonly juice = liquidBatch(32, 8, capacity + stainLimit)
@@ -583,7 +591,7 @@ export class ParticleDisplay {
       mesh.material.onBeforeCompile = juiceSpill
       mesh.receiveShadow = true
     }
-    this.group.add(this.film.mesh, this.sweep.group)
+    this.group.add(this.film.mesh, this.paint.mesh, this.sweep.group)
   }
 
   set density(share: number) { this.simulation.density = share }
@@ -595,7 +603,10 @@ export class ParticleDisplay {
 
   update(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, camera: Camera, dt: number, residue: Residue, head: PressHead = 'flat') {
     const active = this.simulation.advance(pieces, plateY, dt, residue, head)
-    if (!this.sweep.group.visible) this.film.update(residue.dust)
+    if (!this.sweep.group.visible) {
+      this.film.update(residue.dust)
+      this.paint.update(residue.paint)
+    }
     for (const mesh of Object.values(this.batches)) mesh.count = 0
     const object = this.transform
     for (const p of this.simulation.particles) {
@@ -698,10 +709,12 @@ export class ParticleDisplay {
   }
 
   clean(scene: Residue, camera: Camera, dust: Residue['dust']) {
-    this.sweep.start(scene, camera, dust, [this.whites, this.yolks, this.juice, this.puddles, this.smears, this.wet, this.embedded])
+    const paint = this.paint.dabs()
+    this.sweep.start(scene, camera, dust, [this.whites, this.yolks, this.juice, this.puddles, this.smears, this.wet, this.embedded], paint)
+    disposeDabs(paint)
   }
 
-  /** Copies of the spilled eggs and juice, for the vacuum to take and dispose of. */
+  /** Copies of the spilled eggs, juice and paint, for the vacuum to take and dispose of. */
   spills() {
     const group = new Group()
     for (const mesh of [this.whites, this.yolks, this.juice, this.puddles]) {
@@ -712,12 +725,16 @@ export class ParticleDisplay {
       copy.material.onBeforeCompile = mesh.material.onBeforeCompile
       group.add(copy)
     }
+    const paint = this.paint.dabs()
+    if (paint.count) group.add(paint)
+    else disposeDabs(paint)
     return group
   }
 
   dispose() {
     this.sweep.dispose()
     this.film.dispose()
+    this.paint.dispose()
     for (const mesh of Object.values(this.batches)) {
       mesh.dispose()
       mesh.geometry.dispose()

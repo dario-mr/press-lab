@@ -1,4 +1,3 @@
-import { expelledPaste } from './toothpaste'
 import { Apple, deepestContact } from './apple'
 import { foldDamage } from './foldDamage'
 import type { Collider, World } from '@dimforge/rapier3d-compat'
@@ -587,9 +586,10 @@ export class WorkpieceInstance {
   /** Keeps up with what the last tick did to the object. */
   update(pressing: boolean) {
     this.updateBuckling()
-    if (this.definition.id === 'toothpaste' && this.renderSurface && this.binding?.kind === 'deformable' && this.awake) {
+    const { tube } = this.definition
+    if (tube && this.renderSurface && this.binding?.kind === 'deformable' && this.awake) {
       const points = this.binding.body.meshVertices(this.binding.mesh)
-      this.renderSurface.paste = Math.max(this.renderSurface.paste ?? 0, expelledPaste(points, this.definition.size?.factor ?? 1))
+      this.renderSurface.paste = Math.max(this.renderSurface.paste ?? 0, tube.expelled(points, this.definition.size?.factor ?? 1))
     }
     this.flow(fixedStep)
     if (!this.apple || this.state === 'spawned' || !pressing && !this.awake) return

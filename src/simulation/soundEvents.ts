@@ -189,7 +189,7 @@ export class SoundMonitor {
     for (const workpiece of workpieces) {
       // Plastic solids can rock as the load comes off. Only arm a fresh squeeze on the downstroke.
       const { definition } = workpiece
-      if (!lowering && (definition.id === 'toothpaste' || definition.representation === 'volumetric' && definition.material.plasticity)) continue
+      if (!lowering && (definition.tube || definition.representation === 'volumetric' && definition.material.plasticity)) continue
       if (workpiece.surface) this.observeSurface(workpiece, workpiece.definition.id, dt, seenSurfaces)
     }
     this.surfaces = seenSurfaces
@@ -220,7 +220,7 @@ export class SoundMonitor {
     if (!previous || dt <= 0) return
 
     // A narrow tool can empty part of the tube without changing its overall height.
-    if (material === 'toothpaste') {
+    if (workpiece.definition.tube) {
       const amount = workpiece.surface?.paste ?? 0
       tracked.paste ??= amount
       if (amount - tracked.paste >= 0.018 && tracked.sinceSound >= 0.19) {

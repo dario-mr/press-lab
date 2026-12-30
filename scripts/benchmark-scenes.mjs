@@ -150,8 +150,8 @@ async function objectScenes(server) {
         const z = (2 * Math.floor(i / columns) + 1) / rows - 1 + pose.position.z - (min.z + max.z) / 2
         const y = definition.stackCount ? definition.dimensions.height / 2 : pose.position.y - min.y + 0.002
         const start = { position: { x, y, z }, orientation: pose.orientation }
-        const parts = definition.stackCount ? stackParts(definition, start) : [{ pose: start }]
-        return parts.map(part => ({ id, scale, pose: part.pose }))
+        const parts = definition.stackCount ? stackParts(definition, start) : [{ definition, pose: start }]
+        return parts.map(part => ({ id: part.definition.id, scale, pose: part.pose }))
       }).flat()
       const code = await encodeScene({ head: 'flat', fixture: 'none', speed: 0.6, force: 2500, pieces })
       samples.push({ id: id + '-' + count, scale, hash: '#scene=' + code })

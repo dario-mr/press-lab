@@ -44,7 +44,7 @@ export class BroomSweep {
     if (!this.brush.children.length) this.brush.add(source.clone())
   }
 
-  start(scene: Residue, camera: Camera, dust: Residue['dust'], spills: InstancedMesh[]) {
+  start(scene: Residue, camera: Camera, dust: Residue['dust'], spills: InstancedMesh[], paint: InstancedMesh) {
     this.stop()
     this.scene = scene
     this.elapsed = 0
@@ -60,9 +60,9 @@ export class BroomSweep {
       this.spills.set(copy, new Float32Array(mesh.instanceMatrix.array.subarray(0, mesh.count * 16)))
     }
     const tint = new Color()
-    const pigment = spills.find(mesh => mesh.visible && mesh.instanceColor && mesh.count)
+    const pigment = paint.count ? paint : spills.find(mesh => mesh.visible && mesh.instanceColor && mesh.count)
     for (let i = 0; i < grains; i++) {
-      if (dust.length) tint.set(dust[i % dust.length].color)
+      if (dust.length && !(paint.count && i % 2)) tint.set(dust[i % dust.length].color)
       else if (pigment) pigment.getColorAt(i % pigment.count, tint)
       else tint.set(0xb69870)
       this.grit.setColorAt(i, tint.multiplyScalar(0.45 + i % 5 * 0.24))

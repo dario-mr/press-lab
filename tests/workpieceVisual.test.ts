@@ -159,7 +159,7 @@ it.each([
     const nozzleStart = box.max.x - x * 0.07
     // Flatten the sleeve and swing the whole tube, nozzle included.
     const flat = rest.map((value, i) => i % 3 === 1 && rest[i - 1] < nozzleStart ? value * 0.3 : value)
-    bindTube(geometry, rest, indices!).update(transformed(flat))
+    bindTube(geometry, rest, indices!, definition.tube!.spout).update(transformed(flat))
     const a = new Vector3(), b = new Vector3(), points: number[] = []
     for (let i = 0; i < position.count; i++) if (before[i * 3] > nozzleStart) points.push(i)
     expect(points.length).toBeGreaterThan(20)

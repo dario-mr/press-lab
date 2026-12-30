@@ -1,0 +1,242 @@
+import { isPaint, paintFold, paintIndex, paintLead, paintUnit } from '../objects/paintTubes'
+import { tubeMouth } from '../objects/toothpaste'
+import { defaultCatalogueScale } from '../objects/workpieceDefinitions'
+import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import type { PressController } from './PressController'
+import { headRise } from './pressHeads'
+import { bedTop } from './rig.mjs'
+import type { Residue } from './trial'
+
+/** Squares along each side of the bed. */
+export const paintCells = 160
+export const paintCell = bedTop / paintCells
+/** A centimetre of the studio model at its catalogue size, which sets the scale of the ridges and streaks. */
+export const paintGrain = paintUnit * defaultCatalogueScale
+const cells = paintCells, count = cells ** 2
+/** The middle of a column or a row. */
+export const paintAt = (index: number) => (index + 0.5 - cells / 2) * paintCell
+
+/** Oil paint lying on the bed. Kept in a scene's residue, so it outlives the tubes. */
+export interface BedPaint {
+  /** The depth of blue, yellow and red in each square, in metres. */
+  readonly amounts: Float32Array
+  /** The lowest that the flat plate has pressed it since it last lifted. */
+  pressedTo?: number
+  flowing: boolean
+  /** Counts the changes, for the display. */
+  revision: number
+}
+
+const freshPaint = (): BedPaint => ({ amounts: new Float32Array(3 * count), flowing: false, revision: 0 })
+export const copyPaint = (paint: BedPaint): BedPaint => ({ ...paint, amounts: paint.amounts.slice() })
+
+/** Paint thinner than this leaves the steel bare, which also rounds off the edge. */
+export const paintFilm = 0.004
+/** Asked every frame, so it runs without a callback for each square. */
+export function paintShows({ amounts }: BedPaint) {
+  for (let i = 0; i < amounts.length; i += 3) if (amounts[i] + amounts[i + 1] + amounts[i + 2] > paintFilm) return true
+  return false
+}
+
+/** Paint holds a slope that gets gentler with its depth, so a pile settles into a dome with a steep edge. */
+const stiffness = 0.025
+/** No pile that three of the largest tubes leave is as high as this. */
+const highest = 0.25
+/** What a tube squeezes out in all, in cubic centimetres at its normal size. */
+const filling = 14.5
+const bead = 0.42
+
+/** Lays what a tube has just squeezed out in folds ahead of its mouth. */
+export function squeezePaint(residue: Residue, { definition, surface, physics }: WorkpieceInstance, from: number) {
+  const to = surface?.paste ?? 0
+  if (physics?.kind !== 'deformable' || to <= Math.max(from, paintLead)) return
+  // The display's copy of the points is only as fresh as the last frame, which a replay would not repeat.
+  const { at, way } = tubeMouth(physics.body.meshVertices(physics.mesh))
+  // shortcut: paint squeezed out beside the bed is not kept, add floor stains if tubes are ever crushed there.
+  if (at.y < 0) return
+  const unit = paintUnit * (definition.size?.factor ?? 1)
+  const flat = Math.hypot(way.x, way.z) || 1
+  const x = way.x / flat, z = way.z / flat
+  const { amounts } = residue.paint ??= freshPaint()
+  const channel = paintIndex(definition.id)
+  const start = Math.max(from, paintLead)
+  // About 26 cm of folds for a whole tube. Two stamps to a square leave no beads.
+  const stamps = Math.ceil((to - start) * 26 * unit * 2 / paintCell)
+  const depth = filling * unit ** 3 * (to - start) / stamps / paintCell ** 2
+  for (let i = 1; i <= stamps; i++) {
+    const { ahead, aside } = paintFold(start + (to - start) * i / stamps)
+    stamp(amounts, channel, at.x + (x * ahead - z * aside) * unit, at.z + (z * ahead + x * aside) * unit, bead * unit, depth)
+  }
+  residue.paint.flowing = true
+  residue.paint.revision++
+}
+
+const weights = new Float64Array(400)
+
+/** Adds a round dab. Whatever falls beyond the edge of the bed is lost. */
+function stamp(amounts: Float32Array, channel: number, x: number, z: number, radius: number, depth: number) {
+  const reach = Math.max(1.2, radius / paintCell)
+  const column = x / paintCell + cells / 2 - 0.5, row = z / paintCell + cells / 2 - 0.5
+  const left = Math.ceil(column - reach), top = Math.ceil(row - reach)
+  const right = Math.floor(column + reach), bottom = Math.floor(row + reach)
+  let sum = 0, k = 0
+  for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
+    sum += weights[k++] = Math.sqrt(Math.max(0, 1 - ((i - column) ** 2 + (j - row) ** 2) / reach ** 2))
+  }
+  k = 0
+  for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
+    const added = depth * weights[k++] / sum
+    if (i >= 0 && j >= 0 && i < cells && j < cells) amounts[3 * (j * cells + i) + channel] += added
+  }
+}
+
+const totals = new Float32Array(count), over = new Float32Array(count), limits = new Float32Array(count)
+const walls = new Uint8Array(count)
+const passes = 6, leap = 6
+
+/** Pushes the paint out from under the tool and the tubes, on fixed ticks. Colours that meet run into each other. */
+export function spreadPaint({ paint }: Residue, press: PressController, pieces: Iterable<WorkpieceInstance>) {
+  if (!paint) return
+  const { amounts } = paint
+  const { head } = press
+  // The ridges rise by up to a half, so any sooner the plate would flatten them again.
+  const lifted = paint.pressedTo !== undefined && press.gap > paint.pressedTo * 1.5
+  if (lifted && !paint.flowing) {
+    ripple(amounts, paint.pressedTo!)
+    paint.pressedTo = undefined
+    paint.revision++
+  }
+  // It does not spring back up if the plate lifts before it has all been pushed aside.
+  const gap = paint.pressedTo ?? press.gap
+  if (!paint.flowing && gap > highest) return
+  let deepest = 0, minX = cells, maxX = -1, minZ = cells, maxZ = -1
+  for (let i = 0, k = 0; i < count; i++, k += 3) {
+    const total = totals[i] = amounts[k] + amounts[k + 1] + amounts[k + 2]
+    if (!total) continue
+    deepest = Math.max(deepest, total)
+    const x = i % cells, z = (i - x) / cells
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (z < minZ) minZ = z
+    if (z > maxZ) maxZ = z
+  }
+  const touched = gap < deepest
+  if (!touched && !paint.flowing) return
+  if (press.gap < deepest && head === 'flat') paint.pressedTo = Math.min(gap, press.gap)
+  walls.fill(0)
+  for (const { definition, physics, surface } of pieces) {
+    if (isPaint(definition.id) && physics?.kind === 'deformable' && surface) stand(physics.body.meshVertices(physics.mesh), surface.indices)
+  }
+
+  const rise = headRise[head]
+  let most = 0
+  for (let pass = 0; pass < passes; pass++) {
+    minX = Math.max(0, minX - 1)
+    minZ = Math.max(0, minZ - 1)
+    maxX = Math.min(cells - 1, maxX + 1)
+    maxZ = Math.min(cells - 1, maxZ + 1)
+    for (let z = minZ; z <= maxZ; z++) for (let x = minX; x <= maxX; x++) {
+      const i = z * cells + x
+      limits[i] = walls[i] ? 0 : Math.max(0.002, gap + (head === 'flat' ? 0 : rise(paintAt(x), paintAt(z))))
+      over[i] = Math.max(0, totals[i] - limits[i])
+    }
+    most = 0
+    for (let z = minZ; z <= maxZ; z++) for (let x = minX; x <= maxX; x++) {
+      const i = z * cells + x
+      if (x < maxX) most = Math.max(most, run(amounts, i, i + 1))
+      if (z < maxZ) {
+        most = Math.max(most, run(amounts, i, i + cells))
+        // The corners keep a round pile round.
+        if (x < maxX) run(amounts, i, i + cells + 1, Math.SQRT2)
+        if (x > minX) run(amounts, i, i + cells - 1, Math.SQRT2)
+      }
+      // Pressure carries through paint that is already squeezed, much further than one square a pass.
+      if (!over[i]) continue
+      if (x + leap <= maxX && over[i + leap]) run(amounts, i, i + leap)
+      if (z + leap <= maxZ && over[i + leap * cells]) run(amounts, i, i + leap * cells)
+    }
+  }
+  // Whatever reaches the rim runs over the edge.
+  for (let i = 0; i < cells; i++) {
+    for (const k of [i, count - 1 - i, i * cells, i * cells + cells - 1]) amounts.fill(0, 3 * k, 3 * k + 3)
+  }
+  paint.flowing = most > 2e-5
+  if (most) paint.revision++
+}
+
+function run(amounts: Float32Array, a: number, b: number, distance = 1) {
+  const pushed = over[a] - over[b]
+  if (pushed) return move(amounts, pushed > 0 ? a : b, pushed > 0 ? b : a, 0.12 / distance * Math.abs(pushed))
+  if (totals[a] === totals[b]) return 0
+  const high = totals[a] > totals[b] ? a : b, low = high === a ? b : a
+  const steep = totals[high] - totals[low] - stiffness * paintCell * distance / totals[high]
+  // It does not slide in under a tool that has pushed it out.
+  return steep > 0 ? move(amounts, high, low, Math.min(0.1 / distance * steep, limits[low] - totals[low])) : 0
+}
+
+function move(amounts: Float32Array, from: number, to: number, wanted: number) {
+  const moved = Math.min(totals[from], wanted)
+  if (walls[to] || !(moved > 0)) return 0
+  const share = moved / totals[from]
+  for (let c = 0; c < 3; c++) {
+    const part = amounts[3 * from + c] * share
+    amounts[3 * from + c] -= part
+    amounts[3 * to + c] += part
+  }
+  totals[from] -= moved
+  totals[to] += moved
+  return moved
+}
+
+/** Marks the squares that a tube stands over, so the paint goes round it. */
+function stand(points: ArrayLike<number>, faces: ArrayLike<number>) {
+  const at = (value: number) => value / paintCell + cells / 2 - 0.5
+  for (let f = 0; f < faces.length; f += 3) {
+    const a = 3 * faces[f], b = 3 * faces[f + 1], c = 3 * faces[f + 2]
+    if (Math.min(points[a + 1], points[b + 1], points[c + 1]) > 0.03) continue
+    const ax = at(points[a]), az = at(points[a + 2]), bx = at(points[b]), bz = at(points[b + 2]), cx = at(points[c]), cz = at(points[c + 2])
+    const area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax)
+    if (Math.abs(area) < 1e-6) continue
+    const left = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), right = Math.min(cells - 1, Math.floor(Math.max(ax, bx, cx)))
+    const top = Math.max(0, Math.ceil(Math.min(az, bz, cz))), bottom = Math.min(cells - 1, Math.floor(Math.max(az, bz, cz)))
+    for (let z = top; z <= bottom; z++) for (let x = left; x <= right; x++) {
+      const u = ((bx - x) * (cz - z) - (bz - z) * (cx - x)) / area, v = ((cx - x) * (az - z) - (cz - z) * (ax - x)) / area
+      if (u >= 0 && v >= 0 && u + v <= 1) walls[z * cells + x] = 1
+    }
+  }
+}
+
+const smooth = (t: number) => {
+  t = Math.min(1, Math.max(0, t))
+  return t * t * (3 - 2 * t)
+}
+
+/** Paint clings to a lifting plate, which draws up soft ridges that branch and fade. */
+function ripple(amounts: Float32Array, gap: number) {
+  const { sin } = Math
+  const hash = (i: number, j: number) => {
+    const value = sin(i * 127.1 + j * 311.7) * 43758.5453
+    return value - Math.floor(value)
+  }
+  let before = 0, after = 0
+  const factors = new Map<number, number>()
+  for (let i = 0; i < count; i++) {
+    const total = amounts[3 * i] + amounts[3 * i + 1] + amounts[3 * i + 2]
+    const full = smooth((total / gap - 0.6) / 0.35)
+    if (!full) continue
+    const x = paintAt(i % cells) / paintGrain, z = paintAt(Math.floor(i / cells)) / paintGrain
+    const u = (x + 0.3 * sin(1.9 * z) + 0.1 * sin(4.7 * z + x)) / 1.35, v = (z + 0.3 * sin(1.7 * x + 1) + 0.1 * sin(4.3 * x - z)) / 1.35
+    let first = 9, second = 9
+    for (let j = Math.floor(v) - 1; j <= Math.floor(v) + 1; j++) for (let k = Math.floor(u) - 1; k <= Math.floor(u) + 1; k++) {
+      const away = Math.hypot(k + hash(k, j) - u, j + hash(j + 37, k) - v)
+      if (away < first) [first, second] = [away, first]
+      else if (away < second) second = away
+    }
+    const drawn = smooth(0.5 + 0.9 * sin(1.4 * x + 1.1 * z) * sin(1.2 * z - 0.8 * x + 2))
+    const factor = 1 + full * (0.5 * Math.exp(-(((second - first) * 1.35 / 0.42) ** 2)) * drawn - 0.16)
+    factors.set(i, factor)
+    before += total
+    after += total * factor
+  }
+  for (const [i, factor] of factors) for (let c = 0; c < 3; c++) amounts[3 * i + c] *= factor * before / after
+}

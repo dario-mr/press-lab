@@ -42,7 +42,7 @@ export async function withGame(work) {
       const scale = base.catalogueScale ?? defaultCatalogueScale
       const definition = scaledWorkpiece(base, scale)
       const pieces = definition.stackCount
-        ? stackParts(definition, { ...definition.defaultPose, position: { x: 0, y: definition.dimensions.height / 2, z: 0 } }).map(({ pose }) => ({ id, scale, pose }))
+        ? stackParts(definition, { ...definition.defaultPose, position: { x: 0, y: definition.dimensions.height / 2, z: 0 } }).map(({ definition: { id }, pose }) => ({ id, scale, pose }))
         : [{ id, scale, pose: definition.defaultPose }]
       return { head, fixture: 'none', speed: 0.6, force: 2500, pieces }
     }

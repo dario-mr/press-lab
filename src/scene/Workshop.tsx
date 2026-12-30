@@ -1,3 +1,5 @@
+import { isPaint } from '../objects/paintTubes'
+import { paintStrand } from '../rendering/bedPaint'
 import { pasteRibbon } from '../rendering/toothpaste'
 import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
@@ -68,7 +70,7 @@ function DeformableMesh({ surface, definition, selected }: {
   definition: WorkpieceDefinition
   selected: boolean
 }) {
-  const paste = useMemo(() => definition.id === 'toothpaste' ? pasteRibbon(definition.dimensions.width) : undefined, [definition])
+  const paste = useMemo(() => definition.id === 'toothpaste' ? pasteRibbon(definition.dimensions.width) : isPaint(definition.id) ? paintStrand(definition) : undefined, [definition])
   useEffect(() => () => paste?.geometry.dispose(), [paste])
   const revision = useRef(-1)
   const boundsRevision = useRef(-1)

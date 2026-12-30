@@ -51,7 +51,7 @@ function runCycle(workpiece: WorkpieceInstance, underLoad?: () => void) {
 
 it('offers the crushable objects in catalogue order', () => {
   expect(workpieceCatalogue.map(({ id }) => id)).toEqual([
-    'can', 'ball', 'brick', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'keyboard', 'toycar', 'alarmclock', 'lavalamp', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice', 'clay', 'soap', 'toothpaste', 'crayons',
+    'can', 'ball', 'brick', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'keyboard', 'toycar', 'alarmclock', 'lavalamp', 'concrete', 'shiba', 'chips', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice', 'clay', 'soap', 'toothpaste', 'paint', 'crayons',
   ])
 })
 
@@ -877,9 +877,9 @@ it('keeps the first clay dent through a save and spreads further on the next str
   expect(clay.fragments).toBeUndefined()
 }, 20_000)
 
-it.each(['flat', 'cylinder', 'wedge', 'point'] as const)('expels paste only under load with the %s head', head => {
+it.each((['toothpaste', 'yellowpaint'] as const).flatMap(id => (['flat', 'cylinder', 'wedge', 'point'] as const).map(head => [id, head] as const)))('empties the %s only under load with the %s head', (id, head) => {
   simulation.setHead(head)
-  const tube = place('toothpaste')
+  const tube = place(id)
   expect(tube.surface!.paste).toBe(0)
   expect(tube.canResize).toBe(true)
   simulation.move('lower')

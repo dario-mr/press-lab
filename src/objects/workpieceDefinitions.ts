@@ -1,4 +1,5 @@
-import { compactTube, tubeSize, tubeSurface } from './toothpaste'
+import { toothpasteTube, tubeSize, type SqueezableTube } from './toothpaste'
+import { fanSurface, paintFan, paintFanSize, paintTube, paintTubeSize } from './paintTubes'
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { canDiameter, canHeight, canSurface, compactCan } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, compactBottle, springCoil, springSize } from './catalogueGeometry'
@@ -25,7 +26,7 @@ import { bankCollider, bankSize } from './piggyBank'
 import { soapCollider, soapFracture, soapSize } from './soap'
 import { scaleFragment, type FragmentGeometry } from './cuboidFracture'
 import {
-  crayonWax, modellingClay, laminate, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, enamelledTin, glass, ice, lampBottle, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware, toyMetal,
+  crayonWax, modellingClay, laminate, foil, basalt, casinoClay, aluminium, appleSkin, bottlePlastic, cardboard, concrete, eggshell, electronics, enamelledTin, glass, ice, lampBottle, lampGlass, linden, milledSoap, mirrorShell, platedMagnet, pine, rind, firedClay, glazedCeramic, keyboardPlastic, rigidTestMaterial, rubber, porcelain, softRubber, springSteel, stoneware, toyMetal,
   type MaterialBehaviour, type RigidMaterial, type ShellMaterial, type VolumetricMaterial, type WireMaterial,
 } from './materials'
 
@@ -80,6 +81,8 @@ interface DefinitionMetadata {
   readonly catalogueScale?: number
   /** For objects that contact jitter keeps awake: what counts as rest, so the display can stop. */
   readonly settling?: Settling
+  /** For tubes that squeeze out what they hold. */
+  readonly tube?: SqueezableTube
 }
 
 type ShellGeometry = (scale?: number) => { vertices: number[]; faces: number[]; braces?: number[] }
@@ -146,6 +149,16 @@ const appleSize = Object.freeze({ width: 0.76, height: 0.78, depth: 0.76 })
 const concreteSize = Object.freeze({ width: 1.12, height: 0.56, depth: 0.56 })
 const chipSize = Object.freeze({ width: 0.78, height: 0.066, depth: 0.78 })
 const iceSize = Object.freeze({ width: 0.84, height: 0.84, depth: 0.84 })
+const paintTubeBase = {
+  description: 'An aluminium tube that folds around the tool and squeezes oil paint onto the bed.',
+  category: 'metals', dimensions: paintTubeSize, mass: 1.2,
+  defaultPose: upright(paintTubeSize.height / 2 + 0.01),
+  // Foil flattens to much less than the bottom stop leaves.
+  press: { minGap: 0.045, hollowFor: 'any head', cycle: { label: 'Squeeze the paint' } },
+  tube: paintTube, geometry: paintTube.surface, compact: paintTube.compact, ...foil, selfContacts: true, crossingRecovery: true,
+  settling: Object.freeze({ whole: 'once damaged' }),
+} as const
+
 const definitions = Object.freeze({
   can: Object.freeze({
     id: 'can',
@@ -520,8 +533,20 @@ const definitions = Object.freeze({
     defaultPose: upright(0.015),
     appearance: { color: '#155aca', metalness: 0, roughness: 0.32 },
     press: { minGap: 0.045, cycle: { label: 'Squeeze the toothpaste' } },
-    geometry: tubeSurface, compact: compactTube, ...laminate, selfContacts: true, crossingRecovery: true,
+    tube: toothpasteTube, geometry: toothpasteTube.surface, compact: toothpasteTube.compact, ...laminate, selfContacts: true, crossingRecovery: true,
     settling: Object.freeze({ whole: 'once damaged' }),
+  }),
+  paint: Object.freeze({
+    ...paintTubeBase, id: 'paint', name: 'Blue paint tube', catalogueName: 'Paint tubes',
+    appearance: { color: '#0a63b8', metalness: 0, roughness: 0.34 },
+  }),
+  yellowpaint: Object.freeze({
+    ...paintTubeBase, id: 'yellowpaint', name: 'Yellow paint tube',
+    appearance: { color: '#ffc800', metalness: 0, roughness: 0.34 },
+  }),
+  redpaint: Object.freeze({
+    ...paintTubeBase, id: 'redpaint', name: 'Red paint tube',
+    appearance: { color: '#d3202a', metalness: 0, roughness: 0.34 },
   }),
   crayons: Object.freeze({
     id: 'crayons', name: 'Crayon bundle', catalogueName: 'Crayons',
@@ -570,13 +595,22 @@ const chipStack: WorkpieceDefinition = Object.freeze({
   dimensions: Object.freeze({ ...chipSize, height: stackHeight }),
   defaultPose: upright(stackHeight / 2), mass: definitions.chips.mass * stackCount,
 })
+// The three tubes come as a set and are separate objects from then on.
+const paintSet: WorkpieceDefinition = Object.freeze({
+  ...definitions.paint, name: 'Paint tubes', stackCount: paintFan.length,
+  description: 'Three aluminium tubes fold up and squeeze out oil paints that mix where they meet.',
+  dimensions: paintFanSize, geometry: fanSurface,
+  defaultPose: upright(paintFanSize.height / 2 + 0.01), mass: definitions.paint.mass * paintFan.length,
+})
+const sets: Partial<Record<WorkpieceId, WorkpieceDefinition>> = { chips: chipStack, paint: paintSet }
+const setMembers = new Set<WorkpieceId>(['yellowpaint', 'redpaint'])
 export const workpieceCatalogue: readonly WorkpieceDefinition[] = Object.freeze(
-  Object.values(workpieceDefinitions).filter((definition) => definition.category !== 'diagnostics')
-    .map(definition => definition.id === 'chips' ? chipStack : definition),
+  Object.values(workpieceDefinitions).filter(({ id, category }) => category !== 'diagnostics' && !setMembers.has(id))
+    .map(definition => sets[definition.id] ?? definition),
 )
 
 export function findWorkpiece(id: WorkpieceId | 'empty'): WorkpieceDefinition | undefined {
-  return id === 'empty' ? undefined : id === 'chips' ? chipStack : workpieceDefinitions[id]
+  return id === 'empty' ? undefined : sets[id] ?? workpieceDefinitions[id]
 }
 
 export const workpieceScaleLimits = { min: 0.5, max: 2 }

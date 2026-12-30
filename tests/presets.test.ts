@@ -1,6 +1,6 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, assert, beforeAll, beforeEach, expect, it } from 'vitest'
-import { compactTube } from '../src/objects/toothpaste'
+import { toothpasteTube } from '../src/objects/toothpaste'
 import { scenePresets } from '../src/presets/catalogue'
 import { boundsFor } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -88,7 +88,7 @@ it('squeezes a full ribbon from every tube in Mint Condition', () => {
   sim.move('lower')
   run(120)
   for (const tube of tubes) {
-    expect(tube.surface!.positions.length).toBe(3 * compactTube.vertexCount)
+    expect(tube.surface!.positions.length).toBe(3 * toothpasteTube.compact.vertexCount)
     expect(tube.surface!.paste).toBe(0)
   }
   run(780)

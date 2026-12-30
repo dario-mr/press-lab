@@ -67,7 +67,7 @@ async function measure(modules, simulation, id, { scale, speed = 0.6, force = 25
   simulation.setHead(head)
   // Too tall for the open press, or wide enough to touch its frame.
   if (definition.stackCount ? support + definition.dimensions.height > simulation.press.maxGap - 0.01 : !validatePlacement(draft, pose, simulation.press, [])) return
-  const pieces = definition.stackCount ? stackParts(definition, pose).map(part => ({ id, scale: factor, pose: part.pose })) : [{ id, scale: factor, pose }]
+  const pieces = definition.stackCount ? stackParts(definition, pose).map(part => ({ id: part.definition.id, scale: factor, pose: part.pose })) : [{ id, scale: factor, pose }]
   simulation.loadSharedScene({ head, fixture, speed, force: rising ? 100 : force, pieces })
 
   const items = [...simulation.workpieces.values()]
