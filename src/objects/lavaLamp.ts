@@ -9,6 +9,7 @@ import type { Collider } from './colliders'
 import type { FragmentGeometry } from './cuboidFracture'
 import type { RigidFragment } from './fracturePhysics'
 import type { BrokenPiece, FracturePolicy } from './fracturePolicy'
+import { burstLamp } from './lampPour'
 import { radiusAlong, type Lump } from './lavaWax'
 
 /** A piece of a broken lamp that bends. The glass between them only breaks. */
@@ -41,7 +42,7 @@ export const lampProfile = model.glass.map(([y, outer, inner]): [number, number,
   [y / tall - 0.5, 2 * outer / model.wide, 2 * inner / model.wide])
 
 /** The radius of the base at a height. */
-function baseRadius(y: number) {
+export function baseRadius(y: number) {
   const { base } = model
   const at = clamp(y / rim * (base.length - 1), 0, base.length - 1.001)
   const i = Math.floor(at)
@@ -342,8 +343,7 @@ function give({ piece, scale, head, tip }: BrokenPiece & { readonly head?: Press
 export const lavaLampFracture: FracturePolicy = {
   give,
   spill(pieces, scale) {
-    // Most of the liquid runs down the base. Its position also sets the puddle's angle for replay.
-    const { x, z } = pieces.find(({ geometry }) => geometry.lamp?.kind === 'base')!.body.translation()
-    return { x, y: 0, z, size: 0.17 * scale, turn: 13 * x + 17 * z, color: 0x2e1b7f, spreadSeconds: -0.12 }
+    const wax = pieces.flatMap(({ geometry: { lamp } }) => lamp?.kind === 'wax' ? [lamp.lump] : [])
+    return burstLamp(pieces.find(({ geometry }) => geometry.lamp?.kind === 'base')!.body, wax, scale)
   },
 }

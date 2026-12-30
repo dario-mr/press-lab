@@ -1,19 +1,23 @@
 import {
   AdditiveBlending, CustomBlending, DataTexture, DoubleSide, LatheGeometry, LinearFilter, Vector2, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh,
-  MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, PlaneGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace,
+  MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, SRGBColorSpace,
   TetrahedronGeometry, Vector3, type Camera,
 } from 'three'
 import { waxColors } from '../objects/crayons'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import { clockParts } from '../objects/clockModel'
+import { burstLamp, dropStride, mostDrops } from '../objects/lampPour'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import { headRise, pressHeads, type PressHead } from '../simulation/pressHeads'
-import { spreadTime, type Mark, type Residue } from '../simulation/trial'
+import { lampViolet, runLiquid } from '../simulation/bedLiquid'
+import { cleanResidue, spreadTime, type Mark, type Residue } from '../simulation/trial'
 import { bedTop, floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
+import { LiquidDisplay } from './bedLiquid'
 import { PaintDisplay } from './bedPaint'
 import { BroomSweep } from './broomSweep'
 import { crackSite, debrisSites } from './debrisSeams'
+import { LiquidSurface } from './liquidSurface'
 import { surfaceNoise } from './surfaceNoise'
 
 type Kind = 'dust' | 'chip' | 'glass' | 'spark' | 'juice' | 'splinter' | 'yolk'
@@ -85,7 +89,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
   ],
   toycar: [{ kind: 'glass', count: 44, color: '#a9cfd0' }],
   alarmclock: [{ kind: 'glass', count: 40, color: '#d5e4e0' }],
-  lavalamp: [{ kind: 'glass', count: 60, color: '#cfe6e2' }, { kind: 'juice', count: 130, color: '#4a2ec0' }],
+  lavalamp: [{ kind: 'glass', count: 60, color: '#cfe6e2' }],
   keyboard: [
     { kind: 'chip', count: 20, color: '#14424c' },
     { kind: 'chip', count: 9, color: '#2f7348' },
@@ -259,7 +263,7 @@ export class FractureParticles {
         // Only the windows of a car shatter.
         && (!shard.geometry.toyCar || shard.geometry.toyCar.piece! > 5)
         && (!shard.geometry.clock || clockParts[shard.geometry.clock.piece].kind === 'splinter')
-        // The bottle of a lamp shatters and holds the liquid. Its metal and wax only bend.
+        // Only the bottle of a lamp shatters. Its metal and wax bend.
         && !shard.geometry.lamp)
       // A laptop's hinge gives first. Its glass sprays as the display cracks, and its battery sparks as the case bursts.
       const firstBreak = laptop ? previous?.length === 2 || sources.some(shard => shard.geometry.laptop === 'part') : keyboard || ['toycar', 'alarmclock'].includes(piece.definition.id) || !previous
@@ -267,7 +271,7 @@ export class FractureParticles {
       const sample = debrisSites(piece.fractureDefinition, sources, previous)
       const lamp = piece.definition.id === 'lavalamp'
       for (const spray of palette) {
-        if (!firstBreak && (spray.kind === 'spark' || (lamp && spray.kind === 'juice'))) continue
+        if (!firstBreak && spray.kind === 'spark') continue
         const from = laptop ? sources.filter(shard => shard.geometry.laptop === (spray.kind === 'spark' ? 'part' : 'screen')) : sources
         if (!from.length) continue
         const range = ranges[spray.kind]
@@ -532,9 +536,9 @@ function chipGeometry() {
   return mesh.scale(0.68, 0.68, 0.68)
 }
 
-function liquidBatch(width: number, height: number, limit: number) {
+function liquidBatch(width: number, height: number, limit: number, opacity = 0.6) {
   const mesh = new InstancedMesh(new SphereGeometry(1, width, height), new MeshStandardMaterial({
-    roughness: 0.14, ...seenThroughGlass, opacity: 0.6, depthWrite: false,
+    roughness: 0.14, ...seenThroughGlass, opacity, depthWrite: false,
   }), limit)
   mesh.renderOrder = 2
   return mesh
@@ -559,7 +563,11 @@ export class ParticleDisplay {
   private readonly chips = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
   private readonly glass = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.12, metalness: 0.45 }), capacity)
   private readonly juice = liquidBatch(32, 8, capacity + stainLimit)
-  private readonly puddles = liquidBatch(72, 6, stainLimit)
+  /** Drops of a burst lamp in the air. */
+  private readonly drops = liquidBatch(8, 6, 4 * mostDrops, 0.75)
+  private readonly liquid = new LiquidDisplay(this.sweep, seenThroughGlass)
+  // Drawn after the solid things, but it hides its own far side.
+  private readonly pour = new LiquidSurface(new MeshStandardMaterial({ color: '#280c78', roughness: 0.08, ...seenThroughGlass, opacity: 0.88 }))
   private readonly yolks = new InstancedMesh(new SphereGeometry(1, 28, 14), new MeshStandardMaterial({
     roughness: 0.12, side: DoubleSide,
   }), capacity)
@@ -577,7 +585,7 @@ export class ParticleDisplay {
   }), markLimit)
   private readonly embedded = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.53 }), markLimit)
   private readonly whites = albumen()
-  private readonly batches = { white: this.whites, yolk: this.yolks, juice: this.juice, puddle: this.puddles, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks, smear: this.smears, wet: this.wet, embedded: this.embedded }
+  private readonly batches = { white: this.whites, yolk: this.yolks, juice: this.juice, drop: this.drops, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks, smear: this.smears, wet: this.wet, embedded: this.embedded }
 
   constructor() {
     for (const mesh of Object.values(this.batches)) {
@@ -587,11 +595,12 @@ export class ParticleDisplay {
       this.group.add(mesh)
     }
     for (const mesh of [this.whites, this.yolks, this.embedded]) mesh.material.onBeforeCompile = cutAtBedEdge
-    for (const mesh of [this.juice, this.puddles, this.wet, this.smears]) {
+    for (const mesh of [this.juice, this.wet, this.smears]) {
       mesh.material.onBeforeCompile = juiceSpill
       mesh.receiveShadow = true
     }
-    this.group.add(this.film.mesh, this.paint.mesh, this.sweep.group)
+    this.pour.mesh.renderOrder = 3
+    this.group.add(this.film.mesh, this.paint.mesh, this.liquid.mesh, this.pour.mesh, this.sweep.group)
   }
 
   set density(share: number) { this.simulation.density = share }
@@ -601,12 +610,25 @@ export class ParticleDisplay {
     for (const mesh of Object.values(this.batches)) mesh.setColorAt(0, new Color())
   }
 
+  /** Bursts a small lamp out of sight, because the code is several times slower at first. */
+  rehearse() {
+    const residue = cleanResidue()
+    residue.pours.push({ ...burstLamp({ translation: () => new Vector3(), rotation: () => new Quaternion() }, [], 0.3), piece: 0 })
+    for (let i = 0; i < 30; i++) {
+      runLiquid(residue, { gap: 2, head: 'flat' }, new Map())
+      if (i % 2) this.pour.update(residue.pours)
+    }
+    this.pour.update([])
+  }
+
   update(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, camera: Camera, dt: number, residue: Residue, head: PressHead = 'flat') {
     const active = this.simulation.advance(pieces, plateY, dt, residue, head)
     if (!this.sweep.group.visible) {
       this.film.update(residue.dust)
       this.paint.update(residue.paint)
+      this.liquid.update(residue.liquid)
     }
+    this.pour.update(residue.pours)
     for (const mesh of Object.values(this.batches)) mesh.count = 0
     const object = this.transform
     for (const p of this.simulation.particles) {
@@ -655,7 +677,8 @@ export class ParticleDisplay {
       mesh.setMatrixAt(i, object.matrix)
       mesh.setColorAt(i, p.color)
     }
-    for (const mark of residue.marks) {
+    for (let index = Math.max(0, residue.marks.length - markLimit); index < residue.marks.length; index++) {
+      const mark = residue.marks[index]
       if (mark.head && mark.head !== head) continue
       const { kind, turn, size } = mark
       const wet = kind === 'water' || kind === 'juice' || kind === 'paint'
@@ -681,14 +704,23 @@ export class ParticleDisplay {
     }
     for (let index = Math.max(0, residue.juice.length - stainLimit); index < residue.juice.length; index++) {
       const stain = residue.juice[index]
-      const spread = stain.spreadSeconds === undefined ? 1 : stain.spreadSeconds / spreadTime(stain.size)
-      // Only a broad puddle needs the extra segments along its irregular rim.
-      const mesh = stain.size > 0.07 ? this.puddles : this.juice
+      const mesh = this.juice
       object.position.copy(stain)
-      this.poseStain(stain.size, stain.turn, spread)
+      this.poseStain(stain.size, stain.turn, 1)
       object.updateMatrix()
       mesh.setMatrixAt(mesh.count, object.matrix)
       mesh.setColorAt(mesh.count++, this.tint.set(stain.color))
+    }
+    this.tint.set(lampViolet)
+    for (const { drops: d, dropCount, x, z, unit } of residue.pours) for (let i = 0; i < dropCount && this.drops.count < 4 * mostDrops; i++) {
+      const at = dropStride * i, size = d[at + 6] * unit
+      object.position.set(x + d[at] * unit, d[at + 1] * unit, z + d[at + 2] * unit)
+      const speed = Math.hypot(d[at + 3], d[at + 4], d[at + 5]) * unit
+      object.lookAt(this.target.set(d[at + 3], d[at + 4], d[at + 5]).add(object.position))
+      object.scale.set(size, size, size * (1 + 0.3 * speed))
+      object.updateMatrix()
+      this.drops.setMatrixAt(this.drops.count, object.matrix)
+      this.drops.setColorAt(this.drops.count++, this.tint)
     }
     for (const mesh of Object.values(this.batches)) {
       mesh.visible = mesh.count > 0
@@ -709,15 +741,16 @@ export class ParticleDisplay {
   }
 
   clean(scene: Residue, camera: Camera, dust: Residue['dust']) {
-    const paint = this.paint.dabs()
-    this.sweep.start(scene, camera, dust, [this.whites, this.yolks, this.juice, this.puddles, this.smears, this.wet, this.embedded], paint)
+    const paint = this.paint.dabs(), liquid = this.liquid.dabs()
+    this.sweep.start(scene, camera, dust, [this.whites, this.yolks, this.juice, this.smears, this.wet, this.embedded], paint.count ? paint : liquid)
     disposeDabs(paint)
+    disposeDabs(liquid)
   }
 
   /** Copies of the spilled eggs, juice and paint, for the vacuum to take and dispose of. */
   spills() {
     const group = new Group()
-    for (const mesh of [this.whites, this.yolks, this.juice, this.puddles]) {
+    for (const mesh of [this.whites, this.yolks, this.juice]) {
       if (!mesh.visible) continue
       const copy = mesh.clone()
       copy.geometry = mesh.geometry.clone()
@@ -725,9 +758,10 @@ export class ParticleDisplay {
       copy.material.onBeforeCompile = mesh.material.onBeforeCompile
       group.add(copy)
     }
-    const paint = this.paint.dabs()
-    if (paint.count) group.add(paint)
-    else disposeDabs(paint)
+    for (const dabs of [this.paint.dabs(), this.liquid.dabs()]) {
+      if (dabs.count) group.add(dabs)
+      else disposeDabs(dabs)
+    }
     return group
   }
 
@@ -735,6 +769,8 @@ export class ParticleDisplay {
     this.sweep.dispose()
     this.film.dispose()
     this.paint.dispose()
+    this.liquid.dispose()
+    this.pour.dispose()
     for (const mesh of Object.values(this.batches)) {
       mesh.dispose()
       mesh.geometry.dispose()

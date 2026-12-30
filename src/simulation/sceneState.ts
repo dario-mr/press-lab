@@ -1,18 +1,22 @@
 import { version, World, type PrismaticImpulseJoint } from '@dimforge/rapier3d-compat'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefinitions'
+import { copyLiquid } from './bedLiquid'
 import { copyPaint } from './bedPaint'
 import { PressController } from './PressController'
 import type { Residue, Trial } from './trial'
 
-export const sceneFormat = 12
+export const sceneFormat = 13
 
-const copyResidue = ({ juice, dust, marks, paint }: Omit<Residue, 'spreading'>) => ({
-  juice: [...juice], dust: [...dust], marks: [...marks], paint: paint && copyPaint(paint),
+/** Pieces get new ids when they are restored, so a saved pour knows its lamp by its place among them. */
+const copyResidue = (residue: Residue, lampOf: (piece: number) => number): Residue => ({
+  juice: [...residue.juice], dust: [...residue.dust], marks: [...residue.marks], paint: residue.paint && copyPaint(residue.paint),
+  ...copyLiquid(residue, lampOf),
 })
 
 export function captureScene(trial: Trial) {
   const { world, plate, plateCollider, joint, controller, workpieces, residue } = trial
+  const ids = [...workpieces.keys()]
   return {
     format: sceneFormat, engine: version(), bytes: world.takeSnapshot(),
     plate: plate.handle, collider: plateCollider.handle, joint: joint.handle,
@@ -20,7 +24,7 @@ export function captureScene(trial: Trial) {
     speed: controller.speed, force: controller.maxForce, head: controller.head,
     fixture: controller.fixture, fixtureBody: controller.fixtureBody?.handle,
     pieces: Array.from(workpieces.values(), piece => piece.saveState()),
-    residue: copyResidue(residue),
+    residue: copyResidue(residue, id => ids.indexOf(id)),
   }
 }
 
@@ -48,9 +52,8 @@ export function restoreScene(state: SceneState): Trial {
       const piece = WorkpieceInstance.fromState(world, scaledWorkpiece(base, saved.scale), saved)
       workpieces.set(piece.id, piece)
     }
-    const stains = copyResidue(state.residue)
-    const spreading = stains.juice.flatMap((stain, i) => stain.spreadSeconds === undefined ? [] : [i])
-    return { ...rig, controller, workpieces, specimen: 'empty', residue: { ...stains, spreading } }
+    const ids = [...workpieces.keys()]
+    return { ...rig, controller, workpieces, specimen: 'empty', residue: copyResidue(state.residue, place => ids[place] ?? -1) }
   } catch (error) {
     world.free()
     throw error

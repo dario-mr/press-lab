@@ -13,7 +13,7 @@ Press Lab is one simulation object that owns the physics, and a React scene that
 | `scene` | The React Three Fiber scene, the camera, dragging and the gizmo | Everything above |
 | `ui` | Panels and controls | Everything above |
 
-Particles add landed drops and dust to `residue` so scenes save them. A fracture policy can also leave a puddle directly. The simulation advances its spread on fixed ticks, including during seeks. The renderer reads that progress, and the broom and vacuum collect both kinds of spill. Paint is a third kind. [bedPaint.ts](../src/simulation/bedPaint.ts) keeps it as a grid of depths in `residue` and moves it on the same ticks.
+Particles add landed drops and dust to `residue` so scenes save them. The liquid of a lava lamp is simulated instead, on fixed ticks, so saves and seeks reproduce it. A fracture policy returns a pour, and [lampPour.ts](../src/objects/lampPour.ts) moves it as a particle fluid plus loose drops. Whatever lands is added to a grid of depths in [bedLiquid.ts](../src/simulation/bedLiquid.ts), which levels it. The puddle is therefore exactly what fell. Other objects don't feel the liquid. Paint is a third kind. [bedPaint.ts](../src/simulation/bedPaint.ts) keeps it as a grid of depths in `residue` and moves it on the same ticks.
 
 ## Inside the simulation
 
@@ -49,9 +49,9 @@ A shared link can wait for model downloads. `SceneControls` tracks which request
 Each tick:
 
 1. `ContactPolicy` adapts the solver to the objects.
-2. `stepCompression` advances spreading puddles and steps the world, then breaks whatever carried too much. Bodies are only replaced after the solve.
+2. `stepCompression` steps the world, then breaks whatever carried too much. Bodies are only replaced after the solve.
 3. `DebrisMonitor` tracks translation and rotation separately. For bent fragments it measures translation at the centre of mass. A loose sheet can still have its origin at the centre of its former parent.
-4. Each object updates what the solver doesn't know, such as buckling or an apple's stalk.
+4. Each object updates what the solver doesn't know, such as buckling or an apple's stalk. Then paint and spilled liquid flow.
 5. Sounds are collected, and the press advances its stroke.
 6. Record the tick or advance the replay cursor and apply inputs for the next tick. Inputs at tick zero run when playback starts.
 

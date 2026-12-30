@@ -157,6 +157,9 @@ export async function warmUp(
   for (const mesh of casters.children) if (mesh instanceof BatchedMesh || mesh instanceof InstancedMesh) mesh.dispose()
   offscreen.dispose()
 
+  await nextTask()
+  if (cancelled()) return
+  particles.rehearse()
   for (const definition of pieces) {
     await nextTask()
     if (cancelled()) return

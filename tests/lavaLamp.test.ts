@@ -1,5 +1,5 @@
 import { init } from '@dimforge/rapier3d-compat'
-import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { MeshStandardMaterial, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { shotsFor } from '../src/audio/soundPalette'
 import { lampCrease, lavaLampSize, squashPoint, type LampPart, type Squash } from '../src/objects/lavaLamp'
@@ -7,6 +7,8 @@ import type { RigidFragment } from '../src/objects/fracturePhysics'
 import { cavityRadius, floor, LavaWax, stride } from '../src/objects/lavaWax'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { FractureParticles, ParticleDisplay } from '../src/rendering/fractureParticles'
+import { LiquidSurface } from '../src/rendering/liquidSurface'
+import { liquidCell, liquidCells, shore } from '../src/simulation/bedLiquid'
 import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import type { PressHead } from '../src/simulation/pressHeads'
@@ -33,6 +35,13 @@ function top({ body, points = new Float32Array() }: RigidFragment) {
   for (let i = 0; i < points.length; i += 3) highest = Math.max(highest, new Vector3().fromArray(points, i).applyQuaternion(turn).y)
   return highest + body.translation().y
 }
+/** The liquid, with each pour's lamp as its place on the bed. Ids change when a scene is restored. */
+const spill = () => {
+  const { pours, liquid } = simulation.residue, ids = [...simulation.workpieces.keys()]
+  return structuredClone({ pours: pours.map(pour => ({ ...pour, piece: ids.indexOf(pour.piece) })), liquid })
+}
+/** Squares of the bed under the puddle. */
+const wet = () => [...simulation.residue.liquid?.depths ?? []].flatMap((depth, i) => depth > shore ? [i] : [])
 const left = (squash: readonly Squash[] = []) => squash.reduce((share, step) => Math.min(share, step.left), 1)
 /** Height of the middle of the wax. */
 const level = ({ particles }: LavaWax) => {
@@ -135,8 +144,7 @@ it.each([['flat', 0, 0], ['cylinder', 0, 0.05], ['wedge', 0.05, 0], ['point', 0,
   expect(sounds.slice(0, 2)).toEqual(['glass-shatter', 'splash'])
   expect(sounds.filter(group => group === 'splash')).toHaveLength(1)
   expect(sounds).toContain('can-crush')
-  // One puddle among the drops.
-  expect(simulation.residue.juice.filter(({ size }) => size > 0.1)).toHaveLength(1)
+  expect(wet().length).toBeGreaterThan(3000)
   expect(left(parts(lamp, 'base')[0].squash)).toBeLessThan(0.45)
   if (head === 'flat') {
     expect(parts(lamp, 'wax').some(({ squash }) => left(squash) < 0.6)).toBe(true)
@@ -158,43 +166,104 @@ it.each([['flat', 0, 0], ['cylinder', 0, 0.05], ['wedge', 0.05, 0], ['point', 0,
   expect(simulation.drainSoundEvents()).toEqual([])
 }, 20000)
 
-it('restores a spreading puddle at its saved size and lets it finish once', () => {
-  const lamp = place()
-  run(240)
+const breakLamp = (options?: Parameters<typeof place>[0]) => {
+  const lamp = place(options)
+  run(120)
   simulation.move('lower')
-  for (let i = 0; i < 400 && !lamp.fragments; i++) run(1)
+  for (let i = 0; i < 500 && !lamp.fragments; i++) run(1)
   expect(lamp.fragments).toBeDefined()
+  return lamp
+}
+
+it.each(['flat', 'cylinder', 'wedge', 'point'] as const)('makes the puddle from what lands under the %s, and leaves it where it landed', head => {
+  breakLamp({ head, x: head === 'wedge' ? 0.05 : 0 })
+  const { residue } = simulation
+  const [pour] = residue.pours
+  const skin = new LiquidSurface(new MeshStandardMaterial())
+  const middle = () => {
+    let sum = 0
+    for (let i = 0; i < pour.count; i++) sum += pour.positions[3 * i + 1]
+    return sum / pour.count
+  }
+  // It starts where the bottle was, and falls from there.
+  const first = middle()
+  expect(first).toBeGreaterThan(18)
+  const whole = pour.count * 1.05 ** 3 * pour.unit ** 3
+  for (let i = 0; i < 60; i++) {
+    run(1)
+    skin.update(residue.pours)
+    const { attributes: { position, normal }, index, drawRange } = skin.mesh.geometry
+    const used = index!.array.subarray(0, drawRange.count)
+    expect(used.length).toBeGreaterThan(1500)
+    let corners = 0
+    for (const corner of used) corners = Math.max(corners, corner + 1)
+    for (const buffer of [position, normal]) expect(buffer.array.subarray(0, 3 * corners).every(Number.isFinite)).toBe(true)
+  }
+  expect(middle()).toBeLessThan(first / 2)
+  // Every square that gets wet stays wet, or the splash would vanish before the puddle.
+  let before = wet()
+  for (let i = 0; i < 900 && (residue.pours.length || residue.liquid!.flowing); i++) {
+    run(1)
+    if (i % 30) continue
+    const now = new Set(wet())
+    expect(before.filter(spot => !now.has(spot)).length).toBeLessThan(0.01 * before.length)
+    before = [...now]
+  }
+  expect(residue.pours).toEqual([])
+  expect(residue.liquid!.flowing).toBe(false)
+  const landed = residue.liquid!.depths.reduce((sum, depth) => sum + depth, 0) * liquidCell ** 2
+  expect(landed / whole).toBeGreaterThan(0.75)
+  expect(landed / whole).toBeLessThan(1.3)
+  skin.update(residue.pours)
+  expect(skin.mesh.visible).toBe(false)
+  skin.dispose()
+}, 20000)
+
+it('sweeps the puddle away as one undoable edit', () => {
+  breakLamp()
+  run(500)
+  simulation.move('raise')
+  for (let i = 0; i < 1500 && (simulation.running || !simulation.canSpawn); i++) run(1)
   simulation.move('stop')
+  const puddle = wet()
+  expect(simulation.soiled).toBe(true)
+  simulation.clean()
+  expect(simulation.residue.liquid).toBeUndefined()
+  expect(simulation.soiled).toBe(false)
+  simulation.travelHistory('undo')
+  expect(wet()).toEqual(puddle)
+}, 20000)
+
+it('restores liquid in mid-air and lets it land the same way', () => {
+  breakLamp()
+  simulation.move('stop')
+  run(30)
   const display = new ParticleDisplay()
   const camera = new PerspectiveCamera()
-  const draw = (dt: number) => display.update(simulation.workpieces, simulation.plateY, camera, dt, simulation.residue)
-  const puddles = () => simulation.residue.juice.filter(stain => stain.size > 0.1)
   try {
-    for (let i = 0; i < 40; i++) {
-      run(1)
-      draw(fixedStep)
-    }
-    const scene = simulation.saveScene()
-    const saved = structuredClone(puddles())
-    expect(saved).toHaveLength(1)
-    expect(saved[0].spreadSeconds).toBeGreaterThan(0)
-    draw(2)
-    expect(puddles()).toEqual(saved)
-    run(120)
-    expect(puddles()[0].spreadSeconds).toBeUndefined()
+    display.rehearse()
+    const scene = simulation.saveScene(), saved = spill()
+    expect(saved.pours[0].dropCount).toBeGreaterThan(300)
+    expect(saved.pours[0].piece).toBe(0)
+    // Drawing changes nothing.
+    display.update(simulation.workpieces, simulation.plateY, camera, 2, simulation.residue)
+    expect(spill()).toEqual(saved)
+    run(60)
+    const landed = spill()
+    expect(landed).not.toEqual(saved)
     expect(simulation.loadScene(scene)).toBe(true)
-    expect(puddles()).toEqual(saved)
-    run(1)
-    expect(puddles()[0].spreadSeconds).toBeGreaterThan(saved[0].spreadSeconds!)
-    run(120)
-    expect(draw(0)).toBe(false)
-    expect(puddles()).toEqual([{ ...saved[0], spreadSeconds: undefined }])
+    expect(spill()).toEqual(saved)
+    run(60)
+    expect(spill()).toEqual(landed)
+    expect(wet().length).toBeGreaterThan(1000)
+    simulation.clear()
+    expect(simulation.residue.pours).toEqual([])
   } finally {
     display.dispose()
   }
-})
+}, 20000)
 
-it('shows the same spread when playing, seeking forward and rewinding across fracture', () => {
+it('shows the same spill when playing, seeking forward and rewinding across fracture', () => {
   place()
   run(240)
   simulation.move('lower')
@@ -203,26 +272,23 @@ it('shows the same spread when playing, seeking forward and rewinding across fra
   run(300)
   simulation.startReplay(1)
   const fracture = simulation.snapshot().timeline!.fracture!
-  const halfway = fracture + 45
-  const settled = fracture + 200
-  const puddle = () => simulation.residue.juice[0]
   function seek(tick: number) {
     simulation.seekReplay(tick)
     while (simulation.seeking) run(1)
   }
-  run(halfway)
-  const partial = structuredClone(puddle())
-  expect(partial.spreadSeconds).toBeGreaterThan(0)
-  run(settled - halfway)
-  const full = structuredClone(puddle())
-  expect(full.spreadSeconds).toBeUndefined()
-  seek(halfway)
-  expect(puddle()).toEqual(partial)
+  run(fracture + 45)
+  const partial = spill()
+  expect(partial.pours).toHaveLength(1)
+  run(155)
+  const full = spill()
+  expect(full.pours).toEqual([])
+  seek(fracture + 45)
+  expect(spill()).toEqual(partial)
   seek(fracture - 1)
-  expect(puddle()).toBeUndefined()
-  seek(settled)
-  expect(puddle()).toEqual(full)
-})
+  expect(spill()).toEqual({ pours: [], liquid: undefined })
+  seek(fracture + 200)
+  expect(spill()).toEqual(full)
+}, 20000)
 
 it('uses the full lid and base hulls for placement as soon as the lamp breaks', () => {
   const lamp = place({ scale: 1 })
@@ -257,7 +323,7 @@ it('keeps drifting lamps distinct when their restore order changes', () => {
   expect([first.wax!.save(), second.wax!.save()]).toEqual(saved)
 })
 
-it('leaves one puddle per lamp even when simultaneous bursts fill the particle pool', () => {
+it('spills all of the liquid of lamps that burst together', () => {
   const scale = 0.75
   const positions = [-0.4, 0, 0.4]
   simulation.loadSharedScene({
@@ -268,14 +334,15 @@ it('leaves one puddle per lamp even when simultaneous bursts fill the particle p
   })
   run(240)
   simulation.move('lower')
-  const effects = new FractureParticles()
+  let most = 0
   for (let i = 0; i < 400; i++) {
     run(1)
-    effects.advance(simulation.workpieces, simulation.plateY, fixedStep, simulation.residue)
+    most = Math.max(most, simulation.residue.pours.length)
   }
-  const puddles = simulation.residue.juice.filter(stain => stain.size > 0.1)
-  expect(puddles).toHaveLength(positions.length)
-  for (const x of positions) expect(puddles.some(stain => Math.abs(stain.x - x) < 0.05)).toBe(true)
+  expect(most).toBe(positions.length)
+  // Each wets the bed around its own base.
+  const spots = new Set(wet())
+  for (const x of positions) expect(spots.has(liquidCells * liquidCells / 2 + Math.round(liquidCells / 2 + x / liquidCell))).toBe(true)
 }, 20000)
 
 it('lets the plate come to rest on the wreck', () => {

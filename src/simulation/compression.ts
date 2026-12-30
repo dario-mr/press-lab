@@ -8,7 +8,7 @@ import { bedFixtures } from './bedFixtures'
 import { occupiedBounds } from './placement'
 import { pressHeads, wedgeEdge } from './pressHeads'
 import { fixedStep, plateHalfHeight } from './rig.mjs'
-import { advanceSpills, type Trial } from './trial'
+import type { Trial } from './trial'
 
 interface Load {
   piece: WorkpieceInstance
@@ -116,7 +116,6 @@ function contactFilter(pairs: Map<number, number>): PhysicsHooks {
 /** Resolve one fixed tick before replacing any fractured bodies in the world. */
 export function stepCompression(trial: Trial, events: EventQueue, substeps: number, detectContact: boolean) {
   const { world, workpieces, plateCollider, controller } = trial
-  advanceSpills(trial.residue, fixedStep)
   const head = controller.headCollider?.handle
   const tool = (handle: number) => handle === plateCollider.handle || handle === head
   controller.ramCollider?.setEnabled([...workpieces.values()].some(({ definition }) => definition.representation === 'wire' || definition.press?.solidRod))
@@ -197,12 +196,8 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
       ? () => toolContact(trial, collider, piece.definition.size?.factor ?? 1) : undefined)
     if (!piece.fragments) continue
     changed++
-    // Record the spill at fracture, even if the scene is saved before the next frame.
-    const stain = piece.fracturePolicy?.spill?.(piece.fragments, piece.definition.size?.factor ?? 1)
-    if (stain) {
-      if (stain.spreadSeconds !== undefined) trial.residue.spreading.push(trial.residue.juice.length)
-      trial.residue.juice.push(stain)
-    }
+    const pour = piece.fracturePolicy?.spill?.(piece.fragments, piece.definition.size?.factor ?? 1)
+    if (pour) trial.residue.pours.push({ ...pour, piece: piece.id })
   }
   return { singleLoad, changed, contact }
 }

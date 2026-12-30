@@ -1,7 +1,9 @@
 import { World, type PrismaticImpulseJoint } from '@dimforge/rapier3d-compat'
+import type { LampPour } from '../objects/lampPour'
 import { stackParts } from '../objects/stackParts'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { findWorkpiece, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
+import type { BedLiquid } from './bedLiquid'
 import type { BedPaint } from './bedPaint'
 import { setCrossingRecovery } from './ContactPolicy'
 import type { PressHead } from './pressHeads'
@@ -13,34 +15,18 @@ export const settleSteps = 120
 
 interface Splat { x: number; y: number; z: number; size: number; turn: number; color: number }
 
-export interface Stain extends Splat {
-  /** Time spent spreading, negative until the liquid reaches the bed. Absent once settled. */
-  spreadSeconds?: number
-}
-
 /** What crushed objects leave on the bench until the scene is cleared, even if they are deleted. */
 export interface Residue {
-  juice: Stain[]
+  juice: Splat[]
   dust: Splat[]
   marks: Mark[]
   paint?: BedPaint
-  /** Indices into the append-only juice array. Rebuilt on restore. */
-  spreading: number[]
+  /** Liquid that is still falling, and what has landed. */
+  pours: LampPour[]
+  liquid?: BedLiquid
 }
 
 export const spreadTime = (size: number) => 0.09 * Math.max(1, (size / 0.045) ** 2)
-
-/** Run on fixed ticks, including seeks. Replace stains shared with an undo snapshot. */
-export function advanceSpills({ spreading, juice }: Residue, seconds: number) {
-  for (let i = spreading.length - 1; i >= 0; i--) {
-    const index = spreading[i]
-    const stain = juice[index]
-    const elapsed = stain.spreadSeconds! + seconds
-    const settled = elapsed >= spreadTime(stain.size)
-    juice[index] = { ...stain, spreadSeconds: settled ? undefined : elapsed }
-    if (settled) spreading.splice(i, 1)
-  }
-}
 
 export interface Mark extends Splat {
   kind: 'wax' | 'graphite' | 'water' | 'paint' | 'fragment' | 'juice'
@@ -48,7 +34,7 @@ export interface Mark extends Splat {
   head?: PressHead
 }
 
-export const cleanResidue = (): Residue => ({ juice: [], dust: [], marks: [], spreading: [] })
+export const cleanResidue = (): Residue => ({ juice: [], dust: [], marks: [], pours: [] })
 
 export interface Trial extends ReturnType<typeof createRig> {
   specimen: Specimen

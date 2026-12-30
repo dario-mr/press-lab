@@ -33,6 +33,8 @@ Run `pnpm benchmark:scenes --objects crayons-4 lavalamp-4 toycar-4`. Four crayon
 
 Crayon cuts reuse decoded print colours, triangle bounds and the connections between wax rings. Four bundles still exceed a 16.7 ms frame at fracture. For lamps and cars, the main cost was bending the metal and turning the vertex normals. The renderer now prepares the lamp’s crease pattern once and updates shading directly from the changed triangles.
 
+The simulated liquid came later. It keeps one lamp at 58–59 fps and 98–99% speed, but the frame where it bursts takes 31–40 ms instead of 26. Four lamps bursting together run at 90–92% speed instead of 96–97%, at 51–53 fps, with a worst frame of 56–59 ms instead of 44. While the puddle spreads, levelling it takes about 0.6 ms of a tick. The warm-up bursts one small lamp out of sight, because the first burst would otherwise add about 10 ms.
+
 Lamp timings varied most. The four lamps produced 140–141 pieces after the change and 145 before, with a final gap of 60–61 mm. Repeat the run and check the slowest half-second before drawing conclusions about simulation speed.
 
 ## PET bottles and toothpaste

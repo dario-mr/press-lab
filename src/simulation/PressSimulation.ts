@@ -10,6 +10,7 @@ import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { defaultWorkpiece, findWorkpiece, scaledWorkpiece, smallClay, workpieceDefinitions, type WorkpieceDefinition, type WorkpieceId, type WorkpiecePose } from '../objects/workpieceDefinitions'
 import { contactSkin, findPlacement, occupiedBounds, overBed, type Placement } from './placement'
 import { isPaint } from '../objects/paintTubes'
+import { liquidShows, runLiquid } from './bedLiquid'
 import { paintShows, spreadPaint, squeezePaint } from './bedPaint'
 import { bedFixtureIds, fixtureBounds, fixtureFloor, type BedFixture } from './bedFixtures'
 import { boundsFor, createPlacementDraft, liftOverSupports, lowerOntoSupport, validatePlacement, type PlacementDraft } from './placementDraft'
@@ -218,7 +219,7 @@ export class PressSimulation {
   get running() {
     if (this.disposed || this.placement) return false
     if (this.replaying) return !this.replay.paused && !this.replay.finished
-    return this.residue.spreading.length > 0 || this.residue.paint?.flowing || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
+    return this.residue.pours.length > 0 || this.residue.liquid?.flowing || this.residue.paint?.flowing || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
       this.debris.hasMotion(this.workpieces.values())
   }
 
@@ -396,8 +397,8 @@ export class PressSimulation {
   }
 
   get soiled() {
-    const { juice, dust, marks, paint } = this.residue
-    if (juice.length || dust.length || marks.length || paint && paintShows(paint)) return true
+    const { juice, dust, marks, paint, pours, liquid } = this.residue
+    if (juice.length || dust.length || marks.length || pours.length || paint && paintShows(paint) || liquid && liquidShows(liquid)) return true
     for (const piece of this.workpieces.values()) if (piece.yolk) return true
     return false
   }
@@ -701,6 +702,7 @@ export class PressSimulation {
       if (isPaint(workpiece.definition.id)) squeezePaint(this.residue, workpiece, squeezed)
     }
     spreadPaint(this.residue, this.press, this.workpieces.values())
+    runLiquid(this.residue, this.press, this.workpieces)
     this.sounds.observeMotion(this.workpieces.values(), fixedStep, pressing)
 
     this.stroke.step(this.press)
