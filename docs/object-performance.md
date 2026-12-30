@@ -2,13 +2,9 @@
 
 Run `pnpm benchmark:scenes --objects` to refresh the catalogue. See [performance checks](adding-objects.md#performance-checks) for individual cases and [scene performance](scene-performance.md) for mixed stacks.
 
-## Next targets
-
-- **Crayons, lava lamps and toy cars** spent 40, 26 and 16 ms at p95 outside physics with four copies. Profile mesh updates at fracture.
-
 ## Reference runs
 
-Production Chromium on an M2 Pro, High quality. Targets above come from the catalogue survey at `2de2e51`. Below are follow-up measurements at 0.75× and a separate half-size stress test. Tick times are medians in milliseconds. Speed is simulated time divided by wall time.
+Production Chromium on an M2 Pro, High quality. These follow-up measurements use 0.75× and a separate half-size stress test. Tick times are medians in milliseconds. Speed is simulated time divided by wall time.
 
 | Object | One tick, 1 copy | One tick, 4 copies | Speed, 4 copies | Speed, 4 at 0.5× |
 | --- | ---: | ---: | ---: | ---: |
@@ -20,6 +16,20 @@ Production Chromium on an M2 Pro, High quality. Targets above come from the cata
 | Toothpaste tube | 2.3 | 3.7 | 98–99% | 98% |
 
 Half-size balls and clay still exceed the 6 ms tick budget in groups. With eight stacked half-size balls, loaded frame p95 fell from 25.2 to 14.7 ms, but initial settling p95 rose from 9.7 to 11.7 ms. Recheck both phases with `pnpm benchmark --eight-balls`.
+
+## Fracture rendering
+
+Run `pnpm benchmark:scenes --objects crayons-4 lavalamp-4 toycar-4`. Four crayon bundles fit at 0.63×. The lamps and cars use 0.75×. The benchmark’s `other` column measures time in the frame callback outside simulation ticks, excluding asynchronous GPU work. All four copies took damage in every run.
+
+| Four copies | Outside ticks, p95 (ms) | Simulation speed | Worst callback (ms) |
+| --- | ---: | ---: | ---: |
+| Crayon bundles | 39.0 → 18.6 | 85% → 96% | 72.9 → 44.0 |
+| Lava lamps | 24.2 → 12.0–15.1 | 73% → 74–96% | 43.7 → 41.1–42.3 |
+| Toy cars | 14.6 → 9.8–11.0 | 97% → 99% | 36.5 → 32.5–33.0 |
+
+Crayon cuts reuse decoded print colours, triangle bounds and the connections between wax rings. Four bundles still exceed a 16.7 ms frame at fracture. For lamps and cars, the main cost was bending the metal and turning the vertex normals. The renderer now prepares the lamp’s crease pattern once and updates shading directly from the changed triangles.
+
+Lamp timings varied most. The four lamps produced 140–141 pieces after the change and 145 before, with a final gap of 60–61 mm. Repeat the run and check the slowest half-second before drawing conclusions about simulation speed.
 
 ## PET bottles and toothpaste
 

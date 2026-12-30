@@ -133,7 +133,7 @@ function foldedFacet(row: number, column: number, f: number, t: number) {
  * Lays the base down in creases, as `fold` does in scripts/preview/lava_lamp.py. Thin sheet buckles into diamonds,
  * with each row of corners between those of the next. The waist goes first.
  */
-function fold(p: Vector3, height: number, turnedOver: boolean) {
+function baseCrease(p: Vector3) {
   const y = clamp(p.y, 0, rim)
   const share = y / rim
   const flat = Math.hypot(p.x, p.z)
@@ -160,32 +160,46 @@ function fold(p: Vector3, height: number, turnedOver: boolean) {
   level = lerp(average, level, Math.min(1, inside))
   level = Math.max(0, level + 0.2 * lean * radius * Math.cos(turn + 0.7))
 
+  return { y, share, flat, radius, lean, level, cos: Math.cos(turn), sin: Math.sin(turn) }
+}
+
+function fold(p: Vector3, height: number, turnedOver: boolean, crease = baseCrease(p)) {
+  const { y, share, flat, radius, lean, level, cos, sin } = crease
   const folded = clamp((rim - height) / (rim - creased), 0, 1)
   const done = (share: number) => smoothstep(1.6 * folded - Math.abs(share - 0.6), 0, 1)
   const here = done(share)
   const top = lerp(rim, creased, done(1))
   const wide = lerp(flat, radius, here)
-  p.set(wide * Math.cos(turn) + 0.55 * lean * here,
+  p.set(wide * cos + 0.55 * lean * here,
     (lerp(y, level, here) + p.y - y) * height / top + (turnedOver ? rim - height : 0),
-    -wide * Math.sin(turn) + 0.35 * lean * here)
+    -wide * sin + 0.35 * lean * here)
+}
+
+const lidPhase = (p: Vector3) => 1.3 * Math.sin(5 * Math.atan2(p.z, p.x))
+
+/** The portion of an upright fold that depends only on the unpressed metal. */
+export function lampCrease(p: Vector3, kind: 'base' | 'lid') {
+  return kind === 'base' ? baseCrease(p) : lidPhase(p)
 }
 
 /** Moves a point of a piece to where the press has left it. Collisions and the model on screen both use this. */
-export function squashPoint(p: Vector3, part: LampPart, squash: readonly Squash[]) {
+export function squashPoint(p: Vector3, part: LampPart, squash: readonly Squash[], restCrease?: ReturnType<typeof lampCrease>) {
   const center = middle(part)
-  for (const step of squash) {
+  for (let i = 0; i < squash.length; i++) {
+    const step = squash[i]
     const { up, low, high, left } = step
     upward.fromArray(up)
     const upright = part.kind !== 'wax' && Math.abs(up[1]) > 0.75
     if (upright && part.kind === 'base') {
-      fold(p, rim * left, up[1] < 0)
+      fold(p, rim * left, up[1] < 0, i === 0 && typeof restCrease === 'object' ? restCrease : undefined)
       continue
     }
     p.sub(center)
     if (upright) {
       // The lid crumples into a few rings.
       const share = (p.dot(upward) - low) / (high - low)
-      const wave = 1 + 0.2 * (1 - left) * Math.sin(5 * Math.PI * share + 1.3 * Math.sin(5 * Math.atan2(p.z, p.x)))
+      const phase = i === 0 && typeof restCrease === 'number' ? restCrease : lidPhase(p)
+      const wave = 1 + 0.2 * (1 - left) * Math.sin(5 * Math.PI * share + phase)
       p.addScaledVector(upward, (high - low) * share * (left - 1))
       p.x *= wave
       p.z *= wave

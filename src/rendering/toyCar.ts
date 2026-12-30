@@ -42,7 +42,8 @@ export function crushedCar(scale: number, materials: MeshStandardMaterial[]) {
     const crease = halves[0].half?.crease ?? 0
     const place = (point: Vector3) => {
       const share = across ? MathUtils.smoothstep(point.x, crease - crumple, crease + crumple) : 0
-      if (share) crushPoint(other.copy(point), halves[1].crush, scale, halves[1].half).applyMatrix4(across!)
+      if (!share) return crushPoint(point, halves[0].crush, scale, halves[0].half)
+      crushPoint(other.copy(point), halves[1].crush, scale, halves[1].half).applyMatrix4(across!)
       return share === 1 ? point.copy(other) : crushPoint(point, halves[0].crush, scale, halves[0].half).lerp(other, share)
     }
     for (const skin of shown) bend(skin, place)

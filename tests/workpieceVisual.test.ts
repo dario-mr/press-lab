@@ -1,5 +1,11 @@
+import { crayonEnd, crayonRadius } from '../src/objects/crayons'
+import { bend, bentSkin } from '../src/rendering/bentSkin'
+import { crayonGeometry } from '../src/rendering/crayonPieces'
 import { contactFracture } from '../src/objects/contactFracture'
-import { Box3, BoxGeometry, Matrix4, SphereGeometry, Triangle, Vector3, BufferGeometry, Float32BufferAttribute, type MeshStandardMaterial } from 'three'
+import {
+  Box3, BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, MeshStandardMaterial,
+  PlaneGeometry, Quaternion, SphereGeometry, Triangle, Uint16BufferAttribute, Vector3,
+} from 'three'
 import { expect, it } from 'vitest'
 import { bindClay } from '../src/rendering/clayLayers'
 import { detailedSurface } from '../src/rendering/deformableDetail'
@@ -291,4 +297,44 @@ it('starts broken faces without the selection glow', () => {
   for (const material of fragmentMaterials(brick, brick.appearance!)) {
     expect((material as MeshStandardMaterial).emissiveIntensity).toBe(0)
   }
+})
+
+it('turns authored normals with tilted, flipped and collapsed panels', () => {
+  const panel = new PlaneGeometry(2, 1)
+  const authored = new Vector3(1, 2, 3).normalize()
+  panel.attributes.normal.setXYZ(0, authored.x, authored.y, authored.z)
+  const material = new MeshStandardMaterial()
+  const skin = bentSkin(panel, material)
+  for (const angle of [0.73, Math.PI, 0]) {
+    const up = new Vector3(0, 0, 1)
+    const axis = new Vector3(1, 1, 0).normalize()
+    bend(skin, point => angle ? point.applyAxisAngle(axis, angle) : point.setScalar(0))
+    const bent = angle ? up.clone().applyAxisAngle(axis, angle) : new Vector3()
+    const expected = authored.clone().applyQuaternion(new Quaternion().setFromUnitVectors(up, bent))
+    const actual = new Vector3().fromBufferAttribute(skin.mesh.geometry.attributes.normal, 0)
+    expect(actual.distanceTo(expected)).toBeLessThan(1e-6)
+  }
+  skin.mesh.geometry.dispose()
+  panel.dispose()
+  material.dispose()
+})
+
+it('preserves normalized wrapper colours on cut sticks and pressed flakes without editing the source', () => {
+  const source = new CylinderGeometry(crayonRadius, crayonRadius, crayonEnd * 2, 24, 6, true)
+    .rotateZ(Math.PI / 2).deleteAttribute('uv').toNonIndexed()
+  const print = new Uint16BufferAttribute(new Uint16Array(source.attributes.position.count * 4).fill(32768), 4, true)
+  source.setAttribute('color', print)
+  const before = source.attributes.position.array.slice()
+  const part = { stick: 0, lo: -0.3, hi: 0.2 }
+  for (const pressed of [undefined, { roll: 0.7, thickness: 0.02, seed: 3 }]) {
+    const piece = crayonGeometry(source, { ...part, pressed })
+    const { color, normal, position } = piece.attributes
+    expect(color.count).toBe(position.count)
+    expect(color.array.some(value => Math.abs(value - 32768 / 65535) < 1e-6)).toBe(true)
+    expect(normal.array.every(Number.isFinite)).toBe(true)
+    expect(position.array.every(Number.isFinite)).toBe(true)
+    piece.dispose()
+  }
+  expect(source.attributes.position.array).toEqual(before)
+  source.dispose()
 })

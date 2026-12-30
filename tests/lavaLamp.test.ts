@@ -2,7 +2,7 @@ import { init } from '@dimforge/rapier3d-compat'
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { shotsFor } from '../src/audio/soundPalette'
-import { lavaLampSize, squashPoint, type LampPart, type Squash } from '../src/objects/lavaLamp'
+import { lampCrease, lavaLampSize, squashPoint, type LampPart, type Squash } from '../src/objects/lavaLamp'
 import type { RigidFragment } from '../src/objects/fracturePhysics'
 import { cavityRadius, floor, LavaWax, stride } from '../src/objects/lavaWax'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
@@ -71,6 +71,18 @@ it('moves its wax while the simulation rests, and stops once it is broken', () =
   expect(lamp.fragments).toBeDefined()
   expect(lamp.wax).toBeUndefined()
   expect(simulation.flow(0.5)).toBe(false)
+})
+
+it('uses the resting crease only on the first fold of the metal', () => {
+  const down: Squash = { up: [0, 1, 0], left: 0.62, low: -2.4, high: 2.5, wide: 3 }
+  const sideways: Squash = { ...down, up: [1, 0, 0], low: -3, high: 3 }
+  for (const kind of ['base', 'lid'] as const) {
+    const point = new Vector3(1.7, kind === 'base' ? 7 : 34, 1.3)
+    const crease = lampCrease(point, kind)
+    for (const steps of [[down], [sideways, down], [down, sideways, down]]) {
+      expect(squashPoint(point.clone(), { kind }, steps, crease)).toEqual(squashPoint(point.clone(), { kind }, steps))
+    }
+  }
 })
 
 it('squashes every part steadily', () => {

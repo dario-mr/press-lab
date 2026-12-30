@@ -1,5 +1,5 @@
 import { crushedClock, prepareClock } from './alarmClock'
-import { looseCrayons } from './crayonPieces'
+import { looseCrayons, prepareCrayons } from './crayonPieces'
 import { looseMagnets } from './magneticBalls'
 import { Vector3, BatchedMesh, BufferAttribute, BufferGeometry, Group, Object3D, type MeshStandardMaterial } from 'three'
 import type { RigidFragment } from '../objects/fracturePhysics'
@@ -21,6 +21,7 @@ export const usesPieceWorker = (definition: WorkpieceDefinition) => meshesAhead(
 
 export function prepareFractureModel(definition: WorkpieceDefinition) {
   if (usesPieceWorker(definition)) preparePieces(definition)
+  if (definition.id === 'crayons') prepareCrayons()
   if (definition.id === 'toycar') prepareCar()
   if (definition.id === 'lavalamp') prepareLamp()
   if (definition.id === 'alarmclock') prepareClock()

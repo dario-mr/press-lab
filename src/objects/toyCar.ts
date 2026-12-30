@@ -134,7 +134,8 @@ const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low,
 export function crushPoint(p: Vector3, { dents }: Crush, scale: number, half?: CarPart['half'], near?: readonly number[]) {
   for (let i = 0; i < dents.length; i++) {
     const dent = dents[i]
-    const { up: [ux, uy, uz], top, base, depth: sunk } = dent
+    const { up, top, base, depth: sunk } = dent
+    const ux = up[0], uy = up[1], uz = up[2]
     const level = p.x * ux + p.y * uy + p.z * uz
     if (level <= base || !sunk) continue
     const share = clamp((level - base) / (top - base))

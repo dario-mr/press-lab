@@ -5,7 +5,7 @@ import {
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import model from '../assets/models/lava-lamp.json' with { type: 'json' }
 import type { RigidFragment } from '../objects/fracturePhysics'
-import { lampUnit, lavaLampPieces, lumpSample, squashPoint, type LampPart, type Squash } from '../objects/lavaLamp'
+import { lampCrease, lampUnit, lavaLampPieces, lumpSample, squashPoint, type LampPart, type Squash } from '../objects/lavaLamp'
 import { cavityRadius, floor, LavaWax, stride } from '../objects/lavaWax'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { bend, bentSkin, pointsOf } from './bentSkin'
@@ -219,7 +219,7 @@ export const lampSilhouette = () => silhouette ??= new LatheGeometry(
     .map(([y, r]) => new Vector2(r * lampUnit, (y - model.tall / 2) * lampUnit)), 48)
 
 const deformed = [0, 1]
-let resting: { readonly metal: ReturnType<typeof pointsOf>[]; readonly ball: ReturnType<typeof ball> } | undefined
+let resting: ReturnType<typeof lampSkins> | undefined
 
 function ball() {
   const geometry = mergeVertices(new IcosahedronGeometry(1, 10).deleteAttribute('uv').deleteAttribute('normal'), 1e-4)
@@ -232,17 +232,36 @@ function ball() {
 }
 
 /** Takes longer than a frame, so the game does it before the first crush. */
-export const prepareLamp = () => resting ??= { metal: deformed.map(piece => pointsOf(precutPieces('lavalamp')[piece])), ball: ball() }
+export const prepareLamp = () => resting ??= lampSkins()
+
+function lampSkins() {
+  // Every lamp starts with the same diamond pattern on the base and
+  // ripples around the lid. Only the first fold starts from these points.
+  const metal = deformed.map(index => {
+    const topology = pointsOf(precutPieces('lavalamp')[index])
+    const origin = new Vector3().copy(lavaLampPieces[index].center).divideScalar(lampUnit)
+    origin.y += model.tall / 2
+    const point = new Vector3()
+    const creases = Array.from({ length: topology.points.length / 3 }, (_, i) =>
+      lampCrease(point.fromArray(topology.points, i * 3).divideScalar(lampUnit).add(origin), index === 0 ? 'base' : 'lid'))
+    return { topology, origin, creases }
+  })
+  return { metal, ball: ball() }
+}
 
 /** The metal and the wax of a broken lamp, which follow how the press has squashed them. */
 export function squashedLamp(scale: number, materials: MeshStandardMaterial[]) {
   const { metal, ball } = prepareLamp()
   const group = new Group()
   const wax = materials.find(({ name }) => name === 'Wax')!
-  const skins = new Map<LampPart, { skin: ReturnType<typeof bentSkin>; origin: Vector3; squash?: readonly Squash[] }>()
+  const skins = new Map<LampPart, {
+    skin: ReturnType<typeof bentSkin>
+    origin: Vector3
+    creases?: typeof metal[number]['creases']
+    squash?: readonly Squash[]
+  }>()
   const untouched: readonly Squash[] = []
   const size = new Vector3().setScalar(scale)
-  const tall = new Vector3(0, model.tall / 2, 0)
 
   function skinOf(lamp: LampPart) {
     let entry = skins.get(lamp)
@@ -256,9 +275,9 @@ export function squashedLamp(scale: number, materials: MeshStandardMaterial[]) {
         ball.samples.forEach((sample, i) => sample(lamp.lump, point).toArray(points, i * 3))
         entry = { origin, skin: bentSkin(ball.geometry, wax, { ...ball.topology, points }) }
       } else {
-        const origin = new Vector3().copy(lavaLampPieces[index].center).divideScalar(lampUnit).add(tall)
-        const skin = bentSkin(precutPieces('lavalamp')[index], materials, metal[index])
-        entry = { origin, skin, squash: untouched }
+        const { origin, topology, creases } = metal[index]
+        const skin = bentSkin(precutPieces('lavalamp')[index], materials, topology)
+        entry = { origin, skin, creases, squash: untouched }
       }
       // Each one flies off on its own when the scene is cleared.
       entry.skin.mesh.userData.loose = true
@@ -276,13 +295,13 @@ export function squashedLamp(scale: number, materials: MeshStandardMaterial[]) {
       for (const { geometry: { lamp }, body, squash = untouched } of fragments) {
         if (!lamp) continue
         const entry = skinOf(lamp)
-        const { skin, origin } = entry
+        const { skin, origin, creases } = entry
         if (entry.squash !== squash) {
           entry.squash = squash
           // In centimetres up from the foot, as the collisions do it.
-          bend(skin, point => {
+          bend(skin, (point, offset) => {
             if (lamp.kind !== 'wax') point.divideScalar(lampUnit).add(origin)
-            return squashPoint(point, lamp, squash).sub(origin).multiplyScalar(lampUnit)
+            return squashPoint(point, lamp, squash, creases?.[offset / 3]).sub(origin).multiplyScalar(lampUnit)
           })
         }
         skin.mesh.visible = true
