@@ -90,7 +90,7 @@ export class SandboxInteraction {
     private readonly camera: PerspectiveCamera,
     private readonly canvas: HTMLCanvasElement,
     private readonly previews: RefObject<Group | null>,
-    private readonly workpieces: RefObject<Group | null>,
+    private readonly workpieces: RefObject<Object3D | null>,
     private readonly particles: ParticleDisplay,
     private readonly press: RefObject<Group | null>,
     private readonly orbit: RefObject<{ enabled: boolean; target: Vector3; update(): void } | null>,
@@ -149,6 +149,12 @@ export class SandboxInteraction {
     const halfAngle = MathUtils.degToRad(this.camera.getEffectiveFOV()) / 2
     const distance = MathUtils.clamp(radius * 1.35 / (Math.sin(halfAngle) * Math.min(1, this.camera.aspect)), 1.8, 20)
     const offset = this.camera.position.clone().sub(orbit.target).setLength(distance)
+    // Look into the closing gap while retaining the side the player chose.
+    if (!piece.fragments && offset.y > distance * 0.045 && Math.hypot(offset.x, offset.z) > 0.001) {
+      offset.setY(0).setLength(distance)
+      offset.y = distance * 0.045
+      offset.setLength(distance)
+    }
     this.moveCamera(center.clone().add(offset), center)
   }
 

@@ -1,18 +1,18 @@
+import { contactPass } from '../rendering/contactShade'
 import { isPaint } from '../objects/paintTubes'
 import { paintStrand } from '../rendering/bedPaint'
 import { pasteRibbon } from '../rendering/toothpaste'
 import { OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Component, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react'
-import { BufferAttribute, DynamicDrawUsage, Mesh, PerspectiveCamera, Vector3, type Group } from 'three'
+import { Component, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react'
+import { BufferAttribute, DynamicDrawUsage, Mesh, PerspectiveCamera, Vector3, type Group, type Scene as ThreeScene } from 'three'
 import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
 import { reflectInBed, setBedReflection } from '../rendering/bedMirror'
-import { hallReflections } from '../rendering/hallReflections'
-import { loadPress } from '../rendering/pressModel'
+import { hallDefocus } from '../rendering/hallModel'
 import { qualityLevels, type Quality, type QualityLevel } from '../rendering/quality'
 import { shadowBox } from '../rendering/softShadows'
 import { ParticleDisplay } from '../rendering/fractureParticles'
@@ -26,41 +26,20 @@ import { detailedSurface } from '../rendering/deformableDetail'
 import { materialLayers, outlineLayer, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
 function LightingAndFloor({ quality }: { quality: Quality }) {
-  const { gl, scene, invalidate, size } = useThree()
+  const { size } = useThree()
   const resolution = Math.min(quality.shadowMap, size.width < 720 ? 1024 : 2048)
-  useEffect(() => {
-    const hall = hallReflections(gl)
-    const even = hallReflections(gl, true)
-    scene.environment = hall.texture
-    scene.environmentIntensity = 1.15
-    void loadPress().then(({ bed, flat }) => {
-      for (const plate of [bed, flat]) plate.traverse(part => {
-        if (!(part instanceof Mesh) || part.material.name !== 'Steel') return
-        part.material.envMap = even.texture
-        part.material.envMapIntensity = scene.environmentIntensity
-      })
-      invalidate()
-    }, () => undefined)
-    invalidate()
-    return () => {
-      scene.environment = null
-      hall.dispose()
-      even.dispose()
-    }
-  }, [gl, scene, invalidate])
-
   return (
     <>
       <color attach="background" args={['#283539']} />
       <hemisphereLight args={['#e4f1ff', '#82735c', 0.2]} />
       {/* The renderer never resizes a shadow map, so another size needs another light. */}
-      <directionalLight key={resolution} position={[3, 7, 5]} color="#fff4e3" intensity={5} castShadow
+      <directionalLight key={resolution} position={[3, 7, 5]} color="#fff4e3" intensity={4.6} castShadow
         shadow-mapSize={[resolution, resolution]}
         shadow-camera-left={-shadowBox.half} shadow-camera-right={shadowBox.half}
         shadow-camera-top={shadowBox.half} shadow-camera-bottom={-shadowBox.half}
         shadow-camera-near={shadowBox.near} shadow-camera-far={shadowBox.far}
         shadow-normalBias={0.006} shadow-bias={-0.00002} />
-      <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={0.6} />
+      <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={0.85} />
       <Suspense><WorkshopInterior /></Suspense>
     </>
   )
@@ -158,7 +137,9 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     camera.layers.enable(outlineLayer)
   }, [camera, size.width, size.height])
   const previews = useRef<Group>(null)
-  const workpieces = useRef<Group>(null)
+  const contacts = useMemo(contactPass, [])
+  useEffect(() => () => contacts.dispose(), [contacts])
+  const workpieces = useRef<ThreeScene>(null)
   const press = useRef<Group>(null)
   const objects = useRef<Group>(null)
   const orbit = useRef<ComponentRef<typeof OrbitControls>>(null)
@@ -169,6 +150,16 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   useLayoutEffect(() => { controller.snapping = snapping }, [controller, snapping])
   useImperativeHandle(interaction, () => controller, [controller])
   const overlays = useRef<Group>(null)
+  const renderView = useCallback(() => {
+    if (workpieces.current && quality === qualityLevels.high && simulation.workpieces.size) {
+      contacts.draw(gl, workpieces.current, camera, size.width * 0.75, size.height * 0.75)
+    }
+    try {
+      gl.render(scene, camera)
+    } finally {
+      contacts.finish()
+    }
+  }, [gl, scene, camera, contacts, quality, simulation, size.width, size.height])
   useImperativeHandle(capturePreview, () => () => {
     const source = gl.domElement
     const preview = document.createElement('canvas')
@@ -185,7 +176,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     const tools = overlays.current!
     tools.visible = false
     try {
-      gl.render(scene, camera)
+      renderView()
       preview.getContext('2d')!.drawImage(source,
         (source.width - width) / 2, (source.height * (1 - center.y) - height) / 2, width, height,
         0, 0, preview.width, preview.height)
@@ -194,7 +185,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
       invalidate()
     }
     return preview.toDataURL('image/webp', 0.88)
-  }, [gl, scene, camera, invalidate])
+  }, [gl, camera, renderView, invalidate])
   useEffect(() => controller.connect(), [controller])
   const [, updateMeshTopology] = useReducer((current: number) => current + 1, 0)
   const renderedRevision = simulation.sceneRevision
@@ -209,9 +200,9 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   }, [quality, particles, invalidate])
   useEffect(() => {
     let cancelled = false
-    void warmUp(gl, scene, camera, particles, () => cancelled)
+    void warmUp(gl, scene, camera, particles, contacts, () => cancelled)
     return () => { cancelled = true }
-  }, [gl, scene, camera, particles])
+  }, [gl, scene, camera, particles, contacts])
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
     const seeking = simulation.seeking
@@ -249,8 +240,12 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   useFrame(() => {
     // React must commit the replacement meshes before the first draw after a seek.
     if (simulation.seeking || (simulation.replayPaused && renderedRevision !== simulation.sceneRevision)) return
+    const distance = orbit.current?.getDistance() ?? 12
+    const close = Math.max(0, Math.min(1, (10 - distance) / 6))
+    hallDefocus.value = close * 2.4
+    gl.toneMappingExposure = 0.93 + 0.08 * close
     if (objects.current) reflectInBed(gl, scene, camera, objects.current)
-    gl.render(scene, camera)
+    renderView()
     if (!drawn.current && press.current?.children.length && scene.getObjectByName('hall')) {
       drawn.current = true
       onDrawn()
@@ -272,7 +267,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
         <group ref={press}><Suspense><HydraulicPress simulation={simulation} /></Suspense></group>
         {/* Outside the press group: pieces are dropped onto a fixture, not blocked by it. */}
         <Suspense><BedFixture simulation={simulation} /></Suspense>
-        <group ref={workpieces}>
+        <scene ref={workpieces}>
           {Array.from(simulation.workpieces.values(), (workpiece) => {
             const { surface, definition: { appearance } } = workpiece
             if (!appearance) return null
@@ -285,7 +280,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
               </group>
             )
           })}
-        </group>
+        </scene>
         <group ref={previews} />
         <primitive object={controller.vortex.group} />
       </group>

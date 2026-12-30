@@ -1,6 +1,7 @@
+import type { contactPass } from './contactShade'
 import {
   BatchedMesh, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, HalfFloatType, InstancedMesh, Line, LineBasicMaterial,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type Object3D, type Scene,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type Object3D, Scene,
   type WebGLRenderer,
 } from 'three'
 import { soundEngine } from '../audio/SoundEngine'
@@ -86,7 +87,8 @@ const nextTask = () => new Promise(resolve => setTimeout(resolve))
  * cut from, one per task.
  */
 export async function warmUp(
-  renderer: WebGLRenderer, scene: Scene, camera: Camera, particles: ParticleDisplay, cancelled: () => boolean,
+  renderer: WebGLRenderer, scene: Scene, camera: Camera, particles: ParticleDisplay,
+  contacts: ReturnType<typeof contactPass>, cancelled: () => boolean,
 ) {
   // Glass, ice and PET refract an image of the scene and the bed reflects one, drawn without tone mapping by other programs.
   const offscreen = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
@@ -147,7 +149,9 @@ export async function warmUp(
   if (cancelled()) return
   soundEngine.prepare()
 
-  const casters = new Group().add(...shadowStandIns())
+  const casters = new Scene().add(...shadowStandIns())
+  contacts.draw(renderer, casters, camera, 1, 1)
+  contacts.finish()
   const pieces: WorkpieceDefinition[] = []
   // Share the screen and offscreen draws, keeping batches small to limit frame stalls.
   const remaining = new Set(workpieceCatalogue.map(({ id }) => id))

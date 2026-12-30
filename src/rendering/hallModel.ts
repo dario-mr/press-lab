@@ -15,6 +15,8 @@ const bay = half * 2 / 5
 const lampY = floorY + 13.7
 // Brings the light of the Blender scene to the exposure and tone curve of the game.
 const exposure = 0.7
+// Bias only the distant wall atlas. The floor, moving objects and controls stay in focus.
+export const hallDefocus = { value: 0 }
 
 async function picture(url: string, options: ImageBitmapOptions = {}) {
   const loader = new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', ...options })
@@ -40,6 +42,12 @@ export function loadHall() {
   ]).then(([{ scene: hall }, walls, slab, light]) => {
     // The picture has been through Blender's tone curve already.
     const baked = new MeshBasicMaterial({ map: walls, toneMapped: false })
+    baked.onBeforeCompile = shader => {
+      shader.uniforms.hallDefocus = hallDefocus
+      shader.fragmentShader = 'uniform float hallDefocus;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+        diffuseColor *= texture2D(map, vMapUv, hallDefocus);
+      `)
+    }
     hall.traverse(part => {
       if (!(part instanceof Mesh)) return
       const { emissive, emissiveIntensity }: MeshStandardMaterial = part.material

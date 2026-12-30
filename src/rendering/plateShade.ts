@@ -1,3 +1,4 @@
+import { contactShade } from './contactShade'
 import type { MeshStandardMaterial } from 'three'
 import { openPlateY, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 
@@ -11,6 +12,7 @@ export function shadeBetweenPlates(material: MeshStandardMaterial) {
   material.customProgramCacheKey = () => 'plates-' + key
   material.onBeforeCompile = function (shader, renderer) {
     finish.call(this, shader, renderer)
+    contactShade(shader)
     shader.uniforms.platenHeight = platenHeight
     shader.fragmentShader = 'uniform float platenHeight;\n' + shader.fragmentShader.replace('#include <aomap_fragment>', /* glsl */ `
       #include <aomap_fragment>

@@ -1,3 +1,4 @@
+import { contactShade } from './contactShade'
 import { DepthTexture, Group, Light, LinearMipmapLinearFilter, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Scene, type WebGLRenderer } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 
@@ -56,6 +57,7 @@ export function mirrorBed(mesh: Mesh<BufferGeometry, MeshStandardMaterial>) {
 }
 
 const bedReflection: MeshStandardMaterial['onBeforeCompile'] = shader => {
+  contactShade(shader)
   shader.uniforms.bedImage = { value: image }
   shader.uniforms.bedDepth = { value: target.depthTexture }
   shader.uniforms.depthScale = depthScale
@@ -81,7 +83,7 @@ const bedReflection: MeshStandardMaterial['onBeforeCompile'] = shader => {
         vec2 sampleUv = (floor(pixel) + corner + 0.5) / size;
         float ratio = texture2D(bedDepth, sampleUv).r * depthScale;
         vec2 weight = 1.0 - abs(fract(pixel) - corner);
-        weights += weight.x * weight.y * (1.0 - smoothstep(vec2(0.0), vec2(0.11, 0.085), ratio * vec2(1.0, bedClip.w)));
+        weights += weight.x * weight.y * (1.0 - smoothstep(vec2(0.0), vec2(0.11, 0.115), ratio * vec2(1.0, bedClip.w)));
       }
       return weights;
     }
@@ -105,6 +107,6 @@ const bedReflection: MeshStandardMaterial['onBeforeCompile'] = shader => {
     reflectedLight.directSpecular *= 0.35;
     reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - seen.a) + seen.rgb
       * EnvironmentBRDF(geometryNormal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness);
-    reflectedLight.indirectSpecular *= 1.0 - 0.48 * contact;
+    reflectedLight.indirectSpecular *= 1.0 - 0.78 * contact;
   `)
 }
