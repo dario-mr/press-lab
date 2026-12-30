@@ -15,12 +15,22 @@ Use the same object, tick, camera, viewport and graphics quality to compare chan
 - [x] **Persistent surface contamination**. Loaded fragments of apple, watermelon, brick, concrete, glass, tile and mug leave deposits on the bed and flat platen at solver contact points. Wet pulp and dry powder use different roughness and edges. A later wet or dry fragment can pick up the other material and carry it through a split. The stain follows one child. Tiny grains, seeds and droplets share the existing 1,000-mark history. See [transfer rules](../src/simulation/contactPrints.ts) and [surface rendering](../src/rendering/contactPrints.ts).
 - [x] **Persistence checks**. Crush a melon, delete the solids, then press a brick without cleaning. Inspect both plates, tumbling fragments and the bed after removal. Clean and undo. [Regression tests](../tests/contactPrints.test.ts) exercise transfer, replay, mass and scene restore. Scene format 14 stores the new fragment state and uses the revised fracture tree. Older local saves are incompatible. The five bundled snapshots were regenerated.
 
+## Third pass
+
+- [x] **Workshop detailing**. [The hall generator](../scripts/preview/workshop.py) adds service benches, tool chests, task lights, compressed air lines, supply stacks, replacement locker doors and turning marks. Drawer pulls and other small details share the wall texture. Scuffed aisle lines use the existing concrete grain.
+- [x] **Atmosphere**. [The hall shaders](../src/rendering/hallModel.ts) soften distant wall contrast and project light from one high window bay across the concrete. A single batch of 400 dust points uses the same window opening and simulation clock. Check the home view, both diagonals and paused replay. The daylight is a floor projection, so objects crossing the patch do not cast new shadows.
+
+### Service bench reference and inspection
+
+The revised bench takes its steel base, laminated top, side pedestal and clip-on bins from [TAFF Tool JB4720](https://www.taff-tool.ch/de/produkt/werkbank-mit-schubladenblock-und-lochwand-2000-mm). The left end vise and groups of tools follow the [SanJi FZ-1007A](https://www.directindustry.com/prod/chengdu-sanji-technology-co-ltd/product-223097-2339749.html). The geometry is built locally.
+
+Inspect the wrench openings, vise handle and drawer gaps from the front and at an angle. The perforations and hanging tools share the panel texture. The bins and vise project far enough to need their own geometry. Check both benches in the game after baking, since the Blender preview includes the full tool geometry.
+
 ## Next passes
 
 - [ ] **Further fracture detail**. Extend crack growth, model torn fibers and exposed aluminum, and assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
 - [ ] **Material response**. Add stress whitening and mold seams to plastic, exposed aluminum at folds, compressed rubber, wood fibers, porous ceramic cuts, moist fruit and subsurface scattering. Test glass overlap, absorption, glints and projected tinted light. Keep texture scale physical.
 - [ ] **Further transfer**. Extend contact prints to shaped tools and intact objects. Add paint pickup, sliding scratches, runoff and drying. Check overlays on wet metal from grazing angles.
-- [ ] **Workshop**. Bake tire marks, scuffed lines, oil stains, worn paint, varied lockers, conduits and fixture variation. Try subtle suspended dust and atmospheric perspective. Keep the subject dominant.
 - [ ] **Motion and weight**. Test load-dependent hydraulics, frame flex, hose motion, elastic release, irregular tumbling, rebound and wet friction against reference footage.
 - [ ] **Audio**. Match room reverb, pump pitch, steel resonance, impact mass, sliding and pre-failure sounds to motion. Check slow playback.
 - [ ] **Advanced lighting and optics**. Evaluate full-scene GTAO, local dynamic probes, indirect bounce, area lights, filmed HDR reference, depth-aware lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
@@ -78,3 +88,27 @@ Using the same ten-draw readback method as the first pass, the camera stayed at 
 | Bed after removing brick | 2.73 ms | 2.75 ms | +0.02 ms |
 
 The deterministic captures used the same starting states. The brick reached the settled frame at tick 1263 instead of 855 and the melon at tick 763 instead of 1204. Different physical durations affect how long the renderer stays active even when the displayed frame rate holds.
+
+## Third pass measurements
+
+Measured before the service bench revision against `d5dfa79`, including its closer home camera, on Apple M2 Pro, Chromium 160 with Metal, High quality, 1440 × 840 CSS viewport at device scale 2. The hall model and two changed textures grew by 291,076 bytes combined. The wall atlas remains 4096 × 4096. The export used Blender 5.3.1 with `SAMPLES=96`.
+
+The still-can test used the first pass method at 1669 × 1135. We ran before then after and repeated in reverse order. Each number is the median across 22 timed batches of ten draws. The corner view places the camera at (7, 2.4, 6.5) looking at (0, 1.2, 0). Differences below a tenth of a millisecond are small relative to the spread of these batches.
+
+| View | Before | After | Change per frame |
+| --- | ---: | ---: | ---: |
+| Home | 3.46 ms | 3.58 ms | +0.12 ms (+3.5%) |
+| Corner | 3.12 ms | 3.20 ms | +0.08 ms (+2.6%) |
+| Close-up | 2.96 ms | 2.92 ms | −0.04 ms (−1.2%) |
+
+Production contact benchmark, two runs per version in the same order. The columns average each run's FPS, simulation speed relative to real time, p95 callback cost excluding physics and longest full frame callback.
+
+| Load | FPS | Speed | Non-physics p95 | Longest callback |
+| --- | ---: | ---: | ---: | ---: |
+| Can | 60 → 60 | 100% → 100% | 5.45 → 5.35 ms | 12.65 → 11.80 ms |
+| Brick | 60 → 60 | 100% → 100% | 2.35 → 2.75 ms | 9.80 → 10.95 ms |
+| Four bricks | 60 → 60 | 99% → 98.5% | 4.10 → 4.60 ms | 15.90 → 13.25 ms |
+| Glass | 57.5 → 60 | 96% → 99.5% | 1.50 → 2.85 ms | 13.90 → 12.70 ms |
+| Watermelon | 59 → 59 | 98% → 98% | 2.20 → 1.75 ms | 19.95 → 19.70 ms |
+
+Glass ran at 55 and 60 FPS before, then 60 twice. Its p95 callback cost rose in both runs. Two runs give limited evidence for a change in average FPS. The watermelon baseline covered 214 and 157 contact ticks compared with 214 in both updated runs, so the workloads also varied.

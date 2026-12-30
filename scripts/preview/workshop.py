@@ -153,6 +153,7 @@ def rubber_marks():
 
 CLADDING = painted("Cladding", (0.185, 0.25, 0.28), 0.46, 0.0, 0.55, 0.45)
 BLOCK = painted("Dado", (0.034, 0.066, 0.085), 0.42, 0.0, 0.65, 0.2, 0.35)
+PANEL = painted("Perforated steel", (0.055, 0.102, 0.15), 0.4, 0.12, 0.26, 0.2)
 OCHRE = painted("Ochre", (0.36, 0.2, 0.045), 0.42, 0.0, 0.4, 0.2, 0.6)
 FRAME = painted("Frame steel", (0.035, 0.044, 0.05), 0.45, 0.0, 0.3, 0.1, 0.2)
 SHUTTER = painted("Shutter", (0.17, 0.215, 0.235), 0.38, 0.35, 0.6, 0.55)
@@ -175,7 +176,7 @@ EXIT = glow("Exit sign", (0.05, 0.62, 0.22), 1.6)
 
 place = Matrix()  # turns a wall's drawing to its side of the hall
 # Too shallow to need a shape of their own in the game.
-DETAILS = {"Locker door", "Louvre", "Handle", "Number", "Push bar", "Kick plate", "Exit sign", "Extinguisher sign", "Cabinet door", "Cabinet lock", "Button", "Bung", "Bollard band"}
+DETAILS = {"Drawer", "Pull", "Label", "Latch", "Clamp", "Locker door", "Louvre", "Handle", "Number", "Push bar", "Kick plate", "Exit sign", "Extinguisher sign", "Cabinet door", "Cabinet lock", "Button", "Bung", "Bollard band"}
 
 
 def mesh(name, verts, faces, mat, smooth=False):
@@ -360,7 +361,7 @@ def lockers(x, count):
     front = 0.42 + d
     for i in range(count):
         at = left + (i + 0.5) * w
-        box("Locker door", (w - 0.035, 0.04, h - 0.29), (at, front + 0.012, h / 2 + 0.1), LOCKER, 0.012)
+        box("Locker door", (w - 0.035, 0.04, h - 0.29), (at, front + 0.012, h / 2 + 0.1), (DRUM if i == (1 if x > 0 else 3) else LOCKER), 0.012)
         for low in (0.55, h - 0.62):
             for k in range(5):
                 box("Louvre", (w * 0.5, 0.03, 0.026), (at, front + 0.036, low + k * 0.07), LOCKER, 0.01)
@@ -426,6 +427,143 @@ def cabinet(x):
         pipe("Conduit", [on_wall(x + dx, 0.3, 4.3), on_wall(x + dx, 0.3, SILL)], 0.045, GALVANISED)
 
 
+def tool_panel(x, out):
+    """Two perforated steel panels. Bake the shallow tools and their shadows into the front."""
+    for side in (-1, 1):
+        box("Tool panel", (2.12, 0.06, 1.68), (x + side * 1.07, out - 0.03, 2.8), PANEL)
+    if LOW:
+        return
+
+    def point(dx, z, depth=0.057):
+        return on_wall(x + dx, out + depth, z)
+
+    # Square slots on a 50 mm pitch. One sheet of dark recesses per bench.
+    verts, faces = [], []
+    for i in range(-19, 20):
+        if not i:
+            continue
+        for j in range(15):
+            faces.append(tuple(range(len(verts), len(verts) + 4)))
+            verts.extend(point(i * 0.107 + a, 2.05 + j * 0.107 + b, 0.003)
+                         for a, b in ((-0.017, -0.02), (0.017, -0.02), (0.017, 0.02), (-0.017, 0.02)))
+    mesh("Slots", verts, faces, BLACK)
+
+    # Combination spanners hang from their ring ends on individual hooks.
+    for i in range(7):
+        dx, r = -1.926 + i * 0.214, 0.088 - i * 0.006
+        bottom = 3.38 - 9.5 * r
+        pipe("Hook", [point(dx, 3.441, 0), point(dx, 3.441, 0.094)], 0.014, FRAME)
+        top = 3.441 - r * 0.54
+        pipe("Ring", [point(dx + r * 0.72 * cos(tau * j / 16), top + r * 0.72 * sin(tau * j / 16))
+                      for j in range(17)], r * 0.21, GALVANISED)
+        box("Shank", (r * 0.61, 0.028, top - bottom - r), (x + dx, out + 0.057, (top + bottom) / 2), GALVANISED)
+        fork = [(-0.49, -0.91), (-0.96, -0.33), (-0.97, 0.32), (-0.36, 0.79), (0.36, 0.79),
+                (0.97, 0.32), (0.96, -0.33), (0.49, -0.91), (0.49, 0.09), (0, 0.37), (-0.49, 0.09)]
+        extrude("Open jaw", [(a * r, b * r) for a, b in fork], point(dx, bottom, 0.04),
+                point(dx, bottom, 0.074), GALVANISED)
+
+    for dx, mat in ((-0.32, BLACK), (0.2, GALVANISED)):
+        box("Hammer head", (0.42, 0.095, 0.18 if mat == BLACK else 0.123), (x + dx, out + 0.066, 3.4), mat)
+        pipe("Hickory", [point(dx, 3.4), point(dx - 0.05, 2.51)], 0.041, TIMBER)
+        for side in (-1, 1):
+            box("Hook", (0.043, 0.12, 0.045), (x + dx + side * 0.091, out + 0.06, 3.29), FRAME)
+    for dx, mat in ((0.65, RED), (0.963, OCHRE)):
+        for side in (-1, 1):
+            pipe("Pliers", [point(dx + side * a, z) for a, z in ((0.027, 3.51), (0.046, 3.37), (-0.076, 3.2))], 0.028, GALVANISED)
+            pipe("Grip", [point(dx + side * a, z) for a, z in ((0.069, 3.22), (0.102, 3.07), (0.087, 2.91))], 0.033, mat)
+    box("Driver rack", (0.85, 0.11, 0.063), (x + 1.595, out + 0.055, 3.18), BLACK)
+    for i in range(5):
+        dx = 1.28 + i * 0.16
+        pipe("Shaft", [point(dx, 3.17), point(dx, 2.9 - 0.045 * i)], 0.015, GALVANISED)
+        pipe("Driver", [point(dx, 3.2), point(dx, 3.45 + 0.014 * i)], 0.052, BLACK)
+        pipe("Cap", [point(dx, 3.39), point(dx, 3.47 + 0.014 * i)], 0.054, RED if i < 2 else OCHRE)
+
+
+def bench_vice(x, out):
+    """Cast swivel base, sliding jaw overhanging the left end and a loose tommy bar."""
+    lathe("Swivel", [(0.245, 0), (0.245, 0.042), (0.189, 0.06), (0.147, 0.14), (0, 0.14)],
+          on_wall(x, out, 1.96), DRUM, 24)
+    box("Slide", (0.83, 0.16, 0.117), (x - 0.194, out, 2.145), GALVANISED)
+    box("Barrel", (0.48, 0.264, 0.21), (x + 0.012, out, 2.15), DRUM, 0.066)
+    box("Anvil", (0.18, 0.23, 0.054), (x + 0.184, out, 2.265), GALVANISED)
+    for dx, side in ((-0.49, 1), (-0.135, -1)):
+        box("Jaw", (0.172, 0.29, 0.292), (x + dx, out, 2.23), DRUM, 0.046)
+        box("Jaw plate", (0.056, 0.306, 0.092), (x + dx + side * 0.082, out, 2.345), GALVANISED)
+    pipe("Hub", [on_wall(x + dx, out, 2.144) for dx in (-0.69, -0.57)], 0.079, FRAME)
+    for t in (-0.53, 0.19):
+        pipe("Stop", [on_wall(x - 0.643, out + 0.44 * t, 2.144 + t + dz) for dz in (-0.032, 0.032)], 0.044, GALVANISED)
+    pipe("Handle", [on_wall(x - 0.643, out + 0.44 * t, 2.144 + t) for t in (-0.53, 0.19)], 0.021, GALVANISED)
+
+
+def service_bench(x, out):
+    """TAFF Tool JB4720 pedestal layout with a SanJi FZ-1007A style tool rack."""
+    for dx in (-2.03, 2.03):
+        for dy in (-0.64, 0.64):
+            box("Foot", (0.232, 0.22, 0.048), (x + dx, out + dy, 0.024), FRAME)
+            box("Leg", (0.156, 0.13, 1.827), (x + dx, out + dy, 0.955), LOCKER)
+        box("Cross rail", (0.13, 1.24, 0.123), (x + dx, out, 0.325), LOCKER)
+        box("Upright", (0.094, 0.14, 1.84), (x + dx, out - 0.77, 2.88), LOCKER)
+    box("Stretcher", (4.05, 0.11, 0.19), (x, out - 0.63, 0.34), LOCKER)
+    box("Apron", (4.12, 1.24, 0.15), (x, out, 1.795), LOCKER)
+    box("Block top", (4.46, 1.66, 0.09), (x, out, 1.915), TIMBER, 0.012)
+    box("Pedestal", (1.32, 1.39, 1.55), (x + 1.26, out, 0.95), LOCKER)
+    z = 1.602
+    for height in (0.17, 0.17, 0.22, 0.32, 0.46):
+        box("Drawer", (1.205, 0.05, height - 0.014), (x + 1.26, out + 0.715, z - height / 2), DRUM)
+        box("Pull", (1.173, 0.07, 0.055), (x + 1.26, out + 0.755, z - 0.039), GALVANISED)
+        box("Label", (0.255, 0.012, 0.056), (x + 0.87, out + 0.745, z - 0.106), WHITE)
+        z -= height
+    box("Latch", (0.086, 0.03, 0.068), (x + 1.76, out + 0.704, 1.66), BLACK)
+    tool_panel(x, out - 0.614)
+    box("Task hood", (4.28, 0.79, 0.092), (x, out - 0.451, 3.705), LOCKER)
+    mesh("Bench light", [on_wall(x + a, out + b, 3.65) for a, b in
+                         ((-1.82, -0.31), (1.82, -0.31), (1.82, -0.17), (-1.82, -0.17))], [(0, 1, 2, 3)], WASH)
+    bench_vice(x - 1.794, out + 0.43)
+    # Open parts bins clipped to a rail, with a lowered lip for finger access.
+    box("Bin rail", (1.66, 0.078, 0.096), (x + 1.175, out - 0.577, 2.443), FRAME)
+    for i in range(4):
+        dx = x + 0.578 + 0.4 * i
+        mat = RED if i < 3 else DRUM
+        box("Bin", (0.368, 0.417, 0.139), (dx, out - 0.346, 2.278), mat)
+        box("Back", (0.365, 0.034, 0.209), (dx, out - 0.534, 2.377), mat)
+        for side in (-1, 1):
+            a = dx + side * 0.17
+            extrude("Bin side", [(0, 0), (0.41, 0), (0.41, 0.207), (0.157, 0.207)],
+                    on_wall(a, out - 0.137, 2.275), on_wall(a - 0.014, out - 0.137, 2.275), mat, up=(0, 0, 1))
+        box("Label", (0.172, 0.018, 0.053), (dx, out - 0.135, 2.286), WHITE)
+
+
+def tool_chest(x, out):
+    """Mobile tool chest with alternating drawer depths and a push rail."""
+    for dx in (-1.07, 1.07):
+        for dy in (-0.44, 0.44):
+            box("Caster", (0.25, 0.24, 0.33), (x + dx, out + dy, 0.165), BLACK)
+    box("Chest", (2.65, 1.27, 1.69), (x, out, 1.16), RED)
+    box("Rubber mat", (2.72, 1.32, 0.11), (x, out, 2.04), BLACK)
+    for z in (0.76, 1.1, 1.37, 1.59, 1.79, 1.95):
+        box("Drawer", (2.36, 0.04, 0.095), (x, out + 0.65, z - 0.028), FRAME)
+        box("Pull", (2.27, 0.065, 0.042), (x, out + 0.68, z), GALVANISED)
+    pipe("Rail", [on_wall(x + dx, out + dy, 1.83) for dx, dy in
+                  ((1.3, -0.5), (1.62, -0.5), (1.62, 0.5), (1.3, 0.5))], 0.045, GALVANISED)
+    box("Tool case", (1.24, 0.79, 0.35), (x - 0.4, out, 2.27), FRAME)
+    for dx in (-0.82, 0.02):
+        box("Latch", (0.11, 0.035, 0.16), (x + dx, out + 0.4, 2.31), GALVANISED)
+
+
+def service_run(x, left):
+    """Twin compressed air lines drop to a valve at the side of each bay."""
+    side = -1 if left else 1
+    for i, mat in enumerate((GALVANISED, DRUM)):
+        along = x + side * (0.5 + 0.19 * i)
+        high = 6.16 + 0.2 * i
+        pipe("Supply", [on_wall(a, 0.42, z) for a, z in
+                        ((x + side * (BAY - 0.6), high), (along + side * 0.22, high),
+                         (along, high - 0.22), (along, 2.17))], 0.05, mat)
+        box("Valve", (0.16, 0.25, 0.28), (along, 0.45, 2.19), RED)
+    for i in range(5):
+        box("Clamp", (0.07, 0.18, 0.51), (x + side * (1.1 + 2.7 * i), 0.41, 6.26), FRAME)
+
+
 def wall(side, bays):
     """Five bays between columns. Each names what fills it."""
     global place
@@ -461,14 +599,27 @@ def wall(side, bays):
             lockers(x - 3.4, 5)
             lockers(x + 3.4, 5)
             wash(x, 7.2, 3.4)
+            service_run(right, True)
+            if side == 0:
+                service_bench(-6.3, 6.8)
+                tool_chest(6.6, 9.5)
+                drum(8.95, 8.0, FRAME)
+                drum(10.3, 7.84)
+                pallets(-10.2, 5.3, 3, -0.08)
+            else:
+                tool_chest(-5.3, 4.8)
+                service_bench(8.3, 6.5)
         if kind == "store":
             pallets(x - 3.2, 1.9, 7)
             pallets(x - 0.2, 1.9, 3, 0.05)
             for dx, out in ((2.6, 1.3), (4.0, 1.4), (3.3, 2.6)):
                 drum(x + dx, out)
         if kind == "power":
+            service_run(right, True)
             cabinet(x - 1.2)
             extinguisher(x + 1.4)
+        if kind == "plain":
+            service_run(left, False)
         if kind == "door":
             way_out(x)
             drum(x + 3.4, 1.3, FRAME)
@@ -556,6 +707,9 @@ def floor():
     for off in (-0.95, 0.95):
         tyre_marks("Tyre", [(BAY + off, 29), (BAY + off, 19), (10.5 + off, 10), (6.2 + off, 3.6), (5.2 + off * 0.9, -2), (5.6 + off, -7)], 0.34)
         tyre_marks("Tyre", [(6.3 + off, -9), (5.4 + off, -3.5), (3 + off * 0.8, 4.2 + off), (-5, 7.5 + off), (-13 + off, 13), (-BAY + off, 28)], 0.3)
+    # Close turns leave a second, shorter pair of scuffs near the loading lane.
+    for off in (-0.88, 0.88):
+        tyre_marks("Tyre", [(-11 + off, 20), (-10 + off, 12), (-7.6 + off, 6), (-5 + off, 2.0), (-4.2 + off, -4)], 0.28)
     tyre_marks("Skid", [(-5.2, -4.6), (-4.4, -2.4), (-4.5, 0.4)], 0.26)
 
 
@@ -747,6 +901,9 @@ def unwrap(ob):
     for face in bm.faces:
         at = face.calc_center_median()
         size = 0.45 if at.z > FLOOR + HEAD + 0.3 else 0.6 if at.z > FLOOR + SILL - 0.05 else 1.45 if at.y > HALF - 5 else 1
+        # Reserve enough texels for the silhouettes baked onto the two tool panels.
+        if ob.data.materials[face.material_index] == PANEL and abs(face.normal.y) > 0.99:
+            size = 5
         for loop in face.loops:
             loop[uv].uv *= size
     bmesh.update_edit_mesh(ob.data)

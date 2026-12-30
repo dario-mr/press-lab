@@ -12,7 +12,7 @@ import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
 import { reflectInBed, setBedReflection } from '../rendering/bedMirror'
-import { hallDefocus } from '../rendering/hallModel'
+import { dustTime, hallDefocus } from '../rendering/hallModel'
 import { qualityLevels, type Quality, type QualityLevel } from '../rendering/quality'
 import { shadowBox } from '../rendering/softShadows'
 import { ParticleDisplay } from '../rendering/fractureParticles'
@@ -242,6 +242,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     if (simulation.seeking || (simulation.replayPaused && renderedRevision !== simulation.sceneRevision)) return
     const distance = orbit.current?.getDistance() ?? 12
     const close = Math.max(0, Math.min(1, (10 - distance) / 6))
+    dustTime.value = simulation.elapsedSeconds
     hallDefocus.value = close * 2.4
     gl.toneMappingExposure = 0.93 + 0.08 * close
     if (objects.current) reflectInBed(gl, scene, camera, objects.current)

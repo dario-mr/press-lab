@@ -17,6 +17,41 @@ const lampY = floorY + 13.7
 const exposure = 0.7
 // Bias only the distant wall atlas. The floor, moving objects and controls stay in focus.
 export const hallDefocus = { value: 0 }
+export const dustTime = { value: 0 }
+
+// Back-project along the daylight to the left clerestory. Coordinates are relative
+// to the centre of its rearmost bay and the bottom of the glass.
+const clerestory = /* glsl */ `
+  vec2 windowAt(vec3 point) {
+    return vec2(-point.z - ${(2 * bay).toFixed(2)}, point.y - (${floorY.toFixed(2)}) - 8.8)
+      + (point.x + ${half.toFixed(2)}) * vec2(0.48, 0.36);
+  }
+`
+
+// A single draw of suspended dust in the shaft. Only simulation ticks move it.
+export const dustVertex = /* glsl */ `
+  uniform float seconds;
+  varying float intensity;
+  ${clerestory}
+  void main() {
+    float phase = position.x * 17.0 + position.z;
+    vec3 at = position + 0.24 * sin(vec3(0.44, 0.62, 0.35) * seconds + phase * vec3(1., 3., 5.));
+    vec2 edge = abs(windowAt(at) - vec2(0., 1.7));
+    vec2 lit = 1. - smoothstep(vec2(5., 1.1), vec2(6.2, 1.7), edge);
+    vec4 view = modelViewMatrix * vec4(at, 1.);
+    gl_Position = projectionMatrix * view;
+    gl_PointSize = clamp((48. + 22. * cos(phase)) / max(1., -view.z), 1., 6.);
+    intensity = lit.x * lit.y * smoothstep(1., 5., -view.z) * (0.32 + 0.2 * sin(phase + seconds));
+  }
+`
+export const dustFragment = /* glsl */ `
+  varying float intensity;
+  void main() {
+    float fade = 1. - smoothstep(0., 0.5, length(gl_PointCoord - 0.5));
+    gl_FragColor = vec4(1., 0.93, 0.78, intensity * fade);
+  }
+`
+
 
 async function picture(url: string, options: ImageBitmapOptions = {}) {
   const loader = new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', ...options })
@@ -46,6 +81,9 @@ export function loadHall() {
       shader.uniforms.hallDefocus = hallDefocus
       shader.fragmentShader = 'uniform float hallDefocus;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
         diffuseColor *= texture2D(map, vMapUv, hallDefocus);
+        // Perspective depth in hall units. Keep the nearer service stations distinct.
+        float haze = 0.115 * smoothstep(12., 49., 1. / gl_FragCoord.w);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.29, 0.36), haze);
       `)
     }
     hall.traverse(part => {
@@ -95,6 +133,7 @@ function concreteFloor(slab: Texture, light: Texture) {
 }
 
 const floorFunctions = /* glsl */ `
+  ${clerestory}
   uniform sampler2D slabMap; // roughness, shade, stains
   uniform sampler2D floorLight; // light of the hall, light of the lamp over the press, broad shade
   varying vec2 floorAt;
@@ -137,6 +176,12 @@ const floorColor = /* glsl */ `
   float wear = texture2D(slabMap, p * 0.41).g / textureLod(slabMap, p * 0.1, 5.0).g;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.29, 0.035), line * (0.08 + 0.85 * smoothstep(0.84, 0.93, wear)));
 
+  // Faded white edges of the loading aisle with a gap at the cross aisle.
+  float lane = abs(abs(p.x) - 8.7);
+  float stripe = 1.0 - smoothstep(0.06 - aa.x, 0.06 + aa.x, lane);
+  float run = smoothstep(3.9, 3.95, abs(p.y)) * (1.0 - smoothstep(18.9, 19.0, abs(p.y)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.51, 0.44), stripe * run * smoothstep(0.89, 1.07, wear) * 0.68);
+
   float floorRoughness = pour.r + 0.4 * max(seam, grime);
   // The press stands in its own shade.
   float foot = 0.42 + 0.58 * smoothstep(0.0, 0.34, length(max(abs(p - vec2(0.0, 0.04)) - vec2(1.53, 1.07), 0.0)));
@@ -150,6 +195,13 @@ const floorShine = /* glsl */ `
 
   vec3 up = vec3(0.0, 1.0, 0.0);
   vec3 here = vec3(p.x, ${floorY.toFixed(2)}, -p.y);
+  // Soft projection of six panes and the transom through dusty glass.
+  vec2 windowUV = windowAt(here);
+  vec2 pane = 1.0 - smoothstep(vec2(5.45, 1.38), vec2(6.7, 2.02), abs(windowUV - vec2(0., 1.7)));
+  float bar = abs(mod(windowUV.x + 1.02, 2.04) - 1.02);
+  float sun = pane.x * pane.y * (0.60 + 0.40 * smoothstep(0., 0.53, bar))
+    * (0.67 + 0.33 * smoothstep(0., 0.31, abs(windowUV.y - 2.11)));
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.54, 1.33, 1.02) * sun;
   vec3 eye = inverseTransformDirection(geometryViewDir, viewMatrix);
   float alpha = material.roughness * material.roughness, a2 = alpha * alpha;
   float nv = max(eye.y, 0.001);
