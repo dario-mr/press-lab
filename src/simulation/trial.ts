@@ -34,6 +34,13 @@ export interface Mark extends Splat {
   head?: PressHead
 }
 
+export const markLimit = 1000
+
+export function addMark(marks: Mark[], mark: Mark) {
+  marks.push(mark)
+  if (marks.length > markLimit) marks.shift()
+}
+
 export const cleanResidue = (): Residue => ({ juice: [], dust: [], marks: [], pours: [] })
 
 export interface Trial extends ReturnType<typeof createRig> {

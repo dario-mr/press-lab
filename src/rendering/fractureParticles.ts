@@ -11,7 +11,7 @@ import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import { headRise, pressHeads, type PressHead } from '../simulation/pressHeads'
 import { lampViolet, runLiquid } from '../simulation/bedLiquid'
-import { cleanResidue, spreadTime, type Mark, type Residue } from '../simulation/trial'
+import { addMark, cleanResidue, markLimit, spreadTime, type Mark, type Residue } from '../simulation/trial'
 import { bedTop, floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 import { LiquidDisplay } from './bedLiquid'
 import { PaintDisplay } from './bedPaint'
@@ -126,7 +126,6 @@ const ranges = {
   juice: { speed: [0.65, 3.6], size: [0.009, 0.032], lifetime: [Infinity, Infinity] },
 } as const
 
-const markLimit = 1000
 // Scarf, dress and gilding from the painted shells in matryoshka.py.
 const enamel = [0xbb1427, 0x103c43, 0xffcb60, 0x007872, 0xdf7210, 0x364d9d]
 
@@ -164,8 +163,7 @@ function transfer(p: Particle, marks: Mark[], head?: PressHead, y = 0) {
     }
   }
   const turn = Math.atan2(-p.velocity.z, p.velocity.x)
-  marks.push({ kind, head, x, y, z, turn, size, color })
-  if (marks.length > markLimit) marks.shift()
+  addMark(marks, { kind, head, x, y, z, turn, size, color })
 }
 
 export class FractureParticles {
@@ -692,8 +690,7 @@ export class ParticleDisplay {
       mesh.setMatrixAt(i, object.matrix)
       mesh.setColorAt(i, p.color)
     }
-    for (let index = Math.max(0, residue.marks.length - markLimit); index < residue.marks.length; index++) {
-      const mark = residue.marks[index]
+    for (const mark of residue.marks) {
       if (mark.head && mark.head !== head) continue
       const { kind, turn, size } = mark
       const wet = kind === 'water' || kind === 'juice' || kind === 'paint'

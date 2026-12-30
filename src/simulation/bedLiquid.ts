@@ -2,7 +2,7 @@ import { advancePour, copyPour, poured, type Landing } from '../objects/lampPour
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { PressController } from './PressController'
 import { bedTop, floorY } from './rig.mjs'
-import type { Residue } from './trial'
+import { addMark, type Residue } from './trial'
 
 /** Squares along each side of the bed. */
 export const liquidCells = 160
@@ -115,7 +115,7 @@ export function runLiquid(residue: Residue, { gap, head }: Pick<PressController,
         liquid.flowing = true
       },
       floor: (x, z, radius) => residue.juice.push(splat(x, floorY, z, radius)),
-      head: (x, rise, z, radius) => residue.marks.push({ ...splat(x, rise, z, radius), kind: 'juice', head }),
+      head: (x, rise, z, radius) => addMark(residue.marks, { ...splat(x, rise, z, radius), kind: 'juice', head }),
     }
     for (const pour of residue.pours) {
       advancePour(pour, pieces.get(pour.piece)?.fragments?.find(({ geometry }) => geometry.lamp?.kind === 'base'), gap, head, landing)

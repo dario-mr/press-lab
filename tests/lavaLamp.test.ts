@@ -13,6 +13,7 @@ import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import type { PressHead } from '../src/simulation/pressHeads'
 import { fixedStep } from '../src/simulation/rig.mjs'
+import { markLimit } from '../src/simulation/trial'
 
 let simulation: PressSimulation
 beforeAll(async () => { await init() })
@@ -218,6 +219,18 @@ it.each(['flat', 'cylinder', 'wedge', 'point'] as const)('makes the puddle from 
   expect(skin.mesh.visible).toBe(false)
   skin.dispose()
 }, 20000)
+
+it('replaces the oldest mark when a lamp drop hits an already full plate', () => {
+  breakLamp()
+  const { marks, pours: [pour] } = simulation.residue
+  for (let i = 0; i < markLimit; i++) marks.push({ kind: 'wax', x: 0, y: 0, z: 0, size: 0.01, turn: 0, color: i })
+  pour.dropCount = 1
+  pour.drops.set([0, simulation.press.gap / pour.unit, 0, 0, 30, 0, 0.3])
+  run(1)
+  expect(marks).toHaveLength(markLimit)
+  expect(marks[0].color).toBe(1)
+  expect(marks.at(-1)).toMatchObject({ kind: 'juice', head: 'flat' })
+})
 
 it('sweeps the puddle away as one undoable edit', () => {
   breakLamp()
