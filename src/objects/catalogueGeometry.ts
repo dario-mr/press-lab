@@ -8,6 +8,12 @@ export function volumeSurface({ geometry, dimensions }: Extract<WorkpieceDefinit
   if (geometry.shape === 'block') return new BoxGeometry(dimensions.width, dimensions.height, dimensions.depth, ...claySegments)
   if (geometry.shape === 'shiba') return shibaSurface(dimensions)
   const sphere = new IcosahedronGeometry(geometry.radius, geometry.detail)
+  // Odd subdivision counts leave the axial extrema between vertices.
+  if (geometry.detail % 2 === 0) {
+    sphere.computeBoundingBox()
+    const scale = geometry.radius / sphere.boundingBox!.max.y
+    sphere.scale(scale, scale, scale)
+  }
   sphere.deleteAttribute('normal')
   sphere.deleteAttribute('uv')
   return mergeVertices(sphere)

@@ -38,9 +38,18 @@ function measureStroke(simulation, command, frames) {
 
 function measureEightBalls(simulation) {
   simulation.resetExperiment()
-  for (let i = 0; i < 8; i++) {
-    if (!simulation.spawn('ball')) throw new Error(`Could not place ball ${i + 1}`)
+  // Automatic placement runs out of space before the eighth ball. Start
+  // with two repeatable layers just above the 0.88 m load threshold.
+  const pieces = []
+  for (const y of [0.24, 0.71]) {
+    for (const x of [-0.32, 0.32]) {
+      for (const z of [-0.32, 0.32]) {
+        pieces.push({ id: 'ball', scale: 0.5, pose: { position: { x, y, z }, orientation: { x: 0, y: 0, z: 0, w: 1 } } })
+      }
+    }
   }
+  simulation.loadSharedScene({ ...simulation.shareScene(), pieces })
+  if (simulation.workpieces.size !== 8) throw new Error('Could not place all eight balls')
 
   const settling = []
   const lowering = []

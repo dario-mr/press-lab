@@ -574,6 +574,41 @@ it.each(['flat', 'point'] as const)('keeps the ball full and in place under the 
   expect(Math.hypot(ball.pose!.position.x, ball.pose!.position.z)).toBeLessThan(0.1)
 })
 
+it('lets two half-size balls settle in a stack before pressing', () => {
+  const scale = 0.5
+  const { orientation } = scaledWorkpiece(workpieceDefinitions.ball, scale).defaultPose
+  simulation.loadSharedScene({
+    ...simulation.shareScene(),
+    pieces: [0.24, 0.71].map(y => ({
+      id: 'ball' as const, scale, pose: { position: { x: 0, y, z: 0 }, orientation },
+    })),
+  })
+  const [, top] = simulation.workpieces.values()
+  advance(240)
+  expect(simulation.running).toBe(false)
+  expect(top.surface!.minY).toBeGreaterThan(0.42)
+})
+
+it.each([0.5, 0.75])('recovers the ball at %s times size after a full-force stroke', scale => {
+  const { position, orientation } = scaledWorkpiece(workpieceDefinitions.ball, scale).defaultPose
+  simulation.loadSharedScene({
+    ...simulation.shareScene(), speed: pressSettings.speed.max, force: pressSettings.force.max,
+    pieces: [{ id: 'ball', scale, pose: { position, orientation } }],
+  })
+  const ball = simulation.workpiece!
+  advance(120)
+  const height = ball.height!
+  simulation.move('lower')
+  advance(700)
+  expect(ball.height!).toBeLessThan(height * 0.7)
+  expect(ball.surface!.minY).toBeGreaterThan(-0.02)
+  expect(ball.surface!.maxY).toBeLessThan(simulation.press.gap + 0.02)
+  simulation.resetPress()
+  for (let tick = 0; tick < 720 && simulation.running; tick++) simulation.advance(fixedStep)
+  expect(simulation.running).toBe(false)
+  expect(Math.abs(ball.height! - height)).toBeLessThan(0.01)
+}, 15_000)
+
 it('holds the squashed ball still under the wedge', () => {
   simulation.setHead('wedge')
   simulation.setSpeed(pressSettings.speed.initial)

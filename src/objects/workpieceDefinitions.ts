@@ -625,11 +625,21 @@ export function scaledWorkpiece(definition: WorkpieceDefinition, factor: number)
   const particleRadius = base.material.particleRadius * factor
   if (base.representation === 'volumetric') {
     // At full force the plate can pass through light toys or push clay into the bed.
-    let solverPasses = base.material.solverPasses
-    if (base.id === 'shiba' && factor < 0.75) solverPasses = 6
-    if (base.id === 'clay' && factor < 0.55) solverPasses = 8
+    const material = { ...base.material, particleRadius }
+    if (base.id === 'shiba' && factor < 0.75) material.solverPasses = 6
+    if (base.id === 'clay' && factor < 0.55) material.solverPasses = 8
+    // Smaller spheres can keep close contact spacing with fewer triangles.
+    // The lightest need extra damping and iterations to hold a stack.
+    if (base.geometry.shape === 'sphere' && factor < 1) {
+      const small = factor < defaultCatalogueScale
+      return {
+        ...base, ...metadata,
+        material: { ...material, youngModulus: 18_000, solverPasses: small ? 8 : 6, linearDamping: small ? 3.5 : 1.5 },
+        geometry: { ...base.geometry, radius: base.geometry.radius * factor, detail: 4, latticeSpacing: 0.455 * factor },
+      }
+    }
     return {
-      ...base, ...metadata, material: { ...base.material, particleRadius, solverPasses },
+      ...base, ...metadata, material,
       geometry: {
         ...base.geometry,
         ...(base.geometry.shape === 'sphere' ? { radius: base.geometry.radius * factor } : {}),

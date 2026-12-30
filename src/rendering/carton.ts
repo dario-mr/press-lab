@@ -1,6 +1,6 @@
 import { Box3, BufferGeometry, CanvasTexture, Float32BufferAttribute, SRGBColorSpace, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { cartonSize } from '../objects/catalogueSolids'
+import { cartonHeights, cartonRows, cartonSize } from '../objects/catalogueSolids'
 import { dropFlatTriangles } from './flatTriangles'
 import { bindSurfaceDetail } from './workpieceModels'
 
@@ -18,11 +18,14 @@ const stops = (points: number[], cell: number) => points.slice(1).reduce((all, t
   return all
 }, [points[0]])
 
-const mirrored = (half: number[]) => [...half.filter(value => value > 0).map(value => -value).reverse(), ...half]
-// Every sheet divides along the simulated cage's own lines, so creases stay crisp.
-const alongX = mirrored(stops([0, halfW / 3, halfW * 2 / 3, halfW - fold], 0.04))
-const alongZ = mirrored(stops([0, halfD / 5, halfD * 0.6, halfD - fold], 0.036))
-const alongY = stops([height / 4, height / 2, height * 3 / 4], 0.044)
+// Follow the cage lines between the rounded corners.
+function panelStops(half: number, cell: number) {
+  const edge = half - fold
+  return stops([-edge, ...cartonRows.slice(1, -1).map(row => row * half), edge], cell)
+}
+const alongX = panelStops(halfW, 0.04)
+const alongZ = panelStops(halfD, 0.036)
+const alongY = stops(cartonHeights.slice(1, -1).map(row => (row + 1) * height / 2), 0.044)
 
 /** A point on the outer face, the way into the board, and its place across and along the flutes. */
 type Station = { at: number[]; inward: number[]; stock: number[] }

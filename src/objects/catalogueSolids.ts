@@ -6,6 +6,11 @@ type Size = WorkpieceDefinition['dimensions']
 
 export const cartonSize = Object.freeze({ width: 0.94, height: 0.68, depth: 0.76 })
 
+// Fractions of the half extents. Keep contacts closer together near the
+// lid centre for narrow tools, and align the rendered folds to these rows.
+export const cartonRows = [-1, -0.3, 0, 0.3, 1] as const
+export const cartonHeights = [-1, -1 / 3, 1 / 3, 1] as const
+
 // Corrugated board is a sandwich: two liners held apart by the fluting. A
 // single sheet of springs has no bending stiffness while it is flat, so the
 // box has an inner liner braced to the outer one. Bending stretches the
@@ -15,7 +20,8 @@ export const cartonSize = Object.freeze({ width: 0.94, height: 0.68, depth: 0.76
 export function cartonSurface() {
   const { width, height, depth } = cartonSize
   const half = [width / 2, height / 2, depth / 2]
-  const cells = [6, 4, 5]
+  const axes = [cartonRows, cartonHeights, cartonRows]
+  const cells = axes.map(axis => axis.length - 1)
   const thickness = 0.035
   const vertices: number[] = []
   const faces: number[] = []
@@ -41,8 +47,8 @@ export function cartonSurface() {
       for (const sign of [-1, 1]) {
         const grid = (i: number, j: number, inset: number) => {
           const point = [0, 0, 0]
-          point[u] = (2 * i / cells[u] - 1) * (half[u] - inset)
-          point[v] = (2 * j / cells[v] - 1) * (half[v] - inset)
+          point[u] = axes[u][i] * (half[u] - inset)
+          point[v] = axes[v][j] * (half[v] - inset)
           point[normal] = sign * (half[normal] - inset)
           return vertex(point)
         }
