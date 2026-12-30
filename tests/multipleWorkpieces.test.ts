@@ -96,6 +96,22 @@ it('rejects overlapping or out-of-bounds placements and makes room for extra obj
   expect(simulation.workpieces.size).toBe(5)
 })
 
+it('shortens contact prediction only while both dense fragment piles are present', () => {
+  const cube = spawn('magnets', { x: -0.5, z: 0 })
+  const ball = spawn('disco', { x: 0.5, z: 0 })
+  run(120)
+  const normal = predictionDistance()
+  cube.observeCompression(10000, 1)
+  run(1)
+  expect(predictionDistance()).toBe(normal)
+  ball.observeCompression(10000, 1)
+  run(1)
+  expect(predictionDistance()).toBeLessThan(normal)
+  expect(simulation.remove(ball.id)).toBe(true)
+  run(1)
+  expect(predictionDistance()).toBe(normal)
+})
+
 it('narrows speculative contacts only while loading a multi-shell scene', () => {
   const cans = [-0.4, 0.4].map(x => spawn('can', { x, z: 0 }))
   run(120)

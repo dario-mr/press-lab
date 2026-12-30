@@ -64,6 +64,8 @@ export interface RigidMaterial {
   readonly hollow?: { readonly drop: number; readonly turning: number }
   /** For bodies too light for the ram, which would sink into each other instead of breaking. Applies to the whole scene while one is being pressed. */
   readonly stiffContacts?: boolean
+  /** Closely packed small fragments need a shorter prediction distance in piles. */
+  readonly denseFragments?: boolean
   readonly fracture?: {
     readonly forceThreshold: number
     readonly sustainedSeconds: number
@@ -251,6 +253,7 @@ export const ice = rigid({
 })
 
 export const mirrorShell = rigid({
+  denseFragments: true,
   friction: 0.62, restitution: 0.02,
   fracture: {
     forceThreshold: 340, sustainedSeconds: 0.06, fragmentFriction: 0.32,
@@ -259,6 +262,7 @@ export const mirrorShell = rigid({
 })
 
 export const platedMagnet = rigid({
+  denseFragments: true,
   friction: 0.42, restitution: 0.16,
   fracture: { forceThreshold: 650, sustainedSeconds: 0.18, fragmentFriction: 0.32 },
 })

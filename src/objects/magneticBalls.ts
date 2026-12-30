@@ -30,6 +30,7 @@ interface BallState {
   mass: number
   radius: number
   asleep: boolean
+  nextInStrip: number
   piece: WorkpieceInstance
   center: Vector
 }
@@ -46,7 +47,7 @@ export function attractMagnets(pieces: Iterable<WorkpieceInstance>, dt: number) 
       const radius = geometry.magnet!.radius
       largest = Math.max(largest, radius)
       balls.push({
-        piece, center: geometry.center, body, radius,
+        piece, center: geometry.center, body, radius, nextInStrip: 0,
         p: body.translation(), v: body.linvel(), mass: body.mass(), asleep: body.isSleeping(),
       })
     }
@@ -56,10 +57,27 @@ export function attractMagnets(pieces: Iterable<WorkpieceInstance>, dt: number) 
   const reach = 1.265
   const shearLimit = 0.14
   const braceRange = Math.SQRT2 + shearLimit
-  for (let i = 0; i < balls.length; i++) {
-    const a = balls[i]
-    for (let j = i + 1; j < balls.length; j++) {
-      const b = balls[j]
+  // A flattened pile is wide in both X and Z. Keep the X sweep order
+  // (including ties) but only visit balls in the same or adjacent Z strips.
+  const width = braceRange * 2 * largest
+  const strips = new Map<number, BallState[]>()
+  for (const ball of balls) {
+    const strip = Math.floor(ball.p.z / width)
+    for (let offset = -1; offset <= 1; offset++) {
+      const k = strip + offset
+      let list = strips.get(k)
+      if (!list) {
+        list = []
+        strips.set(k, list)
+      }
+      list.push(ball)
+      if (offset === 0) ball.nextInStrip = list.length
+    }
+  }
+  for (const a of balls) {
+    const nearby = strips.get(Math.floor(a.p.z / width))!
+    for (let j = a.nextInStrip; j < nearby.length; j++) {
+      const b = nearby[j]
       const x = b.p.x - a.p.x
       if (x > braceRange * (a.radius + largest)) break
       if (a.asleep && b.asleep) continue

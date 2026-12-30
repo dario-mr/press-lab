@@ -73,6 +73,15 @@ it('pulls separated neighbours together across cubes only within capture range',
   attractMagnets(simulation.workpieces.values(), fixedStep)
   expect(a.body.linvel().x).toBeGreaterThan(0)
   expect(a.body.linvel().x).toBeCloseTo(-b.body.linvel().x)
+
+  // Equal X coordinates across a strip boundary must still give exactly one pull.
+  const pull = a.body.linvel().x
+  for (const f of [a, b]) f.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+  a.body.setTranslation({ x: 0, y: 3, z: -0.55 * diameter }, true)
+  b.body.setTranslation({ x: 0, y: 3, z: 0.55 * diameter }, true)
+  attractMagnets(simulation.workpieces.values(), fixedStep)
+  expect(a.body.linvel().z).toBeCloseTo(pull, 6)
+  expect(b.body.linvel().z).toBeCloseTo(-pull, 6)
 })
 
 it('preserves individual positions and layers through replay and scene restore', () => {

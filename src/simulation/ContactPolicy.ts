@@ -5,8 +5,7 @@ import { pressHeads } from './pressHeads'
 import { pressSettings, type PressController } from './PressController'
 import { defaultSolverIterations, fixedStep } from './rig.mjs'
 
-// Above this many stiff fragments the speculative contacts between small parts
-// dominate the solver cost in the multi-clock benchmark.
+// Speculative contacts dominate solver time in large piles of small parts.
 const crowdedFragmentCount = 100
 
 export type Substeps = 1 | 2 | 3 | 4
@@ -70,7 +69,8 @@ export class ContactPolicy {
     let fragments = 0
     for (const piece of workpieces.values()) {
       const { definition, surface } = piece
-      if (definition.representation === 'rigid' && definition.material.stiffContacts && piece.fragments?.length) {
+      if (definition.representation === 'rigid' && piece.fragments?.length &&
+          (definition.material.stiffContacts || definition.material.denseFragments)) {
         piles++
         fragments += piece.fragments.length
       }
@@ -90,7 +90,7 @@ export class ContactPolicy {
       else loaded = true
     }
     const recovery = loaded
-    // Predict one tick of platen travel for crowded shells and large piles of stiff debris.
+    // Predict one tick of platen travel for crowded shells and large piles of small debris.
     // The usual 20 mm margin creates many speculative contacts between small parts.
     const crowded = (loaded && shells > 1) || (piles > 1 && fragments >= crowdedFragmentCount)
     const previous = this.contacts
