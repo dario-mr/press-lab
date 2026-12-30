@@ -103,6 +103,29 @@ export async function warmUp(
     await Promise.all([direct, images])
   }
 
+  // A compiled program is only finished by its first draw, which takes long enough to drop frames.
+  function draw(root: Object3D) {
+    scene.add(root)
+    root.traverse(part => {
+      part.frustumCulled = false
+      if (part instanceof BatchedMesh) part.perObjectFrustumCulled = false
+    })
+    drawScene()
+    scene.remove(root)
+    // Nothing of that may reach the screen.
+    renderer.render(scene, camera)
+  }
+
+  function drawScene() {
+    const { toneMapping } = renderer
+    renderer.render(scene, camera)
+    renderer.toneMapping = NoToneMapping
+    renderer.setRenderTarget(offscreen)
+    renderer.render(scene, camera)
+    renderer.setRenderTarget(null)
+    renderer.toneMapping = toneMapping
+  }
+
   // The press joins the scene as soon as it has loaded, well before the scene itself is compiled below.
   await loadPress().catch(() => undefined)
   if (cancelled()) return
@@ -112,7 +135,14 @@ export async function warmUp(
   await compile(tools)
   await broom
   if (cancelled()) return
+  draw(tools)
   await compile(particles.group)
+  if (cancelled()) return
+  particles.showAll(drawScene)
+  renderer.render(scene, camera)
+  await nextTask()
+  if (cancelled()) return
+  particles.rehearse()
 
   const casters = new Group().add(...shadowStandIns())
   const pieces: WorkpieceDefinition[] = []
@@ -133,11 +163,15 @@ export async function warmUp(
       }
       // The vortex that clears the scene draws each loose piece as its own mesh.
       for (const { geometry, material } of fragments) standIns.add(new Mesh(geometry, material))
-      await compile(new Group().add(...fragments))
+      const batches = new Group().add(...fragments)
+      await compile(batches)
+      if (cancelled()) return
+      draw(batches)
       casters.add(...fragments)
     }
     await compile(standIns)
     if (cancelled()) return
+    draw(standIns)
   }
   await loadHall().catch(() => undefined)
   await compile(scene)
@@ -157,9 +191,6 @@ export async function warmUp(
   for (const mesh of casters.children) if (mesh instanceof BatchedMesh || mesh instanceof InstancedMesh) mesh.dispose()
   offscreen.dispose()
 
-  await nextTask()
-  if (cancelled()) return
-  particles.rehearse()
   for (const definition of pieces) {
     await nextTask()
     if (cancelled()) return

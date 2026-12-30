@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, CustomBlending, DataTexture, DoubleSide, LatheGeometry, LinearFilter, Vector2, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh,
-  MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, SRGBColorSpace,
+  MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, OctahedronGeometry, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, SRGBColorSpace,
   TetrahedronGeometry, Vector3, type Camera,
 } from 'three'
 import { waxColors } from '../objects/crayons'
@@ -608,6 +608,21 @@ export class ParticleDisplay {
   /** Gives each batch its instance colours, which select the shader variant, so it can compile before the first spray. */
   prepareWarmup() {
     for (const mesh of Object.values(this.batches)) mesh.setColorAt(0, new Color())
+  }
+
+  /** Makes one of everything visible while `draw` runs. The batches hold a single point. */
+  showAll(draw: () => void) {
+    const hidden: Object3D[] = []
+    this.group.traverse(part => { if (!part.visible) hidden.push(part) })
+    const empty = Object.values(this.batches).filter(mesh => !mesh.count)
+    for (const mesh of empty) {
+      mesh.setMatrixAt(0, new Matrix4().makeScale(0, 0, 0))
+      mesh.count = 1
+    }
+    for (const part of hidden) part.visible = true
+    draw()
+    for (const part of hidden) part.visible = false
+    for (const mesh of empty) mesh.count = 0
   }
 
   /** Bursts a small lamp out of sight, because the code is several times slower at first. */
