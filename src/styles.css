@@ -505,8 +505,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 .catalogue-grid [role=status], .scene-grid [role=status] { grid-column: 1 / -1; text-align: center; }
 .scene-tabs, .preset-filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0; }
 .scene-tabs { border-bottom: 1px solid var(--line); }
-.scene-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 14px; }
-.scene-tabs [aria-selected=true] { color: var(--amber); border-color: currentColor; }
+.scene-tabs button { position: relative; min-width: 96px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 14px; }
+.scene-tabs [aria-selected=true] { color: var(--amber); }
+.scene-tabs [aria-selected=true]::after { content: ""; position: absolute; inset: auto 0 -2px; border-bottom: 2px solid var(--amber); }
 .preset-filters button { font-size: 12px; border-radius: 18px; }
 .preset-filters [aria-pressed=true] { color: #211b0d; background: var(--amber); border-color: var(--amber); }
 .scene-grid {
@@ -551,6 +552,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   border-radius: 7px 7px 0 0;
 }
 .delete-confirmation button:last-child { background: #923d3c; }
+@media (min-width: 1000px) {
+  .scene-tools .scene-dialog[open] { width: min(1120px, 94vw); height: min(1000px, 92dvh); }
+  .scene-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 @media (max-width: 480px) {
   .scene-tools .scene-dialog { padding: 14px; max-height: 92dvh; }
   .scene-tools .scene-dialog button { min-height: 40px; }
@@ -566,7 +571,26 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   .scene-dialog [role=tabpanel]:not([hidden]) { display: block; }
   .scene-grid { overflow: visible; }
 }
-.scene-dialog::backdrop { background: #060c11aa; }
+.scene-dialog::backdrop { background: #060c11dd; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Closing resets the contents, so hide them at once and fade only the backdrop. */
+  .scene-dialog { opacity: 0; pointer-events: none; transition: display 160ms allow-discrete, overlay 160ms allow-discrete; }
+  .scene-dialog::backdrop { opacity: 0; transition: opacity 160ms ease-in; }
+  .scene-dialog[open] { opacity: 1; pointer-events: auto; transition: opacity 200ms ease-out, translate 200ms ease-out; }
+  .scene-dialog[open]::backdrop { opacity: 1; transition: opacity 240ms ease-out; }
+  /* Slide towards the chosen tab, but not when the dialog opens. */
+  .scene-dialog[data-switched] { overflow-x: hidden; --from: 1; }
+  .scene-dialog[data-switched]:has([role=tab]:first-child[aria-selected=true]) { --from: -1; }
+  .scene-tabs button { transition: color 220ms ease-out; }
+  .scene-tabs [aria-selected=true]::after { transition: translate 220ms cubic-bezier(.2, 0, 0, 1); }
+  .scene-dialog [role=tabpanel]:not([hidden]) { transition: opacity 220ms ease-out, translate 220ms cubic-bezier(.2, 0, 0, 1); }
+  @starting-style {
+    .scene-dialog[open] { opacity: 0; translate: 0 12px; }
+    .scene-dialog[data-switched] [role=tabpanel]:not([hidden]) { opacity: 0; translate: calc(var(--from) * 64px); }
+    .scene-dialog[data-switched] .scene-tabs [aria-selected=true]::after { translate: calc(var(--from) * (-100% - 6px)); }
+    .scene-dialog[open]::backdrop { opacity: 0; }
+  }
+}
 .scene-dialog h2 { font-size: 20px; margin: 0; }
 .scene-dialog h3 { font-size: 14px; margin: 0; }
 .scene-dialog p { color: var(--muted); font-size: 13px; }

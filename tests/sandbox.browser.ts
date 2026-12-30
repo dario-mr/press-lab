@@ -368,6 +368,14 @@ test('shows shortcut help, protects dialog input and drives the press with Space
   await expect(guide).toBeHidden()
   await expect(name).toBeFocused()
   await expect(scenes.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+  await page.mouse.click(5, 5)
+  await expect(scenes).toBeHidden()
+  await page.keyboard.press('?')
+  await expect(guide).toBeVisible()
+  await guide.getByRole('heading', { name: 'Keyboard shortcuts' }).click()
+  await expect(guide).toBeVisible()
+  await page.mouse.click(5, 5)
+  await expect(guide).toBeHidden()
 })
 
 test('renders, places and removes all catalogue workpieces', async ({ page }) => {
@@ -1285,6 +1293,7 @@ test('searches objects and presets and keeps the gallery steady across filters a
 
   await page.getByRole('button', { name: 'Scenes', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Scenes' })
+  await dialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
   const bounds = await dialog.boundingBox()
   const search = dialog.getByRole('searchbox')
   const shuffle = dialog.getByRole('button', { name: 'Surprise me' })
@@ -1358,6 +1367,7 @@ test.describe('mobile scene gallery', () => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Scenes', exact: true }).tap()
     const dialog = page.getByRole('dialog', { name: 'Scenes' })
+    await dialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
     const bounds = await dialog.boundingBox()
     await dialog.getByRole('tab', { name: 'My scenes' }).tap()
     await expect(dialog.getByRole('textbox')).toBeVisible()

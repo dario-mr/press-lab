@@ -1,9 +1,9 @@
 import type { PerspectiveCamera } from 'three'
 
-export const homePosition: [number, number, number] = [0, 4.9, 11]
-export const homeTarget: [number, number, number] = [0, 2.03, 0]
+export const homePosition: [number, number, number] = [0, 3.4, 7.3]
+export const homeTarget: [number, number, number] = [0, 1.17, 0]
 
-/** Keep the raised rod in view and the front of the bed above the floating controls. */
+/** Keep the crossbeam in view and the front of the bed above the floating controls. */
 export function framePress(camera: PerspectiveCamera, width: number, height: number) {
   // The home view leaves 19% below the bed. Reserve at least the control
   // bar and a small gap on short screens, shifting the centre up to match.

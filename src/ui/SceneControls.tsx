@@ -180,6 +180,7 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
 
   function selectTab(next: typeof tab) {
     if (busy || next === tab) return
+    dialog.current!.dataset.switched = ''
     setTab(next)
     setDeleting(undefined)
     setError('')
@@ -221,7 +222,8 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11z" /></svg>
         <span>Scenes</span>
       </button>
-      <dialog ref={dialog} aria-labelledby="scene-title" className="scene-dialog" onClose={() => {
+      <dialog ref={dialog} closedby="any" aria-labelledby="scene-title" className="scene-dialog" onClose={() => {
+        delete dialog.current!.dataset.switched
         setCopied('')
         setName('')
         setSaved(new Map())

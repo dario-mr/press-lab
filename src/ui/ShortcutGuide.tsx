@@ -39,7 +39,7 @@ const groups = [
 
 export function ShortcutGuide({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }) {
   return (
-    <dialog ref={dialog} className="scene-dialog shortcut-guide" aria-labelledby="shortcuts-title">
+    <dialog ref={dialog} closedby="any" className="scene-dialog shortcut-guide" aria-labelledby="shortcuts-title">
       <div className="scene-heading">
         <h2 id="shortcuts-title">Keyboard shortcuts</h2>
         <button type="button" aria-label="Close shortcuts" onClick={() => dialog.current?.close()}>×</button>

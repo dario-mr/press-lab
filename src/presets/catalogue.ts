@@ -116,7 +116,7 @@ export const scenePresets: readonly ScenePreset[] = [
   preset('precision-strike', 'Precision Strike', 'Challenges', 'Break only the middle bottle.',
     [-0.58, 0, 0.58].map(x => piece('glass', 0.75, x)), 0.3, 'point'),
   preset('safe-parking', 'Safe Parking', 'Challenges', 'Can you collapse the crate without damaging the car?',
-    [...supports, piece('toycar', 0.65, 0, 0, 0, 'sideways'), piece('crate', 0.8, 0, 0, bridgeHeight)], 0.25, 'point'),
+    [...supports, piece('toycar', 0.65, 0, 0, 0, 'reversedSideways'), piece('crate', 0.8, 0, 0, bridgeHeight)], 0.25, 'point'),
   preset('nested-destruction', 'Nested Destruction', 'Challenges', 'Can you split every shell and leave the smallest doll intact?',
     [piece('dolls', 1)], 0.25, 'cylinder'),
 ]
