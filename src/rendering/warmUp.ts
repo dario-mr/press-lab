@@ -3,6 +3,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type Object3D, type Scene,
   type WebGLRenderer,
 } from 'three'
+import { soundEngine } from '../audio/SoundEngine'
 import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { nextLoaded } from './catalogueLoader'
 import { crackMaterial } from './cracks'
@@ -143,6 +144,9 @@ export async function warmUp(
   await nextTask()
   if (cancelled()) return
   particles.rehearse()
+  await nextTask()
+  if (cancelled()) return
+  soundEngine.prepare()
 
   const casters = new Group().add(...shadowStandIns())
   const pieces: WorkpieceDefinition[] = []

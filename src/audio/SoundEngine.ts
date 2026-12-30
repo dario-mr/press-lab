@@ -61,10 +61,14 @@ export class SoundEngine {
     this.idleTimer = window.setTimeout(() => this.suspend(), 2500)
   }
 
+  /** Starting the audio system can take a fifth of a second. It stays silent until a gesture unlocks it. */
+  prepare() {
+    if (typeof AudioContext !== 'undefined' && !this.context) this.build(new AudioContext())
+  }
+
   /** Browsers only allow audio after a user gesture, so call this from one. */
   unlock() {
-    if (typeof AudioContext === 'undefined') return
-    if (!this.context) this.build(new AudioContext())
+    this.prepare()
     this.scheduleSuspend()
     if (this.context?.state === 'suspended' && !document.hidden) void this.context.resume()
   }
