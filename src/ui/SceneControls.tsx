@@ -8,6 +8,7 @@ import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAsse
 import { deleteScene, listScenes, readScene, writeScene } from './sceneStorage'
 import { sceneFormat } from '../simulation/sceneState'
 import { decodeScene, encodeScene, sharingProblem } from '../simulation/sharedScene'
+import { tooltip } from './Tooltip'
 
 const tabs = ['Presets', 'My scenes'] as const
 const filters = ['All', ...presetCategories] as const
@@ -190,25 +191,25 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   return (
     <div className="scene-tools">
       <div className="history-tools" role="group" aria-label="History">
-        <button className="bar-tool compact" disabled={!enabled || !readings.canUndo} aria-keyshortcuts="Meta+Z Control+Z" title={blocked ?? (readings?.canUndo ? 'Undo (Ctrl/Cmd+Z)' : 'No edits to undo')} aria-label="Undo"
+        <button className="bar-tool compact" disabled={!enabled || !readings.canUndo} aria-keyshortcuts="Meta+Z Control+Z" {...tooltip(blocked ?? (readings?.canUndo ? 'Undo (Ctrl/Cmd+Z)' : 'No edits to undo'))} aria-label="Undo"
           onClick={() => history('undo')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h11a6 6 0 0 1 6 6v2" /></svg>
           <span>Undo</span>
         </button>
-        <button className="bar-tool compact" disabled={!enabled || !readings.canRedo} title={blocked ?? (readings?.canRedo ? 'Redo (Ctrl/Cmd+Shift+Z)' : 'No edits to redo')} aria-label="Redo"
+        <button className="bar-tool compact" disabled={!enabled || !readings.canRedo} {...tooltip(blocked ?? (readings?.canRedo ? 'Redo (Ctrl/Cmd+Shift+Z)' : 'No edits to redo'))} aria-label="Redo"
           onClick={() => history('redo')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m5-6H9a6 6 0 0 0-6 6v2" /></svg>
           <span>Redo</span>
         </button>
       </div>
-      <button type="button" className="bar-tool" title={blocked ?? 'Clean the bench and press heads, keeping all objects'}
+      <button type="button" className="bar-tool" {...tooltip(blocked ?? 'Clean the bench and press heads, keeping all objects')}
         disabled={!enabled || !readings.soiled} onClick={clean}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M21 3 13 11M10 12l2-2 3 3-2 2M10 12c-2 2-4 3-8 3 3 4 7 6 12 6l-1-6zM9 17l-2 2m4-1-1 2M3 6h5M5.5 3.5v5" />
         </svg>
         <span>Clean</span>
       </button>
-      <button type="button" className="bar-tool" data-destructive title={readings?.replaying ? 'Stop replay first' : 'Remove all objects and reset the press'}
+      <button type="button" className="bar-tool" data-destructive {...tooltip(readings?.replaying ? 'Stop replay first' : 'Remove all objects and reset the press')}
         disabled={!readings || readings.replaying || (!readings.workpieceCount && !readings.soiled && !readings.placing && readings.atTop)} onClick={clearScene}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
@@ -216,7 +217,7 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
         <span>Remove all</span>
       </button>
       {notice && <span role="status" className="scene-notice">{notice}</span>}
-      <button ref={trigger} className="bar-tool scenes-button" disabled={!enabled || busy} title={blocked ?? 'Save, load or share a scene'} onClick={open}>
+      <button ref={trigger} className="bar-tool scenes-button" disabled={!enabled || busy} {...tooltip(blocked ?? 'Save, load or share a scene')} onClick={open}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11z" /></svg>
         <span>Scenes</span>
       </button>
@@ -233,18 +234,15 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
       }}>
         <div className="scene-heading">
           <h2 id="scene-title">Scenes</h2>
-          <div className="share-setup">
-            <button disabled={busy || !readings?.workpieceCount} aria-describedby="share-description"
-              aria-live="polite" onClick={() => void share()}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={copied === 'Copied' ? 'M4 12l5 5L20 6' : 'M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2'} />
-              </svg>
-              {copied || 'Share setup'}
-            </button>
-            <span id="share-description" role="tooltip">{readings?.workpieceCount
+          <button className="share-setup" disabled={busy || !readings?.workpieceCount} aria-live="polite"
+            {...tooltip(readings?.workpieceCount
               ? 'Copy a link to the setup before crushing, without damage or debris.'
-              : 'Add an object to the scene to share your setup.'}</span>
-          </div>
+              : 'Add an object to the scene to share your setup.')} onClick={() => void share()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={copied === 'Copied' ? 'M4 12l5 5L20 6' : 'M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2'} />
+            </svg>
+            {copied || 'Share setup'}
+          </button>
           <button aria-label="Close scenes" onClick={() => dialog.current?.close()}>×</button>
         </div>
         <div className="scene-tabs" role="tablist" aria-label="Scenes">
@@ -265,12 +263,11 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
           <div className="preset-search">
             <input type="search" aria-label="Search presets" placeholder="Search presets or objects" value={query}
               onChange={event => setQuery(event.target.value)} />
-            <button className="surprise-button" aria-label="Surprise me" disabled={busy || !enabled || !visiblePresets.length}
+            <button className="surprise-button" aria-label="Surprise me" {...tooltip('Surprise me')} disabled={busy || !enabled || !visiblePresets.length}
               onClick={() => openPreset(surprisePreset(visiblePresets, setup.previous.current))}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-3.5M14 9.5C16 7 17 6 19 6h2m-3-3 3 3-3 3" />
               </svg>
-              <span role="tooltip">Surprise me</span>
             </button>
           </div>
           <div className="preset-filters" role="group" aria-label="Preset category">
@@ -327,7 +324,7 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
                   setDeleting(undefined)
                 })}>Confirm delete</button>
               </div> :
-                <button disabled={busy} aria-label={`Delete ${key}`} title="Delete scene" data-destructive onClick={() => setDeleting(key)}>
+                <button disabled={busy} aria-label={`Delete ${key}`} {...tooltip('Delete scene')} data-destructive onClick={() => setDeleting(key)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
                   </svg>

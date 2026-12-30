@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { tooltip } from './Tooltip'
 
 type Axis = 'x' | 'y' | 'z'
 
@@ -27,7 +28,7 @@ export function RotationInput({ disabled, rotate }: {
           onChange={event => setDegrees(event.target.value)} />
         °
       </label>
-      <button disabled={Boolean(reason)} title={reason}>Turn</button>
+      <button disabled={Boolean(reason)} {...tooltip(reason)}>Turn</button>
       {blocked && <span role="alert">No room to turn here</span>}
     </form>
   )

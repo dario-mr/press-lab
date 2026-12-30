@@ -10,6 +10,7 @@ import { PressControls, PressSetup } from './ui/PressControls'
 import { SelectionPanel } from './ui/SelectionPanel'
 import { ShortcutGuide } from './ui/ShortcutGuide'
 import { Settings } from './ui/Settings'
+import { Tooltip, tooltip } from './ui/Tooltip'
 import type { GizmoMode, SandboxInteraction } from './scene/SandboxInteraction'
 import { savedQuality, saveQuality } from './rendering/quality'
 import { Workshop } from './scene/Workshop'
@@ -122,7 +123,7 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], :popover-open')) return
+      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], [popover=auto]:popover-open')) return
       const sandbox = interaction.current
       if (document.activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
       const key = event.key.toLowerCase()
@@ -204,7 +205,7 @@ export default function App() {
               <div className="preset-badge" role="group" aria-label="Preset controls">
                 <span aria-live="polite">{activePreset.name}</span>
                 <button disabled={!readings?.canSpawn || setup.opening} aria-label="Restart preset"
-                  title={`Restart ${activePreset.name}`} onClick={() => void setup.openSetup(activePreset)}>
+                  {...tooltip(`Restart ${activePreset.name}`)} onClick={() => void setup.openSetup(activePreset)}>
                   <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor"
                     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 8a7 7 0 1 1 1.2 6M3 3v5h5" />
@@ -217,7 +218,7 @@ export default function App() {
               duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
             <div className={`placement-tools${showRotation ? ' rotating' : ''}`}>
               <button type="button" aria-pressed={snapping} disabled={readings?.placing}
-                title="Snap to centres and edges, centre stacks and rotate in 15° steps"
+                {...tooltip('Snap to centres and edges, centre stacks and rotate in 15° steps')}
                 onClick={() => setSnapping(value => !value)}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <path d="M4 3v10a8 8 0 0 0 16 0V3h-5v10a3 3 0 0 1-6 0V3ZM4 8h5m6 0h5" />
@@ -235,7 +236,7 @@ export default function App() {
             {!readings?.placing && damagedSelection && (
               <div className="placement-tools restore-tools">
                 <button type="button" disabled={!readings?.canSpawn} onClick={restoreSelected}
-                  title="Replace this damaged object at its last placed position, rotation and size">
+                  {...tooltip('Replace this damaged object at its last placed position, rotation and size')}>
                   Restore object
                 </button>
                 {blockedAtGap !== undefined && blockedAtGap === readings?.gap && (
@@ -247,6 +248,7 @@ export default function App() {
           </>}
         </section>
       </div>
+      <Tooltip />
     </main>
   )
 }

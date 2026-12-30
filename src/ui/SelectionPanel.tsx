@@ -1,5 +1,6 @@
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { WorkpieceThumbnail } from './ObjectCatalogue'
+import { tooltip } from './Tooltip'
 import type { GizmoMode } from '../scene/SandboxInteraction'
 
 const actions = {
@@ -38,17 +39,12 @@ function ActionButton({ action, disabled = false, pressed, onClick, detail }: {
 }) {
   const { name, shortcut, keys, icon } = actions[action]
   return (
-    <span className="selection-action">
-      <button type="button" className="selection-icon-button" data-destructive={action === 'delete' || undefined}
-        aria-label={name} aria-description={detail} aria-keyshortcuts={keys} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{icon}</svg>
-      </button>
-      <span className="selection-tooltip" aria-hidden="true">
-        {name} <kbd>{shortcut}</kbd>
-        {detail && <span className="selection-tooltip-detail">{detail}</span>}
-      </span>
-    </span>
+    <button type="button" className="selection-icon-button" data-destructive={action === 'delete' || undefined}
+      {...tooltip(`${name} (${shortcut})${detail ? `\n${detail}` : ''}`)}
+      aria-label={name} aria-description={detail} aria-keyshortcuts={keys} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{icon}</svg>
+    </button>
   )
 }
 

@@ -3,6 +3,7 @@ import type { PressSimulation } from '../simulation/PressSimulation'
 import { fixedStep } from '../simulation/rig.mjs'
 import { saveReplayPreferences } from './replayPreferences'
 import { simulationSpeeds } from '../simulation/SimulationClock'
+import { tooltip } from './Tooltip'
 
 type Snapshot = ReturnType<PressSimulation['snapshot']>
 type Props = {
@@ -97,7 +98,7 @@ export function ReplayControls({ simulation, timeline, speed, refresh }: Props) 
     }
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
-        document.querySelector('dialog[open], :popover-open')) return
+        document.querySelector('dialog[open], [popover=auto]:popover-open')) return
       const name = event.key.toLowerCase()
       if (event.target instanceof HTMLElement && event.target.closest('select, textarea, input:not([type=range]), [contenteditable=true]')) return
       if (event.repeat && !['arrowleft', 'arrowright'].includes(name)) return
@@ -130,7 +131,7 @@ export function ReplayControls({ simulation, timeline, speed, refresh }: Props) 
   return (
     <section ref={controls} className="press-control replay-control" aria-label="Replay controls" inert={hidden}>
       <div className="replay-track">
-        <output title={target === undefined ? undefined : 'Seeking'}>{seconds(cursor, paused ? 3 : 2)}</output>
+        <output {...tooltip(target === undefined ? undefined : 'Seeking')}>{seconds(cursor, paused ? 3 : 2)}</output>
         <div className="replay-rail">
           <div className="replay-progress" style={{ width: percent(cursor) }} />
           {markers.map(({ name, step, key }, index) => {
@@ -140,7 +141,7 @@ export function ReplayControls({ simulation, timeline, speed, refresh }: Props) 
             return <div key={name}>
               <span className="replay-tick" style={{ left: at }} />
               <button className="replay-marker" style={{ left: label }} aria-current={cursor === step ? 'time' : undefined}
-                title={`${name} · ${seconds(step)} s (${key})`} onClick={() => seek(step)}>{name}</button>
+                {...tooltip(`${name} · ${seconds(step)} s (${key})`)} onClick={() => seek(step)}>{name}</button>
             </div>
           })}
           <span className="replay-thumb" style={{ left: percent(cursor) }} />
@@ -159,7 +160,7 @@ export function ReplayControls({ simulation, timeline, speed, refresh }: Props) 
       </div>
       <div className="replay-actions">
         <div>
-          <label className="replay-choice" title="Playback speed" data-active={autoSlow}>
+          <label className="replay-choice" {...tooltip('Playback speed')} data-active={autoSlow}>
             {autoSlow ? <>Auto<span className="replay-wide"> slow</span></> : `${speed}×`}
             <select aria-label="Playback speed" value={autoSlow ? 'auto' : speed} onChange={event => {
               const rate = simulationSpeeds.find(rate => String(rate) === event.target.value) ?? 'auto'
@@ -172,7 +173,7 @@ export function ReplayControls({ simulation, timeline, speed, refresh }: Props) 
               <option value="auto">Auto slow</option>
             </select>
           </label>
-          {fracture !== undefined && <label className="replay-choice" title={camera} data-active={follow}>
+          {fracture !== undefined && <label className="replay-choice" {...tooltip(camera)} data-active={follow}>
             <svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="3" /><path d="M16 10l6-3v10l-6-3z" /></svg>
             <span className="replay-wide">{camera}</span>
             <select aria-label="Replay camera" value={camera} onChange={event => {
@@ -186,23 +187,23 @@ export function ReplayControls({ simulation, timeline, speed, refresh }: Props) 
           </label>}
         </div>
         <div className="replay-transport">
-          <button aria-label="Previous frame" title="Previous frame (←)" disabled={!cursor} onClick={() => seek(cursor - 1)}>
+          <button aria-label="Previous frame" {...tooltip('Previous frame (←)')} disabled={!cursor} onClick={() => seek(cursor - 1)}>
             <svg viewBox="0 0 24 24"><path d="M4 5h2v14H4zm15 0v14L8 12z" /></svg>
           </button>
-          <button className="replay-play" aria-label={playLabel} title={`${playLabel} (Space)`} onClick={() => configure({ paused: !paused })}>
+          <button className="replay-play" aria-label={playLabel} {...tooltip(`${playLabel} (Space)`)} onClick={() => configure({ paused: !paused })}>
             <svg viewBox="0 0 24 24"><path d={paused ? 'M6 4v16l14-8z' : 'M5 4h5v16H5zM14 4h5v16h-5z'} /></svg>
           </button>
-          <button aria-label="Next frame" title="Next frame (→)" disabled={cursor >= duration} onClick={() => seek(cursor + 1)}>
+          <button aria-label="Next frame" {...tooltip('Next frame (→)')} disabled={cursor >= duration} onClick={() => seek(cursor + 1)}>
             <svg viewBox="0 0 24 24"><path d="M18 5h2v14h-2zM5 5v14l11-7z" /></svg>
           </button>
         </div>
         <div>
-          <button aria-label="Hide controls" title="Hide controls (H) · Double-click or press Esc to return"
+          <button aria-label="Hide controls" {...tooltip('Hide controls (H) · Double-click or press Esc to return')}
             onClick={event => { event.stopPropagation(); setFullscreen(true) }}>
             <svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5" /></svg>
           </button>
           <span className="press-separator" />
-          <button aria-label="Exit replay" title="Exit replay (Esc)" onClick={exitReplay}>
+          <button aria-label="Exit replay" {...tooltip('Exit replay (Esc)')} onClick={exitReplay}>
             <span className="replay-wide">Exit replay</span>
             <svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6" /></svg>
           </button>

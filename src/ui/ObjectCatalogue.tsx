@@ -65,8 +65,6 @@ export function ObjectCatalogue({ images, enabled, availability, start }: {
         {items.map(({ id, name, catalogueName }) => (
           <button key={id} type="button" className="catalogue-item"
             aria-description="Press Enter, move with the arrow keys, then press Enter to place or Escape to cancel."
-            title={!enabled ? 'Stop the press and finish replay first' : availability.get(id) === 'failed' ? 'Model failed to load'
-              : availability.get(id) !== 'ready' ? 'Loading model…' : 'Drag into the scene or press Enter to place with the arrow keys'}
             disabled={!enabled || availability.get(id) !== 'ready'}
             onPointerEnter={() => prioritize([id])}
             onDragStart={(event) => event.preventDefault()}

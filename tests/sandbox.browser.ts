@@ -84,9 +84,14 @@ test('creates from the catalogue, stacks on the bed, selects by click, and opera
   const move = actions.getByRole('button', { name: 'Move', exact: true })
   await expect(move).toHaveAttribute('aria-pressed', 'true')
   await move.hover()
-  const moveTooltip = actions.getByText('Move G', { exact: true })
-  await expect(moveTooltip).toBeVisible()
+  const moveTooltip = page.getByRole('tooltip')
+  await expect(moveTooltip).toHaveText('Move (G)')
   await expect(moveTooltip).toHaveCSS('font-size', '13px')
+  // An open tooltip must not block the shortcuts.
+  await page.keyboard.press('r')
+  await expect(actions.getByRole('button', { name: 'Rotate' })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('g')
+  await expect(move).toHaveAttribute('aria-pressed', 'true')
   await expect(selection.getByRole('button', { name: 'Resize' })).toHaveAttribute('aria-pressed', 'false')
   await expect.poll(async () => (await pressControl.boundingBox())!.y).toBe(originalPressY)
 
@@ -1297,6 +1302,21 @@ test('searches objects and presets and keeps the gallery steady across filters a
   await expect(page.getByRole('group', { name: 'Preset controls' })).toHaveText('Jawbreaker')
 })
 
+test('explains only the greyed-out press choices', async ({ page }) => {
+  const { drop } = await sandbox(page)
+  await drop('Can', [0, 0, 0])
+  const tip = page.getByRole('tooltip')
+  const fixture = page.getByRole('button', { name: 'Spikes' })
+  await expect(fixture).toBeDisabled()
+  await fixture.hover({ force: true })
+  await expect(tip).toHaveText('Clear the middle of the bed to fit this fixture')
+  const head = page.getByRole('button', { name: 'Wedge' })
+  await expect(head).toBeEnabled()
+  await head.hover()
+  await page.waitForTimeout(700)
+  await expect(tip).toBeHidden()
+})
+
 test('navigates the scene gallery by keyboard and restores focus after loading', async ({ page }) => {
   await sandbox(page)
   const scenes = page.getByRole('button', { name: 'Scenes', exact: true })
@@ -1319,7 +1339,7 @@ test('navigates the scene gallery by keyboard and restores focus after loading',
   await expect(dialog.getByRole('searchbox')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: 'Surprise me' })).toBeFocused()
-  await expect(dialog.getByRole('tooltip')).toBeVisible()
+  await expect(page.getByRole('tooltip')).toHaveText('Surprise me')
   await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: 'All', exact: true })).toBeFocused()
   const experiments = dialog.getByRole('button', { name: 'Experiments' })

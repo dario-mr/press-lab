@@ -247,8 +247,7 @@ canvas[data-placement="valid"] + .blocked-marker { color: #ffda7c; border-color:
 }
 
 .selection-modes, .selection-commands { display: flex; align-items: center; justify-content: space-between; }
-.selection-action { position: relative; display: block; }
-.selection-summary .selection-action { align-self: start; }
+.selection-summary .selection-icon-button { align-self: start; }
 
 .selection-icon-button {
   display: grid;
@@ -271,30 +270,6 @@ canvas[data-placement="valid"] + .blocked-marker { color: #ffda7c; border-color:
 .selection-icon-button:hover:enabled { background: #3a474d; }
 .selection-icon-button[aria-pressed="true"] { background: var(--amber); color: #292215; }
 .selection-icon-button[aria-pressed="true"]:hover:enabled { background: #ffda7c; }
-
-.selection-tooltip {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: calc(100% + 6px);
-  inset-inline-start: 0;
-  width: max-content;
-  max-width: 185px;
-  padding: 5px 7px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: #131a1e;
-  color: #edf0f1;
-  font-size: 13px;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.selection-commands .selection-tooltip, .selection-summary .selection-tooltip { inset-inline: auto 0; }
-.selection-summary .selection-tooltip { inset-block: calc(100% + 6px) auto; }
-.selection-tooltip kbd { color: #c2cdd1; font: inherit; margin-inline-start: 3px; white-space: nowrap; }
-.selection-tooltip-detail { display: block; margin-top: 2px; color: var(--muted); }
-.selection-action:hover .selection-tooltip,
-.selection-icon-button:focus-visible + .selection-tooltip { visibility: visible; }
 
 .action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 
@@ -446,24 +421,21 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 }
 .scene-heading { justify-content: space-between; }
 .preset-search { display: flex; gap: 8px; }
-.preset-search .surprise-button { position: relative; color: var(--amber); padding: 8px 10px; }
+.preset-search .surprise-button { color: var(--amber); padding: 8px 10px; }
 .surprise-button svg { width: 20px; height: 20px; }
-.surprise-button [role=tooltip], .share-setup [role=tooltip] {
-  display: none;
-  position: absolute;
-  bottom: calc(100% + 6px);
-  right: 0;
-  white-space: nowrap;
+.tooltip {
+  inset: 0 auto auto 0;
+  width: max-content;
+  max-width: min(240px, 70vw);
+  margin: 0;
+  padding: 4px 8px;
   color: #edf0f1;
   background: #101619;
   border: 1px solid var(--line);
-  padding: 4px 8px;
   border-radius: 6px;
-}
-.surprise-button:is(:hover, :focus-visible) [role=tooltip],
-.share-setup button:focus-visible + [role=tooltip] { display: block; }
-@media (hover: hover) {
-  .share-setup:hover [role=tooltip] { display: block; }
+  font-size: 13px;
+  white-space: pre-line;
+  pointer-events: none;
 }
 .scene-tools { flex: 1; }
 .scenes-button { margin-left: auto; }
@@ -488,17 +460,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 .intro button:disabled { opacity: 0.42; cursor: default; }
 .intro button:hover:enabled { border-color: var(--amber); }
 .scene-notice { font-size: 12px; color: var(--amber); }
-.share-setup { position: relative; margin-left: auto; }
-.share-setup button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 124px; }
-.share-setup [role=tooltip] {
-  top: calc(100% + 8px);
-  bottom: auto;
-  z-index: 1;
-  width: min(240px, 70vw);
-  white-space: normal;
-  font-size: 13px;
-  pointer-events: none;
-}
+.scene-heading .share-setup { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 124px; margin-left: auto; }
 #settings {
   padding: 12px;
   color: inherit;
@@ -761,12 +723,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
     padding: 5px;
   }
   .selection-summary { flex: 1; grid-template-columns: 24px minmax(0, 1fr); gap: 4px; }
-  .selection-summary .selection-action { grid-area: 1 / 1; align-self: center; }
+  .selection-summary .selection-icon-button { grid-area: 1 / 1; align-self: center; }
   .selection-summary .workpiece-thumbnail, .workbench .selection-label { display: none; }
   .selection-name { font-size: 12px; }
   .selection-toolbar { width: 180px; margin: 0; }
-  .selection-tooltip { inset-inline: auto 0; }
-  .selection-summary .selection-tooltip { inset-inline: 0 auto; }
   .stage:has(.selection) .placement-tools:not(.restore-tools) { top: 54px; }
 }
 
