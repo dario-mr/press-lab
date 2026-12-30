@@ -152,11 +152,13 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
   // diagonally across the walls. Further splits require renewed load.
   function crushMasonry(cell: FragmentGeometry, depth: number): FragmentGeometry {
     // Fired clay breaks into larger chips than the concrete aggregate.
-    if (!depth || cell.volume < (definition.id === 'brick' ? 0.0055 : 0.0025)) return cell
+    if (!depth || cell.volume < (definition.id === 'brick' ? 0.0056 : 0.0025)) return cell
     const { x, y, z } = cell.center
     const angle = x * 17 + y * 31 + z * 23 + depth * 2.4
     const normal = new Vector3(Math.cos(angle), 0.8, Math.sin(angle)).applyQuaternion(rotation).normalize()
-    const distance = normal.dot(cell.center) + 0.12 * Math.cbrt(cell.volume) * Math.sin(angle * 3)
+    // Later failures spall a corner off the loaded chunk instead of halving it again.
+    const offset = cell.parts || cell.volume > 0.011 ? 0.12 : 0.29
+    const distance = normal.dot(cell.center) + offset * Math.cbrt(cell.volume) * Math.sin(angle * 3)
     const fragments = cell.parts
       ? cell.parts.flatMap(part => splitSolid(part, normal, distance) ?? [part])
       : splitSolid(cell, normal, distance)

@@ -19,6 +19,10 @@ export interface RigidFragment {
   /** A surface overlapping this piece after a shape change. Contact resumes once they separate. */
   trappedBy?: Collider
   compression?: Matrix4
+  /** Last position at which this fragment rubbed material onto the steel. */
+  rub?: { x: number; y: number; z: number }
+  /** A dab picked up from an earlier crush, in the fragment's local frame. */
+  pickup?: { color: number; wet: boolean; size: number; point: number[]; rotation: number[] }
   /** How a casting of the toy car is dented. */
   crush?: Crush
   /** How a piece of the lava lamp was pressed flat. */
@@ -27,6 +31,31 @@ export interface RigidFragment {
   bent?: Bent
   /** The corners of the collider, once the piece has bent. */
   points?: Float32Array
+}
+
+/** A stain stays on the newly exposed piece nearest its original contact.
+ * Children inherit the parent rotation and can have slightly smaller hulls. */
+export function inheritPickup(parent: RigidFragment, parts: readonly RigidFragment[]) {
+  const { pickup, body } = parent
+  if (!pickup) return
+  const turn = new Quaternion().copy(body.rotation())
+  const contact = new Vector3().fromArray(pickup.point).applyQuaternion(turn).add(body.translation())
+  let nearest: RigidFragment | undefined
+  let distance = Infinity
+  const hit = new Vector3()
+  for (const part of parts) {
+    const point = part.collider.projectPoint(contact, false)?.point
+    if (!point) continue
+    const d = contact.distanceToSquared(point)
+    if (d >= distance) continue
+    distance = d
+    nearest = part
+    hit.copy(point)
+  }
+  if (nearest) {
+    hit.sub(nearest.body.translation()).applyQuaternion(turn.invert())
+    nearest.pickup = { ...pickup, point: hit.toArray() }
+  }
 }
 
 export function allowOverlap(part: RigidFragment, surface: Collider) {

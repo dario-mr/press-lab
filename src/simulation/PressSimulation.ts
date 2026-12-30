@@ -399,7 +399,7 @@ export class PressSimulation {
   get soiled() {
     const { juice, dust, marks, paint, pours, liquid } = this.residue
     if (juice.length || dust.length || marks.length || pours.length || paint && paintShows(paint) || liquid && liquidShows(liquid)) return true
-    for (const piece of this.workpieces.values()) if (piece.yolk) return true
+    for (const piece of this.workpieces.values()) if (piece.yolk || piece.fragments?.some(f => f.pickup)) return true
     return false
   }
 
@@ -407,7 +407,13 @@ export class PressSimulation {
     if (!this.canSpawn || !this.soiled) return
     this.checkpoint()
     this.trial.residue = cleanResidue()
-    for (const piece of this.workpieces.values()) piece.yolk = undefined
+    for (const piece of this.workpieces.values()) {
+      piece.yolk = undefined
+      for (const shard of piece.fragments ?? []) {
+        shard.rub = undefined
+        shard.pickup = undefined
+      }
+    }
   }
 
   clear() {

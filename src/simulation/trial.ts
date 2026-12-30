@@ -29,7 +29,8 @@ export interface Residue {
 export const spreadTime = (size: number) => 0.09 * Math.max(1, (size / 0.045) ** 2)
 
 export interface Mark extends Splat {
-  kind: 'wax' | 'graphite' | 'water' | 'paint' | 'fragment' | 'juice'
+  kind: 'wax' | 'graphite' | 'water' | 'paint' | 'fragment' | 'juice' | 'pulp' | 'powder'
+  stretch?: number
   /** On a tool, y is measured up from its tip. */
   head?: PressHead
 }

@@ -1,11 +1,11 @@
 import { Apple, deepestContact } from './apple'
 import { foldDamage } from './foldDamage'
 import type { Collider, World } from '@dimforge/rapier3d-compat'
-import { Box3, Quaternion, Vector3 } from 'three'
+import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
 import { contactFracture, type ToolContact } from './contactFracture'
 import { breakCrayon, crayonCell, waxFlow, waxFlowSeconds } from './crayons'
 import { flatten } from './cuboidFracture'
-import { compressFragment, createFragments, type RigidFragment } from './fracturePhysics'
+import { compressFragment, createFragments, inheritPickup, type RigidFragment } from './fracturePhysics'
 import { bendClock } from './alarmClock'
 import { clockParts } from './clockModel'
 import { cupLevel, squashLamp } from './lavaLamp'
@@ -87,6 +87,8 @@ function copyPose({ position, orientation }: WorkpiecePose): WorkpiecePose {
   return { position: { x: position.x, y: position.y, z: position.z }, orientation: { x, y, z, w } }
 }
 
+const pulpSteps = 4
+
 export class WorkpieceInstance {
   readonly id = ++nextInstanceId
   private renderSurface?: DeformableSurface
@@ -157,6 +159,8 @@ export class WorkpieceInstance {
       fragments: this.rigidFragments?.map(shard => ({
         body: shard.body.handle, collider: shard.collider.handle, index: cells!.indexOf(shard.geometry),
         crayon: shard.geometry.crayon,
+        rub: shard.rub, pickup: shard.pickup,
+        pulp: this.isFruit && shard.compression ? shard.compression.toArray() : undefined,
         crush: shard.crush,
         squash: shard.squash,
         bent: shard.bent, trappedBy: shard.trappedBy?.handle,
@@ -191,10 +195,11 @@ export class WorkpieceInstance {
       const cut = contactFracture(definition, state.impact)
       instance.cutDefinition = cut
       const cells = cut.representation === 'rigid' && cut.fracturePattern?.flatMap(flatten)
-      instance.rigidFragments = state.fragments.map(({ body, collider, index, crayon, crush, squash, bent, trappedBy, loadedFor }) => {
+      instance.rigidFragments = state.fragments.map(({ body, collider, index, crayon, rub, pickup, pulp, crush, squash, bent, trappedBy, loadedFor }) => {
         const geometry = crayon ? crayonCell(crayon, state.scale) : cells && cells[index]
         if (!geometry) throw new Error('Unknown fragment in scene')
-        const shard: RigidFragment = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry }
+        const shard: RigidFragment = { body: world.getRigidBody(body), collider: world.getCollider(collider), geometry, rub, pickup }
+        if (pulp) shard.compression = new Matrix4().fromArray(pulp)
         if (crush) crushToyCar(shard, crush, state.scale, true)
         if (squash) squashLamp(shard, squash, state.scale, true)
         if (trappedBy !== undefined) shard.trappedBy = world.getCollider(trappedBy)
@@ -449,8 +454,11 @@ export class WorkpieceInstance {
     }
   }
 
+  private get isFruit() { return this.definition.id === 'melon' || this.definition.id === 'apple' }
+
   canLoadShard(shard: RigidFragment) {
     const { children, crayon, toyCar, lamp, clock } = shard.geometry
+    if (this.isFruit && !children) return (this.shardSeconds.get(shard) ?? 0) < pulpSteps * fixedStep
     if (crayon?.pressed) return (this.shardSeconds.get(shard) ?? 0) < waxFlowSeconds
     return !!(children || crayon || toyCar?.hulls || lamp || clock && clockParts[clock.piece].bends)
   }
@@ -466,13 +474,27 @@ export class WorkpieceInstance {
     policy?.give?.({ ...broken, head, tip }, force)
     let threshold = policy?.splitForce ? policy.splitForce({ ...broken, head, tip }, secondaryForce) : secondaryForce
     if (threshold && toughBelow) threshold *= Math.sqrt(Math.max(1, toughBelow * scale ** 3 / volume))
+    const pulp = this.isFruit && !children
     const flows = shard.geometry.soap?.dents.at(-1)?.head === 'flat'
     if (!threshold || force < threshold * scale ** 2) {
       // Plastic compression stays when the plate lifts or the load shifts to a neighbour.
-      if (!flows && !crayon?.pressed) this.shardSeconds.delete(shard)
+      if (!flows && !pulp && !crayon?.pressed) this.shardSeconds.delete(shard)
       return false
     }
-    const loaded = (this.shardSeconds.get(shard) ?? 0) + seconds
+    const previous = this.shardSeconds.get(shard) ?? 0
+    if (pulp) {
+      // The final pieces yield progressively along the current load axis, even
+      // if they have tumbled since the previous squeeze. Keep the fruit mass.
+      const turn = new Matrix4().makeRotationFromQuaternion(new Quaternion().copy(shard.body.rotation()))
+      const squeeze = turn.clone().transpose().multiply(new Matrix4().makeScale(1.035, 0.82, 1.035)).multiply(turn)
+      if (shard.compression) squeeze.multiply(shard.compression)
+      compressFragment(shard, squeeze, definition.material)
+      shard.body.setAngularDamping(6)
+      shard.body.setLinearDamping(1.6)
+      this.shardSeconds.set(shard, previous + fixedStep)
+      return false
+    }
+    const loaded = previous + seconds
     if (crayon?.pressed) {
       const time = Math.min(loaded, waxFlowSeconds)
       this.shardSeconds.set(shard, time)
@@ -487,6 +509,7 @@ export class WorkpieceInstance {
     const cuts = children ?? (crayon && tip && tool ? breakCrayon(this.world, shard, tip, tool, scale) : undefined)
     if (!cuts) return false
     const parts = createFragments(this.world, shard.body, cuts, definition.material, shard.geometry)
+    inheritPickup(shard, parts)
     this.world.removeRigidBody(shard.body)
     this.rigidFragments = pieces.flatMap(item => item === shard ? parts : [item])
     const next = policy?.afterSplit?.(this.world, broken, parts)

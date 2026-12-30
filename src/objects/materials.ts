@@ -158,7 +158,7 @@ export const firedClay = rigid({
   denseFragments: true,
   friction: 0.35,
   restitution: 0.02,
-  fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13, pieceScale: 0.985, secondaryForce: 110, secondaryReleaseRate: 3 }),
+  fracture: Object.freeze({ forceThreshold: 1050, sustainedSeconds: 0.22, fragmentFriction: 0.13, pieceScale: 0.985, secondaryForce: 110, secondarySeconds: 0.015, secondaryReleaseRate: 3 }),
 })
 
 export const springSteel = wire({
@@ -293,7 +293,7 @@ export const rind = rigid({
   friction: 0.58,
   fracture: {
     forceThreshold: 360, sustainedSeconds: 0.42, compressionBeforeSplit: 0.15, fragmentFriction: 0.42,
-    releaseRate: 2.15, upwardReleaseScale: 0.12, secondaryForce: 23, secondaryReleaseRate: 0.65,
+    largePieceDamping: 3, releaseRate: 2.15, upwardReleaseScale: 0.12, secondaryForce: 23, secondaryReleaseRate: 0.65,
   },
 })
 
@@ -329,7 +329,7 @@ export const eggshell = rigid({
 
 export const concrete = rigid({
   friction: 0.83, restitution: 0.02,
-  fracture: { forceThreshold: 1600, sustainedSeconds: 0.22, fragmentFriction: 0.42, pieceScale: 0.985, releaseRate: 2.8, secondaryForce: 155 },
+  fracture: { forceThreshold: 1600, sustainedSeconds: 0.22, fragmentFriction: 0.42, pieceScale: 0.985, releaseRate: 2.8, secondaryForce: 155, secondarySeconds: 0.015 },
 })
 
 export const crayonWax = rigid({

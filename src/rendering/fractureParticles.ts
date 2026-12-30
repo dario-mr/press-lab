@@ -18,6 +18,7 @@ import { PaintDisplay } from './bedPaint'
 import { BroomSweep } from './broomSweep'
 import { crackSite, debrisSites } from './debrisSeams'
 import { LiquidSurface } from './liquidSurface'
+import { contactPrints } from './contactPrints'
 import { surfaceNoise } from './surfaceNoise'
 
 type Kind = 'dust' | 'chip' | 'glass' | 'spark' | 'juice' | 'splinter' | 'yolk'
@@ -582,8 +583,10 @@ export class ParticleDisplay {
     roughness: 0.1, transparent: true, opacity: 0.58, depthWrite: false,
   }), markLimit)
   private readonly embedded = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.53 }), markLimit)
+  private readonly pulp = contactPrints(true)
+  private readonly powder = contactPrints(false)
   private readonly whites = albumen()
-  private readonly batches = { white: this.whites, yolk: this.yolks, juice: this.juice, drop: this.drops, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks, smear: this.smears, wet: this.wet, embedded: this.embedded }
+  private readonly batches = { powder: this.powder, pulp: this.pulp, white: this.whites, yolk: this.yolks, juice: this.juice, drop: this.drops, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks, smear: this.smears, wet: this.wet, embedded: this.embedded }
 
   constructor() {
     for (const mesh of Object.values(this.batches)) {
@@ -694,10 +697,14 @@ export class ParticleDisplay {
       if (mark.head && mark.head !== head) continue
       const { kind, turn, size } = mark
       const wet = kind === 'water' || kind === 'juice' || kind === 'paint'
-      const mesh = kind === 'fragment' ? this.embedded : wet ? this.wet : this.smears
+      const print = kind === 'pulp' || kind === 'powder'
+      const mesh = print ? this.batches[kind] : kind === 'fragment' ? this.embedded : wet ? this.wet : this.smears
       object.position.copy(mark)
       object.rotation.set(0, turn, 0)
-      if (mark.head) {
+      if (print) {
+        object.position.y = mark.head ? plateY - plateHalfHeight - 0.0015 : 0.0015
+        object.scale.set(mark.stretch ?? 1, 1, 0.85)
+      } else if (mark.head) {
         object.position.y += plateY - plateHalfHeight
         // Lay the smear along the inclined face of a blade or cone.
         if (head === 'point' || head === 'wedge') {
@@ -713,6 +720,21 @@ export class ParticleDisplay {
       object.updateMatrix()
       mesh.setMatrixAt(mesh.count, object.matrix)
       mesh.setColorAt(mesh.count++, this.tint.set(mark.color))
+    }
+    // A contaminated face carries its dab when the fragment rolls away.
+    for (const piece of pieces.values()) for (const { body, pickup, compression } of piece.fragments ?? []) {
+      if (!pickup) continue
+      const mesh = pickup.wet ? this.wet : this.smears
+      if (mesh.count === markLimit) continue
+      object.position.fromArray(pickup.point)
+      if (compression) object.position.applyMatrix4(compression)
+      object.quaternion.copy(body.rotation())
+      object.position.applyQuaternion(object.quaternion).add(body.translation())
+      object.quaternion.multiply(new Quaternion().fromArray(pickup.rotation))
+      object.scale.set(1, 0.23, 0.68).multiplyScalar(pickup.size)
+      object.updateMatrix()
+      mesh.setMatrixAt(mesh.count, object.matrix)
+      mesh.setColorAt(mesh.count++, this.tint.set(pickup.color))
     }
     for (let index = Math.max(0, residue.juice.length - stainLimit); index < residue.juice.length; index++) {
       const stain = residue.juice[index]
@@ -754,7 +776,7 @@ export class ParticleDisplay {
 
   clean(scene: Residue, camera: Camera, dust: Residue['dust']) {
     const paint = this.paint.dabs(), liquid = this.liquid.dabs()
-    this.sweep.start(scene, camera, dust, [this.whites, this.yolks, this.juice, this.smears, this.wet, this.embedded], paint.count ? paint : liquid)
+    this.sweep.start(scene, camera, dust, [this.whites, this.yolks, this.juice, this.smears, this.wet, this.embedded, this.pulp, this.powder], paint.count ? paint : liquid)
     disposeDabs(paint)
     disposeDabs(liquid)
   }

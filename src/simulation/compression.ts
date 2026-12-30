@@ -4,6 +4,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { ToolContact } from '../objects/contactFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { printContact } from './contactPrints'
 import { bedFixtures } from './bedFixtures'
 import { occupiedBounds } from './placement'
 import { pressHeads, wedgeEdge } from './pressHeads'
@@ -187,6 +188,12 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
       const collapses = controller.command === 'lower' && controller.head !== 'flat'
         && piece.fracturePolicy?.collapsesAround?.(shard, tip)
       const load = collapses ? Math.max(force, controller.maxForce) : force
+      if (force > 0 && controller.command === 'lower' && piece.definition.representation === 'rigid') {
+        const { material, size, id } = piece.definition
+        if (force >= (material.fracture?.secondaryForce ?? Infinity) * (size?.factor ?? 1) ** 2) {
+          printContact(trial, shard, id)
+        }
+      }
       if (piece.splitShard(shard, load, direct ? controller.head : undefined,
         // An edge or tip splits what it touches at once. Blunt heads crush by holding on.
         direct && (controller.head === 'wedge' || controller.head === 'point') ? Infinity : fixedStep, tip, controller.head)) changed++
