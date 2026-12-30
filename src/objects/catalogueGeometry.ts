@@ -79,10 +79,12 @@ export function bottleCapRings(vertexCount: number) {
   return { segments, neckStart: shoulder * segments, lipStart: vertexCount - 1 - segments }
 }
 
-const compactSegments = 8
+const compactSegments = 6
 export const compactBottle = {
   vertexCount: bottleProfile.length * compactSegments + 1,
-  geometry: () => buildBottle(compactSegments),
+  // Turn the hexagon halfway between its nearest X and Z alignments so the
+  // model bound to its extents stays round when switching meshes.
+  geometry: () => buildBottle(compactSegments, Math.PI / 12),
 }
 
 export function bottleSurface(scale = 1) {
@@ -90,12 +92,12 @@ export function bottleSurface(scale = 1) {
   return buildBottle(scale > 1 ? 12 : 10)
 }
 
-function buildBottle(segments: number) {
+function buildBottle(segments: number, rotation = 0) {
   const vertices: number[] = []
   const faces: number[] = []
   for (const [ring, [y, radius]] of bottleProfile.entries()) {
     for (let segment = 0; segment < segments; segment++) {
-      const t = segment / segments * 2 * Math.PI
+      const t = rotation + segment / segments * 2 * Math.PI
       const imperfection = ring <= shoulder ? 0.004 * Math.sin(3 * t + 0.8 * ring) : 0
       const radialDistance = (radius + imperfection) * bottleDiameter / 0.652
       vertices.push(radialDistance * Math.cos(t), y, radialDistance * Math.sin(t))

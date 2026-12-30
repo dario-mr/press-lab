@@ -1,5 +1,6 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, assert, beforeAll, beforeEach, expect, it } from 'vitest'
+import { compactTube } from '../src/objects/toothpaste'
 import { scenePresets } from '../src/presets/catalogue'
 import { boundsFor } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -83,9 +84,19 @@ it('brings the disco ball and both lava lamps to the plate together', () => {
 
 it('squeezes a full ribbon from every tube in Mint Condition', () => {
   sim.loadSharedScene(setup('mint-condition'), { settle: true })
+  const tubes = [...sim.workpieces.values()]
   sim.move('lower')
-  run(900)
-  for (const tube of sim.workpieces.values()) expect(tube.surface!.paste).toBeGreaterThan(0.3)
+  run(120)
+  for (const tube of tubes) {
+    expect(tube.surface!.positions.length).toBe(3 * compactTube.vertexCount)
+    expect(tube.surface!.paste).toBe(0)
+  }
+  run(780)
+  const squeezed = tubes.map(tube => tube.surface!.paste!)
+  for (const amount of squeezed) expect(amount).toBeGreaterThan(0.3)
+  sim.move('raise')
+  run(420)
+  tubes.forEach((tube, i) => expect(tube.surface!.paste).toBeGreaterThanOrEqual(squeezed[i]))
 })
 
 it.each(['between the bricks', 'on top'])('makes the clay %s the weakest link', place => {

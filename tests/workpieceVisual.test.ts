@@ -138,8 +138,10 @@ it.each([
   }
 })
 
-it('keeps the toothpaste nozzle rigid while the sleeve folds', () => {
-  const definition = workpieceDefinitions.toothpaste
+it.each([
+  ['standard', workpieceDefinitions.toothpaste],
+  ['compact', compactShell(workpieceDefinitions.toothpaste)!],
+] as const)('keeps the %s toothpaste nozzle rigid while the sleeve folds', (_, definition) => {
   const { positions: rest, indices } = createPlacementDraft(definition, definition.defaultPose)
   const box = new Box3().setFromArray(rest)
   const { x, y, z } = box.getSize(new Vector3())

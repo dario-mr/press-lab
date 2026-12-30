@@ -12,10 +12,11 @@ Simulation speed on an M2 Pro in Chromium with High quality. The last full run u
 | Rainbow Sandwich | 68% | Profile contact between layers. Tick p95 reached 9.6 ms. |
 | Bottle Pyramid | 69% | Track active bodies after roughly 500 shards fall. Check sleep after release. |
 | Disco Inferno | 80–87% | Repeat runs and compare the final gap. Debris changes where the ram stalls. |
-| Mint Condition | 85% | Check how often ticks exceed 6 ms under load. |
 
 For visible hitches, inspect the longest frame too. Wax Factory spent 36 ms at p95 outside physics. Safe Parking had a 133 ms frame with just 24 ms in JavaScript.
 
 ## Crowded sandbox scenes
 
-After changing cans or PET bottles, run `pnpm benchmark --shells`. Four stacked cans and three bottles reached 97–100% speed on both strokes. Neither Accordion nor Glass vs Plastic exercises the lighter mesh used for three or more shells. Also run [press head tests](../tests/pressHeads.test.ts) to catch sidewall penetration on enlarged bottles.
+After changing cans, PET bottles or toothpaste tubes, run `pnpm benchmark --shells`. Four stacked cans and three bottles reached 97–100% speed on both strokes. Neither Accordion nor Glass vs Plastic exercises the lighter mesh used for three or more shells. Also run [press head tests](../tests/pressHeads.test.ts) to catch sidewall penetration on enlarged bottles.
+
+Run `pnpm benchmark:scenes mint-condition` for four compact toothpaste tubes. The preset reached 100% speed with a p95 tick time of 4.2 ms, up from 87% speed at 6.6 ms.

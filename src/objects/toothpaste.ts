@@ -3,12 +3,26 @@ import { Vector3 } from 'three'
 // Centimetres in the Blender generator, enlarged to fill the press bed.
 const unit = 0.09
 export const tubeSize = Object.freeze({ width: 16.66 * unit, height: 3.5 * unit, depth: 5.5 * unit })
-// Four tubes at once have to fit in a tick, so the shell is only as fine as its folds need.
-export const segments = 12
-export const shoulder = 10
+const shoulder = 10
 export const lip = shoulder + 2
+const fullSegments = 12
+const compactSegments = 8
+
+// Preserve the same folds along the sleeve and both rings of the spout.
+export const compactTube = {
+  vertexCount: (lip + 1) * compactSegments,
+  geometry: () => buildTube(compactSegments),
+}
+
+export function tubeSegments(points: ArrayLike<number>) {
+  return points.length / (3 * (lip + 1))
+}
 
 export function tubeSurface() {
+  return buildTube(fullSegments)
+}
+
+function buildTube(segments: number) {
   const vertices: number[] = [], faces: number[] = [], braces: number[] = []
   for (let i = 0; i <= lip; i++) {
     const x = i <= shoulder ? i * 15 / shoulder : i === lip ? 16.66 : 15.55
@@ -41,6 +55,7 @@ export function tubeSurface() {
 // and bending the tube alone should not pump paste. Ignore small settling strains.
 function filling(points: ArrayLike<number>) {
   const a = new Vector3(), b = new Vector3(), cross = new Vector3(), area = new Vector3()
+  const segments = tubeSegments(points)
   let total = 0
   for (let i = 1; i < shoulder; i++) {
     area.setScalar(0)
@@ -55,6 +70,8 @@ function filling(points: ArrayLike<number>) {
 }
 
 const full = filling(tubeSurface().vertices)
+const compactFull = filling(compactTube.geometry().vertices)
 export function expelledPaste(points: Float32Array, scale: number) {
-  return Math.max(0, 0.96 - filling(points) / (full * scale ** 2))
+  const capacity = tubeSegments(points) === compactSegments ? compactFull : full
+  return Math.max(0, 0.96 - filling(points) / (capacity * scale ** 2))
 }

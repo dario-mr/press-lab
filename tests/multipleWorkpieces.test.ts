@@ -311,7 +311,13 @@ it('folds three bottles on lighter meshes and preserves the crushed bodies acros
   simulation.move('lower')
   expect(simulation.shareScene()).toEqual(scene)
   for (const bottle of bottles) {
-    expect(bottle.surface!.indices.length / 3).toBeLessThanOrEqual(152)
+    const { indices, restPositions } = bottle.surface!
+    expect(indices.length / 3).toBeLessThanOrEqual(114)
+    for (const axis of [0, 2]) {
+      const coords = restPositions.filter((_, i) => i % 3 === axis)
+      const span = Math.max(...coords) - Math.min(...coords)
+      expect(span).toBeGreaterThan(bottle.definition.dimensions.width * 0.95)
+    }
     expect(bottle.height).toBeCloseTo(bottle.definition.dimensions.height, 2)
     expect(bottle.damaged).toBe(false)
   }

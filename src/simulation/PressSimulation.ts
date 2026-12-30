@@ -109,6 +109,8 @@ export class PressSimulation {
         this.addWorkpiece(scaledWorkpiece(workpieceDefinitions[id], scale), pose)
       }
       if (settle) {
+        // Settle the meshes the first stroke will use. Swapping them later wakes the stack.
+        this.prepareShells()
         // Resolve contacts before the first preset frame, without advancing the display clock.
         // Bound the work in case a future stack never comes to rest.
         for (let i = 0; i < settleSteps * 3 && this.running; i++) this.step()

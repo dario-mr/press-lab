@@ -1,4 +1,4 @@
-import { tubeSize, tubeSurface } from './toothpaste'
+import { compactTube, tubeSize, tubeSurface } from './toothpaste'
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { canDiameter, canHeight, canSurface, compactCan } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, compactBottle, springCoil, springSize } from './catalogueGeometry'
@@ -520,7 +520,7 @@ const definitions = Object.freeze({
     defaultPose: upright(0.015),
     appearance: { color: '#155aca', metalness: 0, roughness: 0.32 },
     press: { minGap: 0.045, cycle: { label: 'Squeeze the toothpaste' } },
-    geometry: tubeSurface, ...laminate, selfContacts: true, crossingRecovery: true,
+    geometry: tubeSurface, compact: compactTube, ...laminate, selfContacts: true, crossingRecovery: true,
     settling: Object.freeze({ whole: 'once damaged' }),
   }),
   crayons: Object.freeze({

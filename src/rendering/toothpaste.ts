@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Vector3 } from 'three'
-import { lip, segments } from '../objects/toothpaste'
+import { lip, tubeSegments } from '../objects/toothpaste'
 import { bindSurfaceDetail } from './workpieceModels'
 
 // The two small rings steer a single rigid spout, even if a contact dents one particle.
@@ -8,6 +8,7 @@ function nozzleFrame() {
   const x = new Vector3(), y = new Vector3(), z = new Vector3()
   const frame = new Matrix4()
   return (points: Float32Array) => {
+    const segments = tubeSegments(points)
     end.setScalar(0)
     base.setScalar(0)
     for (let j = 0; j < segments; j++) {

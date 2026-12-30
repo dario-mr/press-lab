@@ -4,7 +4,6 @@ Run `pnpm benchmark:scenes --objects` to refresh the catalogue. See [performance
 
 ## Next targets
 
-- **PET bottles and toothpaste** reached 75–76% with four copies. Check the [shell benchmark](scene-performance.md#crowded-sandbox-scenes) before changing bottle contacts.
 - **Crayons, lava lamps and toy cars** spent 40, 26 and 16 ms at p95 outside physics with four copies. Profile mesh updates at fracture.
 
 ## Reference runs
@@ -17,8 +16,16 @@ Production Chromium on an M2 Pro, High quality. Targets above come from the cata
 | Rainbow clay | 1.5–1.7 | 4.6–4.7 | 99–100% | 50% |
 | Cardboard box | 1.2–1.4 | 4.1–4.2 | 100% | 100% |
 | Rubber ball | 1.7–2.0 | 4.3 | 96–100% | 54% |
+| PET bottle | 1.8 | 3.1 | 99% | 100% |
+| Toothpaste tube | 2.3 | 3.7 | 98–99% | 98% |
 
 Half-size balls and clay still exceed the 6 ms tick budget in groups. With eight stacked half-size balls, loaded frame p95 fell from 25.2 to 14.7 ms, but initial settling p95 rose from 9.7 to 11.7 ms. Recheck both phases with `pnpm benchmark --eight-balls`.
+
+## PET bottles and toothpaste
+
+Run `pnpm benchmark:scenes --objects bottle-1 bottle-4 toothpaste-1 toothpaste-4` and repeat with `--half-size`. With four copies at 0.75×, compact bottle shells went from 152 to 114 collision triangles each. Speed rose from 76% to 99% and p95 tick time fell from 7.1 to 5.1 ms. Compact tubes use 192 triangles each, down from 288. Speed rose from 79% to 98–99% and p95 fell from 6.8 to 4.0 ms. Every group reached an 80 mm gap and all four objects took damage.
+
+In the [shell benchmark](scene-performance.md#crowded-sandbox-scenes), three bottles maintained full speed. Frame p95 fell from 11.1 to 8.4 ms on the downstroke and from 7.4 to 5.7 ms on release. Median release time per frame rose from 3.3 to 3.7 ms.
 
 ## Magnetic cubes and disco balls
 
