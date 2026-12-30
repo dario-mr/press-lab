@@ -1,7 +1,7 @@
 import RAPIER, { RigidBodyType, type Collider, type RigidBody } from '@dimforge/rapier3d-compat'
 import { createFixtureBody, fixtureFloor, type BedFixture } from './bedFixtures'
 import { headBorder, pressHeads, ramRadius, type PressHead } from './pressHeads'
-import { closedPlateY, defaultForce, openPlateY, plateHalfHeight, type createRig } from './rig.mjs'
+import { closedPlateY, defaultForce, fixedStep, openPlateY, plateHalfHeight, type createRig } from './rig.mjs'
 
 export type PressCommand = 'lower' | 'raise' | 'stop'
 
@@ -15,6 +15,8 @@ const returnSpeed = 3
 
 /** The joint motor that drives the ram: a stiff speed control, and a spring that holds it where it stops. */
 const driveGain = 100_000
+// Equivalent hydraulic power at the piston, in simulation units (force × speed).
+const pumpPower = pressSettings.speed.initial * defaultForce
 const hold = { stiffness: 300_000, damping: 3000 }
 
 /** Taller than any coil that fits under the open press. */
@@ -39,6 +41,14 @@ export class PressController {
    * so this repeats its motor model from the speed and height it settled on.
    */
   thrust = 0
+  private driveSpeed = pressSettings.speed.initial
+  private filteredLoad = 0
+  // Normalized elastic deflection. Fixed ticks keep release and replay in phase.
+  gauge = 0
+  flex = 0
+  private flexVelocity = 0
+  hose = 0
+  private hoseVelocity = 0
   fixture: BedFixture = 'none'
   fixtureBody?: RigidBody
   private fixtureColliders = new Set<number>()
@@ -73,10 +83,28 @@ export class PressController {
   /** Read the ram's force once per step. Between steps, a command that has yet to move the plate would look like a jam. */
   measureThrust() {
     // A locked ram no longer gives under its load. Keep the last reading.
-    if (this.locked) return
+    if (!this.locked) this.readMotor()
+    const load = this.thrust / pressSettings.force.max
+    // A pressure-compensated pump rolls off flow near relief. Filter out brief
+    // collision spikes and recover flow gradually when the specimen breaks.
+    if (this.command === 'lower') {
+      this.filteredLoad += (this.thrust - this.filteredLoad) * 0.05
+      if (this.filteredLoad * this.speed > pumpPower || this.driveSpeed !== this.speed) this.drive()
+    }
+    // The needle lags the measured force, including in single-step and slow replay.
+    this.gauge += (this.thrust - this.gauge) * (1 - Math.exp(-14 * fixedStep))
+    if (Math.abs(this.gauge - this.thrust) < 1) this.gauge = this.thrust
+    // The steel unloads first. The longer rubber loops settle over several cycles.
+    this.flexVelocity += ((load - this.flex) * 3600 - 42 * this.flexVelocity) * fixedStep
+    this.flex += this.flexVelocity * fixedStep
+    this.hoseVelocity += ((load - this.hose) * 520 - 12 * this.hoseVelocity) * fixedStep
+    this.hose += this.hoseVelocity * fixedStep
+  }
+
+  private readMotor() {
     const velocity = this.rig.plate.linvel().y
     const force = this.command === 'raise' ? 0
-      : this.command === 'lower' ? driveGain * (velocity + this.speed)
+      : this.command === 'lower' ? driveGain * (velocity + this.driveSpeed)
       : hold.stiffness * (this.rig.plate.translation().y - this.holdY) + hold.damping * velocity
     this.thrust = Math.min(this.maxForce, Math.max(0, force))
   }
@@ -144,6 +172,7 @@ export class PressController {
 
   move(command: PressCommand) {
     this.setLocked(false)
+    if (command !== 'lower') this.filteredLoad = 0
     this.command = command
     if (command === 'stop') {
       const currentY = this.rig.plate.translation().y
@@ -182,7 +211,8 @@ export class PressController {
   }
 
   private drive() {
-    const target = this.command === 'lower' ? -this.speed : this.speed
+    this.driveSpeed = Math.min(this.speed, pumpPower / Math.max(1, this.filteredLoad))
+    const target = this.command === 'lower' ? -this.driveSpeed : this.speed
     this.rig.joint.configureMotorVelocity(target, driveGain)
   }
 }

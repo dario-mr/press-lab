@@ -1,11 +1,11 @@
-import { EventQueue, init, SoftBody, World } from '@dimforge/rapier3d-compat'
+import { ColliderDesc, EventQueue, init, SoftBody, World } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { measureShell } from '../scripts/shell-diagnostics.mjs'
 import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
-import { closedGap, openGap } from '../src/simulation/PressController'
+import { closedGap, openGap, PressController } from '../src/simulation/PressController'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { simulationSpeeds } from '../src/simulation/SimulationClock'
-import { fixedStep } from '../src/simulation/rig.mjs'
+import { createRig, fixedStep } from '../src/simulation/rig.mjs'
 import { returnRam } from './returnRam'
 
 let simulation: PressSimulation
@@ -156,6 +156,35 @@ describe('manual press', () => {
     expect(reset.contactLoad).toBe(0)
     expect(reset.maxForce).toBe(1300)
   })
+})
+
+it('recovers flow after sustained resistance and lets the frame and hoses settle', () => {
+  const rig = createRig()
+  try {
+    const press = new PressController(rig)
+    press.setSpeed(0.85)
+    const stop = rig.world.createCollider(ColliderDesc.cuboid(0.3, 0.1, 0.3).setTranslation(0, 1, 0))
+    const step = () => {
+      rig.world.step()
+      press.measureThrust()
+    }
+    press.move('lower')
+    for (let i = 0; i < 160; i++) step()
+    expect(press.thrust).toBe(press.maxForce)
+    expect(press.flex).toBeGreaterThan(0.7)
+    expect(press.hose).toBeGreaterThan(0.7)
+    rig.world.removeCollider(stop, true)
+    for (let i = 0; i < 3; i++) step()
+    expect(-rig.plate.linvel().y).toBeLessThan(press.speed * 0.85)
+    expect(press.flex).toBeLessThan(press.hose)
+    for (let i = 0; i < 110; i++) step()
+    expect(-rig.plate.linvel().y).toBeCloseTo(press.speed, 3)
+    expect(press.thrust).toBeLessThan(1)
+    expect(press.flex).toBeCloseTo(0, 2)
+    expect(press.hose).toBeCloseTo(0, 2)
+  } finally {
+    rig.world.free()
+  }
 })
 
 describe('force reading', () => {

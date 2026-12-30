@@ -25,6 +25,9 @@ it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('loads the glass rim un
     simulation.move('lower')
     for (let i = 0; i < 600 && !bottle.fragments; i++) run(1)
     const first = bottle.fragments!
+    // Off-centre release gives each shard its own spin even before the next collision.
+    const turns = first.map(f => f.body.angvel())
+    expect(turns.some(v => Math.hypot(v.x - turns[0].x, v.y - turns[0].y, v.z - turns[0].z) > 0.1)).toBe(true)
     // A solid cap would stop a centered cone at the same height as the platen.
     const penetration = height - simulation.press.gap
     if (head === 'point' && x === 0) expect(penetration).toBeGreaterThan(0.12)

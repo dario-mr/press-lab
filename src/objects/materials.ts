@@ -74,6 +74,8 @@ export interface RigidMaterial {
     /** Collision size of a loose piece. Defaults to `fragmentHullScale`. */
     readonly pieceScale?: number
     readonly releaseRate?: number
+    /** Off-centre fraction of the release impulse for brittle shells. */
+    readonly tumble?: number
     readonly upwardReleaseScale?: number
     readonly largePieceDamping?: number
     /** Hull corners closer than this share of a piece's size become one. */
@@ -212,7 +214,7 @@ export const glazedCeramic = rigid({
   friction: 0.48,
   restitution: 0.025,
   stiffContacts: true,
-  fracture: Object.freeze({ forceThreshold: 670, sustainedSeconds: 0.08, fragmentFriction: 0.28, pieceScale: 0.985, releaseRate: 3.5, secondaryForce: 55, secondarySeconds: 0.4, toughBelow: 0.004 }),
+  fracture: Object.freeze({ tumble: 0.32, forceThreshold: 670, sustainedSeconds: 0.08, fragmentFriction: 0.28, pieceScale: 0.985, releaseRate: 3.5, secondaryForce: 55, secondarySeconds: 0.4, toughBelow: 0.004 }),
 })
 
 export const cardboard = shell({
@@ -224,7 +226,7 @@ export const cardboard = shell({
 
 export const glass = rigid({
   friction: 0.44, restitution: 0.04,
-  fracture: { forceThreshold: 510, sustainedSeconds: 0.09, fragmentFriction: 0.26, releaseRate: 1.25, secondaryForce: 34 },
+  fracture: { tumble: 0.42, forceThreshold: 510, sustainedSeconds: 0.09, fragmentFriction: 0.26, releaseRate: 1.25, secondaryForce: 34 },
 })
 
 export const lampGlass = rigid({

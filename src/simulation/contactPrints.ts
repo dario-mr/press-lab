@@ -1,5 +1,5 @@
 import { Color, Quaternion, Vector3 } from 'three'
-import type { RigidFragment } from '../objects/fracturePhysics'
+import { lubricate, type RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import { bedTop } from './rig.mjs'
 import { addMark, type Mark, type Trial } from './trial'
@@ -54,6 +54,7 @@ export function printContact({ world, controller, plateCollider, residue }: Tria
   const { x: vx, z: vz } = shard.body.linvel()
   const speed = Math.hypot(vx, vz)
   const size = Math.min(0.16, Math.cbrt(shard.geometry.volume) * (wet ? 0.69 : 0.51))
+  const wasWet = shard.pickup?.wet
   world.contactPairsWith(shard.collider, other => {
     const top = other.handle === plateCollider.handle
     if (top ? controller.head !== 'flat' : !other.parent()?.isFixed()) return
@@ -84,4 +85,5 @@ export function printContact({ world, controller, plateCollider, residue }: Tria
       }
     })
   })
+  if (!wasWet && shard.pickup?.wet) lubricate(shard)
 }

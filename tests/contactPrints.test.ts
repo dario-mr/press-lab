@@ -63,11 +63,16 @@ it('transfers earlier juice to new rubble, then cleans and restores the entire m
   const pickups = () => sim.workpiece!.fragments!.filter(f => f.pickup?.wet).length
   const stained = pickups()
   expect(stained).toBeGreaterThan(0)
+  const wet = () => sim.workpiece!.fragments!.find(f => f.pickup?.wet)!
+  const damp = wet().collider.friction()
+  const shard = wet()
   const marks = structuredClone(sim.residue.marks)
   sim.clean()
   expect(pickups()).toBe(0)
+  expect(shard.collider.friction()).toBeGreaterThan(damp)
   expect(sim.soiled).toBe(false)
   sim.travelHistory('undo')
   expect(pickups()).toBe(stained)
+  expect(wet().collider.friction()).toBe(damp)
   expect(sim.residue.marks).toEqual(marks)
 })

@@ -411,6 +411,10 @@ export class PressSimulation {
       piece.yolk = undefined
       for (const shard of piece.fragments ?? []) {
         shard.rub = undefined
+        if (shard.pickup?.wet && piece.definition.representation === 'rigid') {
+          const { material } = piece.definition
+          shard.collider.setFriction(material.fracture?.fragmentFriction ?? material.friction)
+        }
         shard.pickup = undefined
       }
     }

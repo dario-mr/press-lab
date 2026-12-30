@@ -1,5 +1,5 @@
 import { surfaceNoise } from './surfaceNoise'
-import { Mesh, type BufferGeometry, type MeshStandardMaterial, type Object3D } from 'three'
+import { BufferAttribute, MathUtils, Mesh, type BufferGeometry, type MeshStandardMaterial, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import pressUrl from '../assets/models/press.glb?url'
 import type { BedFixture } from '../simulation/bedFixtures'
@@ -8,7 +8,7 @@ import { mirrorBed } from './bedMirror'
 
 type PressPart = 'frame' | 'bed' | 'ram' | 'needle' | PressHead | Exclude<BedFixture, 'none'>
 
-let loading: Promise<Record<PressPart, Object3D>> | undefined
+let loading: Promise<Record<PressPart, Object3D> & { deflect: ReturnType<typeof frameMotion> }> | undefined
 
 /** The press from scripts/preview/press.py: one node per part that moves or swaps, named after it. */
 export function loadPress() {
@@ -30,7 +30,7 @@ export function loadPress() {
       if (part instanceof Mesh && part.material.name === 'Steel') steel.add(part.material)
     })
     for (const material of steel) brushSteel(material)
-    return parts
+    return { ...parts, deflect: frameMotion(parts.frame, parts.needle) }
   })
 }
 
@@ -56,5 +56,46 @@ function brushSteel(material: MeshStandardMaterial) {
       roughnessFactor = clamp(roughnessFactor + cuts * 0.115 + wear * 0.045 + oil * 0.055, 0.12, 0.85);
       diffuseColor.rgb *= 0.96 + cuts * 0.18 + wear * 0.05;
     `)
+  }
+}
+
+// The crown bows upwards between the posts. The gauge and cylinder follow its
+// middle as one rigid unit. Relative morphs also reach the depth and shadow passes.
+function frameMotion(frame: Object3D, needle: Object3D) {
+  const lift = 0.008
+  const rest = needle.position.y
+  const weights: number[][] = []
+  frame.traverse(part => {
+    if (!(part instanceof Mesh)) return
+    const geometry: BufferGeometry = part.geometry
+    const points = geometry.getAttribute('position')
+    const bend = new BufferAttribute(new Float32Array(points.count * 3), 3)
+    const hose = new BufferAttribute(new Float32Array(points.count * 3), 3)
+    for (let i = 0; i < points.count; i++) {
+      const x = points.getX(i), y = points.getY(i), z = points.getZ(i)
+      const span = 1 - MathUtils.smoothstep(Math.abs(x), 0.42, 1.19)
+      bend.setY(i, lift * span * MathUtils.smoothstep(y, 1.9, 2.4))
+      // Only the two flexible lines on the Machine mesh cross these volumes.
+      // Ramp to zero at the crimped ferrules and where they turn behind the post.
+      if (part.material.name !== 'Machine' || x < 0.4) continue
+      if (y > 2.89) {
+        const crown = MathUtils.smoothstep(x, 0.44, 0.8) * (1 - MathUtils.smoothstep(x, 0.8, 1.09))
+        hose.setXYZ(i, 0.012 * crown, 0.042 * crown, -0.02 * crown)
+      } else if (z < -0.34 && x > 1 && y > 0) {
+        const bow = Math.sin(Math.PI * Math.min(y / 2.65, 1)) ** 2
+        hose.setXYZ(i, 0.024 * bow, 0, -0.033 * bow)
+      }
+    }
+    geometry.morphTargetsRelative = true
+    geometry.morphAttributes.position = [bend, hose]
+    part.updateMorphTargets()
+    weights.push(part.morphTargetInfluences!)
+  })
+  return (flex: number, pressure: number) => {
+    needle.position.y = rest + lift * flex
+    for (const pair of weights) {
+      pair[0] = flex
+      pair[1] = pressure
+    }
   }
 }

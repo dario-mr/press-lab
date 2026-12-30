@@ -55,7 +55,13 @@ export function inheritPickup(parent: RigidFragment, parts: readonly RigidFragme
   if (nearest) {
     hit.sub(nearest.body.translation()).applyQuaternion(turn.invert())
     nearest.pickup = { ...pickup, point: hit.toArray() }
+    if (pickup.wet) lubricate(nearest)
   }
+}
+
+/** A patch of transferred pulp lowers sliding friction until the shard is cleaned. */
+export function lubricate(shard: RigidFragment) {
+  shard.collider.setFriction(shard.collider.friction() * 0.6)
 }
 
 export function allowOverlap(part: RigidFragment, surface: Collider) {
@@ -166,6 +172,18 @@ export function createFragments(
         if (shell || parentCell?.dollScale !== undefined) offset.y = 0
         if (!geometry.coin && offset.y > 0) offset.y *= material.fracture?.upwardReleaseScale ?? 1
         velocity.addScaledVector(offset, release ?? 0)
+        // The break kicks an irregular shell at its projecting corner. A longer
+        // lever also means more inertia, so small flakes turn faster than slabs.
+        const tumble = material.fracture?.tumble
+        if (tumble && release) {
+          const arm = new Vector3(), vertex = new Vector3()
+          for (let i = 0; i < geometry.vertices.length; i += 3) {
+            vertex.fromArray(geometry.vertices, i)
+            if (vertex.lengthSq() > arm.lengthSq()) arm.copy(vertex)
+          }
+          const radius2 = Math.max(arm.lengthSq(), 0.0004)
+          spin.add(arm.applyQuaternion(rotation).cross(offset).multiplyScalar(tumble * release / radius2).clampLength(0, 8))
+        }
       }
       const body = world.createRigidBody(RigidBodyDesc.dynamic()
         .setTranslation(position.x, position.y, position.z).setRotation(rotation)

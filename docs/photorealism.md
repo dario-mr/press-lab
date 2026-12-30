@@ -26,12 +26,18 @@ The revised bench takes its steel base, laminated top, side pedestal and clip-on
 
 Inspect the wrench openings, vise handle and drawer gaps from the front and at an angle. The perforations and hanging tools share the panel texture. The bins and vise project far enough to need their own geometry. Check both benches in the game after baking, since the Blender preview includes the full tool geometry.
 
+## Fourth pass
+
+- [x] **Motion and weight**. [The press controller](../src/simulation/PressController.ts) uses a fixed power budget equal to the default force times the default speed. The pump follows [HAWE’s power limiting principle](https://www.hawe.com/fluid-lexicon/detail/power-limiting/). A filtered load drives the flow limit. Free travel and the default 0.6 speed at 2,500 N remain available. Try 0.85 on brick to see the loaded ram slow as the brick breaks.
+- [x] **Elastic response**. The frame and the hoses use separate damped springs at 120 Hz. The gauge follows the simulation clock. [Frame deformation](../src/rendering/pressModel.ts) moves the crown, dial and hose loops while leaving the collision frame and bed fixed. Compare the first few frames of release on rubber. The material solver still controls the ball's rebound.
+- [x] **Fragment motion**. [Glass and glazed ceramic](../src/objects/fracturePhysics.ts) get a bounded tumble from the offset between a projecting corner and the release direction. A fragment carrying wet pulp loses 40% of its friction coefficient. That change follows the stained child on a split. Clean restores dry friction. This approximates a wet patch over the fragment's whole collider.
+- [ ] **Motion calibration**. Compare pump response, hose displacement and rebound against measured reference footage. The current gains and deflections are artistic estimates.
+
 ## Next passes
 
 - [ ] **Further fracture detail**. Extend crack growth, model torn fibers and exposed aluminum, and assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
 - [ ] **Material response**. Add stress whitening and mold seams to plastic, exposed aluminum at folds, compressed rubber, wood fibers, porous ceramic cuts, moist fruit and subsurface scattering. Test glass overlap, absorption, glints and projected tinted light. Keep texture scale physical.
 - [ ] **Further transfer**. Extend contact prints to shaped tools and intact objects. Add paint pickup, sliding scratches, runoff and drying. Check overlays on wet metal from grazing angles.
-- [ ] **Motion and weight**. Test load-dependent hydraulics, frame flex, hose motion, elastic release, irregular tumbling, rebound and wet friction against reference footage.
 - [ ] **Audio**. Match room reverb, pump pitch, steel resonance, impact mass, sliding and pre-failure sounds to motion. Check slow playback.
 - [ ] **Advanced lighting and optics**. Evaluate full-scene GTAO, local dynamic probes, indirect bounce, area lights, filmed HDR reference, depth-aware lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
 - [ ] **Ultra and offline capture**. Compare temporal antialiasing, supersampling, accumulated shadows, reflection resolution and higher particle limits. Accumulate subframes in deterministic replay for video without charging live gameplay.
@@ -112,3 +118,26 @@ Production contact benchmark, two runs per version in the same order. The column
 | Watermelon | 59 → 59 | 98% → 98% | 2.20 → 1.75 ms | 19.95 → 19.70 ms |
 
 Glass ran at 55 and 60 FPS before, then 60 twice. Its p95 callback cost rose in both runs. Two runs give limited evidence for a change in average FPS. The watermelon baseline covered 214 and 157 contact ticks compared with 214 in both updated runs, so the workloads also varied.
+
+## Fourth pass measurements
+
+Compared against `ad2c7be` with the revised workbenches on Apple M2 Pro, Chromium 160 with Metal, High quality, 1440 × 840 CSS viewport at device scale 2. The still-can test uses the same camera poses and 1669 × 1135 buffer as the third pass. Each value is the median across 22 GPU-synchronized ten-draw batches from two runs, with the order reversed on the second run.
+
+| View | Before | After | Change per frame |
+| --- | ---: | ---: | ---: |
+| Home | 3.445 ms | 3.510 ms | +0.065 ms (+1.9%) |
+| Corner | 2.975 ms | 3.040 ms | +0.065 ms (+2.2%) |
+| Close-up | 2.895 ms | 2.945 ms | +0.050 ms (+1.7%) |
+
+Run-to-run variation exceeded these differences. For example, the home medians were 3.48 and 3.44 ms before and 3.71 and 3.44 ms after. The production contact tests below average two runs per version. Speed is simulation time relative to real time. The last two columns measure browser callback time, excluding physics for p95 and including it for the longest callback.
+
+| Load | FPS | Speed | Non-physics p95 | Longest callback |
+| --- | ---: | ---: | ---: | ---: |
+| Can | 60 → 60 | 100% → 100% | 5.05 → 5.40 ms | 11.40 → 12.20 ms |
+| Brick | 60 → 60 | 99.5% → 100% | 2.80 → 2.75 ms | 12.20 → 10.25 ms |
+| Four bricks | 60 → 60 | 98% → 99% | 5.25 → 5.55 ms | 12.85 → 13.45 ms |
+| Glass | 60 → 60 | 100% → 100% | 1.60 → 2.50 ms | 13.00 → 12.95 ms |
+| Watermelon | 59 → 58 | 99% → 99% | 1.80 → 2.15 ms | 19.85 → 20.15 ms |
+| Brick at 0.85 | 60 → 60 | 100% → 100% | 2.80 → 2.65 ms | 11.05 → 10.30 ms |
+
+The last row repeats the single-brick benchmark with the encoded press speed set to 0.85. It reached 89 fragments in both versions. Contact ran for 172 → 176 ticks (1.43 → 1.47 seconds) while simulation speed held at real time. In the fixed-tick films at tick 280 the gap was 0.155 → 0.183. Both films command the return stroke at tick 348. At default speed the rubber ball followed the same gap curve, while glass shards tumbled into different positions. The baseline gauge used display time, so its response in a frame-stepped film depends on capture speed.
