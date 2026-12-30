@@ -713,7 +713,7 @@ export class PressSimulation {
     }
     spreadPaint(this.residue, this.press, this.workpieces.values())
     runLiquid(this.residue, this.press, this.workpieces)
-    this.sounds.observeMotion(this.workpieces.values(), fixedStep, pressing)
+    this.sounds.observeMotion(this.workpieces.values(), fixedStep, pressing, this.trial.world)
 
     this.stroke.step(this.press)
     this.press.measureThrust()
@@ -768,12 +768,16 @@ export class PressSimulation {
 
   /** Continuous machine sound levels; silent whenever the simulation is not stepping. */
   get machineSound(): MachineSound {
-    if (this.disposed || this.seeking || !this.running || this.press.command === 'stop') return { motor: 0, strain: 0 }
+    if (this.disposed || this.seeking || !this.running) return { motor: 0, strain: 0 }
     const velocity = Math.abs(this.trial.plate.linvel().y)
     const press = this.press
     const resisted = press.command === 'lower' && this.plateY - plateHalfHeight > press.minGap + 0.002
     return {
-      motor: Math.min(1, velocity / pressSettings.speed.max),
+      motor: press.command === 'stop' ? 0 : Math.min(1, velocity / pressSettings.speed.max),
+      returning: press.command === 'raise',
+      scrape: this.sounds.scrape,
+      stress: resisted ? this.sounds.stress : 0,
+      timeScale: this.timeScale,
       strain: resisted ? Math.max(0, Math.min(1, press.thrust / press.maxForce)) : 0,
     }
   }

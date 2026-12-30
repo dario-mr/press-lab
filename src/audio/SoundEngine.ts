@@ -1,5 +1,6 @@
 import type { Vector } from '@dimforge/rapier3d-compat'
 import type { Matrix4, Vector2 } from 'three'
+import { reflectWorkshop, steelResponse, strikeLevel } from './workshopAcoustics'
 import { shotsFor } from './soundPalette'
 import type { Volume } from './volume'
 import type { MachineSound, SoundEvent } from '../simulation/soundEvents'
@@ -48,10 +49,13 @@ export class SoundEngine {
   private master?: GainNode
   private loudness = 1
   private machine?: PannerNode
-  private hydraulics?: { rumble: Band; whine: Band; hiss: Band }
+  private hydraulics?: { rumble: Band; whine: Band; hiss: Band; scrape: Band; stress: Band }
+  private bed?: PannerNode
+  private steel?: AudioBuffer
   private readonly samples = new Map<string, { buffer: AudioBuffer; offset: number }[]>()
   private motor?: { source: AudioBufferSourceNode; gain: GainNode }
   private readonly limiter = new VoiceLimiter()
+  private previousStrain = 0
 
   private idleTimer?: number
 
@@ -134,8 +138,13 @@ export class SoundEngine {
     compressor.connect(this.master).connect(context.destination)
     this.output = context.createGain()
     // Distance attenuation brings the home view back to its former level.
-    this.output.gain.value = 1.05
+    this.output.gain.value = 0.97
     this.output.connect(compressor)
+    // Keep reflections inside the master volume, mute and peak control.
+    reflectWorkshop(context, this.output, compressor)
+    this.steel = steelResponse(context)
+    this.bed = spatial(context, { x: 0, y: 0, z: 0 })
+    this.bed.connect(this.output)
     this.machine = spatial(context, cylinder)
     this.machine.connect(this.output)
     this.startHydraulics(context)
@@ -178,13 +187,16 @@ export class SoundEngine {
     const samples = noise.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
     const source = new AudioBufferSourceNode(context, { buffer: noise, loop: true })
-    const band = (type: BiquadFilterType, frequency: number, Q: number): Band => {
+    const band = (type: BiquadFilterType, frequency: number, Q: number, target = this.machine!): Band => {
       const filter = new BiquadFilterNode(context, { type, frequency, Q })
       const gain = new GainNode(context, { gain: 0 })
-      source.connect(filter).connect(gain).connect(this.machine!)
+      source.connect(filter).connect(gain).connect(target)
       return { filter, gain }
     }
-    this.hydraulics = { rumble: band('lowpass', 120, 0.7), whine: band('bandpass', 560, 24), hiss: band('bandpass', 3200, 0.9) }
+    this.hydraulics = {
+      rumble: band('lowpass', 120, 0.7), whine: band('bandpass', 560, 24), hiss: band('bandpass', 3200, 0.9),
+      scrape: band('bandpass', 1400, 1.8, this.bed!), stress: band('bandpass', 380, 14, this.bed!),
+    }
     source.start()
   }
 
@@ -192,7 +204,7 @@ export class SoundEngine {
   update(machine: MachineSound, events: readonly SoundEvent[], listener: Matrix4) {
     const { context, motor, hydraulics } = this
     if (!context || document.hidden) return
-    if (machine.motor || machine.strain || events.length) {
+    if (machine.motor || machine.strain || machine.scrape || events.length) {
       this.scheduleSuspend()
       if (context.state === 'suspended') void context.resume()
     } else if (context.state !== 'running') return
@@ -201,24 +213,44 @@ export class SoundEngine {
     // The AudioParam form is missing in Firefox. A camera looks down its local -Z with +Y up.
     context.listener.setPosition(e[12], e[13], e[14])
     context.listener.setOrientation(-e[8], -e[9], -e[10], e[4], e[5], e[6])
+    const { strain, motor: travel, returning, stress = 0, scrape = 0 } = machine
+    // Partial pitch tracking keeps the pump and impacts audible at quarter speed.
+    const rate = Math.cbrt(machine.timeScale ?? 1)
     if (hydraulics) {
-      // Measured against the labouring pump loop: rumble about level with it, whine and hiss below.
-      const { strain } = machine
-      hydraulics.rumble.gain.gain.setTargetAtTime(strain * 0.2, now, 0.12)
-      hydraulics.whine.filter.frequency.setTargetAtTime(560 + strain * 340, now, 0.25)
-      hydraulics.whine.gain.gain.setTargetAtTime(strain * strain * 0.13, now, 0.2)
-      // The relief valve only opens close to the limit.
-      hydraulics.hiss.gain.gain.setTargetAtTime(strain ** 3 * 0.02, now, 0.3)
+      const { rumble, whine, hiss, scrape: rub, stress: creak } = hydraulics
+      rumble.filter.frequency.setTargetAtTime((87 + strain * 48) * rate, now, 0.055)
+      rumble.gain.gain.setTargetAtTime(strain * 0.32, now, 0.055)
+      whine.filter.frequency.setTargetAtTime((430 + travel * 290 + strain * 380) * rate, now, 0.09)
+      whine.gain.gain.setTargetAtTime(travel * 0.052 + strain * 0.17, now, 0.06)
+      // Vent once when a loaded cylinder reverses. A pause or seek is silent.
+      const vent = returning ? this.previousStrain * 0.095 : 0
+      hiss.gain.gain.setTargetAtTime(Math.max(vent, (strain - 0.84) * 0.22), now, vent ? 0.005 : 0.06)
+      this.previousStrain = strain
+      rub.filter.frequency.setTargetAtTime((780 + scrape * 1750) * rate, now, 0.028)
+      rub.gain.gain.setTargetAtTime(scrape * 0.115, now, 0.025)
+      creak.filter.frequency.setTargetAtTime((350 + stress * 490) * rate, now, 0.014)
+      creak.gain.gain.setTargetAtTime(stress * 0.28, now, 0.018)
     }
     if (motor) {
-      motor.gain.gain.setTargetAtTime(machine.motor * 0.08 + machine.strain * 0.065, now, 0.08)
-      // The pump labours under load.
-      motor.source.playbackRate.setTargetAtTime(1 - machine.strain * 0.25, now, 0.15)
+      // A stalled pump still runs, but it no longer doubles in level as it slows.
+      motor.gain.gain.setTargetAtTime(Math.max(travel * 0.09, strain * 0.083), now, 0.072)
+      const pitch = 0.76 + travel * 0.34 + (returning ? 0.095 : 0) - strain * 0.095
+      motor.source.playbackRate.setTargetAtTime(pitch * rate, now, 0.105)
     }
-    for (const event of events) this.play(event)
+    // A pile of shards excites the same bed. Use the strongest strike in the frame.
+    let strike = 0
+    for (const event of events) {
+      strike = Math.max(strike, strikeLevel(event))
+      this.play(event, rate)
+    }
+    if (strike > 0.055 && this.steel && this.bed && this.limiter.admit('steel', now, this.steel.duration / rate, 0.07)) {
+      const ring = new AudioBufferSourceNode(context, { buffer: this.steel, playbackRate: rate })
+      ring.connect(new GainNode(context, { gain: strike * 0.36 })).connect(this.bed)
+      ring.start(now)
+    }
   }
 
-  private play(event: SoundEvent) {
+  private play(event: SoundEvent, timeRate: number) {
     const context = this.context!
     const key = `${event.kind}:${event.material}`
     const now = context.currentTime
@@ -227,9 +259,9 @@ export class SoundEngine {
       if (!clips?.length) continue
       const { buffer, offset } = clips[Math.floor(Math.random() * clips.length)]
       const [low, high] = shot.rate ?? [0.95, 1.05]
-      const rate = low + Math.random() * (high - low)
-      const delay = shot.delay ?? 0
-      const duration = Math.min(shot.duration ?? Infinity, (buffer.duration - offset) / rate)
+      const rate = (low + Math.random() * (high - low)) * timeRate
+      const delay = (shot.delay ?? 0) / timeRate
+      const duration = Math.min((shot.duration ?? Infinity) / timeRate, (buffer.duration - offset) / rate)
       if (!this.limiter.admit(`${key}:${layer}:${shot.group}`, now, delay + duration, shot.cooldown)) continue
 
       const source = context.createBufferSource()

@@ -33,12 +33,17 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 - [x] **Fragment motion**. [Glass and glazed ceramic](../src/objects/fracturePhysics.ts) get a bounded tumble from the offset between a projecting corner and the release direction. A fragment carrying wet pulp loses 40% of its friction coefficient. That change follows the stained child on a split. Clean restores dry friction. This approximates a wet patch over the fragment's whole collider.
 - [ ] **Motion calibration**. Compare pump response, hose displacement and rebound against measured reference footage. The current gains and deflections are artistic estimates.
 
+## Fifth pass
+
+- [x] **Workshop acoustics**. Use one quiet, filtered reflection per channel at 13 and 21 ms. Skip feedback so each impact stays distinct. Excite the steel bed with the strongest nearby impact or fracture per frame, scaled by mass. The room paths and resonances are estimates.
+- [x] **Machine and material sounds**. Vary pump pitch and hydraulic noise with travel, direction and load. Vent on loaded reversal. Bring in a creak as cracks grow, then friction as pieces slide. Check one fast candidate per physics tick and use slip at the bed contact so rolling stays quiet.
+- [x] **Slow playback**. Scale pitch by the cube root of simulation speed in live playback and film capture. Keep room decay in real time.
+
 ## Next passes
 
 - [ ] **Further fracture detail**. Extend crack growth, model torn fibers and exposed aluminum, and assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
 - [ ] **Material response**. Add stress whitening and mold seams to plastic, exposed aluminum at folds, compressed rubber, wood fibers, porous ceramic cuts, moist fruit and subsurface scattering. Test glass overlap, absorption, glints and projected tinted light. Keep texture scale physical.
 - [ ] **Further transfer**. Extend contact prints to shaped tools and intact objects. Add paint pickup, sliding scratches, runoff and drying. Check overlays on wet metal from grazing angles.
-- [ ] **Audio**. Match room reverb, pump pitch, steel resonance, impact mass, sliding and pre-failure sounds to motion. Check slow playback.
 - [ ] **Advanced lighting and optics**. Evaluate full-scene GTAO, local dynamic probes, indirect bounce, area lights, filmed HDR reference, depth-aware lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
 - [ ] **Ultra and offline capture**. Compare temporal antialiasing, supersampling, accumulated shadows, reflection resolution and higher particle limits. Accumulate subframes in deterministic replay for video without charging live gameplay.
 
@@ -141,3 +146,33 @@ Run-to-run variation exceeded these differences. For example, the home medians w
 | Brick at 0.85 | 60 → 60 | 100% → 100% | 2.80 → 2.65 ms | 11.05 → 10.30 ms |
 
 The last row repeats the single-brick benchmark with the encoded press speed set to 0.85. It reached 89 fragments in both versions. Contact ran for 172 → 176 ticks (1.43 → 1.47 seconds) while simulation speed held at real time. In the fixed-tick films at tick 280 the gap was 0.155 → 0.183. Both films command the return stroke at tick 348. At default speed the rubber ball followed the same gap curve, while glass shards tumbled into different positions. The baseline gauge used display time, so its response in a frame-stepped film depends on capture speed.
+
+## Fifth pass measurements (initial room mix)
+
+Compared against the sound engine unchanged between `503e587` and `c217b00`. The listening pairs use the same camera, sample selection, master level and commands. Each stereo clip runs for seven seconds at 48 kHz, with the simulation stepping at 120 Hz and the sound engine updating at 60 Hz. Press gaps and event kinds matched frame by frame across all four pairs. No samples clipped. The largest RMS change was +0.7 dB on the spring.
+
+| Offline render | Before | After |
+| --- | ---: | ---: |
+| Brick | 133.3 ms | 149.7 ms |
+| Glass | 73.9 ms | 102.7 ms |
+| Spring | 75.3 ms | 77.8 ms |
+| Can | 54.4 ms | 89.0 ms |
+| All runs, median | 75.15 ms | 97.45 ms |
+
+Each scene ran once to warm up and five times for timing in Chromium. The table measures wall time for a pre-scheduled Web Audio graph. The additional 22.30 ms (+29.7%) is spread over seven seconds of sound. Offline timing cannot predict live CPU use directly. Median setup took 4.70 → 5.80 ms and scheduling all 420 updates took 2.50 → 3.05 ms. A convolution prototype took 178.4 ms to render, so the first mix used four damped feedback delays.
+
+Live crushes used `c217b00` as the baseline for both graphics and physics. The table averages two production runs per load on Apple M2 Pro, Chromium 160 with Metal, High quality, 1440 × 840 CSS viewport at device scale 2. Speed is simulation time as a percentage of wall time. Callback timings exclude audio processing on the separate audio thread.
+
+| Load | FPS | Speed | Non-physics p95 | Longest callback |
+| --- | ---: | ---: | ---: | ---: |
+| Can | 60 → 60 | 100% → 100% | 5.00 → 5.00 ms | 11.15 → 11.40 ms |
+| Brick | 60 → 60 | 100% → 100% | 2.95 → 2.90 ms | 11.05 → 10.70 ms |
+| Four bricks | 60 → 60 | 98% → 98.5% | 4.90 → 4.80 ms | 13.05 → 13.00 ms |
+| Glass | 60 → 60 | 99% → 100% | 1.65 → 1.55 ms | 12.85 → 12.90 ms |
+| Watermelon | 58.5 → 58 | 97.5% → 97.5% | 2.20 → 1.95 ms | 19.55 → 19.85 ms |
+
+As a control, the rendering-only test repeated the previous pass's 1669 × 1135 views without updating audio. Medians over 22 batches of ten draws were 3.655 → 3.770 ms at home, 3.215 → 3.020 ms at the corner and 3.170 → 3.105 ms up close. These fluctuations give a sense of measurement noise. Two live runs per load are too few to attribute the half-frame change on watermelon to audio.
+
+### Shorter workshop reflections
+
+The original 57–159 ms delays and roughly one-second decay made impacts sound too distant. Removed feedback, shortened the paths to 13 and 21 ms and lowered the send from 0.145 to 0.055. The dry path and steel resonance are unchanged. Repeating the offline test gave 98.00 ms versus 97.45 ms for the initial mix across 20 renders per version. The live results above apply to the initial mix.

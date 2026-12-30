@@ -1,5 +1,6 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { strikeLevel } from '../src/audio/workshopAcoustics'
 import { VoiceLimiter } from '../src/audio/SoundEngine'
 import { shotsFor } from '../src/audio/soundPalette'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -56,7 +57,10 @@ it('reports placement, one can buckle, fracture and debris impacts from the simu
 
   simulation.resetPress()
   returnRam(simulation)
-  expect(simulation.machineSound).toEqual({ motor: 0, strain: 0 })
+  // Chips can still be sliding when the ram reaches the top.
+  expect(simulation.machineSound).toMatchObject({ motor: 0, strain: 0 })
+  run(900)
+  expect(simulation.machineSound.scrape ?? 0).toBe(0)
 })
 
 it('strains the hydraulics with the force it needs, before the press comes to a stop', () => {
@@ -377,4 +381,31 @@ it('sounds the tube and paste together only while squeezing', () => {
   simulation.move('raise')
   run(600)
   expect(squeezes()).toHaveLength(0)
+})
+
+it('excites the bed more for heavy blows and never for a floor impact', () => {
+  const blow = { kind: 'impact', material: 'brick', intensity: 0.8, position: { x: 0, y: 0.12, z: 0 }, mass: 2 } as const
+  expect(strikeLevel(blow)).toBeGreaterThan(strikeLevel({ ...blow, mass: 0.04 }))
+  expect(strikeLevel({ ...blow, position: { x: 0, y: -0.5, z: 0 } })).toBe(0)
+  expect(strikeLevel({ ...blow, position: { x: 1.4, y: 0.05, z: 0 } })).toBe(0)
+})
+
+it('tracks crack growth before breakup and sliding after it, including slow motion', () => {
+  const brick = simulation.spawn('brick', { x: 0, z: 0 })!
+  run(120)
+  simulation.move('lower')
+  const creaks: number[] = [], scrapes: number[] = []
+  for (let tick = 0; tick < 530; tick++) {
+    run(1)
+    const { stress, scrape } = simulation.machineSound
+    if (stress) creaks.push(tick)
+    if (scrape) scrapes.push(tick)
+    if (brick.fragments) expect(stress ?? 0).toBe(0)
+  }
+  expect(creaks.length).toBeGreaterThan(0)
+  expect(scrapes.length).toBeGreaterThan(0)
+  expect(creaks.at(-1)).toBeLessThan(scrapes[0])
+  simulation.setSimulationSpeed(0.25)
+  simulation.move('raise')
+  expect(simulation.machineSound).toMatchObject({ returning: true, timeScale: 0.25 })
 })

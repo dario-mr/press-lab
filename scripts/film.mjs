@@ -71,7 +71,7 @@ function takeOver({ flat, slow, width, height }) {
     }
 
     soundEngine.update = (machine, events, listener) => {
-      if (film.fresh) film.log.push({ machine, events, listener: listener.clone() })
+      if (film.fresh) film.log.push({ machine: { ...machine, timeScale: slow ? 0.5 : 1 }, events, listener: listener.clone() })
     }
 
     const { updateCamera } = SandboxInteraction.prototype

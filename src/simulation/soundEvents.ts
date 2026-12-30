@@ -1,4 +1,4 @@
-import type { RigidBody, Vector } from '@dimforge/rapier3d-compat'
+import type { Collider, RigidBody, Vector, World } from '@dimforge/rapier3d-compat'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import { clockCase } from '../objects/alarmClock'
@@ -11,6 +11,7 @@ export interface SoundEvent {
   material: WorkpieceId
   intensity: number
   fragment?: boolean
+  mass?: number
   /** World position the sound comes from. */
   position: Vector
 }
@@ -20,6 +21,12 @@ export interface MachineSound {
   motor: number
   /** How much of its force limit the press is using while it pushes. */
   strain: number
+  returning?: boolean
+  /** Sliding speed at the contact point on the bed, normalized to 0..1. */
+  scrape?: number
+  /** Growth of a crack before separation. */
+  stress?: number
+  timeScale?: number
 }
 
 const impactThreshold = 0.35 // m/s velocity change within one observation
@@ -68,6 +75,9 @@ interface Surface {
 }
 
 export class SoundMonitor {
+  scrape = 0
+  stress = 0
+  private readonly cracks = new WeakMap<WorkpieceInstance, number>()
   private events: SoundEvent[] = []
   private scattering = false
   private readonly bodies = new WeakMap<RigidBody, Tracked>()
@@ -98,10 +108,27 @@ export class SoundMonitor {
 
   // Sample velocity every fixed tick. A slow render frame can contain enough
   // free-fall acceleration to exceed the impact threshold all by itself.
-  observeMotion(workpieces: Iterable<WorkpieceInstance>, dt: number, pressing: boolean) {
+  observeMotion(workpieces: Iterable<WorkpieceInstance>, dt: number, pressing: boolean, world?: World) {
+    // At most one contact query per tick, even when a whole pile is moving.
+    let fastest: Collider | undefined
+    let speed2 = 0.12 ** 2
+    const sliding = (v: Vector, collider: Collider) => {
+      const lateral = v.x * v.x + v.z * v.z
+      if (lateral > speed2 && Math.abs(v.y) < 0.14) {
+        fastest = collider
+        speed2 = lateral
+      }
+    }
+    this.scrape *= Math.exp(-dt * 22)
+    this.stress = 0
     let fastChips = 0
     for (const workpiece of workpieces) {
       const id = workpiece.definition.id
+      if (!workpiece.fragments && workpiece.cracking > 0) {
+        const extent = workpiece.cracking
+        if (extent > (this.cracks.get(workpiece) ?? 0)) this.stress = Math.max(this.stress, extent)
+        this.cracks.set(workpiece, extent)
+      }
       if (!workpiece.fragments && workpiece.cracking > 0.15 && !this.cracked.has(workpiece)) {
         this.cracked.add(workpiece)
         this.emit({ kind: 'crack', material: id, intensity: 0.7, position: positionOf(workpiece) })
@@ -129,7 +156,7 @@ export class SoundMonitor {
           // The case holds most of a laptop's parts, and its burst is the main break. The glass only cracks.
           // Caps pop off a keyboard before its case snaps.
           else if (id === 'keyboard' ? folds : !previous || ((id === 'laptop' || id === 'toycar') && count - previous > 30)) {
-            this.emit({ kind: 'fracture', material: id, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4), position })
+            this.emit({ kind: 'fracture', material: id, mass: workpiece.definition.mass, intensity: clamp(workpiece.definition.mass / 2.5 + 0.4), position })
           } else this.emit({ kind: 'crack', material: id, intensity: 0.55, fragment: true, position })
           this.fragmentCounts.set(workpiece, count)
         }
@@ -139,6 +166,7 @@ export class SoundMonitor {
       if (physics?.kind === 'rigid') {
         const velocity = physics.body.linvel()
         // The press arriving is silent; an object sounds once it cracks, breaks or folds.
+        sliding(velocity, physics.collider)
         this.observeBody(physics.body, id, dt, velocity, false, false, pressing && workpiece.load > 0)
         // One rattle as several chips escape together. A vertical drop only makes impact sounds.
         if (id === 'chips' && Math.hypot(velocity.x, velocity.z) > 0.75) {
@@ -149,7 +177,7 @@ export class SoundMonitor {
         }
       }
       if (physics?.kind === 'deformable') this.observeFall(workpiece, id, physics.body.centerOfMass(), dt)
-      for (const { body, geometry, squash } of workpiece.fragments ?? []) {
+      for (const { body, collider, geometry, squash, pickup } of workpiece.fragments ?? []) {
         // The metal and the wax of a lamp each give way once. Pieces that a scene restored flat stay silent.
         const { lamp, clock } = geometry
         if (lamp && squash?.some(({ left }) => left < 0.92) && !this.folded.has(body)) {
@@ -163,10 +191,29 @@ export class SoundMonitor {
         const kind = clock && clockParts[clock.piece].kind
         const small = !lamp && (!geometry.toyCar || geometry.toyCar.piece! > 5) && kind !== 'sheet'
         const silent = lamp?.kind === 'wax' || kind === 'splinter'
-        this.observeBody(body, id, dt, body.linvel(), small, geometry.coin || kind === 'bell', silent)
+        const velocity = body.linvel()
+        if (!silent && !pickup?.wet && id !== 'apple' && id !== 'melon') sliding(velocity, collider)
+        this.observeBody(body, id, dt, velocity, small, geometry.coin || kind === 'bell', silent)
       }
     }
     if (!fastChips) this.scattering = false
+    if (fastest && world) this.observeSlide(world, fastest)
+    if (this.scrape < 0.01) this.scrape = 0
+  }
+
+  private observeSlide(world: World, collider: Collider) {
+    const body = collider.parent()!
+    world.contactPairsWith(collider, other => {
+      if (!other.parent()?.isFixed()) return
+      world.contactPair(collider, other, manifold => {
+        if (!manifold.numSolverContacts()) return
+        const point = manifold.solverContactPoint(0)
+        if (!point || Math.abs(point.y) > 0.015) return
+        // At rolling contact this is close to zero even when the centre moves fast.
+        const v = body.velocityAtPoint(point)
+        this.scrape = Math.max(this.scrape, clamp((Math.hypot(v.x, v.z) - 0.08) / 1.5))
+      })
+    })
   }
 
   // Elastic bodies stop over several ticks. Use their incoming speed for
@@ -178,7 +225,7 @@ export class SoundMonitor {
     let quietFor = (last?.quietFor ?? impactCooldown) + dt
     if (last?.speed !== undefined && speed !== undefined && last.speed > fallSpeed &&
         last.speed - speed > 0.18 && quietFor >= impactCooldown) {
-      this.emit({ kind: 'impact', material, intensity: clamp(last.speed / 4), position: at(centre) })
+      this.emit({ kind: 'impact', material, mass: piece.definition.mass, intensity: clamp(last.speed / 4), position: at(centre) })
       quietFor = 0
     }
     this.falls.set(piece, { y, speed, quietFor })
@@ -204,8 +251,9 @@ export class SoundMonitor {
     if (change < impactThreshold || tracked.quietFor < impactCooldown) return
     tracked.quietFor = 0
     // Heavier bodies sound louder for the same velocity change.
-    const intensity = clamp((change / 3) * Math.min(1.5, 0.5 + Math.sqrt(body.mass())))
-    this.emit({ kind: coin ? 'coin' : 'impact', material, intensity, fragment, position: at(body.translation()) })
+    const mass = body.mass()
+    const intensity = clamp((change / 3) * Math.min(1.5, 0.5 + Math.sqrt(mass)))
+    this.emit({ kind: coin ? 'coin' : 'impact', material, mass, intensity, fragment, position: at(body.translation()) })
   }
 
   // Shells crunch for as long as they keep folding. Elastic objects sound once when a crush
