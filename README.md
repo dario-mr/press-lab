@@ -59,7 +59,7 @@ Replay pauses on the last frame. Press **Play** to watch it again or **Exit repl
 
 ## Scene presets
 
-Open **Scenes → Presets** to pick one of [16 setups](docs/scene-presets.md#built-in-presets). Try **Bottle Pyramid** for a cascade of glass or **Save the Egg** to see if you can crack a brick bridge without breaking the egg underneath. Lower the press when you’re ready. Loading a preset replaces the current scene in one undoable edit.
+Open **Scenes → Presets** to pick one of 16 setups. Try **Bottle Pyramid** for a cascade of glass or **Save the Egg** to see if you can crack a brick bridge without breaking the egg underneath. Lower the press when you’re ready. Loading a preset replaces the current scene in one undoable edit.
 
 Search the catalogue by object name. In **Presets**, search by preset or object name and choose a category to narrow the results. The shuffle icon (**Surprise me**) picks from the visible matches and skips the last preset when there’s another choice.
 

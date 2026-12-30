@@ -108,13 +108,21 @@ Put numbered MP3 variants in `src/assets/audio/`, such as `poker-clink-1.mp3`. [
 - Test a centered and offset press, all four heads, different sizes, release and slow-motion replay. Pause after the first damage, release, then press again. Measure drift, tilt and time to rest after placing, dragging and rotating. Check for early motion, tunneling, overlapping parts, endless jitter and repeated sounds. Verify selection, duplication, deletion, undo, redo, saved scenes and shared links.
 - Add physics, audio and browser coverage. Update catalogue expectations and any object count in the README. `tests/assets.test.ts` checks the new model, sounds and broken pieces, and lists the objects whose pieces are cut in the game. Run `pnpm test`, `pnpm build` and relevant Playwright tests, such as `pnpm exec playwright test tests/sandbox.browser.ts`.
 - Run `pnpm calibrate`. It crushes every object at several sizes, speeds, forces, heads and fixtures, and lists what moved from [the baseline](../tests/calibration.json). Only the object you worked on should move. Once the new numbers look right, accept them with `pnpm calibrate --update`.
-- Check loading cost, GLB size and frame time with one object and several copies. Capture the actual game and listen to a press cycle. Link the source and model in the tracker. Keep review captures under `.previews/<id>/`, outside version control. Add remaining limitations below and distinguish tested changes from a published release.
+- Check loading cost and GLB size. Run the [performance checks](#performance-checks) below. Capture the actual game and listen to a press cycle. Link the source and model in the tracker. Keep review captures under `.previews/<id>/`, outside version control. Add remaining limitations below and distinguish tested changes from a published release.
 - Show matched before and after **game** views and a slow-motion crush with sound. `pnpm film <id> --slow` makes one video per head in `.previews/<id>/film/`. Leave out `--slow` for normal speed. The recorder doesn't run in real time, so measure stutter separately. Commit each approved object separately when authorized.
+
+### Performance checks
+
+1. Run `pnpm benchmark:scenes --objects ball-1 ball-4`, replacing `ball` with the catalogue ID. Compare production builds on the same idle machine at the same quality. Repeat close results. Run affected [presets](scene-performance.md) too. Side-by-side copies and stacks stress different contacts.
+2. Check **simulation speed** alongside FPS. At 60 FPS the [clock](../src/simulation/SimulationClock.ts) needs two 120 Hz ticks within 12 ms. A tick just over 6 ms can halve simulation speed. Compare median and p95 tick times and inspect the worst frame for one-off stalls. A high `worldPct` points to Rapier. High `other` means callback work outside physics, excluding asynchronous GPU time.
+3. Compare end gap, damage, fragments and timeouts. Four copies share force and may never break. Repeat with `--half-size` and verify fracture. The benchmark ends on the downstroke. Check release, bounce and time to rest separately. Use `pnpm benchmark --eight-balls` for a repeatable stack or `pnpm benchmark --shells` for cans and bottles.
+4. Keep visual detail independent of collision density. Preserve contacts at sharp tools and folds. Changing lattice spacing changes stiffness, and cutting solver passes can let the plate through small objects. Test small, default and enlarged sizes under full force, then check impacts and stacked objects before accepting calibration changes.
 
 ## Known limitations
 
 - **Rainbow clay.** The edges curl up slightly after release. A block pressed on its side can take several seconds to settle.
-- **Ball.** The cone sinks into it at some off-centre placements, more often at small sizes. Small balls shake a little under the wedge.
+- **Ball.** The cone can sink into an off-centre ball. A half-size ball can roll out even under a centred point. Small balls shake a little under the wedge.
+- **Cardboard box.** The point can pass through the lid during a deep stroke.
 - **Shiba.** Narrow heads can tip it over, and it doesn't get up again.
 - **Spring.** A hard or long press with the cylinder can drive the crown inside and tip the spring over or leave the crown hooked. From about 1.5 times size, the cone and cylinder pass down the middle without pressing.
 - **Plastic bottle.** An off-centre wedge can push it aside without crushing it.
