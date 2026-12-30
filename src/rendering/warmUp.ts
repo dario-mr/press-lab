@@ -111,10 +111,9 @@ export async function warmUp(
       part.frustumCulled = false
       if (part instanceof BatchedMesh) part.perObjectFrustumCulled = false
     })
+    // The stand-ins cover no pixels, so the screen already shows the workshop.
     drawScene()
     scene.remove(root)
-    // Nothing of that may reach the screen.
-    renderer.render(scene, camera)
   }
 
   function drawScene() {
@@ -150,32 +149,36 @@ export async function warmUp(
 
   const casters = new Group().add(...shadowStandIns())
   const pieces: WorkpieceDefinition[] = []
-  // One piece at a time, so that anything needed sooner never waits behind a long queue.
+  // Share the screen and offscreen draws, keeping batches small to limit frame stalls.
   const remaining = new Set(workpieceCatalogue.map(({ id }) => id))
-  for (;;) {
-    const definition = await nextLoaded(remaining)
+  while (remaining.size) {
+    const ready = await nextLoaded(remaining, 2)
     if (cancelled()) return
-    if (!definition) break
-    const standIns = new Group().add(...wholeStandIns(definition))
-    if (definition.tube) standIns.add(new Mesh(speck(), new MeshStandardMaterial({ vertexColors: true })))
-    if (breakable(definition)) {
+    if (!ready.length) break
+    const standIns = new Group(), batches = new Group()
+    for (const definition of ready) {
+      standIns.add(...wholeStandIns(definition))
+      if (definition.tube) standIns.add(new Mesh(speck(), new MeshStandardMaterial({ vertexColors: true })))
+      if (!breakable(definition)) continue
       pieces.push(definition)
-      const fragments = fragmentStandIns(definition)
-      // The cracked display first shows in the middle of a crush.
-      for (const { material } of fragments) {
+      for (const batch of fragmentStandIns(definition)) {
+        const { geometry, material } = batch
+        // The cracked display first shows in the middle of a crush.
         if (material instanceof MeshStandardMaterial && material.emissiveMap) renderer.initTexture(material.emissiveMap)
+        // The vortex that clears the scene draws each loose piece as its own mesh.
+        standIns.add(new Mesh(geometry, material))
+        batches.add(batch)
       }
-      // The vortex that clears the scene draws each loose piece as its own mesh.
-      for (const { geometry, material } of fragments) standIns.add(new Mesh(geometry, material))
-      const batches = new Group().add(...fragments)
+    }
+    // A batch and a loose mesh share a material but select different programs. Wait for each in turn.
+    if (batches.children.length) {
       await compile(batches)
       if (cancelled()) return
-      draw(batches)
-      casters.add(...fragments)
     }
     await compile(standIns)
     if (cancelled()) return
-    draw(standIns)
+    draw(standIns.add(batches))
+    if (batches.children.length) casters.add(...batches.children)
   }
   await loadHall().catch(() => undefined)
   await compile(scene)

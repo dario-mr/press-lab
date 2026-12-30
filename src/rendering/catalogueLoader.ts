@@ -54,16 +54,18 @@ export async function loadCatalogue() {
   })()
 }
 
-/** Takes the most wanted object that has loaded out of the set, waiting for one if needed. Undefined once none is left. */
-export async function nextLoaded(remaining: Set<WorkpieceId>): Promise<WorkpieceDefinition | undefined> {
+/** Wait for one piece, then take up to the limit in priority order without waiting for more downloads. */
+export async function nextLoaded(remaining: Set<WorkpieceId>, limit: number): Promise<WorkpieceDefinition[]> {
   for (;;) {
     for (const id of remaining) if (availability.get(id) === 'failed') remaining.delete(id)
-    if (!remaining.size) return
-    const id = order.find(id => remaining.has(id) && availability.get(id) === 'ready')
-    if (id) {
+    const ready: WorkpieceDefinition[] = []
+    for (const id of order) {
+      if (!remaining.has(id) || availability.get(id) !== 'ready') continue
       remaining.delete(id)
-      return workpieceCatalogue.find(definition => definition.id === id)
+      ready.push(workpieceCatalogue.find(definition => definition.id === id)!)
+      if (ready.length === limit) break
     }
+    if (ready.length || !remaining.size) return ready
     await new Promise<void>(resolve => {
       const stop = subscribe(() => {
         stop()
