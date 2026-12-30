@@ -34,7 +34,7 @@ export function loadPress() {
   })
 }
 
-// Cut along the length of the plate. Local coordinates keep the machining
+// Cut along the length of each face: X, or Z on the ends, as the baked marks run. Local coordinates keep the machining
 // attached to the tool as it travels. Fade fine cuts before they alias.
 function brushSteel(material: MeshStandardMaterial) {
   const previous = material.onBeforeCompile
@@ -42,16 +42,18 @@ function brushSteel(material: MeshStandardMaterial) {
   material.customProgramCacheKey = () => 'brushed-' + key
   material.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer)
-    shader.vertexShader = 'varying vec3 steelAt;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+    shader.vertexShader = 'varying vec3 steelAt, steelNormal;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       steelAt = position;
+      steelNormal = normal;
     `)
-    shader.fragmentShader = 'varying vec3 steelAt;\n' + surfaceNoise + shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
+    shader.fragmentShader = 'varying vec3 steelAt, steelNormal;\n' + surfaceNoise + shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
-      vec3 across = steelAt * vec3(3.0, 340.0, 340.0);
+      vec3 along = abs(steelNormal.x) > 0.7 ? steelAt.zyx : steelAt;
+      vec3 across = along * vec3(3.0, 340.0, 340.0);
       float fine = 1.0 - smoothstep(0.6, 2.2, length(fwidth(across)));
       float cuts = (grain(across) - 0.5) * fine;
-      float wear = grain(steelAt * vec3(2.0, 35.0, 35.0)) - 0.5;
+      float wear = grain(along * vec3(2.0, 35.0, 35.0)) - 0.5;
       float oil = grain(steelAt * 6.0) - 0.5;
       roughnessFactor = clamp(roughnessFactor + cuts * 0.115 + wear * 0.045 + oil * 0.055, 0.12, 0.85);
       diffuseColor.rgb *= 0.96 + cuts * 0.18 + wear * 0.05;
