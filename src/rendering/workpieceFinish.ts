@@ -65,7 +65,13 @@ const finishes: Record<string, string> = {
     float pip = row * step(0.22, gritHash(id + 7.0)) * (1.0 - smoothstep(0.83, 1.0, d));
     float relief = (0.003 * fibre + 0.0014 * pulp + 0.005 * juice) * (1.0 - 0.8 * rind);
     float shade = 1.0 + (0.72 * juice + 0.67 * fibre + 0.54 * pulp) * (1.0 - 0.78 * rind);
-    return vec4(shade, mix(relief, 0.004 * (1.0 - d), pip), -0.61 + 0.17 * fibre + 0.22 * rind - 0.1 * pip, pip);
+    // The stripes run over the chipped edge of the rind.
+    float outside = smoothstep(0.4895, 0.4945, length(p));
+    vec3 stripes = vec3(0.178, 0.342, 0.034);
+    vec4 skin = skinFinish(p, stripes);
+    pigment = mix(pigment, stripes, outside);
+    return vec4(mix(shade, skin.x, outside), mix(mix(relief, 0.004 * (1.0 - d), pip), skin.y, outside),
+      mix(-0.61 + 0.17 * fibre + 0.22 * rind - 0.1 * pip, skin.z - 0.53, outside), pip);
   `,
   // Fine rings from the lathe that the metal was spun on.
   lavalamp: /* glsl */ `
@@ -145,6 +151,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
       uniform vec3 finishDimensions;
       uniform float finishScale;
       ${surfaceNoise}
+      ${name === 'flesh' ? `vec4 skinFinish(vec3 p, inout vec3 pigment) {${finishes.melon}}` : ''}
       vec4 materialFinish(vec3 p, inout vec3 pigment) {
         float angle = atan(p.z, p.x);
         ${finish}

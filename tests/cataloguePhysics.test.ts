@@ -7,6 +7,7 @@ import { measureShell } from '../scripts/shell-diagnostics.mjs'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { bottleCapRings } from '../src/objects/catalogueGeometry'
+import { flatten } from '../src/objects/cuboidFracture'
 import { scaledWorkpiece, workpieceCatalogue, workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
 import { boundsFor, keepDraftBottom } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -546,7 +547,7 @@ it.each(['glass', 'melon'] as const)('breaks %s pieces again under continued pre
   expect(counts.size).toBeGreaterThan(2)
   const fragments = piece.fragments!
   expect(fragments.length).toBeGreaterThan(primary.length)
-  expect(fragments.length).toBeLessThanOrEqual(primary.length * 4)
+  expect(fragments.length).toBeLessThanOrEqual(primary.flatMap(flatten).filter(cell => !cell.children).length)
   expect(fragments.reduce((sum, item) => sum + item.body.mass(), 0)).toBeCloseTo(piece.definition.mass, 4)
   expect(fragments.every(item => Number.isFinite(item.body.translation().y))).toBe(true)
 })

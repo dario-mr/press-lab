@@ -11,9 +11,9 @@ Use the same object, tick, camera, viewport and graphics quality to compare chan
 
 ## Second pass
 
-- [x] **Progressive destruction**. Brick and concrete need sustained load for a second break under a blunt head. A sharp edge can still cut immediately. Small chunks shed off-centre chips. The last apple and watermelon pieces compact under load in four increments, with a matching collision hull, preserved mass and damping. See [fracture geometry](../src/objects/contactFracture.ts) and [fragment loading](../src/objects/WorkpieceInstance.ts).
+- [x] **Progressive destruction**. Brick and concrete need sustained load for a second break under a blunt head. A sharp edge can still cut immediately. Small chunks shed off-centre chips. The last apple and watermelon pieces compact in small increments, with a matching collision hull, preserved mass and damping. Watermelon pieces get firmer as they compact, and rind much more so than flesh, so repeated presses leave lumps instead of flat sheets. See [fracture geometry](../src/objects/contactFracture.ts) and [fragment loading](../src/objects/WorkpieceInstance.ts).
 - [x] **Persistent surface contamination**. Loaded fragments of apple, watermelon, brick, concrete, glass, tile and mug leave deposits on the bed and flat platen at solver contact points. Wet pulp and dry powder use different roughness and edges. A later wet or dry fragment can pick up the other material and carry it through a split. The stain follows one child. Tiny grains, seeds and droplets share the existing 1,000-mark history. See [transfer rules](../src/simulation/contactPrints.ts) and [surface rendering](../src/rendering/contactPrints.ts).
-- [x] **Persistence checks**. Crush a melon, delete the solids, then press a brick without cleaning. Inspect both plates, tumbling fragments and the bed after removal. Clean and undo. [Regression tests](../tests/contactPrints.test.ts) exercise transfer, replay, mass and scene restore. Scene format 14 stores the new fragment state and uses the revised fracture tree. Older local saves are incompatible. The five bundled snapshots were regenerated.
+- [x] **Persistence checks**. Crush a melon, delete the solids, then press a brick without cleaning. Inspect both plates, tumbling fragments and the bed after removal. Clean and undo. [Regression tests](../tests/contactPrints.test.ts) exercise transfer, replay, mass and scene restore. The scene format changes with the fragment state and fracture tree, so older local saves are incompatible and the bundled snapshots are regenerated.
 
 ## Third pass
 
@@ -25,6 +25,14 @@ Use the same object, tick, camera, viewport and graphics quality to compare chan
 The revised bench takes its steel base, laminated top, side pedestal and clip-on bins from [TAFF Tool JB4720](https://www.taff-tool.ch/de/produkt/werkbank-mit-schubladenblock-und-lochwand-2000-mm). The left end vise and groups of tools follow the [SanJi FZ-1007A](https://www.directindustry.com/prod/chengdu-sanji-technology-co-ltd/product-223097-2339749.html). The geometry is built locally.
 
 Inspect the wrench openings, vise handle and drawer gaps from the front and at an angle. The perforations and hanging tools share the panel texture. The bins and vise project far enough to need their own geometry. Check both benches in the game after baking, since the Blender preview includes the full tool geometry.
+
+### Watermelon break
+
+[melon.ts](../src/objects/melon.ts) splits the fruit in the order seen in press footage. The rind cracks from pole to pole into five or six petals, or into four quarters along the edge of the wedge. Under renewed load each petal snaps across its belt, the flesh tears off the rind, and both break into smaller pieces. Pieces keep the squeezed shape the melon had when it burst.
+
+[melonPiece.ts](../src/rendering/melonPiece.ts) meshes each piece in the worker with crumbly flesh, a pale lining and jagged rind edges. Both sides of a crack share the same noise, so they still fit together. The break throws juice, crumbs of pulp and seeds. Inspect all four heads, the first frame of the break, the rim of the rind and fully crushed flesh.
+
+Against `c217b00`, one melon still crushes at full speed. Four at once run at 91% of real time, compared with 92%, although they break into 179 pieces instead of 120.
 
 ## Fourth pass
 

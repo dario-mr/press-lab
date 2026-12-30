@@ -21,7 +21,7 @@ import { LiquidSurface } from './liquidSurface'
 import { contactPrints } from './contactPrints'
 import { surfaceNoise } from './surfaceNoise'
 
-type Kind = 'dust' | 'chip' | 'glass' | 'spark' | 'juice' | 'splinter' | 'yolk'
+type Kind = 'dust' | 'chip' | 'crumb' | 'glass' | 'spark' | 'juice' | 'splinter' | 'yolk'
 interface Spray {
   kind: Exclude<Kind, 'yolk'>
   count: number
@@ -51,7 +51,12 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'dust', count: 8, color: '#c7eee8' },
     { kind: 'glass', count: 56, color: '#7fcab5' },
   ],
-  melon: [{ kind: 'juice', count: 126, color: '#bb0e23' }],
+  melon: [
+    { kind: 'juice', count: 130, color: '#c2242f' },
+    { kind: 'crumb', count: 60, color: '#c92f38' },
+    // Seeds.
+    { kind: 'chip', count: 14, color: '#1c110c' },
+  ],
   egg: [
     { kind: 'juice', count: 27, color: '#ffb840' },
     { kind: 'chip', count: 12, color: '#ffebce' },
@@ -121,7 +126,7 @@ const between = (min: number, max: number) => min === max ? min : min + Math.ran
 
 const debris = { speed: [1.2, 4.2], size: [0.023, 0.055], lifetime: [0.46, 0.9] } as const
 const ranges = {
-  chip: debris, glass: debris, splinter: debris,
+  chip: debris, crumb: debris, glass: debris, splinter: debris,
   dust: { speed: [2.1, 4.8], size: [0.4, 0.75], lifetime: [0.48, 1.05] },
   spark: { speed: [4, 7], size: [0.08, 0.19], lifetime: [0.18, 0.31] },
   juice: { speed: [0.65, 3.6], size: [0.009, 0.032], lifetime: [Infinity, Infinity] },
@@ -136,7 +141,7 @@ function transfer(p: Particle, marks: Mark[], head?: PressHead, y = 0) {
   let color = p.color.getHex()
   let kind: Mark['kind']
   let size = p.size
-  if (p.kind === 'juice') kind = 'juice'
+  if (p.kind === 'juice' || p.kind === 'crumb') kind = 'juice'
   else if (id === 'ice') {
     kind = 'water'
     color = 0x769dab
@@ -274,11 +279,12 @@ export class FractureParticles {
         const from = laptop ? sources.filter(shard => shard.geometry.laptop === (spray.kind === 'spark' ? 'part' : 'screen')) : sources
         if (!from.length) continue
         const range = ranges[spray.kind]
-        const full = firstBreak ? spray.count : Math.min(7, from.length)
+        const melon = piece.definition.id === 'melon'
+        // Every piece of a melon that tears drips again.
+        const full = firstBreak ? spray.count : Math.min(melon && spray.kind === 'juice' ? 24 : 7, (melon ? 5 : 1) * from.length)
         const count = spray.kind === 'juice' ? full : Math.ceil(full * this.density)
         const solid = spray.kind !== 'juice' && spray.kind !== 'spark'
         const dust = spray.kind === 'dust'
-        const melon = piece.definition.id === 'melon'
         const scale = (piece.definition.size?.factor ?? 1) * (piece.definition.id === 'glass' ? 0.62 : 1)
         for (let i = 0; i < count && particles.length < capacity; i++) {
           const site = solid && sample ? sample() : undefined
@@ -286,7 +292,7 @@ export class FractureParticles {
           const { body, geometry } = site?.shard ?? from[i % from.length]
           // Reserve part of the existing burst for fines. A later split
           // sheds a few short-lived slivers instead of another full spray.
-          const fine = solid && !dust && (!firstBreak || i % 3 === 2)
+          const fine = solid && !dust && spray.kind !== 'crumb' && (!firstBreak || i % 3 === 2)
           // Juice follows the opening seams. Smaller drops travel furthest.
           const motion = body.linvel()
           const angle = melon && firstBreak
@@ -298,7 +304,8 @@ export class FractureParticles {
             velocity.multiplyScalar(0.45).addScaledVector(site.outward, speed * 0.7)
             velocity.addScaledVector(motion, 0.55)
           } else velocity.addScaledVector(motion, 0.22)
-          const size = melon || lamp ? between(0.004, 0.023 - 0.004 * speed) : between(range.size[0], range.size[1])
+          const size = spray.kind === 'crumb' ? between(0.008, 0.036)
+            : melon || lamp ? between(0.004, 0.023 - 0.004 * speed) : between(range.size[0], range.size[1])
           let relativeSize = site ? 0.78 : 1
           if (fine) relativeSize = 0.28
           else if (dust && site) relativeSize = firstBreak ? 0.74 : 0.42
@@ -521,6 +528,19 @@ function albumen() {
   }), capacity)
 }
 
+// Torn flesh comes off in soft lumps.
+function crumbGeometry() {
+  const mesh = new SphereGeometry(1, 9, 7)
+  const p = mesh.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    const r = 0.62 + 0.2 * Math.sin(4 * x + 2 * y + 1) * Math.sin(5 * z - 3 * y)
+    p.setXYZ(i, x * r, y * r, z * r)
+  }
+  mesh.computeVertexNormals()
+  return mesh
+}
+
 // Six uneven corners give a tumbling chip a changing silhouette. All
 // ceramic and stone particles share this eight-triangle mesh.
 function chipGeometry() {
@@ -560,6 +580,7 @@ export class ParticleDisplay {
   private readonly film = new DustFilm(this.sweep)
   private readonly paint = new PaintDisplay(this.sweep)
   private readonly chips = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
+  private readonly crumbs = new InstancedMesh(crumbGeometry(), new MeshStandardMaterial({ roughness: 0.3 }), capacity)
   private readonly glass = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.12, metalness: 0.45 }), capacity)
   private readonly juice = liquidBatch(32, 8, capacity + stainLimit)
   /** Drops of a burst lamp in the air. */
@@ -586,7 +607,7 @@ export class ParticleDisplay {
   private readonly pulp = contactPrints(true)
   private readonly powder = contactPrints(false)
   private readonly whites = albumen()
-  private readonly batches = { powder: this.powder, pulp: this.pulp, white: this.whites, yolk: this.yolks, juice: this.juice, drop: this.drops, splinter: this.splinters, chip: this.chips, glass: this.glass, dust: this.dust, spark: this.sparks, smear: this.smears, wet: this.wet, embedded: this.embedded }
+  private readonly batches = { powder: this.powder, pulp: this.pulp, white: this.whites, yolk: this.yolks, juice: this.juice, drop: this.drops, splinter: this.splinters, chip: this.chips, crumb: this.crumbs, glass: this.glass, dust: this.dust, spark: this.sparks, smear: this.smears, wet: this.wet, embedded: this.embedded }
 
   constructor() {
     for (const mesh of Object.values(this.batches)) {

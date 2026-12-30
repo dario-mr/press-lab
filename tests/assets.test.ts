@@ -180,7 +180,7 @@ describe('models', () => {
       const top = definition.dimensions.height / 2
       const broken = contactFracture(definition, { head, point: [0.02, top, 0.02], rotation: [0, 0, 0, 1] })
       if (broken.representation !== 'rigid') throw new Error('Expected pieces')
-      if (id === 'soap' || isMasonry(definition)) {
+      if (id === 'melon' || id === 'soap' || isMasonry(definition)) {
         for (const cell of broken.fracturePattern!.flatMap(flatten)) check(meshedPiece(id as PieceId, { cell }), `${id} under the ${head} head`)
         continue
       }

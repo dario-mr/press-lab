@@ -4,7 +4,7 @@ import { brickSections, concreteCores, createCoredBrickFracture, joinSections } 
 import { bulbBase } from './bulb'
 import { cratePattern, plankSplit, weakenPlank } from './crate'
 import { createCuboidFracture, type FragmentGeometry } from './cuboidFracture'
-import { applePattern, cutProfilePattern, handlePieces, melonPattern, randomSequence, splitSolid } from './curvedFracture'
+import { applePattern, cutProfilePattern, handlePieces, randomSequence, splitSolid } from './curvedFracture'
 import { ballGrid } from './magneticBalls'
 import { discoPattern } from './discoBall'
 import { dollPattern } from './dolls'
@@ -15,6 +15,7 @@ import { keyboardPattern } from './keyboard'
 import { laptopPattern } from './laptop'
 import { lampPattern } from './lavaLamp'
 import type { Lump } from './lavaWax'
+import { melonPattern } from './melon'
 import { bankCells } from './piggyBank'
 import { soapPattern, type Dent } from './soap'
 import { toyCarPattern } from './toyCar'
@@ -201,10 +202,8 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
       case 'keyboard': return keyboardPattern(contact, scale)
       case 'toycar': return toyCarPattern(contact)
       case 'alarmclock': return alarmClockPattern
-      case 'sphere': case 'apple': {
-        const fruit = geometry === 'sphere' ? melonPattern : applePattern
-        return fruit(size, flat ? seed : undefined).flatMap(solids)
-      }
+      case 'sphere': return melonPattern(head, point, rotation, seed)
+      case 'apple': return applePattern(size, flat ? seed : undefined).flatMap(solids)
       case 'crate': {
         const random = randomSequence(seed)
         return cratePattern(random, flat).flatMap(cell => cut(cell, cell, plankSplit(point)))
@@ -240,8 +239,6 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
     pattern = pattern.map(cell => crushMasonry(cell, definition.id === 'brick' ? 3 : 4))
   } else if (geometry === 'apple') {
     pattern = pattern.map(cell => ({ ...secondary(cell, 2), sliced: head === 'wedge' }))
-  } else if (!flat && geometry === 'sphere') {
-    pattern = pattern.map(cell => secondary(cell, 2))
   } else if (geometry === 'cuboid') {
     pattern = pattern.map(snap)
     if (!flat) pattern = pattern.flatMap(shatter)

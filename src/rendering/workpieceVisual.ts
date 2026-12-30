@@ -99,6 +99,23 @@ export function materialLayers(material: MeshStandardMaterial | MeshStandardMate
   return Array.isArray(material) ? material : [material]
 }
 
+/** Three only turns the normals of a batch. A flattened piece can be sheared too. */
+function shadeFlattened(material: MeshStandardMaterial) {
+  const finish = material.onBeforeCompile
+  const key = material.customProgramCacheKey()
+  material.customProgramCacheKey = () => 'flattened-' + key
+  material.onBeforeCompile = function (shader, renderer) {
+    finish.call(this, shader, renderer)
+    shader.vertexShader = shader.vertexShader.replace('#include <defaultnormal_vertex>', /* glsl */ `
+      #include <defaultnormal_vertex>
+      #ifdef USE_BATCHING
+        transformedNormal = normalMatrix * (inverse(transpose(mat3(batchingMatrix))) * objectNormal);
+      #endif
+    `)
+  }
+  return material
+}
+
 /** The intact surface layers followed by the fracture cap, as indexed by fragment geometry groups. */
 export function fragmentMaterials(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {
   if (definition.id === 'ice') return [new IceMaterial(definition, 'skin'), new IceMaterial(definition, 'cut')].map(shadeBetweenPlates)
@@ -107,8 +124,8 @@ export function fragmentMaterials(definition: WorkpieceDefinition, appearance: W
     return [shadeBetweenPlates(bottleGlass(definition, 'wall', true)), ...materialLayers(surfaceMaterials(definition)), shadeBetweenPlates(bottleGlass(definition, 'edge', true))]
   }
   // These finishes find breaks by their depth below the skin.
-  if (definition.id === 'soap' || isMasonry(definition)) return [breakMaterial(definition, appearance)]
-  return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)]
+  if (definition.id === 'soap' || isMasonry(definition)) return [shadeFlattened(breakMaterial(definition, appearance))]
+  return [...materialLayers(workpieceMaterial(definition)), breakMaterial(definition, appearance)].map(shadeFlattened)
 }
 
 function breakMaterial(definition: WorkpieceDefinition, appearance: WorkpieceAppearance) {

@@ -1,4 +1,4 @@
-import { IcosahedronGeometry, Plane, Triangle, Vector3 } from 'three'
+import { Plane, Triangle, Vector3 } from 'three'
 import { appleRings, glassProfile, mugHandle, profiles } from './catalogueSolids'
 import type { Split } from './contactFracture'
 import type { FragmentGeometry } from './cuboidFracture'
@@ -123,6 +123,9 @@ function fragment(faces: Face[]): FragmentGeometry {
   return { center, volume, freshCutIndex, indices, exteriorIndexCount: outer.length, vertices }
 }
 
+/** An unbroken solid from the faces of its skin. */
+export const skinnedSolid = (faces: Vector3[][]) => fragment(faces.map(points => ({ points, skin: true })))
+
 // Reuse the solid clipper on the original triangulation. Keep skin and
 // interior faces distinct so the cut can also drive the display mesh.
 export const splitSolid: Split<FragmentGeometry> = (cell, normal, distance) => {
@@ -159,20 +162,6 @@ export function trimSolid({ vertices, indices, center, exteriorIndexCount }: Fra
   return fragment(cutSolid(faces, normal, distance, true))
 }
 
-// Start with a solid rind. Scattered seeds produce both skin pieces and
-// interior pulp. Subsequent loads split each chunk along independent planes.
-export function melonPattern(size: Size, seed?: number) {
-  const radius = size.width / 2
-  const mesh = new IcosahedronGeometry(radius, 3)
-  const { position } = mesh.attributes
-  const skin: Face[] = []
-  for (let i = 0; i < position.count; i += 3) {
-    skin.push({ points: [0, 1, 2].map(j => new Vector3().fromBufferAttribute(position, i + j)), skin: true })
-  }
-  mesh.dispose()
-  return seed === undefined ? [fragment(skin)] : fruitPieces(skin, radius, seed, 2)
-}
-
 // The shoulder quads are not planar. Use the same diagonal as the display
 // mesh so volume and cut rims agree for every head.
 export function applePattern(size: Size, seed?: number) {
@@ -186,23 +175,14 @@ export function applePattern(size: Size, seed?: number) {
       skin.push({ points: [a[j], b[j], b[k]], skin: true }, { points: [a[j], b[k], a[k]], skin: true })
     }
   }
-  return seed === undefined ? [fragment(skin)] : fruitPieces(skin, size.width / 2, seed, 0)
+  return seed === undefined ? [fragment(skin)] : fruitPieces(skin, size.width / 2, seed)
 }
 
-function fruitPieces(skin: Face[], radius: number, seed: number, splits: number) {
+// Scattered seeds produce both skin pieces and interior pulp.
+function fruitPieces(skin: Face[], radius: number, seed: number) {
   const random = randomSequence(seed)
   const direction = () => new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize()
   const seeds = Array.from({ length: 13 }, () => direction().multiplyScalar(radius * (0.25 + 0.62 * random())))
-  function build(faces: Face[], depth: number): FragmentGeometry {
-    const cell = fragment(faces)
-    // A strip of tough rind holds a larger chunk together than bare pulp.
-    const minVolume = radius ** 3 * (cell.exteriorIndexCount ? 0.19 : 0.085)
-    if (!depth || cell.volume < minVolume) return cell
-    const normal = direction()
-    const distance = normal.dot(cell.center)
-    const children = [1, -1].map(sign => build(cutSolid(faces, normal.clone().multiplyScalar(sign), distance * sign), depth - 1))
-    return { ...cell, children }
-  }
   return seeds.map(seed => {
     let faces = skin
     for (const other of seeds) {
@@ -210,7 +190,7 @@ function fruitPieces(skin: Face[], radius: number, seed: number, splits: number)
       const normal = other.clone().sub(seed).normalize()
       faces = cutSolid(faces, normal, normal.dot(seed.clone().lerp(other, 0.5)))
     }
-    return build(faces, splits)
+    return fragment(faces)
   })
 }
 

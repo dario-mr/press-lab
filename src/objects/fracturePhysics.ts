@@ -2,7 +2,7 @@ import {
   ActiveHooks, Ball, CoefficientCombineRule, ColliderDesc, Compound, JointData, RigidBodyDesc,
   type Collider, type RevoluteImpulseJoint, type RigidBody, type World,
 } from '@dimforge/rapier3d-compat'
-import { type Matrix4, Quaternion, Vector3 } from 'three'
+import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { Bent } from './clockDeformation'
 import { CollisionHull } from './CollisionHull'
 import { discoShellCollider } from './discoBall'
@@ -93,25 +93,53 @@ function weld(vertices: Float32Array, share = 0) {
   return Float32Array.from(kept)
 }
 
+const corners = new WeakMap<FragmentGeometry, readonly number[]>()
+
+/** The corners of a piece, each once. Cells with a triangulated skin list them again for every triangle. */
+function cornersOf(geometry: FragmentGeometry) {
+  let unique = corners.get(geometry)
+  if (!unique) {
+    const { vertices } = geometry
+    const points = new Map<string, readonly number[]>()
+    for (let i = 0; i < vertices.length; i += 3) {
+      const point = vertices.slice(i, i + 3)
+      const key = point.join()
+      if (!points.has(key)) points.set(key, point)
+    }
+    corners.set(geometry, unique = [...points.values()].flat())
+  }
+  return unique
+}
+
+/** The collider of a piece, stretched by `matrix` apart from its shift. */
+function hullOf(geometry: FragmentGeometry, clearance: number, share?: number, matrix?: Matrix4) {
+  const vertices = Float32Array.from(share ? cornersOf(geometry) : geometry.vertices, v => v * clearance)
+  if (matrix) {
+    const point = new Vector3()
+    const offset = new Vector3().setFromMatrixPosition(matrix)
+    for (let i = 0; i < vertices.length; i += 3) {
+      point.fromArray(vertices, i).applyMatrix4(matrix).sub(offset).toArray(vertices, i)
+    }
+  }
+  return new CollisionHull(weld(vertices, share))
+}
+
 /** Keep a flowing piece in the original body frame so its children inherit the same origin. */
 export function compressFragment(shard: RigidFragment, matrix: Matrix4, material: RigidMaterial) {
   const { geometry, body, collider } = shard
-  const clearance = fragmentClearance(geometry, material)
-  const vertices = Float32Array.from(geometry.vertices, v => v * clearance)
-  const point = new Vector3()
-  const offset = new Vector3().setFromMatrixPosition(matrix)
-  for (let i = 0; i < vertices.length; i += 3) {
-    point.fromArray(vertices, i).applyMatrix4(matrix).sub(offset).toArray(vertices, i)
-  }
-  collider.setShape(new CollisionHull(weld(vertices, material.fracture?.weldShare)))
-  collider.setTranslationWrtParent(offset)
+  collider.setShape(hullOf(geometry, fragmentClearance(geometry, material), material.fracture?.weldShare, matrix))
+  collider.setTranslationWrtParent(new Vector3().setFromMatrixPosition(matrix))
   body.recomputeMassPropertiesFromColliders()
   shard.compression = matrix
 }
 
+/**
+ * Pieces of a squeezed body start out in the shape they had inside it. `squeeze` works about the middle of what
+ * breaks, which is `parentCell` if that is a piece itself.
+ */
 export function createFragments(
   world: World, parent: RigidBody, pattern: readonly FragmentGeometry[], material: RigidMaterial,
-  parentCell?: FragmentGeometry,
+  parentCell?: FragmentGeometry, squeeze?: Matrix4,
 ): readonly RigidFragment[] {
   const rotation = new Quaternion().copy(parent.rotation())
   const origin = new Vector3().copy(parent.translation())
@@ -127,6 +155,7 @@ export function createFragments(
   const shell = pattern.some(cell => cell.dollScale !== undefined)
   const release = parentCell ? material.fracture?.secondaryReleaseRate ?? material.fracture?.releaseRate
     : material.fracture?.releaseRate
+  const middle = parentCell ? new Vector3().copy(parentCell.center) : new Vector3()
   const created: RigidBody[] = []
 
   try {
@@ -206,8 +235,9 @@ export function createFragments(
       }
       created.push(body)
       const clearance = fragmentClearance(geometry, material, pattern)
-      const hull = (part: FragmentGeometry) => new CollisionHull(
-        weld(Float32Array.from(part.vertices, coordinate => coordinate * clearance), material.fracture?.weldShare))
+      const { x, y, z } = middle.clone().sub(geometry.center)
+      const compression = squeeze && new Matrix4().makeTranslation(x, y, z).multiply(squeeze).multiply(new Matrix4().makeTranslation(-x, -y, -z))
+      const hull = (part: FragmentGeometry) => hullOf(part, clearance, material.fracture?.weldShare, compression)
       const shape = geometry.disco === 'shell' ? discoShellCollider(geometry)
         : geometry.magnet ? new Ball(geometry.magnet.radius) : geometry.parts ? new Compound(
         geometry.parts.map(hull),
@@ -220,9 +250,10 @@ export function createFragments(
       descriptor.setMass(density * geometry.volume)
         .setFriction(geometry.coin ? 0.095 : friction)
         .setRestitution(material.restitution ?? 0)
+      if (compression) descriptor.setTranslation(compression.elements[12], compression.elements[13], compression.elements[14])
       const collider = world.createCollider(descriptor, body)
       body.recomputeMassPropertiesFromColliders()
-      return { geometry, body, collider }
+      return { geometry, body, collider, compression }
     })
     if (pattern[0]?.disco === 'eye') {
       const [eye, core] = fragments

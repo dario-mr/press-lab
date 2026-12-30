@@ -6,7 +6,7 @@ import { copyPaint } from './bedPaint'
 import { PressController } from './PressController'
 import type { Residue, Trial } from './trial'
 
-export const sceneFormat = 14
+export const sceneFormat = 15
 
 /** Pieces get new ids when they are restored, so a saved pour knows its lamp by its place among them. */
 const copyResidue = (residue: Residue, lampOf: (piece: number) => number): Residue => ({

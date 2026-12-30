@@ -54,6 +54,10 @@ export function plainPiece({ parts, ...cell }: FragmentGeometry, id?: PieceId) {
     return piece
   }
   if (id === 'soap') markFlattened(piece, cell)
+  if (id === 'melon') {
+    piece.addGroup(0, cell.exteriorIndexCount, 0)
+    piece.addGroup(cell.exteriorIndexCount, cell.indices.length - cell.exteriorIndexCount, 1)
+  }
   piece.setIndex(Array.from({ length: rest.length / 3 }, (_, i) => i))
   return piece
 }
@@ -63,6 +67,8 @@ const capacity: Record<string, [number, number][]> = {
   masonry: [[120_000, 720_000]],
   apple: [[100_000, 0], [5_000, 0], [170_000, 0]],
   ice: [[90_000, 0], [16_000, 0]],
+  // Leaves room for bare cells, which several melons at once show while the workers catch up.
+  melon: [[62_000, 290_000], [230_000, 1_050_000]],
   soap: [[180_000, 1_100_000]],
 }
 
@@ -72,8 +78,16 @@ function layerOf(piece: BufferGeometry, layer: number) {
   const group = piece.groups.find(({ materialIndex, count }) => materialIndex === layer && count)
   if (!group) return
   const part = new BufferGeometry()
+  let { start, count } = group
+  if (piece.index) {
+    // The vertices of a layer lie next to each other.
+    const indices = Uint32Array.from(piece.index.array.subarray(start, start + count))
+    start = indices.reduce((a, b) => Math.min(a, b))
+    count = indices.reduce((a, b) => Math.max(a, b)) + 1 - start
+    part.setIndex(new BufferAttribute(indices.map(i => i - start), 1))
+  }
   for (const [name, { array, itemSize }] of Object.entries(piece.attributes)) {
-    part.setAttribute(name, new BufferAttribute(array.subarray(group.start * itemSize, (group.start + group.count) * itemSize), itemSize))
+    part.setAttribute(name, new BufferAttribute(array.subarray(start * itemSize, (start + count) * itemSize), itemSize))
   }
   return part
 }
@@ -198,11 +212,14 @@ export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStand
   const indices = new Map(cells.map((cell, i) => [cell, i]))
   const sources = base.fracturePattern.flatMap(requestsOf)
   const first = new Set(base.fracturePattern)
-  const queues = [true, false].map(top => sources.flatMap(({ cell }, i) => first.has(cell) === top ? [i] : []))
+  // Larger pieces come loose sooner.
+  const queues = [true, false].map(top => sources.flatMap(({ cell }, i) => first.has(cell) === top ? [i] : [])
+    .sort((a, b) => cells[b].volume - cells[a].volume))
   const request = (split: 0 | 1) => requestPieces(id, queues[split].map(i => sources[i]), split)
   const group = new Group()
   const batches = materials.map((material, layer) => {
-    const batch = new BatchedMesh(cells.length, ...(capacity[id] ?? capacity.masonry)[layer], material)
+    // Each piece can need two instances, its bare cell and the detailed one.
+    const batch = new BatchedMesh(2 * cells.length, ...(capacity[id] ?? capacity.masonry)[layer], material)
     batch.castShadow = batch.receiveShadow = true
     batch.frustumCulled = false
     batch.sortObjects = false
@@ -239,7 +256,8 @@ export function pieceBatch(definition: WorkpieceDefinition, materials: MeshStand
     // The detailed piece takes the place of the bare cell.
     const visible = shown?.[0].batch.getVisibleAt(shown[0].id) ?? false
     if (visible) shown[0].batch.getMatrixAt(shown[0].id, matrix)
-    for (const { batch, id } of shown ?? []) batch.deleteInstance(id)
+    // The detailed piece can lack a material, so deleting would leave a gap in the ids that the clean-up counts through.
+    for (const { batch, id } of shown ?? []) batch.setVisibleAt(id, false)
     return slots[index] = batches.flatMap((batch, layer) => {
       const part = layerOf(piece, layer)
       if (!part) return []

@@ -295,7 +295,7 @@ export const rind = rigid({
   friction: 0.58,
   fracture: {
     forceThreshold: 360, sustainedSeconds: 0.42, compressionBeforeSplit: 0.15, fragmentFriction: 0.42,
-    largePieceDamping: 3, releaseRate: 2.15, upwardReleaseScale: 0.12, secondaryForce: 23, secondaryReleaseRate: 0.65,
+    largePieceDamping: 3, weldShare: 0.12, releaseRate: 1.4, upwardReleaseScale: 0.12, secondaryForce: 40, secondarySeconds: 0.07, secondaryReleaseRate: 0.9,
   },
 })
 

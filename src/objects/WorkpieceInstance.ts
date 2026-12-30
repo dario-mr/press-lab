@@ -10,6 +10,7 @@ import { bendClock } from './alarmClock'
 import { clockParts } from './clockModel'
 import { cupLevel, squashLamp } from './lavaLamp'
 import { LavaWax, looseWax, type WaxState } from './lavaWax'
+import { isPulp, melonSqueeze } from './melon'
 import { crushToyCar } from './toyCar'
 import { Soap, soapCollider, soapFlow, soapFlowSeconds, strays } from './soap'
 import { compactWorkpiece, meshesAhead, showsCracks, type WorkpieceDefinition, type WorkpiecePose } from './workpieceDefinitions'
@@ -86,8 +87,6 @@ function copyPose({ position, orientation }: WorkpiecePose): WorkpiecePose {
   const { x, y, z, w } = orientation
   return { position: { x: position.x, y: position.y, z: position.z }, orientation: { x, y, z, w } }
 }
-
-const pulpSteps = 4
 
 export class WorkpieceInstance {
   readonly id = ++nextInstanceId
@@ -456,9 +455,18 @@ export class WorkpieceInstance {
 
   private get isFruit() { return this.definition.id === 'melon' || this.definition.id === 'apple' }
 
+  /** How the last pieces of a fruit compact: in how many ticks, how much wider each makes them, and how much firmer. */
+  private compaction({ geometry }: RigidFragment) {
+    if (!this.isFruit || geometry.children) return
+    if (this.definition.id === 'apple') return { steps: 4, wide: 1.035, firmer: 1 }
+    // Flesh gives way to mush, while rind cracks sooner than it thins.
+    return isPulp(geometry, this.definition.size?.factor ?? 1) ? { steps: 5, wide: 1.02, firmer: 1.7 } : { steps: 2, wide: 1.01, firmer: 3 }
+  }
+
   canLoadShard(shard: RigidFragment) {
     const { children, crayon, toyCar, lamp, clock } = shard.geometry
-    if (this.isFruit && !children) return (this.shardSeconds.get(shard) ?? 0) < pulpSteps * fixedStep
+    const pulp = this.compaction(shard)
+    if (pulp) return (this.shardSeconds.get(shard) ?? 0) < pulp.steps * fixedStep
     if (crayon?.pressed) return (this.shardSeconds.get(shard) ?? 0) < waxFlowSeconds
     return !!(children || crayon || toyCar?.hulls || lamp || clock && clockParts[clock.piece].bends)
   }
@@ -474,19 +482,20 @@ export class WorkpieceInstance {
     policy?.give?.({ ...broken, head, tip }, force)
     let threshold = policy?.splitForce ? policy.splitForce({ ...broken, head, tip }, secondaryForce) : secondaryForce
     if (threshold && toughBelow) threshold *= Math.sqrt(Math.max(1, toughBelow * scale ** 3 / volume))
-    const pulp = this.isFruit && !children
+    const previous = this.shardSeconds.get(shard) ?? 0
+    const pulp = this.compaction(shard)
+    if (threshold && pulp) threshold *= pulp.firmer ** Math.round(previous / fixedStep)
     const flows = shard.geometry.soap?.dents.at(-1)?.head === 'flat'
     if (!threshold || force < threshold * scale ** 2) {
       // Plastic compression stays when the plate lifts or the load shifts to a neighbour.
       if (!flows && !pulp && !crayon?.pressed) this.shardSeconds.delete(shard)
       return false
     }
-    const previous = this.shardSeconds.get(shard) ?? 0
     if (pulp) {
       // The final pieces yield progressively along the current load axis, even
       // if they have tumbled since the previous squeeze. Keep the fruit mass.
       const turn = new Matrix4().makeRotationFromQuaternion(new Quaternion().copy(shard.body.rotation()))
-      const squeeze = turn.clone().transpose().multiply(new Matrix4().makeScale(1.035, 0.82, 1.035)).multiply(turn)
+      const squeeze = turn.clone().transpose().multiply(new Matrix4().makeScale(pulp.wide, 0.82, pulp.wide)).multiply(turn)
       if (shard.compression) squeeze.multiply(shard.compression)
       compressFragment(shard, squeeze, definition.material)
       shard.body.setAngularDamping(6)
@@ -508,7 +517,7 @@ export class WorkpieceInstance {
     }
     const cuts = children ?? (crayon && tip && tool ? breakCrayon(this.world, shard, tip, tool, scale) : undefined)
     if (!cuts) return false
-    const parts = createFragments(this.world, shard.body, cuts, definition.material, shard.geometry)
+    const parts = createFragments(this.world, shard.body, cuts, definition.material, shard.geometry, definition.id === 'melon' ? shard.compression : undefined)
     inheritPickup(shard, parts)
     this.world.removeRigidBody(shard.body)
     this.rigidFragments = pieces.flatMap(item => item === shard ? parts : [item])
@@ -566,7 +575,9 @@ export class WorkpieceInstance {
     if (this.wax) impact = { ...impact, wax: looseWax(this.wax.particles, cupLevel) }
     const cut = this.cutDefinition ?? contactFracture(definition, impact)
     if (cut.representation !== 'rigid' || !cut.fracturePattern) throw new Error('Missing fracture geometry')
-    const fragments = createFragments(this.world, physics.body, cut.fracturePattern, definition.material)
+    const { height } = definition.dimensions
+    const squeeze = definition.id === 'melon' ? melonSqueeze(impact, height, this.compressedHeight / height) : undefined
+    const fragments = createFragments(this.world, physics.body, cut.fracturePattern, definition.material, undefined, squeeze)
     this.impact = impact
     this.cutDefinition = cut
     this.world.removeRigidBody(physics.body)

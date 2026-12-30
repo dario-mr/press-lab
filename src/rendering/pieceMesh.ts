@@ -5,12 +5,14 @@ import { fragmentDisplayGeometry } from './fragmentGeometry'
 import { appleBlades, applePiece } from './apple'
 import type { TriangleBlocks } from './clipGeometry'
 import { meshPiece as meshMasonry, type MasonryId } from './masonryPiece'
+import { melonPiece } from './melonPiece'
 import { soapPiece } from './soapPiece'
 
-export type PieceId = MasonryId | 'apple' | 'ice' | 'soap'
+export type PieceId = MasonryId | 'apple' | 'ice' | 'melon' | 'soap'
 /** One piece, and the half of a wedge cut that it comes from. */
 export interface PieceRequest { cell: FragmentGeometry; half?: FragmentGeometry }
 type Size = WorkpieceDefinition['dimensions']
+type PieceNet = ReturnType<typeof soapPiece> & Partial<ReturnType<typeof melonPiece>>
 interface CutModel { model: BufferGeometry; blocks: TriangleBlocks; dimensions: Size }
 
 /** One detailed piece in its body frame. Apple and ice retain their original outer skin. */
@@ -23,8 +25,10 @@ export function meshPiece(id: PieceId, { cell, half }: PieceRequest, cutFrom?: C
     const { model, blocks, dimensions } = cutFrom!
     return applePiece(model, blocks, cell, dimensions, 2, half ? appleBlades(half) : [])
   }
-  const { positions, normals, rest, indices } = id === 'soap' ? soapPiece(cell) : meshMasonry(cell, id)
+  const mesh: PieceNet = id === 'melon' ? melonPiece(cell) : id === 'soap' ? soapPiece(cell) : meshMasonry(cell, id)
+  const { positions, normals, rest, indices } = mesh
   const piece = new BufferGeometry()
+  if (mesh.groups) piece.groups = mesh.groups
   piece.setAttribute('position', new BufferAttribute(positions, 3))
   piece.setAttribute('normal', new BufferAttribute(normals, 3))
   piece.setAttribute('restPosition', new BufferAttribute(rest, 3))

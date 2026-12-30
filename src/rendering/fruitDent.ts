@@ -1,6 +1,7 @@
 import { Quaternion, Vector3, type BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute } from 'three'
 import type { ToolContact } from '../objects/contactFracture'
 import { stalkBender, type StalkDirection } from '../objects/apple'
+import { melonBulge } from '../objects/melon'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { pressHeads, type PressHead } from '../simulation/pressHeads'
@@ -18,7 +19,7 @@ export function dentFruit(geometry: BufferGeometry, contact: ToolContact, radius
   const tip = new Vector3().fromArray(contact.point).multiplyScalar(scale).applyQuaternion(inverse)
   const depth = radius - height / 2
   // The widest part of a squeezed rind spreads as the two contact patches grow.
-  const expansion = (contact.head === 'flat' ? 0.62 : 0.22) * depth / radius
+  const expansion = melonBulge(contact.head) * depth / radius
   const width = (contact.head === 'cylinder' ? 0.48 : 0.24) + depth / radius
   const point = new Vector3()
   for (let i = 0; i < position.count; i++) {

@@ -1,12 +1,13 @@
-import { MeshStandardMaterial, type BatchedMesh } from 'three'
+import { Group, MeshStandardMaterial, type BatchedMesh } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { contactFracture } from '../src/objects/contactFracture'
-import { flatten } from '../src/objects/cuboidFracture'
+import { flatten, type FragmentGeometry } from '../src/objects/cuboidFracture'
 import type { RigidFragment } from '../src/objects/fracturePhysics'
 import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
-import { meshPiece, pack, type PieceReply, type PieceRequest } from '../src/rendering/pieceMesh'
+import { meshPiece, pack, type PieceId, type PieceReply, type PieceRequest } from '../src/rendering/pieceMesh'
+import { VacuumVortex } from '../src/rendering/vacuumVortex'
 
-type Requests = { first: number; requests: PieceRequest[] }
+type Requests = { id: PieceId; first: number; requests: PieceRequest[] }
 
 class FakeWorker {
   static started: FakeWorker[] = []
@@ -15,10 +16,12 @@ class FakeWorker {
   terminated = false
   readonly received: number[] = []
   private readonly requests = new Map<number, PieceRequest>()
+  private id: PieceId = 'brick'
 
   constructor() { FakeWorker.started.push(this) }
 
-  postMessage({ first, requests }: Requests) {
+  postMessage({ id, first, requests }: Requests) {
+    this.id = id
     requests.forEach((request, i) => {
       this.received.push(first + i)
       this.requests.set(first + i, request)
@@ -26,7 +29,7 @@ class FakeWorker {
   }
 
   reply(number: number, fail = false) {
-    this.onmessage!({ data: { number, mesh: fail ? undefined : pack(meshPiece('brick', this.requests.get(number)!)) } })
+    this.onmessage!({ data: { number, mesh: fail ? undefined : pack(meshPiece(this.id, this.requests.get(number)!)) } })
   }
 
   terminate() { this.terminated = true }
@@ -35,9 +38,10 @@ class FakeWorker {
 const cut = contactFracture(workpieceDefinitions.brick, { head: 'wedge', point: [0, 0.24, 0], rotation: [0, 0, 0, 1] })
 if (cut.representation !== 'rigid' || !cut.fracturePattern) throw Error('Expected a broken brick')
 const pattern = cut.fracturePattern
-const loose = pattern.map(geometry => ({
+const shard = (geometry: FragmentGeometry) => ({
   geometry, body: { isSleeping: () => true, translation: () => geometry.center, rotation: () => ({ x: 0, y: 0, z: 0, w: 1 }) },
-}) as unknown as RigidFragment)
+}) as unknown as RigidFragment
+const loose = pattern.map(shard)
 const later = pattern.flatMap(flatten).length - pattern.length
 
 let pieceBatch: typeof import('../src/rendering/pieces').pieceBatch
@@ -81,6 +85,24 @@ it('asks for a frame when a detailed piece arrives, and swaps it in while the pi
   const [, second] = FakeWorker.started
   second.reply(second.received[0])
   expect(invalidate).toHaveBeenCalledTimes(pattern.length)
+})
+
+it('leaves every piece of a melon to the clean-up while detailed pieces still replace bare ones', () => {
+  const { melon } = workpieceDefinitions
+  const broken = contactFracture(melon, { head: 'flat', point: [0, melon.dimensions.height / 2, 0], rotation: [0, 0, 0, 1] })
+  if (broken.representation !== 'rigid') throw Error('Expected a broken melon')
+  const pieces = broken.fracturePattern!.flatMap(flatten).map(shard)
+  const display = pieceBatch(broken, [new MeshStandardMaterial(), new MeshStandardMaterial()])!
+  display.update(pieces)
+  // Some detailed pieces lack the sliver of skin that their bare cell has.
+  for (const worker of FakeWorker.started) worker.received.slice(0, worker.received.length / 2).forEach(number => worker.reply(number))
+  display.update(pieces)
+  const vortex = new VacuumVortex()
+  expect(vortex.start(new Group().add(new Group().add(display.group)))).toBeGreaterThan(0)
+  // The hose is one more.
+  expect(vortex.group.children).toHaveLength(pieces.length + 1)
+  vortex.cancel()
+  display.dispose()
 })
 
 it('requests each piece once, however many objects show it', () => {

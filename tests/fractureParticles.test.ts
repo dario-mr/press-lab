@@ -27,7 +27,7 @@ it.each([
   ['alarmclock', []],
   ['lavalamp', ['glass']],
   ['glass', ['glass', 'dust']],
-  ['melon', ['juice']],
+  ['melon', ['juice', 'crumb', 'chip']],
   ['egg', ['juice', 'chip', 'yolk']],
   ['apple', ['juice']],
   ['mug', ['chip']],
@@ -151,7 +151,8 @@ it('stops juice on the bed without bouncing and leaves every drop as a stain', (
   const piece = simulation.spawn('melon', { x: 0, z: 0 })!
   piece.observeCompression(1e5, 1)
   const advance = () => effects.advance(simulation.workpieces, simulation.plateY, fixedStep, simulation.residue)
-  const drops = advance()
+  advance()
+  const drops = effects.particles.filter(p => p.kind === 'juice').length
   expect(drops).toBeGreaterThan(0)
   const drop = effects.particles[0]
   drop.position.set(0, 0.01, 0)
@@ -165,6 +166,9 @@ it('stops juice on the bed without bouncing and leaves every drop as a stain', (
   for (let i = 0; i < 350; i++) advance()
   expect(advance()).toBe(0)
   expect(simulation.residue.juice).toHaveLength(drops)
+  // Red crumbs of pulp leave wet marks, and dark seeds stay whole.
+  expect(simulation.residue.marks.length).toBeGreaterThan(0)
+  for (const { kind, color } of simulation.residue.marks) expect(kind).toBe(color >> 16 < 0x50 ? 'fragment' : 'juice')
   expect(simulation.residue.juice).toContainEqual(expect.objectContaining({ x: landed.x, y: 0, z: landed.z }))
 })
 
