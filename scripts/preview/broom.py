@@ -165,19 +165,28 @@ def bristles():
 
 
 bristles()
-parts = [ob for ob in scene.objects if ob not in before]
+# One mesh per material. Joined into one, every part would store the wood's UVs and the fibres' colours.
+groups = {}
+for ob in scene.objects:
+    if ob not in before:
+        groups.setdefault(ob.data.materials[0].name, []).append(ob)
+brush = [same[0] for same in groups.values()]
+for name, same in groups.items():
+    bpy.ops.object.select_all(action='DESELECT')
+    for ob in same:
+        ob.select_set(True)
+    bpy.context.view_layer.objects.active = same[0]
+    bpy.ops.object.join()
+    same[0].name = name
 bpy.ops.object.select_all(action='DESELECT')
-for ob in parts:
+for ob in brush:
     ob.select_set(True)
-bpy.context.view_layer.objects.active = parts[0]
-bpy.ops.object.join()
-brush = bpy.context.object
-brush.name = 'Workshop broom'
 if '--export' in sys.argv:
     path = Path(__file__).resolve().parents[2] / 'src/assets/models/broom.glb'
     bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True, export_image_format='WEBP', export_image_quality=90)
     print('Exported', path.stat().st_size, 'bytes')
 else:
-    brush.scale = (8,)*3
+    for ob in brush:
+        ob.scale = (8,)*3
     shot('head', 1100, 720, (-.35, 0, 2.1), 10.1, .32)
     shot('full', 660, 1050, (2.4, 0, 7.4), 19, .15)
