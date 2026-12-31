@@ -1,7 +1,7 @@
 import { perRenderer } from './perRenderer'
 import {
   DepthTexture, HalfFloatType, Light, LinearMipmapLinearFilter, Matrix4, Mesh, MeshDepthMaterial, MeshPhysicalMaterial, ShaderMaterial,
-  WebGLRenderTarget, type Camera, type MeshStandardMaterial, type Object3D, type Scene, type Texture, type WebGLRenderer,
+  WebGLRenderTarget, type Camera, type Material, type MeshStandardMaterial, type Object3D, type Scene, type Texture, type WebGLRenderer,
 } from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
@@ -131,6 +131,10 @@ const blur = /* glsl */ `
   }
 `
 
+// Glass, and overlays such as crack lines. The depth override would draw an overlay's bare geometry as a solid panel.
+const leavesNoDepth = (material: Material) =>
+  !material.depthWrite || (material instanceof MeshPhysicalMaterial && material.transmission > 0)
+
 /** Measures the light around the press and its load before the scene itself is drawn. */
 export const ambientPass = perRenderer(gl => {
   // Light bounced off nearby surfaces in rgb, the share of the hall left open in alpha.
@@ -152,7 +156,7 @@ export const ambientPass = perRenderer(gl => {
   ]
   return {
     uniforms: { ambientLight: light, ambientDepth: depth, ambientLens: lens, ambientEnabled: enabled },
-    /** Only `solid` blocks and bounces light, apart from its transparent parts and `loose` ones. */
+    /** Only `solid` blocks and bounces light, apart from its transparent parts, overlays and `loose` ones. */
     draw(scene: Scene, solid: Object3D[], loose: Object3D[], camera: Camera, width: number, height: number) {
       width = Math.max(1, Math.round(width))
       height = Math.max(1, Math.round(height))
@@ -164,20 +168,20 @@ export const ambientPass = perRenderer(gl => {
       const hidden = [...loose, ...scene.children.filter(child => !solid.includes(child) && !(child instanceof Light))].filter(child => child.visible)
       const previous = gl.getRenderTarget()
       // Three builds the render list from the original materials before applying the depth override.
-      // Hiding just the glass groups keeps opaque parts of the same mesh (caps, lamp bases).
-      const clear: MeshPhysicalMaterial[] = []
+      // Hiding just the clear groups keeps opaque parts of the same mesh (caps, lamp bases).
+      const clear: Material[] = []
       for (const child of hidden) child.visible = false
       try {
         for (const group of solid) group.traverseVisible(part => {
           if (!(part instanceof Mesh)) return
           if (Array.isArray(part.material)) {
             for (const layer of part.material) {
-              if (layer.visible && layer instanceof MeshPhysicalMaterial && layer.transmission > 0) {
+              if (layer.visible && leavesNoDepth(layer)) {
                 clear.push(layer)
                 layer.visible = false
               }
             }
-          } else if (part.material instanceof MeshPhysicalMaterial && part.material.transmission > 0) {
+          } else if (leavesNoDepth(part.material)) {
             hidden.push(part)
             part.visible = false
           }

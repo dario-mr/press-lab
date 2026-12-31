@@ -2,6 +2,7 @@ import { Color, Group, Matrix4, Mesh, MeshPhysicalMaterial, PerspectiveCamera, P
 import { expect, it, vi } from 'vitest'
 import { ambientPass } from '../src/rendering/ambientLight'
 import { bedMirrors } from '../src/rendering/bedMirror'
+import { crackMaterial } from '../src/rendering/cracks'
 import { hallBackdrop } from '../src/rendering/hallFocus'
 import { platenHeight } from '../src/rendering/plateShade'
 
@@ -71,6 +72,8 @@ it('only mirrors the load when looking under the moving flat platen', () => {
 it('gathers ambient light from the solid parts only and leaves the scene as it was', () => {
   const scene = new Scene(), objects = new Group(), dust = new Group(), hall = new Group(), lamp = new PointLight()
   const steel = new Mesh(), glass = new Mesh(undefined, new MeshPhysicalMaterial({ transmission: 0.9 }))
+  const cracks = new Mesh(undefined, crackMaterial())
+  steel.add(cracks)
   const ghost = new Mesh()
   ghost.visible = false
   const cap = new MeshPhysicalMaterial()
@@ -80,7 +83,7 @@ it('gathers ambient light from the solid parts only and leaves the scene as it w
   scene.background = new Color('red')
   const camera = new PerspectiveCamera()
   camera.layers.enable(1)
-  const parts = [objects, steel, glass, ghost, dust, hall, lamp]
+  const parts = [objects, steel, glass, ghost, dust, hall, lamp, cracks]
   const seen: boolean[][] = []
   const render = vi.fn((drawn: unknown) => {
     if (drawn !== scene) return
@@ -94,7 +97,7 @@ it('gathers ambient light from the solid parts only and leaves the scene as it w
   const ambient = ambientPass(renderer as unknown as WebGLRenderer)
   const draw = () => ambient.draw(scene, [objects], [dust], camera, 90, 60)
   const untouched = () => {
-    expect(parts.map(part => part.visible)).toEqual([true, true, true, false, true, true, true])
+    expect(parts.map(part => part.visible)).toEqual([true, true, true, false, true, true, true, true])
     expect(glass.material.visible).toBe(true)
     expect(scene.background).toEqual(new Color('red'))
     expect(scene.overrideMaterial).toBeNull()
@@ -104,7 +107,7 @@ it('gathers ambient light from the solid parts only and leaves the scene as it w
   }
   draw()
   // Once lit, once for depth.
-  expect(seen).toEqual(Array(2).fill([true, true, false, false, false, false, true]))
+  expect(seen).toEqual(Array(2).fill([true, true, false, false, false, false, true, false]))
   untouched()
   expect(ambient.uniforms.ambientEnabled.value).toBe(true)
   ambient.finish()
