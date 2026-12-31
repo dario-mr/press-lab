@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { framePress, homePosition, homeTarget } from '../src/scene/pressView'
+import { test } from './browserTest'
 
 type Point = [number, number, number]
 

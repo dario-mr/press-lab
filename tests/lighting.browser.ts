@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './browserTest'
 
 test('ambient shading respects material groups and rejects unrelated depths', async ({ page }) => {
   const errors: string[] = []
