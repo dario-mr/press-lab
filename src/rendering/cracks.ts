@@ -1,6 +1,6 @@
 import {
   Color, Float32BufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute,
-  Mesh, ShaderMaterial, Vector3, Vector4,
+  Mesh, Quaternion, ShaderMaterial, Vector3, Vector4,
 } from 'three'
 import type { ToolContact } from '../objects/contactFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
@@ -9,10 +9,12 @@ import { crackEdges, edgeStride } from './crackEdges'
 // Reach is the fraction of the distance from the nearest seam to the
 // farthest. Even at peak load some breaks stay hidden until separation.
 const ceramic = { reach: 0.66, width: 0.36, opacity: 0.34, sheen: 0.85, shade: '#625450', light: '#fff2db' }
+const mug = { ...ceramic, reach: 0.74, width: 0.32, sheen: 0.64, shade: '#c4ae96' }
 const glass = { reach: 0.74, width: 0.40, opacity: 0.54, sheen: 1, shade: '#acccd1', light: '#f4ffff' }
 const ice = { reach: 0.82, width: 0.86, opacity: 0.58, sheen: 0.32, shade: '#c2e0eb', light: '#f6ffff' }
 const soap = { reach: 0.93, width: 0.62, opacity: 0.42, sheen: 0.05, shade: '#507860', light: '#9fc9ae' }
 const masonry = { reach: 0.72, width: 0.62, opacity: 0.52, sheen: 0.10, shade: '#473b31', light: '#c2ac94' }
+const brick = { ...masonry, reach: 0.78, width: 0.49, opacity: 0.46, shade: '#211611', sheen: 0.035 }
 
 // One narrow strip per exposed edge, in one draw. Only the advancing front
 // changes during a crush. Keep hairlines legible at the home camera distance.
@@ -21,17 +23,21 @@ export function crackMaterial() {
     transparent: true, depthWrite: false,
     uniforms: {
       origin: { value: new Vector3() }, front: { value: 0 }, pixel: { value: 0 },
-      response: { value: new Vector3() }, load: { value: 0 },
+      branchDelay: { value: new Vector3() }, response: { value: new Vector3() }, load: { value: 0 },
       shade: { value: new Color() }, glint: { value: new Color() }, lift: { value: 0 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 startPoint, endPoint, cutNormal;
       uniform float pixel, lift;
+      uniform vec3 branchDelay;
       varying vec3 at;
-      varying float across, shine;
+      varying float across, shine, delay;
       void main() {
         at = mix(startPoint, endPoint, position.x);
         across = position.y;
+        // Splits parallel to compression run first. Cross cuts open later and
+        // taper more, even where several seams meet at the same distance.
+        delay = abs(dot(cutNormal, branchDelay));
         vec4 a = modelViewMatrix * vec4(startPoint, 1.);
         vec4 b = modelViewMatrix * vec4(endPoint, 1.);
         vec4 p = mix(a,b,position.x);
@@ -55,16 +61,16 @@ export function crackMaterial() {
       uniform vec3 origin, shade, glint, response;
       uniform float front, load;
       varying vec3 at;
-      varying float across, shine;
+      varying float across, shine, delay;
       void main() {
-        float age = front - distance(at, origin);
+        float age = front - distance(at, origin) - delay;
         // Object-space variation fades sections of real seams without
         // displacing them. It stays fixed as the workpiece or camera moves.
         vec2 bands = abs(fract(vec2(dot(at, vec3(2.7, -3.2, 1.8)),
                                     dot(at, vec3(5.1, 2.4, -4.7)))) * 2. - 1.);
         float patchiness = dot(bands, vec2(0.65, 0.35));
         float openAmount = smoothstep(0.0, 0.14, age) * smoothstep(0.16, 0.64, patchiness);
-        float width = response.x * (0.32 + 0.68 * load) * openAmount;
+        float width = response.x * (0.32 + 0.68 * load) * openAmount * (1.0 - 1.8 * delay);
         // Integrate a subpixel hairline over the pixel, including both edges.
         float span = max(0.001, fwidth(across));
         float coverage = clamp((width - abs(across)) / span + 0.5, 0., min(1., 2. * width / span));
@@ -93,8 +99,12 @@ export function surfaceCracks(definition: WorkpieceDefinition, contact: ToolCont
   const material = crackMaterial()
   const { origin, front, pixel, shade, glint, lift, response, load } = material.uniforms
   const { id } = definition
-  const finish = id === 'soap' ? soap : id === 'ice' ? ice : id === 'glass' || id === 'bulb' ? glass
-    : id === 'brick' || id === 'concrete' ? masonry : ceramic
+  if (id === 'brick' || id === 'mug') {
+    material.uniforms.branchDelay.value.set(0, id === 'brick' ? 0.18 : 0.14, 0)
+      .applyQuaternion(new Quaternion().fromArray(contact.rotation))
+  }
+  const finish = id === 'brick' ? brick : id === 'mug' ? mug : id === 'concrete' ? masonry
+    : id === 'soap' ? soap : id === 'ice' ? ice : id === 'glass' || id === 'bulb' ? glass : ceramic
   shade.value.set(finish.shade)
   glint.value.set(finish.light)
   response.value.set(finish.width, finish.opacity, finish.sheen)

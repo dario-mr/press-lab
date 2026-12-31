@@ -6,7 +6,7 @@ import { applyGeodeRind } from './geodeRind'
 import { applyGlaze } from './glaze'
 import { applyMugGlaze } from './mugGlaze'
 import { cartonFinish, cartonFragment, cartonPrint, cartonVertex } from './carton'
-import { pineFinish, pineFragment, pineVertex } from './crate'
+import { pineFinish, pineFragment, pineVertex, plankChecks } from './crate'
 import type { MeshStandardMaterial } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { applySoap } from './soap'
@@ -88,6 +88,24 @@ const finishes: Record<string, string> = {
     float spots = smoothstep(0.81, 0.96, grain(p * 66.) + 0.08 * pores);
     return vec4(0.82 + 0.18 * grain(p * 5.) + 0.06 * pores - 0.68 * spots, 0.00017 * pores, 0.04 * pores, 0.);
   `,
+  stoneware: /* glsl */ `
+    // The thin glaze ends at the outside and inside of the tapered wall.
+    // Leave the handle and the heavy foot as exposed fired clay.
+    vec3 q = vRest / finishScale;
+    float grit = grain(q * 85.0);
+    float footprint = max(length(dFdx(q)), length(dFdy(q)));
+    float pore = smoothstep(0.69, 0.91, grain(q * 220.0)) * (1.0 - smoothstep(0.003, 0.009, footprint));
+    float radius = length(vRest.xz + vec2(0.5 * (finishDimensions.x - finishDimensions.z), 0.0)) / finishDimensions.z;
+    float taper = clamp((p.y + 0.35) / 0.815, 0.0, 1.0);
+    float outer = mix(0.478, 0.5, taper) - radius;
+    float inner = radius - mix(0.4315, 0.45, taper);
+    float rim = min(outer, inner);
+    float glaze = smoothstep(-0.006, -0.002, rim) * (1.0 - smoothstep(0.001, 0.006, rim + 0.009 * (grit - 0.5)))
+      * smoothstep(-0.37, -0.33, p.y);
+    pigment = mix(pigment * vec3(0.64, 0.86, 1.24) * (0.74 + 0.36 * grit - 0.32 * pore),
+      outer < inner ? vec3(0.018, 0.029, 0.038) : vec3(0.78, 0.69, 0.55), glaze);
+    return vec4(1.0, 0.00072 * grit - 0.00054 * pore, -0.58 * glaze, 0.0);
+  `,
   // Broken faces: fine mineral grit sampled in scene units, continuous across pieces.
   fracture: /* glsl */ `
     vec3 q = p * finishDimensions * 42.0;
@@ -98,7 +116,7 @@ const finishes: Record<string, string> = {
 }
 
 export function applyWorkpieceFinish(material: MeshStandardMaterial, definition: WorkpieceDefinition, fracture = false) {
-  const interiors: Record<string, string> = { melon: 'flesh', crate: 'crateBreak' }
+  const interiors: Record<string, string> = { melon: 'flesh', crate: 'crateBreak', mug: 'stoneware' }
   const name = fracture ? interiors[definition.id] ?? 'fracture' : definition.id
   if (definition.id === 'brick') return applyClay(material, definition.size?.factor ?? 1, fracture)
   if (definition.id === 'concrete') return applyConcrete(material, definition.size?.factor ?? 1, fracture)
@@ -121,6 +139,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
 
   material.customProgramCacheKey = () => name
   material.onBeforeCompile = (shader) => {
+    if (name === 'crate') shader.uniforms.checking = plankChecks(material)
     if (name === 'carton') shader.uniforms.cartonPrint = { value: cartonPrint() }
     shader.uniforms.finishDimensions = { value: [width, height, depth] }
     shader.uniforms.finishScale = { value: scale }

@@ -91,6 +91,8 @@ export function chipRims(positions: Float32Array, shape: string, { width, height
   }
 }
 
+export const mugShardScale = 0.985
+
 export function curvedPiece(cell: FragmentGeometry, cap: number, definition: Extract<WorkpieceDefinition, { representation: 'rigid' }>) {
   const { geometry: shape, dimensions } = definition
   if (cell.bulbBase) return lampInsert(dimensions, cell).scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
@@ -140,12 +142,15 @@ export function curvedPiece(cell: FragmentGeometry, cap: number, definition: Ext
       normals.setXYZ(i, x * scale, normals.getY(i), z * scale)
     }
   }
+  // The collision clearance would open broad gaps through the thin glazed
+  // wall before the pieces have actually moved apart.
+  const scale = shape === 'mug' ? mugShardScale : fragmentHullScale
   // One pass into the body frame. Translation and uniform clearance do not
   // change the normals, so avoid two full geometry transforms per shard.
   for (let i = 0; i < positions.length; i += 3) {
-    positions[i] = (positions[i] - center.x) * fragmentHullScale
-    positions[i + 1] = (positions[i + 1] - center.y) * fragmentHullScale
-    positions[i + 2] = (positions[i + 2] - center.z) * fragmentHullScale
+    positions[i] = (positions[i] - center.x) * scale
+    positions[i + 1] = (positions[i + 1] - center.y) * scale
+    positions[i + 2] = (positions[i + 2] - center.z) * scale
   }
   return mesh
 }

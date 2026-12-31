@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { contactFracture } from '../src/objects/contactFracture'
 import { flatten, fragmentHullScale, type FragmentGeometry } from '../src/objects/cuboidFracture'
 import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
-import { curvedPiece } from '../src/rendering/catalogueModels'
+import { curvedPiece, mugShardScale } from '../src/rendering/catalogueModels'
 
 const heads = ['flat', 'point', 'wedge', 'cylinder'] as const
 
@@ -65,6 +65,11 @@ it('rounds the broken mug handle', () => {
 it.each(['glass', 'mug'] as const)('keeps chipped %s rims joined without adding triangles', id => {
   const { definition, cells } = pattern(id, 'flat')
   if (definition.representation !== 'rigid') throw Error('Expected a shell')
+  const scale = id === 'mug' ? mugShardScale : fragmentHullScale
+  if (id === 'mug') {
+    expect(scale).toBeGreaterThan(fragmentHullScale)
+    expect(scale).toBeLessThan(1)
+  }
   let shared = 0
   let largest = 0
   for (const cell of cells) {
@@ -74,7 +79,7 @@ it.each(['glass', 'mug'] as const)('keeps chipped %s rims joined without adding 
     const skin = new Map<string, Vector3>()
     for (let i = 0; i < position.count; i++) {
       const rest = new Vector3().fromBufferAttribute(restPosition, i)
-      const point = new Vector3().fromBufferAttribute(position, i).divideScalar(fragmentHullScale).add(cell.center)
+      const point = new Vector3().fromBufferAttribute(position, i).divideScalar(scale).add(cell.center)
       const key = rest.toArray().join()
       if (i < cell.exteriorIndexCount) skin.set(key, point)
       else if (skin.has(key)) {

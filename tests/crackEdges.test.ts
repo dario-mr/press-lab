@@ -80,3 +80,20 @@ it.each(['brick', 'concrete', 'tile', 'mug', 'glass', 'bulb', 'ice', 'piggy'] as
     } finally { world.free() }
   },
 )
+
+it.each(['brick', 'mug'] as const)('delays cross cuts along the tool axis on a turned %s without thickening the hairlines', id => {
+  const definition = workpieceDefinitions[id]
+  const [whole] = createCuboidFracture(definition.dimensions, 1, 1)
+  const cell = { ...whole, center: { x: 0.6, y: 0, z: 0 }, exteriorIndexCount: 0,
+    vertices: [0, 0, 0, 0, 1, 0, 0, 1, 1], indices: [0, 1, 2] }
+  const cracks = surfaceCracks({ ...definition, fracturePattern: [cell] }, {
+    head: 'flat', point: [0.6, 0.5, 0], rotation: [0, 0, Math.SQRT1_2, Math.SQRT1_2],
+  })!
+  const { branchDelay, response } = cracks.mesh.material.uniforms
+  cracks.update(1)
+  expect(branchDelay.value.x).toBeLessThan(0)
+  expect(branchDelay.value.y).toBeCloseTo(0)
+  expect(response.value.x).toBeLessThan(0.5)
+  expect(response.value.y).toBeLessThan(0.5)
+  cracks.dispose()
+})

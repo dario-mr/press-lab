@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three'
+import { BufferGeometry, Float32BufferAttribute, type MeshStandardMaterial, Vector3 } from 'three'
 import { crateBoards, crateSize, crateUnit, type Plank } from '../objects/crate'
 import { fragmentHullScale, type FragmentGeometry } from '../objects/cuboidFracture'
 
@@ -126,6 +126,17 @@ function plankTriangles(plank: Plank, loose: boolean, add: (points: Point[], kin
     const polygon = (points: Point[], kind: number) => add(end ? points : points.reverse(), kind, broken[end])
     if (broken[end]) {
       const face = Array.from({ length: U }, (_, u) => Array.from({ length: V }, (_, v) => point(u, v, end)))
+      // A few bundles pull free along the grain. Anchor each tapered fibre
+      // to the torn grid and keep it in the same batch as the exposed end.
+      for (let u = 2; u < U - 2; u += 3) {
+        const seed = hash(plank.board, plank.along[end], plank.across[0], u)
+        if (seed < 0.28) continue
+        const v = seed < 0.64 ? 1 : V - 2
+        const [x, y, z] = face[u][v]
+        const tip: Point = [x + (end ? 1 : -1) * (0.18 + 0.48 * seed), y + 0.07 * (seed - 0.6), z + (v === 1 ? -0.08 : 0.08)]
+        const root: Point[] = [face[u][v], [x, y + 0.042, z], [x, y + 0.016, z + 0.032]]
+        for (let j = 0; j < 3; j++) polygon([root[j], root[(j + 1) % 3], tip], surface.end)
+      }
       for (let v = 0; v < V - 1; v++) {
         for (let u = 0; u < U - 1; u++) polygon([face[u][v], face[u + 1][v], face[u + 1][v + 1], face[u][v + 1]], surface.end)
       }
@@ -245,7 +256,16 @@ export const pineVertex = {
   `,
 }
 
+// One uniform per skin so a loaded crate cannot mark the others.
+const checks = new WeakMap<MeshStandardMaterial, { value: number }>()
+export function plankChecks(material: MeshStandardMaterial) {
+  let load = checks.get(material)
+  if (!load) checks.set(material, load = { value: 0 })
+  return load
+}
+
 export const pineFragment = /* glsl */ `
+  uniform float checking;
   varying vec3 vStock;
   flat varying float vSurface;
   flat varying vec4 vSize;
@@ -288,7 +308,9 @@ export const pineFinish = (fresh: boolean) => /* glsl */ `
   ${fresh ? /* glsl */ `
     // Fresh wood is paler, dry and stringy.
     pigment = mix(vec3(0.84, 0.6, 0.31), vec3(0.62, 0.32, 0.11), late * 0.8) * (0.66 + 0.6 * fibre);
-    relief = 0.0007 * fibre;
+    float bundle = grain(q * vec3(0.82, 5.2, 5.2) + seed);
+    pigment *= 0.72 + 0.46 * bundle;
+    relief = 0.0007 * fibre + 0.0012 * bundle;
   ` : /* glsl */ `
     float check = 0.0;
     if (vSurface > 1.5) {
@@ -317,6 +339,13 @@ export const pineFinish = (fresh: boolean) => /* glsl */ `
       float split = abs(q.y - 0.6 * (gritHash(vec3(seed, 1.0, 2.0)) - 0.5) * vSize.y - 0.1 * (grain(vec3(q.x * 1.6, seed, 0.0)) - 0.5));
       check = (1.0 - smoothstep(0.4, 0.7 + 1.9 * gritHash(vec3(seed, 5.0, 2.0)), edge.x))
         * (1.0 - smoothstep(0.006, 0.02 + fwidth(q.y), split));
+      // Existing end checks lengthen unevenly under load. Taper their tips
+      // and attenuate subpixel splits instead of outlining the boards.
+      float run = checking * min(0.38 * vSize.x, 2.1 + 2.6 * gritHash(vec3(seed, 7.0, 3.0)));
+      float tip = checking * (1.0 - smoothstep(0.24 * run, 0.6 + run, edge.x));
+      float pixel = max(fwidth(q.y), 0.001);
+      check = max(check, 0.78 * tip * min(1.0, 0.032 / pixel)
+        * (1.0 - smoothstep(0.0, 0.024 + pixel, split)));
       relief = 0.00045 * late + 0.0005 * fibre - 0.0015 * check;
       rough = 0.15 * (fibre - 0.5);
     }

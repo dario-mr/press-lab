@@ -1,11 +1,11 @@
 import { init } from '@dimforge/rapier3d-compat'
-import { Vector3, type BufferGeometry } from 'three'
+import { MeshStandardMaterial, Vector3, type BufferGeometry } from 'three'
 import { beforeAll, expect, it } from 'vitest'
 import { contactFracture } from '../src/objects/contactFracture'
 import { crateBoards, crateSize } from '../src/objects/crate'
 import { flatten, type FragmentGeometry } from '../src/objects/cuboidFracture'
 import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
-import { crateModel, plankPiece } from '../src/rendering/crate'
+import { crateModel, plankChecks, plankPiece } from '../src/rendering/crate'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 
@@ -136,4 +136,13 @@ it.each(heads)('rests still, collapses under the %s head and goes quiet', head =
   } finally {
     simulation.dispose()
   }
+})
+
+it('keeps the growth of end checks local to the loaded crate', () => {
+  const a = new MeshStandardMaterial(), b = new MeshStandardMaterial()
+  plankChecks(a).value = 0.75
+  expect(plankChecks(a).value).toBe(0.75)
+  expect(plankChecks(b).value).toBe(0)
+  a.dispose()
+  b.dispose()
 })

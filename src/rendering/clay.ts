@@ -64,6 +64,13 @@ export function applyClay(material: MeshStandardMaterial, scale: number, broken:
       inside *= mix(vec3(1.0), kind, stone.x * step(stone.y, 0.7) * 0.7);
       // Old chips have dulled. Clean clay shows further in.
       inside *= mix(vec3(0.72, 0.74, 0.8), vec3(1.0), smoothstep(0.01, 0.03, depth));
+      ${broken ? /* glsl */ `
+        // Pale crushed fines lodge on the shoulders of a break. Keep the
+        // deeper pores and the kiln-fired outer face clear of the powder.
+        float shoulder = 1.0 - smoothstep(0.012, 0.044, depth);
+        float fines = shoulder * smoothstep(0.68, 1.22, cut.pores) * (0.28 + 0.30 * cloud);
+        inside = mix(inside, vec3(0.64, 0.30, 0.16) * lumps.pores, fines);
+      ` : ''}
       // The workshop lamps are brighter than daylight.
       diffuseColor.rgb = mix(outside, inside, fresh) * 0.42;
       ${broken ? '' : /* glsl */ `

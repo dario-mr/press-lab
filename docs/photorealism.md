@@ -45,19 +45,26 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 - [x] **Aluminum can**. Folds slightly dull the enamel. Only isolated flecks at the sharpest bends reveal reflective aluminum. A single crush leaves most of the print intact. The pattern stays fixed to the printed surface and leaves the rolled rims and lid alone. See [shell finishes](../src/rendering/shellFinish.ts).
 - [x] **Persistent folds**. Both finishes use the maximum bend recorded at each hinge. [Surface binding](../src/rendering/workpieceModels.ts) blends the wear with the same weights as the moving skin. [Replay tests](../tests/multipleWorkpieces.test.ts) check that compact bottles keep their damage through release and replay. The thresholds are visual estimates. The solver still treats the walls as continuous shells.
 
+## Seventh pass
+
+- [x] **Fine cracks under load**. On the brick and mug, [hairlines](../src/rendering/cracks.ts) follow the edges of the actual first break. Splits parallel to the compression axis advance first. Cross cuts appear later and stay thinner. The timing approximates propagation along existing branches and does not change the fracture pattern.
+- [x] **Clay brick**. [Crushed clay](../src/rendering/clay.ts) lightens the shallow shoulders of fresh breaks, following the texture of the pores. Look at the pile after release. The exposed core stays darker.
+- [x] **Wooden crate**. Fine [end checks](../src/rendering/crate.ts) extend along the grain as the load builds. The checks follow the original board texture and can end away from the final break. Short tapered fibers stay attached to snapped ends. They share the batch for exposed wood and have no extra colliders.
+- [x] **Ceramic mug**. [Broken stoneware](../src/rendering/workpieceFinish.ts) shows fine pores and a thin, uneven glaze along the wall. A few dark flakes share the original 21-chip burst. The [visible shards](../src/rendering/catalogueModels.ts) retain 98.5% of their dimensions while the solver keeps 94%. This narrows the initial gaps around the print. Close-packed shards can overlap slightly.
+
 ## Next passes
 
-- [ ] **Further fracture detail**. Extend crack growth, model torn fibers, and assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
-- [ ] **Material response**. Add compression marks to rubber, wood fibers, porous ceramic cuts, moist fruit and subsurface scattering. Test glass overlap, absorption, glints and projected tinted light. Keep texture scale physical.
+- [ ] **Further fracture detail**. Assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
+- [ ] **Material response**. Add compression marks to rubber, moist fruit and subsurface scattering. Test glass overlap, absorption, glints and projected tinted light. Keep texture scale physical.
 - [ ] **Further transfer**. Extend contact prints to shaped tools and intact objects. Add paint pickup, sliding scratches, runoff and drying. Check overlays on wet metal from grazing angles.
 - [ ] **Advanced lighting and optics**. Evaluate full-scene GTAO, local dynamic probes, indirect bounce, area lights, filmed HDR reference, depth-aware lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
 - [ ] **Ultra and offline capture**. Compare temporal antialiasing, supersampling, accumulated shadows, reflection resolution and higher particle limits. Accumulate subframes in deterministic replay for video without charging live gameplay.
 
 ## Verification
 
-Run `node scripts/capture.mjs --as before can bottle brick glass melon`, then repeat with `--as after --against before can bottle brick glass melon`. Inspect rest, contact, failure, full compression, release and settling. For rendering changes, check that the recorded ticks agree. For physics changes, compare matching stages and record timing differences. Capture double-click framing separately.
+Run `node scripts/capture.mjs --as before can bottle brick crate mug glass melon`, then repeat with `--as after --against before can bottle brick crate mug glass melon`. Inspect rest, contact, failure, full compression, release and settling. For rendering changes, check that the recorded ticks agree. For physics changes, compare matching stages and record timing differences. Capture double-click framing separately.
 
-Run `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 glass-1 melon-1` twice per revision on the same machine, without other GPU workloads. Compare contact FPS, simulation speed, p95 non-physics callback time and worst frames. The callback excludes asynchronous GPU work. A capped frame rate alone cannot measure GPU headroom.
+Run `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 crate-1 mug-1 glass-1 melon-1` twice per revision on the same machine, without other GPU workloads. Compare contact FPS, simulation speed, p95 non-physics callback time and worst frames. The callback excludes asynchronous GPU work. A capped frame rate alone cannot measure GPU headroom.
 
 ## First pass measurements
 
@@ -208,3 +215,34 @@ The GPU-synchronized close-up test repeated the first pass method at 1669 × 113
 | PET settled | 5.76 / 8.15 ms | 8.49 / 8.00 ms | 8.15 ms |
 
 The can stayed within the baseline range. The PET baseline varied by almost 3 ms at rest. The revised upright bottle was slower in every run, but the initial 3.37 ms difference fell to 0.30 ms in reverse order. The settled bottle was within 0.15 ms of baseline in reverse order. The live FPS cap can hide this variation.
+
+## Seventh pass measurements
+
+Compared against `f3c1a79` on Apple M2 Pro, Chromium 160 with Metal, High quality, 1440 × 840 CSS viewport at device scale 2. All 42 capture pairs matched ticks. The standard six stages used `scripts/capture.mjs`. For the close-ups, focus the camera on the intact object at rest and also stop on the first ticks where `workpiece.cracking` reaches 0.32 and 0.82. Both extra frames precede separation.
+
+| Load | Rest | Contact | Early crack | Late crack | First failure image | Compressed | Released | Settled |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Brick | 120 | 444 | 456 | 467 | 477 | 838 | 869 | 1263 |
+| Crate | 120 | 399 | 409 | 418 | 427 | 516 | 547 | 713 |
+| Mug | 120 | 390 | 394 | 397 | 404 | 505 | 536 | 786 |
+
+The clearest comparison is the mug at tick 404. The print stays legible as the shards start to move apart. On the crate, compare the fine horizontal split near the left end of the middle board at ticks 409 and 418. Brick hairlines are faint against rough clay. The dust on broken edges shows most clearly after release.
+
+The production benchmark used `node scripts/benchmark-scenes.mjs --objects brick-1 crate-1 mug-1 brick-4` twice per revision. Values average the two contact runs. The last timing includes physics. Callback times exclude asynchronous GPU work.
+
+| Load | FPS | Simulation speed | Slowest half-second | Non-physics p95 | Longest callback | Rigid fragments |
+| --- | --- | --- | --- | --- | --- | --- |
+| Brick | 60 → 60 | 100% → 100% | 99% → 99.5% | 2.90 → 2.85 ms | 10.20 → 10.00 ms | 86 → 86 |
+| Four bricks | 60 → 60 | 98.5% → 98% | 94% → 93% | 4.90 → 4.60 ms | 13.40 → 15.95 ms | 304 → 304 |
+| Crate | 55.5 → 55 | 95.5% → 94.5% | 90.5% → 87.5% | 1.85 → 1.85 ms | 14.25 → 15.10 ms | 46 → 46 |
+| Mug | 59 → 59 | 98.5% → 99% | 96.5% → 98% | 1.55 → 1.75 ms | 13.10 → 15.55 ms | 56 → 56 |
+
+The crate was the slowest case both times. Its two updated runs reached 88% and 87% of real time in the slowest half-second, compared with 91% and 90% before. The longest single callbacks reached 18.5 ms for four bricks and 17.8 ms for the mug. Two runs give limited evidence about occasional long frames.
+
+The separate rendering test used a stationary close-up at first failure and after settling. For each view the browser drew ten frames including the bed mirror and read back a pixel to wait for the GPU. The table gives median milliseconds per frame over eleven batches after two warmup batches, at 1669 × 1135. This excludes physics and building the shard meshes.
+
+| Object | First failure | Settled |
+| --- | --- | --- |
+| Brick | 6.27 → 5.63 ms | 6.64 → 6.91 ms |
+| Crate | 4.44 → 4.41 ms | 4.67 → 4.67 ms |
+| Mug | 3.34 → 3.36 ms | 3.04 → 3.08 ms |

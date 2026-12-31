@@ -75,7 +75,7 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'dust', count: 16, color: '#ffe1cc' },
     { kind: 'chip', count: 24, color: '#ff919a' },
   ],
-  mug: [{ kind: 'chip', count: 21, color: '#c7976e' }],
+  mug: [{ kind: 'chip', count: 21, color: '#ab9078' }],
   soap: [
     { kind: 'chip', count: 30, color: '#86c49d' },
     { kind: 'chip', count: 16, color: '#b9e2c6' },
@@ -302,7 +302,8 @@ export class FractureParticles {
           let relativeSize = site ? 0.78 : 1
           if (fine) relativeSize = 0.28
           else if (dust && site) relativeSize = firstBreak ? 0.74 : 0.42
-          const pigment = piece.definition.id === 'dolls' && spray.kind === 'splinter' ? enamel[i % enamel.length] : spray.color
+          const pigment = piece.definition.id === 'dolls' && spray.kind === 'splinter' ? enamel[i % enamel.length]
+            : piece.definition.id === 'mug' && i % 4 === 1 ? '#25343d' : spray.color
           particles.push({
             owner: piece, kind: spray.kind, age: 0, fine,
             position: site?.position ?? new Vector3().copy(body.translation()), velocity,

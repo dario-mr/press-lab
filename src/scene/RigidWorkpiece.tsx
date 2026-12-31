@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { BufferGeometry, Mesh } from 'three'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceAppearance } from '../objects/workpieceDefinitions'
+import { plankChecks } from '../rendering/crate'
 import { surfaceCracks } from '../rendering/cracks'
 import { fruitShaper } from '../rendering/fruitDent'
 import { fragmentBatches, usesPieceWorker } from '../rendering/fractureDisplay'
@@ -68,6 +69,10 @@ export function RigidWorkpiece({ workpiece, appearance, selected, quality }: {
   const shapeSoap = useMemo(() => definition.id === 'soap' ? soapShaper(geometry, definition) : undefined, [geometry, definition])
   useFrame(() => {
     cracks?.update(workpiece.cracking)
+    if (definition.id === 'crate') {
+      const skin = fragmentMaterial?.[0] ?? (Array.isArray(material) ? material[0] : material)
+      plankChecks(skin).value = workpiece.cracking
+    }
     if (shapeSoap) {
       const { dents } = workpiece
       shapeSoap(dents)
