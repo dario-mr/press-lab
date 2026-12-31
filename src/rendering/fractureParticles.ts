@@ -580,6 +580,7 @@ export class ParticleDisplay {
   readonly sweep = new BroomSweep()
   private readonly film = new DustFilm(this.sweep)
   private readonly paint = new PaintDisplay(this.sweep)
+  private platePaint?: PaintDisplay
   private readonly chips = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
   private readonly glass = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.12, metalness: 0.45 }), capacity)
   private readonly juice = liquidBatch(32, 8, capacity + stainLimit)
@@ -664,8 +665,18 @@ export class ParticleDisplay {
     const active = this.simulation.advance(pieces, plateY, dt, residue, head)
     if (!this.sweep.group.visible) {
       this.film.update(residue.dust)
-      this.paint.update(residue.paint)
+      this.paint.update(residue.paint?.amounts, residue.paint?.revision)
       this.liquid.update(residue.liquid)
+    }
+    const film = head === 'flat' ? residue.paint?.plate : undefined
+    if (film && !this.platePaint) {
+      this.platePaint = new PaintDisplay(this.sweep, 0.0007)
+      this.platePaint.mesh.scale.y = -1
+      this.group.add(this.platePaint.mesh)
+    }
+    if (this.platePaint) {
+      this.platePaint.update(film)
+      this.platePaint.mesh.position.y = plateY - plateHalfHeight - 0.0005
     }
     this.pour.update(residue.pours)
     for (const mesh of Object.values(this.batches)) mesh.count = 0
@@ -831,6 +842,7 @@ export class ParticleDisplay {
     this.sweep.dispose()
     this.film.dispose()
     this.paint.dispose()
+    this.platePaint?.dispose()
     this.liquid.dispose()
     this.pour.dispose()
     for (const mesh of Object.values(this.batches)) {

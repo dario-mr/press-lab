@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, Dynamic
 import { paintDrop, paintIndex, paintLead, paintUnit, pigments } from '../objects/paintTubes'
 import { tubeMouth } from '../objects/toothpaste'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { paintAt, paintCell, paintCells, paintFilm, paintGrain, type BedPaint } from '../simulation/bedPaint'
+import { paintAt, paintCell, paintCells, paintFilm, paintGrain } from '../simulation/bedPaint'
 import type { BroomSweep } from './broomSweep'
 import { shadeBetweenPlates } from './plateShade'
 import { strand, strandFaces } from './toothpaste'
@@ -32,6 +32,8 @@ const tint = (channels: readonly number[]) => `vec3(${channels.map(channel => Ma
 
 // The squares are far bigger than a pixel. Smoothing between them here keeps seams, shine and outline free of steps.
 const paintShader = /* glsl */ `
+  uniform mat3 normalMatrix;
+  uniform float film;
   uniform sampler2D paintMap;
   varying vec2 onBed;
 
@@ -66,14 +68,14 @@ const paintShader = /* glsl */ `
     vec3 here = paintDepths(at), there = paintDepths(dragged(at / ${paintGrain.toFixed(4)}) * ${paintGrain.toFixed(4)});
     float depth = dot(there, vec3(1.0));
     // Streaks fade out where they would reach past the edge of the paint.
-    vec3 share = mix(here / max(dot(here, vec3(1.0)), 1e-5), there / max(depth, 1e-5), smoothstep(${paintFilm}, ${(4 * paintFilm).toFixed(4)}, depth));
+    vec3 share = mix(here / max(dot(here, vec3(1.0)), 1e-5), there / max(depth, 1e-5), smoothstep(film, 4.0 * film, depth));
     share = pow(share, vec3(${dominance}));
     share /= max(dot(share, vec3(1.0)), 1e-5);
     return exp(share.x * ${tint(pigments[0])} + share.y * ${tint(pigments[1])} + share.z * ${tint(pigments[2])});
   }
 `
 
-/** The paint on the bed as one surface. */
+/** One continuous paint surface on the bed or the underside of the plate. */
 export class PaintDisplay {
   private readonly position = new BufferAttribute(new Float32Array(3 * count), 3)
   private readonly index = new BufferAttribute(new Uint32Array(6 * (cells - 1) ** 2), 1)
@@ -81,10 +83,10 @@ export class PaintDisplay {
   private readonly shares = new Float32Array(3 * count)
   private readonly map = new DataTexture(new Uint16Array(4 * count), cells, cells, undefined, HalfFloatType)
   readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>
-  private source?: BedPaint
+  private source?: Float32Array
   private drawn = -1
 
-  constructor(sweep: BroomSweep) {
+  constructor(sweep: BroomSweep, private readonly film = paintFilm) {
     const geometry = new BufferGeometry()
     for (const buffer of [this.position, this.index]) buffer.setUsage(DynamicDrawUsage)
     geometry.setAttribute('position', this.position)
@@ -96,6 +98,7 @@ export class PaintDisplay {
     material.polygonOffset = true
     material.polygonOffsetFactor = material.polygonOffsetUnits = -1
     material.onBeforeCompile = shader => {
+      shader.uniforms.film = { value: this.film }
       shader.uniforms.paintMap = { value: this.map }
       shader.uniforms.sweepEdge = sweep.edge
       shader.uniforms.sweepDirection = { value: sweep.direction }
@@ -108,13 +111,13 @@ export class PaintDisplay {
         transformed.y *= 1.0 - smoothstep(0.85, 1.0, sweepEdge);
       `)
       shader.fragmentShader = paintShader + shader.fragmentShader.replace('#include <color_fragment>', `
-        float shore = paintDepth(onBed) - ${paintFilm};
+        float shore = paintDepth(onBed) - film;
         diffuseColor = vec4(paintColor(onBed), clamp(shore / max(fwidth(shore), 1e-6) + 0.5, 0.0, 1.0));
         if (diffuseColor.a <= 0.0) discard;
       `).replace('#include <normal_fragment_begin>', `
         vec2 ahead = vec2(${paintCell.toFixed(8)}, 0.0);
         vec2 slope = vec2(paintDepth(onBed + ahead.xy) - paintDepth(onBed - ahead.xy), paintDepth(onBed + ahead.yx) - paintDepth(onBed - ahead.yx)) / (2.0 * ahead.x);
-        vec3 normal = normalize((viewMatrix * vec4(-slope.x, 1.0, -slope.y, 0.0)).xyz);
+        vec3 normal = normalize(normalMatrix * vec3(-slope.x, 1.0, -slope.y));
         vec3 nonPerturbedNormal = normal;
       `)
     }
@@ -124,15 +127,15 @@ export class PaintDisplay {
     this.mesh.visible = false
   }
 
-  update(paint?: BedPaint) {
-    if (paint === this.source && paint?.revision === this.drawn) return
+  update(paint?: Float32Array, revision = 0) {
+    if (paint === this.source && revision === this.drawn) return
     this.source = paint
-    this.drawn = paint?.revision ?? -1
+    this.drawn = revision
     this.mesh.visible = !!paint
     if (paint) this.shape(paint)
   }
 
-  private shape({ amounts }: BedPaint) {
+  private shape(amounts: Float32Array) {
     const { heights, shares } = this
     const texels = this.map.image.data as Uint16Array
     // A small blur rounds the edge and gives the rim the colour of the paint beside it.
@@ -140,11 +143,11 @@ export class PaintDisplay {
     blur(blurred, shares, cells)
     for (let i = 0; i < count; i++) {
       const depth = shares[3 * i] + shares[3 * i + 1] + shares[3 * i + 2]
-      heights[i] = depth - paintFilm
+      heights[i] = depth - this.film
       this.position.array[3 * i + 1] = Math.max(0, heights[i])
       for (let c = 0; c < 3; c++) texels[4 * i + c] = depth ? DataUtils.toHalfFloat(shares[3 * i + c]) : 0
     }
-    const wet = (i: number) => heights[i] > -paintFilm
+    const wet = (i: number) => heights[i] > -this.film
     let faces = 0
     for (let z = 0; z < cells - 1; z++) for (let x = 0; x < cells - 1; x++) {
       const i = z * cells + x

@@ -13,7 +13,7 @@ Press Lab is one simulation object that owns the physics, and a React scene that
 | `scene` | The React Three Fiber scene, the camera, dragging and the gizmo | Everything above |
 | `ui` | Panels and controls | Everything above |
 
-Particles add landed drops and dust to `residue` so scenes save them. The liquid of a lava lamp is simulated instead, on fixed ticks, so saves and seeks reproduce it. A fracture policy returns a pour, and [lampPour.ts](../src/objects/lampPour.ts) moves it as a particle fluid plus loose drops. Whatever lands is added to a grid of depths in [bedLiquid.ts](../src/simulation/bedLiquid.ts), which levels it. The puddle is therefore exactly what fell. Other objects don't feel the liquid. Paint is a third kind. [bedPaint.ts](../src/simulation/bedPaint.ts) keeps it as a grid of depths in `residue` and moves it on the same ticks.
+Particles add landed drops and dust to `residue` so scenes save them. The liquid of a lava lamp is simulated instead, on fixed ticks, so saves and seeks reproduce it. A fracture policy returns a pour, and [lampPour.ts](../src/objects/lampPour.ts) moves it as a particle fluid plus loose drops. Whatever lands is added to a grid of depths in [bedLiquid.ts](../src/simulation/bedLiquid.ts), which levels it. The puddle is therefore exactly what fell. Other objects don't feel the liquid. Paint is a third kind. [bedPaint.ts](../src/simulation/bedPaint.ts) keeps it as a grid of depths in `residue` and moves it on the same ticks. On lift the flat plate exchanges pigment with the cells it touched. The film on the plate uses the same grid coordinates. Each lift replaces that grid so snapshots can share earlier films.
 
 ## Inside the simulation
 

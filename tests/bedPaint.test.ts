@@ -2,7 +2,7 @@ import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { tubeMouth } from '../src/objects/toothpaste'
 import { PressSimulation } from '../src/simulation/PressSimulation'
-import { paintAt, paintCell, paintCells } from '../src/simulation/bedPaint'
+import { paintAt, paintCell, paintCells, spreadPaint } from '../src/simulation/bedPaint'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import { returnRam } from './returnRam'
 
@@ -69,6 +69,8 @@ it('mixes the three paints in front of their mouths and keeps them after the tub
   crush()
   expect(Math.min(...tubes.map(tube => tube.surface!.paste!))).toBeGreaterThan(0.5)
   const amounts = paint()
+  const film = sim.residue.paint!.plate
+  expect(film?.some(depth => depth > 0)).toBe(true)
   // The same tubes under the same plate give the same amounts.
   for (const channel of [0, 1, 2]) expect(total(channel) / total(1)).toBeCloseTo(1, 1)
   let mixed = 0
@@ -85,6 +87,7 @@ it('mixes the three paints in front of their mouths and keeps them after the tub
   expect(sim.residue.paint).toBeUndefined()
   sim.travelHistory('undo')
   expect(paint()).toEqual(amounts)
+  expect(sim.residue.paint!.plate).toEqual(film)
 })
 
 it('presses the paint flat, draws it up once as the plate lifts and pushes it further on a deeper stroke', () => {
@@ -101,6 +104,9 @@ it('presses the paint flat, draws it up once as the plate lifts and pushes it fu
     at.addScaledVector(way, -0.03)
     expect(depthAt(at.x, at.z)).toBe(0)
   }
+  const pressedAmounts = paint()
+  const before = [total(0), total(1), total(2)]
+  expect(sim.residue.paint!.plate).toBeUndefined()
   const held = new Set([sim.residue.paint!.pressedTo])
   sim.move('raise')
   for (let i = 0; i < 700 && !sim.press.atTop; i++) {
@@ -110,6 +116,17 @@ it('presses the paint flat, draws it up once as the plate lifts and pushes it fu
   sim.move('stop')
   settle()
   expect(held.size).toBe(2)
+  const film = sim.residue.paint!.plate!
+  for (const c of [0, 1, 2]) {
+    const taken = film.reduce((sum, depth, i) => i % 3 === c ? sum + depth : sum, 0)
+    expect(taken).toBeGreaterThan(0)
+    expect(total(c) + taken).toBeCloseTo(before[c], 3)
+  }
+  for (let i = 0; i < film.length; i += 3) {
+    if (film[i] + film[i + 1] + film[i + 2] > 0) {
+      expect(pressedAmounts[i] + pressedAmounts[i + 1] + pressedAmounts[i + 2]).toBeGreaterThan(pressed - 0.001)
+    }
+  }
   expect(deepest()).toBeGreaterThan(pressed * 1.2)
 
   for (const tube of tubes) sim.remove(tube.id)
@@ -170,14 +187,38 @@ it('replays the same paint and restores a saved scene in the middle of a squeeze
   sim.move('stop')
   settle()
   const finished = paint()
+  const plate = sim.residue.paint!.plate
+  expect(plate).toBeDefined()
 
   sim.startReplay()
   expect(paint()).toEqual([])
   for (let i = 0; i < 20_000 && !sim.replayPaused; i++) sim.advance(fixedStep)
   expect(paint()).toEqual(finished)
+  expect(sim.residue.paint!.plate).toEqual(plate)
   sim.stopReplay()
   expect(paint()).toEqual(finished)
 
   expect(sim.loadScene(scene)).toBe(true)
   expect(paint()).toEqual(partial)
+})
+
+it('exchanges pigment only at wet contact and only once per lift', () => {
+  const amounts = new Float32Array(3 * paintCells ** 2)
+  const k = 3 * (paintCells + 1) * (paintCells / 2)
+  const plate = new Float32Array(amounts.length)
+  plate[k] = plate[k + 3] = 0.001
+  amounts[k + 1] = 0.03
+  amounts[k + 4] = 0.005
+  sim.residue.paint = { amounts, plate, pressedTo: 0.029, flowing: false, revision: 0 }
+  spreadPaint(sim.residue, sim.press, [])
+  const film = sim.residue.paint.plate!
+  expect(amounts[k]).toBeGreaterThan(0)
+  expect(film[k + 1]).toBeGreaterThan(0)
+  expect(film[k] + amounts[k]).toBeCloseTo(0.001, 7)
+  expect(film[k + 1] + amounts[k + 1]).toBeCloseTo(0.03, 7)
+  expect(film[k + 3]).toBe(plate[k + 3])
+  expect(film[k + 4]).toBe(0)
+  expect(plate[k + 1]).toBe(0)
+  spreadPaint(sim.residue, sim.press, [])
+  expect(sim.residue.paint.plate).toBe(film)
 })

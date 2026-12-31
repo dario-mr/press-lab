@@ -58,7 +58,7 @@ Each row names one player-facing change or a reason to stop. **First** refers to
 | Rubber sphere (`ball`) | Next | Check off-centre tip penetration and half-size wedge jitter first. Try a temporary change in sheen confined to compressed rubber. It should disappear as the ball rebounds. |
 | Rubber Shiba (`shiba`) | Next | Reuse the rubber response on the loaded ears and paws. Preserve the possibility of tipping. Compare recovery of the toy's shape independently of its final pose. |
 | Rainbow clay (`clay`) | First | Keep the six colors in order. Reduce upward curl after release and keep a local punch impression with a displaced rim. Check a second overlapping impression. |
-| Paint tubes (`paint`) | Next | Lift a little mixed color onto the flat plate only where it touches paint. Subtract the lifted pigment and try a faint second print on a clean patch. |
+| Paint tubes (`paint`) | Keep | Inspect the underside of the raised flat plate at a low angle. A later wet contact takes back some colour. Bare steel below the minimum gap stays clean. |
 | Toothpaste tube (`toothpaste`) | Next | Give the extruded ribbon a resting place on a fixture or a large obstacle. Check a nozzle over the bed edge and a second squeeze across the first stripe. |
 | Spring (`spring`) | Next | Inspect the crown catching under the cylinder. Preserve rebound and allow a narrow tool to pass freely through a genuinely open centre. |
 | Aluminium can (`can`) | Keep | Sharp folds already expose small flecks of metal. Check that the print stays attached on a second stroke before adding more wear. |

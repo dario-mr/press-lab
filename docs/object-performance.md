@@ -52,7 +52,7 @@ Run `pnpm benchmark:scenes --objects paint-1 paint-4` and repeat with `--half-si
 | One, three tubes | 5.2 | 5.5 | 99% | 92% |
 | Four, twelve tubes at 0.51× | 20.3 | 21.5 | 26% | 26% |
 
-Without the compact shells, one set ran at 54% speed with a p95 of 9.8 ms. Moving the paint on the bed takes about 0.6 ms of a tick for one set. Four sets stay far over the budget, mostly in Rapier.
+Without the compact shells, one set ran at 54% speed with a p95 of 9.8 ms. Moving the paint on the bed takes about 0.6 ms of a tick for one set. When the flat plate lifts, picking up the film adds about 0.2 ms to one tick, and drawing it adds about 3 ms to one frame. Four sets stay far over the budget, mostly in Rapier.
 
 ## Magnetic cubes and disco balls
 

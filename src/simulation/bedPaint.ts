@@ -22,6 +22,9 @@ export interface BedPaint {
   readonly amounts: Float32Array
   /** The lowest that the flat plate has pressed it since it last lifted. */
   pressedTo?: number
+  /** Pigment depths on the flat plate. Replace on lift so snapshots can share them. */
+  plate?: Float32Array
+  pickedUp?: boolean
   flowing: boolean
   /** Counts the changes, for the display. */
   revision: number
@@ -33,7 +36,8 @@ export const copyPaint = (paint: BedPaint): BedPaint => ({ ...paint, amounts: pa
 /** Paint thinner than this leaves the steel bare, which also rounds off the edge. */
 export const paintFilm = 0.004
 /** Asked every frame, so it runs without a callback for each square. */
-export function paintShows({ amounts }: BedPaint) {
+export function paintShows({ amounts, plate }: BedPaint) {
+  if (plate) return true
   for (let i = 0; i < amounts.length; i += 3) if (amounts[i] + amounts[i + 1] + amounts[i + 2] > paintFilm) return true
   return false
 }
@@ -101,6 +105,12 @@ export function spreadPaint({ paint }: Residue, press: PressController, pieces: 
   const { head } = press
   // The ridges rise by up to a half, so any sooner the plate would flatten them again.
   const lifted = paint.pressedTo !== undefined && press.gap > paint.pressedTo * 1.5
+  // Paint can keep spreading after the plate is already in the air.
+  if (lifted && !paint.pickedUp) {
+    pickUp(paint, paint.pressedTo!)
+    paint.pickedUp = true
+    paint.revision++
+  }
   if (lifted && !paint.flowing) {
     ripple(amounts, paint.pressedTo!)
     paint.pressedTo = undefined
@@ -122,7 +132,10 @@ export function spreadPaint({ paint }: Residue, press: PressController, pieces: 
   }
   const touched = gap < deepest
   if (!touched && !paint.flowing) return
-  if (press.gap < deepest && head === 'flat') paint.pressedTo = Math.min(gap, press.gap)
+  if (!lifted && press.gap < deepest && head === 'flat') {
+    paint.pressedTo = Math.min(gap, press.gap)
+    paint.pickedUp = false
+  }
   walls.fill(0)
   for (const { definition, physics, surface } of pieces) {
     if (isPaint(definition.id) && physics?.kind === 'deformable' && surface) stand(physics.body.meshVertices(physics.mesh), surface.indices)
@@ -211,6 +224,33 @@ const smooth = (t: number) => {
   return t * t * (3 - 2 * t)
 }
 
+function adhesion(x: number, z: number) {
+  return smooth(0.5 + 0.9 * Math.sin(1.4 * x + 1.1 * z) * Math.sin(1.2 * z - 0.8 * x + 2))
+}
+
+/** Split the wet film at separation. A coated spot can only hold a thin layer. */
+function pickUp(paint: BedPaint, gap: number) {
+  const { amounts } = paint
+  let plate: Float32Array | undefined
+  for (let i = 0, k = 0; i < count; i++, k += 3) {
+    const depth = amounts[k] + amounts[k + 1] + amounts[k + 2]
+    if (depth < gap || depth <= paintFilm) continue
+    const grip = adhesion(paintAt(i % cells) / paintGrain, paintAt(Math.floor(i / cells)) / paintGrain)
+    if (!grip) continue
+    plate ??= paint.plate?.slice() ?? new Float32Array(amounts.length)
+    // A new wet patch takes back some of the previous colour at contact.
+    const giveBack = 0.2
+    const room = 0.002 - (1 - giveBack) * (plate[k] + plate[k + 1] + plate[k + 2])
+    const share = grip * Math.max(0, Math.min(0.06, room / depth))
+    for (let c = k; c < k + 3; c++) {
+      const transfer = amounts[c] * share - plate[c] * giveBack
+      amounts[c] -= transfer
+      plate[c] += transfer
+    }
+  }
+  if (plate) paint.plate = plate
+}
+
 /** Paint clings to a lifting plate, which draws up soft ridges that branch and fade. */
 function ripple(amounts: Float32Array, gap: number) {
   const { sin } = Math
@@ -218,7 +258,7 @@ function ripple(amounts: Float32Array, gap: number) {
     const value = sin(i * 127.1 + j * 311.7) * 43758.5453
     return value - Math.floor(value)
   }
-  let before = 0, after = 0
+  const before = [0, 0, 0], after = [0, 0, 0]
   const factors = new Map<number, number>()
   for (let i = 0; i < count; i++) {
     const total = amounts[3 * i] + amounts[3 * i + 1] + amounts[3 * i + 2]
@@ -232,11 +272,16 @@ function ripple(amounts: Float32Array, gap: number) {
       if (away < first) [first, second] = [away, first]
       else if (away < second) second = away
     }
-    const drawn = smooth(0.5 + 0.9 * sin(1.4 * x + 1.1 * z) * sin(1.2 * z - 0.8 * x + 2))
+    const drawn = adhesion(x, z)
     const factor = 1 + full * (0.5 * Math.exp(-(((second - first) * 1.35 / 0.42) ** 2)) * drawn - 0.16)
     factors.set(i, factor)
-    before += total
-    after += total * factor
+    for (let c = 0; c < 3; c++) {
+      before[c] += amounts[3 * i + c]
+      after[c] += amounts[3 * i + c] * factor
+    }
   }
-  for (const [i, factor] of factors) for (let c = 0; c < 3; c++) amounts[3 * i + c] *= factor * before / after
+  // Raising a ridge redistributes each pigment without changing its total.
+  for (const [i, factor] of factors) for (let c = 0; c < 3; c++) {
+    if (after[c]) amounts[3 * i + c] *= factor * before[c] / after[c]
+  }
 }
