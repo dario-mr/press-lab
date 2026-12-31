@@ -1,4 +1,5 @@
 import { workpieceCatalogue, type WorkpieceDefinition, type WorkpieceId } from '../objects/workpieceDefinitions'
+import { loadBroom } from './broomSweep'
 import { loadHall } from './hallModel'
 import { loadPress } from './pressModel'
 import { hasImportedModel, loadWorkpieceAsset } from './workpieceAssets'
@@ -42,8 +43,10 @@ export function prioritize(ids: readonly WorkpieceId[]) {
   for (const id of ids) if (availability.get(id) === 'waiting') void load(id)
 }
 
-/** Downloads the press and its hall, then the catalogue a few models at a time. */
+/** Downloads the press, its hall and the broom, then the catalogue a few models at a time. */
 export async function loadCatalogue() {
+  // The loading screen waits for the broom too, but the catalogue need not. The warm-up handles a failure.
+  loadBroom().catch(() => undefined)
   await Promise.allSettled([loadPress(), loadHall()])
   for (let i = 0; i < parallel; i++) void (async () => {
     for (;;) {

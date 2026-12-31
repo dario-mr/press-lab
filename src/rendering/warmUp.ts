@@ -84,11 +84,11 @@ const nextTask = () => new Promise(resolve => setTimeout(resolve))
  * shader programs of whole pieces, ghosts, fragments, particle sprays and tools, including their
  * shadow variants. The stand-in materials are never disposed, so the renderer keeps these programs
  * even after every real piece using them is removed. Then prepares the models that fragments are
- * cut from, one per task.
+ * cut from, one per task. Calls onSharedReady once everything that needs no catalogue model is done.
  */
 export async function warmUp(
   renderer: WebGLRenderer, scene: Scene, camera: Camera, particles: ParticleDisplay,
-  drawView: () => void, cancelled: () => boolean,
+  drawView: () => void, cancelled: () => boolean, onSharedReady: () => void,
 ) {
   // Glass, ice and PET refract an image of the scene and the bed reflects one, drawn without tone mapping by other programs.
   // Two pixels wide, since the image behind glass is half that size.
@@ -149,6 +149,7 @@ export async function warmUp(
   await nextTask()
   if (cancelled()) return
   soundEngine.prepare()
+  onSharedReady()
 
   const casters = new Scene().add(...shadowStandIns())
   // The lights of the scene are part of every program, even for depth.

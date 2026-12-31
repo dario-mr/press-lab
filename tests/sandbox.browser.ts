@@ -455,7 +455,7 @@ test('a slow tile does not delay placing other models', async ({ page }) => {
 test('pointing at a waiting object loads it ahead of the rest of the catalogue', async ({ page }) => {
   const held: (() => void)[] = []
   await page.route(/\.glb$/, async route => {
-    if (!/(press|hall|geode)[^/]*$/.test(route.request().url())) await new Promise<void>(resolve => held.push(resolve))
+    if (!/(press|hall|broom|geode)[^/]*$/.test(route.request().url())) await new Promise<void>(resolve => held.push(resolve))
     await route.continue()
   })
   await page.goto('/')
@@ -1026,11 +1026,32 @@ test('shows a loading message until the press is drawn', async ({ page }) => {
     await route.continue()
   })
   await page.goto('/')
-  const message = page.getByText('Preparing the press…')
+  const message = page.getByText('Building up pressure…')
   await expect(page.locator('.viewport canvas')).toBeVisible()
   await expect(message).toBeVisible()
+  const controls = [page.getByRole('region', { name: 'Press control' }), page.getByRole('button', { name: 'Snap' })]
+  for (const control of controls) await expect(control).toBeHidden()
   release()
-  await expect(message).toHaveCount(0)
+  // The first shaders compile before it closes, slowly with other tests on the GPU.
+  await expect(message).toHaveCount(0, { timeout: 15_000 })
+  for (const control of controls) await expect(control).toBeVisible()
+})
+
+test('keeps the loading message through the shared warm-up, even if part of it fails', async ({ page }) => {
+  let fail = () => {}
+  const held = new Promise<void>(resolve => { fail = resolve })
+  await page.route(/broom\.glb$/, async route => {
+    await held
+    await route.abort()
+  })
+  const hall = page.waitForResponse(/hall\.glb$/)
+  await page.goto('/')
+  await (await hall).finished()
+  const message = page.getByText('Building up pressure…')
+  await page.waitForTimeout(2000)
+  await expect(message).toBeVisible()
+  fail()
+  await expect(message).toHaveCount(0, { timeout: 15_000 })
 })
 
 test('scrub a crush, track a fragment and hide the replay controls', async ({ page }) => {

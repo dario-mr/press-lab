@@ -9,7 +9,7 @@ import type { Residue } from '../simulation/trial'
 // Like the extraction hose, the loaded geometry and textures are shared across scenes.
 let model: Promise<Group> | undefined
 
-function loadBroom() {
+export function loadBroom() {
   return model ??= new GLTFLoader().loadAsync(broomUrl).then(({ scene }) => {
     scene.traverse(part => {
       if (!(part instanceof Mesh)) return

@@ -11,6 +11,7 @@ import { soundEngine } from '../audio/SoundEngine'
 import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
+import { LoadingMessage } from '../ui/LoadingMessage'
 import { WorkshopInterior } from './WorkshopInterior'
 import { qualityLevels, type Quality, type QualityLevel } from '../rendering/quality'
 import { shadowBox } from '../rendering/softShadows'
@@ -189,6 +190,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   const lastRefresh = useRef(0)
   const stepping = useRef(false)
   const drawn = useRef(false)
+  const warmed = useRef(false)
   useEffect(() => () => particles.dispose(), [particles])
   useLayoutEffect(() => {
     renderer.setQuality(quality)
@@ -197,9 +199,15 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   }, [renderer, quality, particles, invalidate])
   useEffect(() => {
     let cancelled = false
-    void warmUp(gl, scene, camera, particles, renderView, () => cancelled)
+    const ready = () => {
+      if (cancelled || warmed.current) return
+      warmed.current = true
+      invalidate()
+    }
+    // A failed warm-up only costs smoothness, so it must not hold the loading screen.
+    void warmUp(gl, scene, camera, particles, renderView, () => cancelled, ready).finally(ready)
     return () => { cancelled = true }
-  }, [gl, scene, camera, particles, renderView])
+  }, [gl, scene, camera, particles, renderView, invalidate])
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
     const seeking = simulation.seeking
@@ -238,7 +246,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     // React must commit the replacement meshes before the first draw after a seek.
     if (simulation.seeking || (simulation.replayPaused && renderedRevision !== simulation.sceneRevision)) return
     renderer.drawFrame(objects.current, effects.current, workpieces.current, size, orbit.current?.getDistance() ?? 12, simulation.elapsedSeconds)
-    if (!drawn.current && press.current?.children.length && scene.getObjectByName('hall')) {
+    if (!drawn.current && warmed.current && press.current?.children.length && scene.getObjectByName('hall')) {
       drawn.current = true
       onDrawn()
     }
@@ -312,8 +320,7 @@ export function Workshop(props: WorkshopProps) {
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} onDrawn={() => setDrawn(true)} quality={quality} />
       </Canvas>
-      {/* Plain text, since compiling the first shaders would freeze any animation. */}
-      {!drawn && <div className="viewport-message" role="status">Preparing the press…</div>}
+      {!drawn && <LoadingMessage />}
     </ViewportBoundary>
   )
 }

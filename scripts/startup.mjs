@@ -50,7 +50,7 @@ try {
   await page.goto(server.resolvedUrls.local[0], { waitUntil: 'commit' })
   const canvas = page.locator('.viewport canvas')
   await canvas.waitFor({ timeout: 60_000 })
-  await page.getByText('Preparing the press…').waitFor({ state: 'detached', timeout: 60_000 })
+  await page.getByText('Building up pressure…').waitFor({ state: 'detached', timeout: 60_000 })
   await mark('press visible')
   const can = page.getByRole('button', { name: 'Can', exact: true })
   await page.waitForFunction(element => !element.disabled, await can.elementHandle(), { timeout: 60_000 })

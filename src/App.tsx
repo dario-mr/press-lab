@@ -8,6 +8,7 @@ import { RotationInput } from './ui/RotationInput'
 import { ReplayControls } from './ui/ReplayControls'
 import { PressControls, PressSetup } from './ui/PressControls'
 import { SelectionPanel } from './ui/SelectionPanel'
+import { LoadingMessage } from './ui/LoadingMessage'
 import { ShortcutGuide } from './ui/ShortcutGuide'
 import { Settings } from './ui/Settings'
 import { Tooltip, tooltip } from './ui/Tooltip'
@@ -194,9 +195,9 @@ export default function App() {
             {simulation
               ? <Workshop capturePreview={capturePreview} simulation={simulation} interaction={interaction} selectedIds={selectedIds} select={select}
                   refresh={refresh} mode={mode} snapping={snapping} quality={quality} />
-              : <div className="viewport-message" role={error ? 'alert' : 'status'}>
-                {error ? 'The physics engine could not start.' : 'Preparing the press…'}
-              </div>}
+              : error
+                ? <div className="viewport-message" role="alert">The physics engine could not start.</div>
+                : <LoadingMessage />}
           </div>
           {simulation && readings?.timeline ? (
             <ReplayControls simulation={simulation} timeline={readings.timeline} speed={readings.simulationSpeed} refresh={refresh} />

@@ -216,6 +216,28 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
 canvas[data-placement="valid"] + .blocked-marker { color: #ffda7c; border-color: #997839; }
 .viewport-message { position: absolute; inset: 0; display: grid; place-items: center; background: #283539; color: #d6dfdd; pointer-events: none; }
 
+.loading-message {
+  align-content: center;
+  gap: 8px;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 45%, #34444a, #1a2328 70%);
+  color: #b9c5c8;
+  text-align: center;
+}
+.loading-message .press-mark { zoom: 2.6; margin-bottom: 4px; }
+.loading-message strong { color: #edf0f1; font-size: clamp(24px, 3vw, 38px); line-height: 1.15; letter-spacing: -0.035em; }
+/* Hazard tape along both edges. */
+.loading-message::before, .loading-message::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(24px, 4vw, 40px);
+  background: repeating-linear-gradient(-45deg, var(--amber) 0 28px, #14191d 28px 56px);
+  box-shadow: 0 0 18px #0008;
+}
+.loading-message::after { inset: auto 0 0; }
+.stage:has(.loading-message) :is(.placement-tools, .press-control) { visibility: hidden; }
+
 .selection {
   position: absolute;
   top: 10px;
