@@ -103,6 +103,8 @@ export type WorkpieceDefinition = DefinitionMetadata & (
     readonly geometry: ShellGeometry
     readonly material: ShellMaterial
     readonly selfContacts: boolean
+    /** Use outward normals for contact on a closed, consistently wound shell. */
+    readonly oriented?: boolean
     readonly crossingRecovery?: boolean
     readonly compact?: { readonly vertexCount: number; readonly geometry: ShellGeometry }
     /** Keep a record of how sharply each edge has folded, for finishes that show creases. */
@@ -287,7 +289,7 @@ const definitions = Object.freeze({
     appearance: { color: '#b08457', metalness: 0, roughness: 0.9, doubleSided: true },
     defaultPose: upright(cardboard.material.particleRadius + 0.008),
     ...cardboard,
-    geometry: cartonSurface,
+    geometry: cartonSurface, oriented: true,
     selfContacts: true, crossingRecovery: true, showsFolds: true,
     press: { minGap: 0.14, cycle: { label: 'Run carton test' } },
   }),

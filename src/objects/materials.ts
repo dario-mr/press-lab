@@ -220,7 +220,7 @@ export const glazedCeramic = rigid({
 export const cardboard = shell({
   edgeFrequency: 187, edgeDampingRatio: 2.5, bendFrequency: 74, bendDampingRatio: 2.5,
   buckling: { strain: 0.06, edgeFrequency: 135, bendFrequency: 74, yield: 0.025 },
-  plasticity: { yield: 0.11, creep: 18, limit: 1.2 },
+  plasticity: { yield: 0.11, creep: 45, limit: 1.2 },
   particleRadius: 0.012, friction: 0.72, linearDamping: 4,
 })
 

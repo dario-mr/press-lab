@@ -125,7 +125,7 @@ Put numbered MP3 variants in `src/assets/audio/`, such as `poker-clink-1.mp3`. [
 
 - **Rainbow clay.** The edges curl up slightly after release. A block pressed on its side can take several seconds to settle.
 - **Ball.** The cone can sink into an off-centre ball. A half-size ball can roll out even under a centred point. Small balls shake a little under the wedge.
-- **Cardboard box.** The point can pass through the lid during a deep stroke.
+- **Cardboard box.** The point folds the lid near the seam. Deep strokes far off centre can still cross the lid.
 - **Shiba.** Narrow heads can tip it over, and it doesn't get up again.
 - **Spring.** A hard or long press with the cylinder can drive the crown inside and tip the spring over or leave the crown hooked. From about 1.5 times size, the cone and cylinder pass down the middle without pressing.
 - **Plastic bottle.** An off-centre wedge can push it aside without crushing it.

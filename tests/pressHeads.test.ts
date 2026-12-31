@@ -239,6 +239,7 @@ it.each([
 })
 
 it.each([
+  ['carton', 0, 0], ['carton', 0.07, 0],
   ['shiba', 0, 0], ['shiba', 0.08, 0], ['shiba', 0, -0.2], ['clay', 0.05, 0.04],
 ] as const)('supports the point on %s at offset (%s, %s)', (id, x, z) => {
   const scale = 0.75

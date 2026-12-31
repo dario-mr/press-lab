@@ -1,12 +1,38 @@
 import { Color, Quaternion, Vector3 } from 'three'
 import { lubricate, type RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
+import { pressHeads } from './pressHeads'
 import { bedTop } from './rig.mjs'
 import { addMark, type Mark, type Trial } from './trial'
 
+const melonPulp = 0x951328
 const pigments: Partial<Record<WorkpieceId, number>> = {
-  melon: 0x951328, apple: 0xd8af63, brick: 0x712e19, concrete: 0x827a6e,
+  melon: melonPulp, apple: 0xd8af63, brick: 0x712e19, concrete: 0x827a6e,
   glass: 0x568577, tile: 0xbc795b, mug: 0xd6c6b5,
+}
+
+/** At rupture the halves can spring clear before their first solver contact.
+ * Sample the strip of flesh swept up each blade face during indentation. */
+export function printMelonCut(marks: Mark[], centre: { x: number; y: number; z: number }, radius: number, gap: number) {
+  const { halfLength, halfWidth, length } = pressHeads.wedge
+  const slope = Math.atan2(length, halfWidth)
+  const width = halfLength / 5
+  // Centred cuts wet both faces. On a grazing cut the far face misses the flesh.
+  for (const side of [-1, 1]) {
+    if (side * centre.x < -halfWidth) continue
+    for (let i = -4; i <= 4; i++) {
+      const z = i * width
+      const section = radius ** 2 - centre.x ** 2 - (z - centre.z) ** 2
+      if (section <= 0) continue
+      const depth = Math.min(length, centre.y + Math.sqrt(section) - gap)
+      if (depth < 0.01) continue
+      // The patch runs from the cutting edge up the face. Keep its corners inside the blade.
+      const y = depth / 2
+      addMark(marks, { kind: 'pulp', head: 'wedge', color: melonPulp, z, y,
+        x: side * y * halfWidth / length, turn: side * slope, size: width,
+        stretch: y / (width * Math.sin(slope)) })
+    }
+  }
 }
 
 /** A sliding contact picks up some of the previous deposit. Snapshots share

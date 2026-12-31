@@ -627,7 +627,7 @@ it('holds the squashed ball still under the wedge', () => {
 })
 
 it.each([
-  ['ball', 'point'], ['clay', 'point'], ['clay', 'wedge'],
+  ['ball', 'point'], ['clay', 'point'], ['clay', 'wedge'], ['clay', 'cylinder'],
 ] as const)('dents the %s around the %s instead of letting its tip through', (id, head) => {
   simulation.setHead(head)
   simulation.setSpeed(pressSettings.speed.initial)
@@ -647,6 +647,21 @@ it.each([
   expect(top).toBeGreaterThan(0)
   expect(tip).toBeLessThan(piece.height!)
   expect(top).toBeLessThan(tip + 0.02)
+})
+
+it('leaves the punched clay dented and supported by the bed after release', () => {
+  simulation.setHead('cylinder')
+  const { positions, restPositions } = place('clay').surface!
+  simulation.move('lower')
+  advance(700)
+  simulation.resetPress()
+  advance(240)
+  const heights = restPositions.filter((_, i) => i % 3 === 1)
+  const bottom = Math.min(...heights)
+  const top = Math.max(...heights)
+  const layer = (y: number) => positions.filter((_, i) => i % 3 === 1 && restPositions[i] === y)
+  expect(Math.max(...layer(bottom))).toBeLessThan(0.1)
+  expect(Math.max(...layer(top)) - Math.min(...layer(top))).toBeGreaterThan(0.08)
 })
 
 it('squashes the rubber Shiba and recovers its shape after a manual stroke', () => {

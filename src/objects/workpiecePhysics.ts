@@ -132,7 +132,7 @@ function shellBody(
     .setSurface(faces)
     .setEdges([...structural, ...braces])
     .setBendEdges(bending)
-    .setOriented(false)
+    .setOriented(definition.oriented ?? false)
     .setMass(definition.mass)
     .setMaterial(material)
     .setParticleRadius(config.particleRadius)

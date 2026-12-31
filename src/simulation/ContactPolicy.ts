@@ -61,7 +61,7 @@ export class ContactPolicy {
   private updateContacts(world: World, workpieces: ReadonlyMap<number, WorkpieceInstance>, press: PressController) {
     const loadGap = press.gap - 0.03
     const [halfX, halfZ] = pressHeads[press.head].footprint
-    const sharp = press.head === 'point' || press.head === 'wedge'
+    const narrow = press.head !== 'flat'
     let localPressure = false
     let loaded = false
     let shells = 0
@@ -74,7 +74,7 @@ export class ContactPolicy {
         piles++
         fragments += piece.fragments.length
       }
-      const plasticSolid = sharp && definition.representation === 'volumetric' && definition.material.plasticity
+      const plasticSolid = narrow && definition.representation === 'volumetric' && definition.material.plasticity
       if (!plasticSolid && (definition.representation !== 'thin-shell' || !definition.crossingRecovery)) continue
       if (!surface) continue
       // A tall shell beside the tool can reach its height without carrying any of its load.
@@ -84,8 +84,8 @@ export class ContactPolicy {
       // A shell under another one takes its load before the tool reaches it.
       if (!plasticSolid) shells++
       if (surface.maxY < loadGap) continue
-      // One average reaction across the whole contact patch lets a tip slip through
-      // clay. Resolve pressure separately across the patch while the tool touches it.
+      // A single reaction lets a tip slip through clay or a cylindrical punch
+      // rock the entire block. Resolve pressure across the patch under a narrow tool.
       if (plasticSolid) localPressure = true
       else loaded = true
     }

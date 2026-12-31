@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { ToolContact } from '../objects/contactFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { printContact } from './contactPrints'
+import { printContact, printMelonCut } from './contactPrints'
 import { bedFixtures } from './bedFixtures'
 import { occupiedBounds } from './placement'
 import { pressHeads, wedgeEdge } from './pressHeads'
@@ -199,9 +199,12 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
         direct && (controller.head === 'wedge' || controller.head === 'point') ? Infinity : fixedStep, tip, controller.head)) changed++
       continue
     }
+    // Shattering removes the intact collider, so take its centre while it still exists.
+    const melon = direct && controller.head === 'wedge' && piece.definition.id === 'melon' ? collider.translation() : undefined
     piece.observeCompression(force, fixedStep, direct
       ? () => toolContact(trial, collider, piece.definition.size?.factor ?? 1) : undefined)
     if (!piece.fragments) continue
+    if (melon) printMelonCut(trial.residue.marks, melon, piece.definition.dimensions.width / 2, tip.y)
     changed++
     const pour = piece.fracturePolicy?.spill?.(piece.fragments, piece.definition.size?.factor ?? 1)
     if (pour) trial.residue.pours.push({ ...pour, piece: piece.id })

@@ -13,9 +13,10 @@ function run(ticks: number) {
   for (let i = 0; i < ticks; i++) sim.advance(fixedStep)
 }
 
-function crush(id: 'brick' | 'melon') {
+function crush(id: 'brick' | 'melon', x = 0) {
   const draft = sim.beginCataloguePlacement(id)!
-  const piece = sim.applyPlacement(draft, sim.alignDraft(draft, draft.initialPose))!
+  const pose = sim.alignDraft(draft, draft.initialPose)
+  const piece = sim.applyPlacement(draft, { ...pose, position: { ...pose.position, x } })!
   run(140)
   sim.move('lower')
   for (let i = 0; i < 700 && !sim.press.atBottom; i++) run(1)
@@ -75,4 +76,47 @@ it('transfers earlier juice to new rubble, then cleans and restores the entire m
   expect(pickups()).toBe(stained)
   expect(wet().collider.friction()).toBe(damp)
   expect(sim.residue.marks).toEqual(marks)
+})
+
+const bladePulp = () => sim.residue.marks.filter(m => m.kind === 'pulp' && m.head === 'wedge')
+
+it('keeps pulp on both faces of the wedge through replay, restore, tool changes and undo', () => {
+  sim.setHead('wedge')
+  crush('melon')
+  const prints = structuredClone(bladePulp())
+  expect(prints.some(m => m.x < 0)).toBe(true)
+  expect(prints.some(m => m.x > 0)).toBe(true)
+  const saved = structuredClone(sim.saveScene())
+  sim.startReplay()
+  expect(bladePulp()).toHaveLength(0)
+  for (let i = 0; i < 12000 && !sim.replayPaused; i++) run(1)
+  expect(bladePulp()).toEqual(prints)
+  sim.stopReplay()
+  sim.clear()
+  run(600)
+  expect(sim.loadScene(saved)).toBe(true)
+  sim.resetPress()
+  run(800)
+  sim.setHead('flat')
+  expect(sim.press.head).toBe('flat')
+  sim.setHead('wedge')
+  expect(sim.press.head).toBe('wedge')
+  expect(bladePulp()).toEqual(prints)
+  sim.clean()
+  expect(bladePulp()).toHaveLength(0)
+  sim.travelHistory('undo')
+  expect(bladePulp()).toEqual(prints)
+})
+
+it('stains only the near face on a grazing cut', () => {
+  sim.setHead('wedge')
+  crush('melon', 0.28)
+  expect(bladePulp().length).toBeGreaterThan(0)
+  expect(bladePulp().every(m => m.x > 0)).toBe(true)
+})
+
+it('leaves the wedge clean on a miss', () => {
+  sim.setHead('wedge')
+  crush('melon', 0.55)
+  expect(bladePulp()).toHaveLength(0)
 })

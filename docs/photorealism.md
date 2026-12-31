@@ -73,8 +73,9 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 
 Work through these one object at a time. Verify each change before applying it to another material. The [catalogue review](material-realism.md) gives the reasons, test scenes and lower-priority candidates.
 
-- [ ] **Tool contact and permanent damage.** Start with the cardboard box under the point, then rainbow clay under the cylinder. The lid should fold or visibly open where the tip enters. Clay should retain a local impression without lifting the whole block. Check the same spot on a second stroke.
-- [ ] **Transfer under load.** Start with watermelon pulp on the wedge. Match the print to the contact face and carry it up on release. Extend to apple and dry powders after checking clean, undo and replay. Try paint pickup on the flat plate separately.
+- [x] **Tool contact and permanent damage.** The point leaves a lasting fold in the carton and the cylinder dents rainbow clay without rocking the block. See [measurements and remaining limits](material-realism.md#first-pass-results).
+- [x] **Watermelon transfer.** The wedge picks up pulp at the split and carries it up on release. Tests cover grazing cuts, misses, tool changes, clean, undo, replay and restore.
+- [ ] **Other deposits.** Try paler apple pulp and dry powders. Check paint pickup on the flat plate separately.
 - [ ] **Recovery and displacement.** Match exposed keyboard switches to the dent left by the tool. Contrast rubber springing back with clay keeping an imprint. Check small and offset hits before adding transient surface marks. Give the egg white a visible path around large obstacles before considering more expensive liquid interactions.
 - [ ] **Fracture and sound.** Fix cases where a break, a sound and the visible damage disagree. Give a fragment a collider only when it changes support, motion or a later stroke. Keep fine debris cosmetic.
 

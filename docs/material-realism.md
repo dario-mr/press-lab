@@ -1,14 +1,20 @@
 # Material realism review
 
-**Start with the cardboard box under the point.** The shaft goes deep into the lid, then the box looks almost intact when the tool lifts. A player should be able to tell where the point went. Next, make a cylinder displace clay locally and let a watermelon cut leave pulp on the wedge. Each makes a different part of a stroke easier to read after release.
+The first pass covered the carton, rainbow clay and watermelon. The review below records the original observations at `29b32bb` and the checks for each change. See the [photorealism roadmap](photorealism.md#next-passes) for remaining work.
 
-This is a proposed order of work for the [photorealism roadmap](photorealism.md#next-passes). It ranks visible contradictions first, then improvements that carry across objects. Cost estimates describe the likely scope of a change. The measurements below come from the linked baselines.
+## First pass results
 
-## First three changes
+| Stroke | Change | What to watch |
+| --- | --- | --- |
+| Carton under the point | Outward contact normals and faster permanent creasing leave a visible fold that deepens on a second stroke. Peak point load rose from 18 to 177 N. | A deep hit well away from the seam can still cross the lid. Flat collapse leaves 52% of the starting height, down from 58%. Wedge settling took 7.1 s, up from 3.8 s. |
+| Clay under the cylinder | Resolving pressure across the punch keeps the base on the bed. The block settles in 1.6 s instead of 7.1 s and retains 72% of its height. | The depression is broad. Check the rim and the underside from the side. Flat plate calibration is unchanged. |
+| Watermelon under the wedge | The halves separate immediately. At the split, the blade picks up pulp across the intersecting part of the fruit. The marks travel with the wedge. | Check the exposed edge from the side. A grazing cut wets one face and a miss leaves both clean. All 21 physics cases match a fresh run of `7e41dae`. |
+
+## Original review and acceptance checks
 
 ### 1. Cardboard box — make a deep stroke leave a fold
 
-**High impact, medium to high effort.** In the point capture the shaft is inside the box at tick 457. By tick 488 the lid looks almost level again. The [calibration baseline](../tests/calibration.json) records a minimum gap of 80 mm under both the point and the flat plate. After release the box retains 100% of its starting height under the point and 58% under the plate. Height alone cannot show a local dent, so inspect the seam from above as well.
+**High impact, medium to high effort.** In the point capture the shaft is inside the box at tick 457. By tick 488 the lid looks almost level again. The original calibration recorded a minimum gap of 80 mm under both the point and the flat plate. After release the box retains 100% of its starting height under the point and 58% under the plate. Height alone cannot show a local dent, so inspect the seam from above as well.
 
 - First check where the tip crosses the collision skin. Start with the [existing point-contact test](../tests/pressHeads.test.ts) and compare the drawn lid with the shell. A point that meets intact board should push it down and load the surrounding panels.
 - Try a permanent local fold using the existing [carton wear and tape](../src/rendering/carton.ts). If the tool still needs to pass through, make an opening that agrees with collision and unloads the tip. Defer general shell tearing.

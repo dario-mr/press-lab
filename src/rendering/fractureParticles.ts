@@ -724,7 +724,12 @@ export class ParticleDisplay {
       const mesh = print ? this.batches[kind] : kind === 'fragment' ? this.embedded : wet ? this.wet : this.smears
       object.position.copy(mark)
       object.rotation.set(0, turn, 0)
-      if (print) {
+      if (print && mark.head === 'wedge') {
+        object.position.y += plateY - plateHalfHeight
+        object.position.x += Math.sign(mark.x) * 0.0015
+        object.rotation.set(0, 0, turn)
+        object.scale.set(mark.stretch ?? 1, 1, 1)
+      } else if (print) {
         object.position.y = mark.head ? plateY - plateHalfHeight - 0.0015 : 0.0015
         object.scale.set(mark.stretch ?? 1, 1, 0.85)
       } else if (mark.head) {

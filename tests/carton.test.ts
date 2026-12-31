@@ -88,3 +88,20 @@ it('faces outwards on every side', () => {
   expect(inward).toBe(0)
   geometry.dispose()
 })
+
+it('keeps a local fold after a partial stroke and deepens it on the next stroke', () => {
+  const { positions, restPositions } = place('point').surface!
+  const top = Math.max(...restPositions.filter((_, i) => i % 3 === 1))
+  run(120)
+  function pressTo(gap: number) {
+    sim.move('lower')
+    for (let i = 0; i < 500 && sim.press.gap > gap; i++) run(1)
+    sim.resetPress()
+    run(240)
+    const lid = positions.filter((_, i) => i % 3 === 1 && restPositions[i] === top)
+    return Math.max(...lid) - Math.min(...lid)
+  }
+  const partial = pressTo(0.3)
+  expect(partial).toBeGreaterThan(0.08)
+  expect(pressTo(0.09)).toBeGreaterThan(partial + 0.08)
+})
