@@ -59,6 +59,14 @@ Replay stores the starting scene, timed inputs and the first contact and fractur
 
 The same start and inputs give the same result, which replay depends on. Keep the order in which bodies and colliders are created, and use no clock or unseeded random numbers in `objects` or `simulation` where they affect physics.
 
+## Drawing the workshop
+
+[Workshop](../src/scene/Workshop.tsx) owns the scene graph. After the simulation and mesh updates, [workshopRenderer](../src/rendering/workshopRenderer.ts) draws the cached hall backdrop, bed and platen reflections, ambient lighting and main view in that order. Warm-up and thumbnails reuse the last reflection. The floor and backdrop register when the hall loads.
+
+Put solid objects in the reflected group. Its effects group holds previews, particles and the vortex, which appear in the mirror but do not occlude the scene. The ambient pass skips transmissive material groups individually so opaque parts of the same mesh still cast shade. Overlays stay outside both passes.
+
+Material compile hooks and frame draws share ambient and mirror resources keyed by WebGL renderer. The workshop disposes them on unmount. The ambient textures are only bound for the main view, including its refraction pass. This keeps them out of their own inputs.
+
 ## Coordinates
 
 Lengths are in metres, Y is up and X runs along the bed. The top of the bed is at y = 0 and the workshop floor at −0.65. The `gap` is the height of the lowest point of the fitted tool. The body of the plate is centred `plateHalfHeight` above that.

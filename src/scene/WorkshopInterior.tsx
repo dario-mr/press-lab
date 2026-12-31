@@ -1,8 +1,9 @@
+import type { WorkshopRenderer } from '../rendering/workshopRenderer'
 import { hallReflections } from '../rendering/hallReflections'
 import { hallBackdrop } from '../rendering/hallFocus'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import { use, useLayoutEffect, useMemo } from 'react'
-import { dustFragment, dustTime, dustVertex, hallDefocus, loadHall, reflectInFloor } from '../rendering/hallModel'
+import { dustFragment, dustTime, dustVertex, loadHall, reflectInFloor } from '../rendering/hallModel'
 
 // Fixed scatter keeps the room identical across restarts without sharing the solver's random state.
 const dust = new Float32Array(400 * 3)
@@ -12,16 +13,17 @@ for (let i = 0; i < dust.length; i += 3) {
   dust[i + 2] = -24 + 19 * ((i * 0.41421356) % 1)
 }
 
-export function WorkshopInterior({ high }: { high: boolean }) {
+export function WorkshopInterior({ high, renderer }: { high: boolean; renderer: WorkshopRenderer }) {
   const { gl, scene, invalidate } = useThree()
   const { hall, floor } = use(loadHall())
   const backdrop = useMemo(() => high ? hallBackdrop(hall) : undefined, [high, hall])
-  useLayoutEffect(() => () => backdrop?.dispose(), [backdrop])
-  useFrame(({ camera, size }) => {
-    if (!backdrop || !size.width || !size.height) return
-    hallDefocus.value = 0
-    backdrop.draw(gl, camera, Math.ceil(size.width), Math.ceil(size.height))
-  })
+  useLayoutEffect(() => {
+    renderer.setInterior({ floor, backdrop })
+    return () => {
+      renderer.setInterior(undefined)
+      backdrop?.dispose()
+    }
+  }, [renderer, floor, backdrop])
   // Before the first frame, which the floor cannot draw without its reflection.
   useLayoutEffect(() => {
     const reflection = reflectInFloor(gl, hall, floor)

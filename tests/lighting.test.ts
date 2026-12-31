@@ -1,7 +1,7 @@
 import { Color, Group, Matrix4, Mesh, MeshPhysicalMaterial, PerspectiveCamera, PointLight, Scene, Vector3, type Camera, type WebGLRenderer } from 'three'
 import { expect, it, vi } from 'vitest'
 import { ambientPass } from '../src/rendering/ambientLight'
-import { reflectInBed, setBedReflection } from '../src/rendering/bedMirror'
+import { bedMirrors } from '../src/rendering/bedMirror'
 import { hallBackdrop } from '../src/rendering/hallFocus'
 import { platenHeight } from '../src/rendering/plateShade'
 
@@ -48,8 +48,8 @@ it('only mirrors the load when looking under the moving flat platen', () => {
     for (const [height, resolution, draws] of [[1.3, 512, 2], [0.7, 512, 2], [0.2, 512, 1], [0, 512, 1], [1.3, 256, 1]]) {
       mirrors.length = 0
       platenHeight.value = height
-      setBedReflection(resolution)
-      reflectInBed(renderer, scene, camera, group, pieces)
+      bedMirrors(renderer).setResolution(resolution)
+      bedMirrors(renderer).draw(scene, camera, group, pieces)
       expect(mirrors).toHaveLength(draws)
       expect(press.visible).toBe(true)
       expect(mirrors[0].press).toBe(true)
@@ -64,7 +64,7 @@ it('only mirrors the load when looking under the moving flat platen', () => {
     }
   } finally {
     platenHeight.value = previous
-    setBedReflection(512)
+    bedMirrors(renderer).dispose()
   }
 })
 
@@ -73,7 +73,9 @@ it('gathers ambient light from the solid parts only and leaves the scene as it w
   const steel = new Mesh(), glass = new Mesh(undefined, new MeshPhysicalMaterial({ transmission: 0.9 }))
   const ghost = new Mesh()
   ghost.visible = false
-  objects.add(steel, glass, ghost, dust)
+  const cap = new MeshPhysicalMaterial()
+  const bottle = new Mesh(undefined, [glass.material, cap])
+  objects.add(steel, glass, ghost, dust, bottle)
   scene.add(objects, hall, lamp)
   scene.background = new Color('red')
   const camera = new PerspectiveCamera()
@@ -83,25 +85,44 @@ it('gathers ambient light from the solid parts only and leaves the scene as it w
   const render = vi.fn((drawn: unknown) => {
     if (drawn !== scene) return
     expect(scene.background).toBeNull()
+    expect(bottle.visible && cap.visible).toBe(true)
+    expect(glass.material.visible).toBe(false)
     seen.push(parts.map(part => part.visible))
   })
-  const renderer = { render, shadowMap: { autoUpdate: true }, setRenderTarget: vi.fn() }
-  const ambient = ambientPass()
-  const draw = () => ambient.draw(renderer as unknown as WebGLRenderer, scene, [objects], [dust], camera, 90, 60)
+  const target = {}
+  const renderer = { render, getRenderTarget: () => target, shadowMap: { autoUpdate: true }, setRenderTarget: vi.fn() }
+  const ambient = ambientPass(renderer as unknown as WebGLRenderer)
+  const draw = () => ambient.draw(scene, [objects], [dust], camera, 90, 60)
   const untouched = () => {
     expect(parts.map(part => part.visible)).toEqual([true, true, true, false, true, true, true])
+    expect(glass.material.visible).toBe(true)
     expect(scene.background).toEqual(new Color('red'))
     expect(scene.overrideMaterial).toBeNull()
     expect(camera.layers.mask).toBe(3)
     expect(renderer.shadowMap.autoUpdate).toBe(true)
-    expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(null)
+    expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(target)
   }
   draw()
   // Once lit, once for depth.
   expect(seen).toEqual(Array(2).fill([true, true, false, false, false, false, true]))
   untouched()
+  expect(ambient.uniforms.ambientEnabled.value).toBe(true)
+  ambient.finish()
+  expect(ambient.uniforms.ambientLight.value).toBeNull()
+  expect(ambient.uniforms.ambientDepth.value).toBeNull()
   render.mockImplementationOnce(() => { throw new Error('lost') })
   expect(draw).toThrow('lost')
   untouched()
   ambient.dispose()
+})
+
+it('shares lighting resources only within the same renderer', () => {
+  const first = {} as WebGLRenderer, second = {} as WebGLRenderer
+  expect(ambientPass(first)).toBe(ambientPass(first))
+  expect(ambientPass(first).uniforms.ambientLight).not.toBe(ambientPass(second).uniforms.ambientLight)
+  expect(bedMirrors(first).image).not.toBe(bedMirrors(second).image)
+  for (const renderer of [first, second]) {
+    ambientPass(renderer).dispose()
+    bedMirrors(renderer).dispose()
+  }
 })

@@ -1,6 +1,6 @@
 import { Group, PerspectiveCamera, Scene, Vector3, type Camera, type WebGLRenderer } from 'three'
 import { expect, it } from 'vitest'
-import { reflectInBed } from '../src/rendering/bedMirror'
+import { bedMirrors } from '../src/rendering/bedMirror'
 
 it('reflects from where the camera is now, not where it was last drawn', () => {
   let mirrored: Camera | undefined
@@ -14,7 +14,7 @@ it('reflects from where the camera is now, not where it was last drawn', () => {
   camera.updateMatrixWorld()
   camera.position.set(2, 1.5, 2)
   camera.lookAt(0, 0, 0)
-  reflectInBed(renderer, new Scene(), camera, new Group())
+  bedMirrors(renderer).draw(new Scene(), camera, new Group())
 
   // The bed's shader counts on this: a point on it is at the same place in both views, flipped sideways.
   camera.updateMatrixWorld()

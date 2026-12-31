@@ -45,6 +45,8 @@ describe('manual press', () => {
   it('caps catch-up after a long frame and ignores invalid frame deltas', () => {
     simulation.reset('empty')
     simulation.move('lower')
+    // Test the delta cap independently of the solver's wall-clock budget.
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const step = vi.spyOn(World.prototype, 'step')
     try {
       for (const delta of [NaN, Infinity, -fixedStep, 0]) simulation.advance(delta)
@@ -57,6 +59,7 @@ describe('manual press', () => {
       simulation.advance(fixedStep)
       expect(step).toHaveBeenCalledTimes(7)
     } finally {
+      clock.mockRestore()
       step.mockRestore()
     }
   })

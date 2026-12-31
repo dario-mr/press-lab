@@ -116,7 +116,7 @@ export function reflectInFloor(renderer: WebGLRenderer, hall: Group, floor: Mesh
 
 function concreteFloor(slab: Texture, light: Texture) {
   const material = new MeshStandardMaterial()
-  material.onBeforeCompile = shader => {
+  material.onBeforeCompile = (shader, renderer) => {
     shader.uniforms.slabMap = { value: slab }
     shader.uniforms.focusDistance = focusDistance
     shader.uniforms.viewportHeight = viewportHeight
@@ -127,12 +127,11 @@ function concreteFloor(slab: Texture, light: Texture) {
       .replace('#include <map_fragment>', floorColor)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = floorRoughness;')
       .replace('#include <lights_fragment_end>', floorShine)
-    ambientShade(shader, 'foot')
+    ambientShade(shader, renderer, 'floor')
   }
   const floor = new Mesh(new PlaneGeometry(half * 2, half * 2), material)
   floor.rotation.x = -Math.PI / 2
   floor.position.y = floorY
-  floor.name = 'floor'
   floor.receiveShadow = true
   floor.raycast = () => {}
   return floor

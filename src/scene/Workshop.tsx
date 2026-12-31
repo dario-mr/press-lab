@@ -1,6 +1,5 @@
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
-import { focusDistance, viewportHeight } from '../rendering/hallFocus'
-import { ambientPass } from '../rendering/ambientLight'
+import { workshopRenderer, type WorkshopRenderer } from '../rendering/workshopRenderer'
 import { isPaint } from '../objects/paintTubes'
 import { paintStrand } from '../rendering/bedPaint'
 import { pasteRibbon } from '../rendering/toothpaste'
@@ -13,8 +12,6 @@ import type { DeformableSurface } from '../objects/WorkpieceInstance'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { WorkshopInterior } from './WorkshopInterior'
-import { reflectInBed, setBedReflection } from '../rendering/bedMirror'
-import { dustTime, hallDefocus } from '../rendering/hallModel'
 import { qualityLevels, type Quality, type QualityLevel } from '../rendering/quality'
 import { shadowBox } from '../rendering/softShadows'
 import { ParticleDisplay } from '../rendering/fractureParticles'
@@ -29,7 +26,7 @@ import { materialLayers, outlineLayer, workpieceGeometry, workpieceMaterial } fr
 
 RectAreaLightUniformsLib.init()
 
-function LightingAndFloor({ quality }: { quality: Quality }) {
+function LightingAndFloor({ quality, renderer }: { quality: Quality; renderer: WorkshopRenderer }) {
   const { size } = useThree()
   const high = quality === qualityLevels.high
   const resolution = Math.min(quality.shadowMap, size.width < 720 ? 1024 : 2048)
@@ -48,7 +45,7 @@ function LightingAndFloor({ quality }: { quality: Quality }) {
       {/* Share the cool fill with a broad shop light. Keep the shadowed key. */}
       {high && <rectAreaLight position={[-3.8, 3.8, -3.6]} width={3.6} height={1.8}
         color="#d5eaff" intensity={3.8} onUpdate={light => light.lookAt(0, 0.55, 0)} />}
-      <Suspense><WorkshopInterior high={high} /></Suspense>
+      <Suspense><WorkshopInterior renderer={renderer} high={high} /></Suspense>
     </>
   )
 }
@@ -145,8 +142,9 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     camera.layers.enable(outlineLayer)
   }, [camera, size.width, size.height])
   const previews = useRef<Group>(null)
-  const ambient = useMemo(ambientPass, [])
-  useEffect(() => () => ambient.dispose(), [ambient])
+  const effects = useRef<Group>(null)
+  const renderer = useMemo(() => workshopRenderer(gl, scene, camera), [gl, scene, camera])
+  useEffect(() => () => renderer.dispose(), [renderer])
   const workpieces = useRef<ThreeScene>(null)
   const press = useRef<Group>(null)
   const objects = useRef<Group>(null)
@@ -158,21 +156,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   useLayoutEffect(() => { controller.snapping = snapping }, [controller, snapping])
   useImperativeHandle(interaction, () => controller, [controller])
   const overlays = useRef<Group>(null)
-  const renderView = useCallback(() => {
-    if (objects.current && quality === qualityLevels.high) {
-      const floor = scene.getObjectByName('floor')
-      // Half the drawn pixels. The CSS size would cost far more on a large screen with a pixel ratio of 1.
-      ambient.draw(gl, scene, floor ? [objects.current, floor] : [objects.current],
-        [particles.group, previews.current!, controller.vortex.group], camera, gl.domElement.width / 2, gl.domElement.height / 2)
-    }
-    try {
-      gl.render(scene, camera)
-    } finally {
-      ambient.finish()
-    }
-  }, [gl, scene, camera, ambient, quality, particles, controller])
-  const drawView = useRef(renderView)
-  useLayoutEffect(() => { drawView.current = renderView }, [renderView])
+  const renderView = useCallback(() => renderer.drawView(objects.current, effects.current), [renderer])
   useImperativeHandle(capturePreview, () => () => {
     const source = gl.domElement
     const preview = document.createElement('canvas')
@@ -207,15 +191,15 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   const drawn = useRef(false)
   useEffect(() => () => particles.dispose(), [particles])
   useLayoutEffect(() => {
-    setBedReflection(quality.bedReflection)
+    renderer.setQuality(quality)
     particles.density = quality.debris
     invalidate()
-  }, [quality, particles, invalidate])
+  }, [renderer, quality, particles, invalidate])
   useEffect(() => {
     let cancelled = false
-    void warmUp(gl, scene, camera, particles, ambient, () => drawView.current(), () => cancelled)
+    void warmUp(gl, scene, camera, particles, renderView, () => cancelled)
     return () => { cancelled = true }
-  }, [gl, scene, camera, particles, ambient])
+  }, [gl, scene, camera, particles, renderView])
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
     const seeking = simulation.seeking
@@ -253,15 +237,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   useFrame(() => {
     // React must commit the replacement meshes before the first draw after a seek.
     if (simulation.seeking || (simulation.replayPaused && renderedRevision !== simulation.sceneRevision)) return
-    const distance = orbit.current?.getDistance() ?? 12
-    const close = Math.max(0, Math.min(1, (10 - distance) / 6))
-    dustTime.value = simulation.elapsedSeconds
-    focusDistance.value = distance
-    viewportHeight.value = quality === qualityLevels.high ? size.height : 0
-    hallDefocus.value = quality === qualityLevels.high ? 0 : close * 2.4
-    gl.toneMappingExposure = 0.93 + 0.08 * close
-    if (objects.current) reflectInBed(gl, scene, camera, objects.current, workpieces.current)
-    renderView()
+    renderer.drawFrame(objects.current, effects.current, workpieces.current, size, orbit.current?.getDistance() ?? 12, simulation.elapsedSeconds)
     if (!drawn.current && press.current?.children.length && scene.getObjectByName('hall')) {
       drawn.current = true
       onDrawn()
@@ -273,13 +249,12 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   const gizmoVisible = selectedIds.every(id => simulation.workpieces.get(id)?.lifecycle === 'active') && selected?.lifecycle === 'active' && (simulation.canSpawn || controller.manipulatingSelection)
   return (
     <>
-      <LightingAndFloor quality={quality} />
+      <LightingAndFloor renderer={renderer} quality={quality} />
       <OrbitControls ref={orbit} makeDefault target={homeTarget} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09}
         onChange={() => controller.limitCamera()} />
       {/* Everything the steel bed reflects. */}
       <group ref={objects}>
-        <primitive object={particles.group} />
         <group ref={press}><Suspense><HydraulicPress simulation={simulation} /></Suspense></group>
         {/* Outside the press group: pieces are dropped onto a fixture, not blocked by it. */}
         <Suspense><BedFixture simulation={simulation} /></Suspense>
@@ -297,8 +272,12 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
             )
           })}
         </scene>
-        <group ref={previews} />
-        <primitive object={controller.vortex.group} />
+        {/* Reflected in steel but excluded from solid depth and bounced light. */}
+        <group ref={effects}>
+          <primitive object={particles.group} />
+          <group ref={previews} />
+          <primitive object={controller.vortex.group} />
+        </group>
       </group>
       <primitive object={controller.pivot} />
       <group ref={overlays}>

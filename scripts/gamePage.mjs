@@ -57,6 +57,8 @@ function holdStill(view) {
       Object.assign(home.homePosition, view.eye)
       Object.assign(home.homeTarget, view.target)
     }
+    // Idle wax drift uses wall time. During a capture only the fixed ticks should move it.
+    PressSimulation.prototype.flow = () => false
     const { advance } = PressSimulation.prototype
     const fixedStep = 1 / 120
     PressSimulation.prototype.advance = function () {

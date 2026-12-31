@@ -1,4 +1,4 @@
-import type { ambientPass } from './ambientLight'
+import { ambientPass } from './ambientLight'
 import {
   BatchedMesh, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, HalfFloatType, InstancedMesh, Line, LineBasicMaterial,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type Object3D, Scene,
@@ -88,7 +88,7 @@ const nextTask = () => new Promise(resolve => setTimeout(resolve))
  */
 export async function warmUp(
   renderer: WebGLRenderer, scene: Scene, camera: Camera, particles: ParticleDisplay,
-  ambient: ReturnType<typeof ambientPass>, drawView: () => void, cancelled: () => boolean,
+  drawView: () => void, cancelled: () => boolean,
 ) {
   // Glass, ice and PET refract an image of the scene and the bed reflects one, drawn without tone mapping by other programs.
   // Two pixels wide, since the image behind glass is half that size.
@@ -153,7 +153,8 @@ export async function warmUp(
   const casters = new Scene().add(...shadowStandIns())
   // The lights of the scene are part of every program, even for depth.
   scene.add(casters)
-  ambient.draw(renderer, scene, [casters], [], camera, 1, 1)
+  const ambient = ambientPass(renderer)
+  ambient.draw(scene, [casters], [], camera, 1, 1)
   ambient.finish()
   scene.remove(casters)
   const pieces: WorkpieceDefinition[] = []

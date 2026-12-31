@@ -1,14 +1,9 @@
+import { perRenderer } from './perRenderer'
 import {
   DepthTexture, HalfFloatType, Light, LinearMipmapLinearFilter, Matrix4, Mesh, MeshDepthMaterial, MeshPhysicalMaterial, ShaderMaterial,
   WebGLRenderTarget, type Camera, type MeshStandardMaterial, type Object3D, type Scene, type Texture, type WebGLRenderer,
 } from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-
-// Light bounced off nearby surfaces in rgb, the share of the hall left open in alpha.
-const light = { value: null as Texture | null }
-const depth = { value: null as DepthTexture | null }
-const lens = { value: new Matrix4() }
-const enabled = { value: false }
 
 const viewDistance = /* glsl */ `
   uniform highp sampler2D ambientDepth;
@@ -137,7 +132,13 @@ const blur = /* glsl */ `
 `
 
 /** Measures the light around the press and its load before the scene itself is drawn. */
-export function ambientPass() {
+export const ambientPass = perRenderer(gl => {
+  // Light bounced off nearby surfaces in rgb, the share of the hall left open in alpha.
+  const light = { value: null as Texture | null }
+  const depth = { value: null as DepthTexture | null }
+  const lens = { value: new Matrix4() }
+  const enabled = { value: false }
+
   const shape = new WebGLRenderTarget(1, 1, { depthTexture: new DepthTexture(1, 1) })
   const lit = new WebGLRenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter })
   const rough = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
@@ -150,8 +151,9 @@ export function ambientPass() {
     { target: rough, quad: new FullScreenQuad(new ShaderMaterial({ ...quad, fragmentShader: blur, uniforms: { ...shared, ambientLight: { value: smooth.texture }, lean: { value: -1 } } })) },
   ]
   return {
+    uniforms: { ambientLight: light, ambientDepth: depth, ambientLens: lens, ambientEnabled: enabled },
     /** Only `solid` blocks and bounces light, apart from its transparent parts and `loose` ones. */
-    draw(gl: WebGLRenderer, scene: Scene, solid: Object3D[], loose: Object3D[], camera: Camera, width: number, height: number) {
+    draw(scene: Scene, solid: Object3D[], loose: Object3D[], camera: Camera, width: number, height: number) {
       width = Math.max(1, Math.round(width))
       height = Math.max(1, Math.round(height))
       for (const target of [shape, rough, smooth]) target.setSize(width, height)
@@ -160,11 +162,26 @@ export function ambientPass() {
       const layers = camera.layers.mask
       const shadows = gl.shadowMap.autoUpdate
       const hidden = [...loose, ...scene.children.filter(child => !solid.includes(child) && !(child instanceof Light))].filter(child => child.visible)
-      for (const group of solid) group.traverseVisible(part => {
-        if (part instanceof Mesh && [part.material].flat().some(layer => layer instanceof MeshPhysicalMaterial && layer.transmission > 0)) hidden.push(part)
-      })
+      const previous = gl.getRenderTarget()
+      // Three builds the render list from the original materials before applying the depth override.
+      // Hiding just the glass groups keeps opaque parts of the same mesh (caps, lamp bases).
+      const clear: MeshPhysicalMaterial[] = []
       for (const child of hidden) child.visible = false
       try {
+        for (const group of solid) group.traverseVisible(part => {
+          if (!(part instanceof Mesh)) return
+          if (Array.isArray(part.material)) {
+            for (const layer of part.material) {
+              if (layer.visible && layer instanceof MeshPhysicalMaterial && layer.transmission > 0) {
+                clear.push(layer)
+                layer.visible = false
+              }
+            }
+          } else if (part.material instanceof MeshPhysicalMaterial && part.material.transmission > 0) {
+            hidden.push(part)
+            part.visible = false
+          }
+        })
         scene.background = null
         camera.layers.set(0)
         gl.shadowMap.autoUpdate = false
@@ -179,7 +196,8 @@ export function ambientPass() {
           quad.render(gl)
         }
       } finally {
-        gl.setRenderTarget(null)
+        gl.setRenderTarget(previous)
+        for (const layer of clear) layer.visible = true
         for (const child of hidden) child.visible = true
         scene.background = background
         scene.overrideMaterial = overrideMaterial
@@ -201,14 +219,15 @@ export function ambientPass() {
       material.dispose()
     },
   }
-}
+})
 
-/**
- * Lights a surface with the result. `known` is the GLSL name of a wider occlusion the shader has already applied.
- * Both see the same steel, so the darker of the two counts instead of their product.
- */
-export function ambientShade(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0], known = '1.0') {
-  Object.assign(shader.uniforms, { ambientLight: light, ambientDepth: depth, ambientLens: lens, ambientEnabled: enabled })
+/** Apply the ambient pass after each surface's existing occlusion. */
+export function ambientShade(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0], renderer: WebGLRenderer,
+  surface: 'press' | 'bed' | 'floor' | 'load', plateShading = '') {
+  Object.assign(shader.uniforms, ambientPass(renderer).uniforms)
+  const known = { press: 'bakedAO', bed: 'bakedAO', floor: 'foot', load: 'visibility' }[surface]
+  const anchor = '#include <aomap_fragment>'
+  if (!shader.fragmentShader.includes(anchor)) throw new Error('Missing ambient shading hook')
   shader.fragmentShader = /* glsl */ `
     uniform sampler2D ambientLight;
     uniform bool ambientEnabled;
@@ -225,19 +244,26 @@ export function ambientShade(shader: Parameters<MeshStandardMaterial['onBeforeCo
         ivec2 corner = ivec2(i & 1, i >> 1);
         ivec2 at = clamp(ivec2(floor(pixel)) + corner, ivec2(0), last);
         vec2 near = 1.0 - abs(fract(pixel) - vec2(corner));
-        float weight = near.x * near.y * (max(0.0, 1.0 - abs(distanceAt(at) + p.z) / 0.05) + 0.0001);
+        float weight = near.x * near.y * max(0.0, 1.0 - abs(distanceAt(at) + p.z) / 0.05);
         sum += weight * texelFetch(ambientLight, at, 0);
         total += weight;
       }
-      return sum / max(total, 1e-6);
+      return total > 1e-6 ? sum / total : vec4(0.0, 0.0, 0.0, 1.0);
     }
-  ` + shader.fragmentShader.replace('#include <aomap_fragment>', /* glsl */ `
-    #include <aomap_fragment>
+  ` + shader.fragmentShader.replace(anchor, /* glsl */ `
+    ${anchor}
+    ${plateShading}
     // Clear parts are missing from the depth image. What shows through them is already shaded.
     #ifndef USE_TRANSMISSION
+      #ifdef USE_AOMAP
+        float bakedAO = ambientOcclusion;
+      #else
+        float bakedAO = 1.0;
+      #endif
       vec4 around = lightAround(-vViewPosition);
       float open = min(1.0, around.a / max(${known}, 0.01));
       reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * open + around.rgb * material.diffuseContribution;
+      ${surface === 'bed' ? 'open = min(1.0, open / mirrorVisibility);' : ''}
       // Light from all around only suits a rough surface. Polished steel has its own mirrors.
       reflectedLight.indirectSpecular = around.rgb * material.roughness * EnvironmentBRDF(geometryNormal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness)
         + reflectedLight.indirectSpecular * computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), open, material.roughness);

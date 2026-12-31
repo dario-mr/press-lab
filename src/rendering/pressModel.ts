@@ -50,7 +50,7 @@ function receiveAmbient(material: MeshStandardMaterial) {
   material.customProgramCacheKey = () => 'ambient-' + key
   material.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer)
-    ambientShade(shader, material.aoMap ? 'ambientOcclusion' : undefined)
+    ambientShade(shader, renderer, 'press')
   }
 }
 

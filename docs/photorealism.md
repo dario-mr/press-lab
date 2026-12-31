@@ -64,7 +64,7 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 
 ## Tenth pass
 
-- [x] **Ambient occlusion and bounced light**. On High, [ambientLight.ts](../src/rendering/ambientLight.ts) measures how much of the hall each point of the press, load and nearby floor can see. It searches a depth image at half the drawn width and height for the horizon within half a metre (GTAO, Jimenez et al. 2016). Surfaces that block the hall's light add their own color instead, read from a small lit image of the same frame. Both change indirect light only, so highlights and cast shadows stay as they were. Where the bed mirror or plate shading already darkens a point, the darker value counts. This replaces the contact shading from the first pass. Clear glass and PET neither block nor bounce light, and surfaces outside the frame or hidden behind others have no effect.
+- [x] **Ambient occlusion and bounced light**. On High, [ambientLight.ts](../src/rendering/ambientLight.ts) measures how much of the hall each point of the press, load and nearby floor can see. It searches a depth image at half the drawn width and height for the horizon within half a metre (GTAO, Jimenez et al. 2016). Surfaces that block the hall's light add their own color instead, read from a small lit image of the same frame. Both change indirect light only, so highlights and cast shadows stay as they were. Where the bed mirror or plate shading already darkens a point, the darker value counts. This replaces the contact shading from the first pass. Clear glass and PET neither block nor bounce light. Opaque caps and lamp fittings still participate. If none of the four nearby depth samples matches a surface, it retains its original lighting.
 - [x] **Cheaper glass**. The scene behind transparent objects is drawn at half the width and height. Refraction and the background defocus hide the difference.
 
 ## Next passes
@@ -81,7 +81,11 @@ Run `node scripts/capture.mjs --as before can bottle brick crate mug glass melon
 
 Run `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 crate-1 mug-1 glass-1 melon-1` twice per revision on the same machine, without other GPU workloads. Compare contact FPS, simulation speed, p95 non-physics callback time and worst frames. The callback excludes asynchronous GPU work, and a capped frame rate cannot show GPU headroom.
 
-For that, run `pnpm benchmark:render --against <commit>` with nothing else using the GPU. It draws the can, brick, glass bottle and bottle pyramid at rest and settled, in a 3440 × 1300 window at device scale 1 where costs tied to CSS size show up. The commit and the working tree take turns for two rounds, which takes about five minutes. Ignore a change no larger than the difference between rounds. Pass object or preset IDs for other loads. Leave out `--against` to time only the working tree in about a minute.
+Run `pnpm benchmark:render --against <commit>` without other GPU workloads to measure drawing time. It draws the can, brick, glass bottle and bottle pyramid at rest, first failure, full compression and settling in a 3440 × 1300 window at device scale 1. The commit and working tree take turns for two rounds. Different ticks invalidate a comparison. Treat a change no larger than the difference between rounds as noise.
+
+Pass object or preset IDs for other loads, or omit `--against` to time only the working tree. Use `--quality medium` or `--quality low` to change the default High setting. `--json` records the browser, GPU, viewport, drawing buffer and timing table. For example, `node scripts/benchmark-render.mjs --against HEAD --json brick glass > timings.json` compares local edits with the current commit.
+
+Run `pnpm test:browser tests/lighting.browser.ts` to check the ambient shader with a mixed opaque and clear mesh and a receiver outside the depth tolerance.
 
 ## First pass measurements
 

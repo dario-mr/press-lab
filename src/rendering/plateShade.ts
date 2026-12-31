@@ -12,10 +12,9 @@ export function shadeBetweenPlates(material: MeshStandardMaterial) {
   material.customProgramCacheKey = () => 'plates-' + key
   material.onBeforeCompile = function (shader, renderer) {
     finish.call(this, shader, renderer)
-    ambientShade(shader, 'visibility')
     shader.uniforms.platenHeight = platenHeight
-    shader.fragmentShader = 'uniform float platenHeight;\n' + shader.fragmentShader.replace('#include <aomap_fragment>', /* glsl */ `
-      #include <aomap_fragment>
+    shader.fragmentShader = 'uniform float platenHeight;\n' + shader.fragmentShader
+    ambientShade(shader, renderer, 'load', /* glsl */ `
       vec3 atPlate = cameraPosition - vViewPosition * mat3(viewMatrix);
       float plateEdge = ${plateHalfWidth.toFixed(2)} - max(abs(atPlate.x), abs(atPlate.z));
       float up = dot(geometryNormal, viewMatrix[1].xyz);
