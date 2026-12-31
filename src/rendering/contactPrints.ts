@@ -10,6 +10,7 @@ export function contactPrints(wet: boolean) {
     roughness: wet ? 0.19 : 0.96, transparent: true, depthWrite: false, side: DoubleSide,
     forceSinglePass: true,
   })
+  material.customProgramCacheKey = () => wet ? 'pulp' : 'powder'
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec2 patchAt, steelAt;\n' + shader.vertexShader.replace('#include <project_vertex>', `
       #include <project_vertex>
@@ -29,6 +30,17 @@ export function contactPrints(wet: boolean) {
     `).replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
       roughnessFactor *= 0.75 + 0.5 * streak;
+    `)
+    if (wet) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
+      #include <color_fragment>
+      // Red pulp releases a thinner film beyond the dragged fibres. The
+      // instance colour distinguishes it from the pale apple deposits.
+      float melon = 1.0 - smoothstep(0.12, 0.32, diffuseColor.g / max(diffuseColor.r, 0.001));
+      float film = melon * (1.0 - smoothstep(0.88, 1.0, max(edge, length(patchAt))));
+      diffuseColor.a = mix(diffuseColor.a, 0.19 + 0.08 * streak, film * (1.0 - pulp));
+    `).replace('#include <lights_physical_fragment>', /* glsl */ `
+      roughnessFactor = mix(roughnessFactor, 0.095 + 0.05 * grit, film);
+      #include <lights_physical_fragment>
     `)
   }
   const mesh = new InstancedMesh(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, markLimit)

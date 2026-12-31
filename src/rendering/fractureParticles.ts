@@ -419,6 +419,26 @@ const juiceSpill: MeshStandardMaterial['onBeforeCompile'] = (shader, renderer) =
   `)
 }
 
+// A landed drop flattens into a thin film with a denser meniscus. Use the
+// same instance dimensions for fresh drops, saved stains and vacuum pickup.
+const juiceFilm: MeshStandardMaterial['onBeforeCompile'] = (shader, renderer) => {
+  juiceSpill(shader, renderer)
+  shader.vertexShader = 'varying vec2 filmAt;\n' + shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `
+    float filmSpread = smoothstep(5.0, 17.0, spread / max(thickness, 0.00001));
+    #ifdef USE_INSTANCING_COLOR
+      filmSpread *= 1.0 - smoothstep(0.12, 0.32, instanceColor.g / max(instanceColor.r, 0.001));
+    #endif
+    filmAt = vec2(filmSpread, abs(position.y));
+    transformed.xz *= 1.0 + 0.14 * filmSpread;
+    #include <project_vertex>
+  `)
+  shader.fragmentShader = 'varying vec2 filmAt;\n' + shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
+    #include <color_fragment>
+    float rim = 1.0 - smoothstep(0.0, 0.42, filmAt.y);
+    diffuseColor.a *= mix(1.0, 0.60 + 0.25 * rim + 0.13 * filmAt.y, filmAt.x);
+  `)
+}
+
 // Glass only refracts what counts as opaque. This blends all the same, and comes after everything solid.
 const seenThroughGlass = { blending: CustomBlending }
 
@@ -597,7 +617,9 @@ export class ParticleDisplay {
       this.group.add(mesh)
     }
     for (const mesh of [this.whites, this.yolks, this.embedded]) mesh.material.onBeforeCompile = cutAtBedEdge
-    for (const mesh of [this.juice, this.wet, this.smears]) {
+    this.juice.material.onBeforeCompile = juiceFilm
+    this.juice.receiveShadow = true
+    for (const mesh of [this.wet, this.smears]) {
       mesh.material.onBeforeCompile = juiceSpill
       mesh.receiveShadow = true
     }

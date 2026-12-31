@@ -63,9 +63,13 @@ const finishes: Record<string, string> = {
     float d = length(seed * vec3(2.7, 4.2, 5.0));
     float row = step(abs(cell.z), 1.0) * step(0.14, length(q.xz)) * step(r, 0.385);
     float pip = row * step(0.22, gritHash(id + 7.0)) * (1.0 - smoothstep(0.83, 1.0, d));
-    float relief = (0.003 * fibre + 0.0014 * pulp + 0.005 * juice) * (1.0 - 0.8 * rind);
-    float shade = 1.0 + (0.72 * juice + 0.67 * fibre + 0.54 * pulp) * (1.0 - 0.78 * rind);
-    return vec4(shade, mix(relief, 0.004 * (1.0 - d), pip), -0.61 + 0.17 * fibre + 0.22 * rind - 0.1 * pip, pip);
+    // Juice fills the troughs between torn fibres. Break up highlights at
+    // cell scale, smoothing the relief where liquid collects.
+    float wet = (1.0 - rind) * smoothstep(-0.36, 0.29, -juice - 0.46 * fibre);
+    float relief = (0.0019 * fibre + 0.00052 * pulp + 0.0036 * juice) * (1.0 - 0.8 * rind) * (1.0 - 0.44 * wet);
+    float shade = 1.0 + (0.55 * juice + 0.45 * fibre + 0.26 * pulp) * (1.0 - 0.78 * rind);
+    float gloss = mix(-0.56 + 0.09 * fibre - 0.21 * wet + 0.17 * rind, -0.69, pip);
+    return vec4(shade, mix(relief, 0.003 * (1.0 - d), pip), gloss, pip);
   `,
   // Fine rings from the lathe that the metal was spun on.
   lavalamp: /* glsl */ `
@@ -186,5 +190,14 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
         vec3 relief = sign(det) * (dFdx(finish.y) * sx + dFdy(finish.y) * sy) * finishScale;
         normal = normalize(max(abs(det), 1e-8) * normal - relief);
       `)
+    if (name === 'flesh') shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_fragment>', /* glsl */ `
+      // Approximate light scattered across the pulp using the unperturbed
+      // face and the local indirect illumination. Leave seeds and rind alone.
+      float flesh = (1.0 - finish.w) * (1.0 - smoothstep(0.37, 0.44, length(vRest / finishDimensions)));
+      float rim = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+      float scatter = reflectedLight.indirectDiffuse.r * (0.17 + 0.62 * rim * rim);
+      totalDiffuse += flesh * scatter * vec3(1.0, 0.115, 0.054);
+      totalSpecular *= 1.0 - 0.19 * flesh;
+    `)
   }
 }
