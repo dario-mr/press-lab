@@ -242,7 +242,7 @@ canvas[data-placement="valid"] + .blocked-marker { color: #ffda7c; border-color:
   position: absolute;
   top: 10px;
   left: 10px;
-  width: 220px;
+  min-width: 220px;
   padding: 9px;
   background: #151d21f5;
   box-shadow: 0 4px 16px #0003;
@@ -256,20 +256,16 @@ canvas[data-placement="valid"] + .blocked-marker { color: #ffda7c; border-color:
 }
 
 .selection-summary .workpiece-thumbnail { border-radius: 6px; background: #192125; }
-.workbench .selection-label { margin: 0 0 3px; color: var(--muted); font-size: var(--panel-label-size); font-weight: 500; letter-spacing: 0; }
-.selection-name { display: block; font-size: 15px; font-weight: 650; line-height: 1.2; }
+.selection-name { font-size: 15px; font-weight: 650; line-height: 1.2; white-space: nowrap; }
 
 .selection-toolbar {
   --button-size: 32px;
-  --button-gap: max(0px, (100% - 5 * var(--button-size)) / 4);
-  display: grid;
-  grid-template-columns: calc(3 * var(--button-size) + 2 * var(--button-gap)) minmax(0, 1fr);
-  column-gap: var(--button-gap);
+  display: flex;
+  gap: 10px;
   margin-top: 9px;
 }
 
-.selection-modes, .selection-commands { display: flex; align-items: center; justify-content: space-between; }
-.selection-summary .selection-icon-button { align-self: start; }
+.selection-modes, .selection-commands { display: flex; gap: inherit; }
 
 .selection-icon-button {
   display: grid;
@@ -769,10 +765,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
     padding: 5px;
   }
   .selection-summary { flex: 1; grid-template-columns: 24px minmax(0, 1fr); gap: 4px; }
-  .selection-summary .selection-icon-button { grid-area: 1 / 1; align-self: center; }
-  .selection-summary .workpiece-thumbnail, .workbench .selection-label { display: none; }
-  .selection-name { font-size: 12px; }
-  .selection-toolbar { width: 180px; margin: 0; }
+  .selection-summary .selection-icon-button { grid-area: 1 / 1; }
+  .selection-summary .workpiece-thumbnail { display: none; }
+  .selection-name { font-size: 12px; white-space: normal; }
+  .selection-toolbar { gap: 5px; margin: 0; }
   .stage:has(.selection) .placement-tools:not(.restore-tools) { top: 54px; }
 }
 

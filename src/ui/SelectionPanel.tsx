@@ -68,13 +68,10 @@ export function SelectionPanel({ selected, count, active, thumbnail, canEdit, ca
   const activeMode = mode === 'scale' && !canResize ? 'translate' : mode
 
   return (
-    <section className="control-section selection" aria-labelledby="selected-object-title">
+    <section className="control-section selection" aria-label="Selected object">
       <div className="selection-summary">
         <WorkpieceThumbnail src={thumbnail} />
-        <div>
-          <h2 className="selection-label" id="selected-object-title">Selected object</h2>
-          <strong className="selection-name" aria-live="polite">{count > 1 ? `${count} objects` : selected.definition.name}</strong>
-        </div>
+        <strong className="selection-name" aria-live="polite">{count > 1 ? `${count} objects` : selected.definition.name}</strong>
         <ActionButton action="deselect" onClick={deselect} />
       </div>
       <div className="selection-toolbar" role="group" aria-label="Object actions">
