@@ -5,9 +5,10 @@ import { pressHeads } from './pressHeads'
 import { bedTop } from './rig.mjs'
 import { addMark, type Mark, type Trial } from './trial'
 
-const melonPulp = 0x951328
+// Loose brick dust on the blade is lighter than the compacted print on the bed.
+const bladePigments = { melon: 0x951328, apple: 0xd8af63, brick: 0xb76038, concrete: 0x827a6e }
 const pigments: Partial<Record<WorkpieceId, number>> = {
-  melon: melonPulp, apple: 0xd8af63, brick: 0x712e19, concrete: 0x827a6e,
+  ...bladePigments, brick: 0x712e19,
   glass: 0x568577, tile: 0xbc795b, mug: 0xd6c6b5,
 }
 
@@ -15,7 +16,6 @@ const pigments: Partial<Record<WorkpieceId, number>> = {
  * Sample the strip of flesh swept up each blade face during indentation. */
 export function printMelonCut(marks: Mark[], centre: { x: number; y: number; z: number }, radius: number, gap: number) {
   const { halfLength, halfWidth, length } = pressHeads.wedge
-  const slope = Math.atan2(length, halfWidth)
   const width = halfLength / 5
   // Centred cuts wet both faces. On a grazing cut the far face misses the flesh.
   for (const side of [-1, 1]) {
@@ -27,12 +27,45 @@ export function printMelonCut(marks: Mark[], centre: { x: number; y: number; z: 
       const depth = Math.min(length, centre.y + Math.sqrt(section) - gap)
       if (depth < 0.01) continue
       // The patch runs from the cutting edge up the face. Keep its corners inside the blade.
-      const y = depth / 2
-      addMark(marks, { kind: 'pulp', head: 'wedge', color: melonPulp, z, y,
-        x: side * y * halfWidth / length, turn: side * slope, size: width,
-        stretch: y / (width * Math.sin(slope)) })
+      bladePrint(marks, 'melon', side, depth / 2, z, width, depth / 2)
     }
   }
+}
+
+function bladePrint(marks: Mark[], id: keyof typeof bladePigments, side: number, y: number, z: number, size: number, reach: number) {
+  const { halfWidth, length } = pressHeads.wedge
+  const slope = Math.atan2(length, halfWidth)
+  addMark(marks, {
+    kind: id === 'apple' || id === 'melon' ? 'pulp' : 'powder', head: 'wedge', color: bladePigments[id],
+    x: side * y * halfWidth / length, y, z, turn: side * slope, size,
+    stretch: reach / (size * Math.sin(slope)),
+  })
+}
+
+/** Broken apple and masonry slide up the blade. Keep each streak on its face
+ * and skip repeated contacts over the same patch of steel. */
+export function printBladeContact({ world, controller, residue }: Trial, shard: RigidFragment, id: WorkpieceId) {
+  if (id !== 'apple' && id !== 'brick' && id !== 'concrete') return
+  const { headCollider, gap } = controller
+  if (!headCollider) return
+  const { halfLength, length } = pressHeads.wedge
+  const size = Math.min(0.035, Math.cbrt(shard.geometry.volume) * 0.35)
+  world.contactPair(shard.collider, headCollider, manifold => {
+    const normal = manifold.normal()
+    if (Math.abs(normal.x) < 0.8) return
+    for (let i = 0; i < manifold.numSolverContacts(); i++) {
+      const point = manifold.solverContactPoint(i)
+      if (!point) continue
+      const side = Math.sign(point.x)
+      const y = point.y - gap
+      const reach = Math.min(size * 1.4, y, length - y)
+      if (!side || reach < 0.005) continue
+      const z = Math.max(size - halfLength, Math.min(halfLength - size, point.z))
+      if (residue.marks.some(m => m.head === 'wedge' && m.color === bladePigments[id] && side * m.x > 0
+        && Math.abs(m.y - y) < size && Math.abs(m.z - z) < size)) continue
+      bladePrint(residue.marks, id, side, y, z, size, reach)
+    }
+  })
 }
 
 /** A sliding contact picks up some of the previous deposit. Snapshots share

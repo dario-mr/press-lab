@@ -10,6 +10,10 @@ The first pass covered the carton, rainbow clay and watermelon. The review below
 | Clay under the cylinder | Resolving pressure across the punch keeps the base on the bed. The block settles in 1.6 s instead of 7.1 s and retains 72% of its height. | The depression is broad. Check the rim and the underside from the side. Flat plate calibration is unchanged. |
 | Watermelon under the wedge | The halves separate immediately. At the split, the blade picks up pulp across the intersecting part of the fruit. The marks travel with the wedge. | Check the exposed edge from the side. A grazing cut wets one face and a miss leaves both clean. All 21 physics cases match a fresh run of `7e41dae`. |
 
+## Wedge follow-up
+
+Apple and masonry fragments stay against the blade after splitting. Their solver contacts locate the streaks on each sloping face. Repeated contact over the same patch leaves one print. Check the raised blade from the side for small pale deposits from the apple and dry trails from the brick and concrete. All 61 calibration cases matched a fresh run of `46418eb`.
+
 ## Original review and acceptance checks
 
 ### 1. Cardboard box — make a deep stroke leave a fold

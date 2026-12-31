@@ -1,6 +1,7 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PressSimulation } from '../src/simulation/PressSimulation'
+import { pressHeads } from '../src/simulation/pressHeads'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import { markLimit } from '../src/simulation/trial'
 
@@ -13,10 +14,10 @@ function run(ticks: number) {
   for (let i = 0; i < ticks; i++) sim.advance(fixedStep)
 }
 
-function crush(id: 'brick' | 'melon', x = 0) {
+function crush(id: 'brick' | 'melon' | 'apple' | 'concrete', x = 0, z = 0) {
   const draft = sim.beginCataloguePlacement(id)!
   const pose = sim.alignDraft(draft, draft.initialPose)
-  const piece = sim.applyPlacement(draft, { ...pose, position: { ...pose.position, x } })!
+  const piece = sim.applyPlacement(draft, { ...pose, position: { ...pose.position, x, z } })!
   run(140)
   sim.move('lower')
   for (let i = 0; i < 700 && !sim.press.atBottom; i++) run(1)
@@ -115,8 +116,26 @@ it('stains only the near face on a grazing cut', () => {
   expect(bladePulp().every(m => m.x > 0)).toBe(true)
 })
 
-it('leaves the wedge clean on a miss', () => {
+it.each(['melon', 'apple', 'brick', 'concrete'] as const)('leaves the wedge clean when it misses the %s', id => {
   sim.setHead('wedge')
-  crush('melon', 0.55)
-  expect(bladePulp()).toHaveLength(0)
+  expect(crush(id, 0, 0.62)).toBeDefined()
+  expect(sim.residue.marks.some(m => m.head === 'wedge')).toBe(false)
+})
+
+it.each([
+  ['apple', 'pulp'], ['brick', 'powder'], ['concrete', 'powder'],
+] as const)('keeps %s deposits within the sloping wedge faces', (id, kind) => {
+  sim.setHead('wedge')
+  crush(id)
+  const { halfLength, halfWidth, length } = pressHeads.wedge
+  const prints = sim.residue.marks.filter(m => m.head === 'wedge' && (m.kind === 'pulp' || m.kind === 'powder'))
+  expect(prints.length).toBeGreaterThan(0)
+  for (const mark of prints) {
+    expect(mark.kind).toBe(kind)
+    expect(Math.abs(mark.x)).toBeCloseTo(mark.y * halfWidth / length)
+    expect(Math.abs(mark.z) + mark.size).toBeLessThanOrEqual(halfLength + 1e-6)
+    const reach = mark.size * mark.stretch! * Math.abs(Math.sin(mark.turn))
+    expect(mark.y - reach).toBeGreaterThanOrEqual(-1e-6)
+    expect(mark.y + reach).toBeLessThanOrEqual(length + 1e-6)
+  }
 })

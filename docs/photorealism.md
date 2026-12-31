@@ -75,7 +75,8 @@ Work through these one object at a time. Verify each change before applying it t
 
 - [x] **Tool contact and permanent damage.** The point leaves a lasting fold in the carton and the cylinder dents rainbow clay without rocking the block. See [measurements and remaining limits](material-realism.md#first-pass-results).
 - [x] **Watermelon transfer.** The wedge picks up pulp at the split and carries it up on release. Tests cover grazing cuts, misses, tool changes, clean, undo, replay and restore.
-- [ ] **Other deposits.** Try paler apple pulp and dry powders. Check paint pickup on the flat plate separately.
+- [x] **Apple and masonry deposits.** Fragments sliding against the wedge leave pale apple pulp, terracotta brick dust or grey concrete powder. A miss leaves clean steel.
+- [ ] **Paint pickup.** Check whether wet paint can transfer to the flat plate while removing the same amount from the pool.
 - [ ] **Recovery and displacement.** Match exposed keyboard switches to the dent left by the tool. Contrast rubber springing back with clay keeping an imprint. Check small and offset hits before adding transient surface marks. Give the egg white a visible path around large obstacles before considering more expensive liquid interactions.
 - [ ] **Fracture and sound.** Fix cases where a break, a sound and the visible damage disagree. Give a fragment a collider only when it changes support, motion or a later stroke. Keep fine debris cosmetic.
 

@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { ToolContact } from '../objects/contactFracture'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
-import { printContact, printMelonCut } from './contactPrints'
+import { printBladeContact, printContact, printMelonCut } from './contactPrints'
 import { bedFixtures } from './bedFixtures'
 import { occupiedBounds } from './placement'
 import { pressHeads, wedgeEdge } from './pressHeads'
@@ -190,6 +190,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
       const load = collapses ? Math.max(force, controller.maxForce) : force
       if (force > 0 && controller.command === 'lower' && piece.definition.representation === 'rigid') {
         const { material, size, id } = piece.definition
+        if (direct && controller.head === 'wedge') printBladeContact(trial, shard, id)
         if (force >= (material.fracture?.secondaryForce ?? Infinity) * (size?.factor ?? 1) ** 2) {
           printContact(trial, shard, id)
         }
