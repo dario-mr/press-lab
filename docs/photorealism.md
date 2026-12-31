@@ -79,7 +79,9 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 
 Run `node scripts/capture.mjs --as before can bottle brick crate mug glass melon`, then repeat with `--as after --against before can bottle brick crate mug glass melon`. Inspect rest, contact, failure, full compression, release and settling. For rendering changes, check that the recorded ticks agree. For physics changes, compare matching stages and record timing differences. Capture double-click framing separately.
 
-Run `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 crate-1 mug-1 glass-1 melon-1` twice per revision on the same machine, without other GPU workloads. Compare contact FPS, simulation speed, p95 non-physics callback time and worst frames. Repeat the rendering test in a 3440 × 1300 window at device scale 1, where costs tied to CSS size show up. The callback excludes asynchronous GPU work. A capped frame rate alone cannot measure GPU headroom.
+Run `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 crate-1 mug-1 glass-1 melon-1` twice per revision on the same machine, without other GPU workloads. Compare contact FPS, simulation speed, p95 non-physics callback time and worst frames. The callback excludes asynchronous GPU work, and a capped frame rate cannot show GPU headroom.
+
+For that, run `pnpm benchmark:render --against <commit>` with nothing else using the GPU. It draws the can, brick, glass bottle and bottle pyramid at rest and settled, in a 3440 × 1300 window at device scale 1 where costs tied to CSS size show up. The commit and the working tree take turns for two rounds, which takes about five minutes. Ignore a change no larger than the difference between rounds. Pass object or preset IDs for other loads. Leave out `--against` to time only the working tree in about a minute.
 
 ## First pass measurements
 

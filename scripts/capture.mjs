@@ -9,10 +9,11 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { captureFolder, publishCapture } from './captureOutput.mjs'
-import { withGame } from './gamePage.mjs'
+import { crush, stages, withGame } from './gamePage.mjs'
 
-const stages = { rest: 'At rest', contact: 'First contact', failure: 'First failure', squeezed: 'Furthest down', released: 'Just released', settled: 'Settled' }
 const representative = ['can', 'bottle', 'ball', 'brick', 'tile', 'glass', 'crate', 'melon', 'laptop']
+// From above, the plate would hide the crush. This looks in just over the bed.
+const view = { eye: [1.5, 1.05, 4.9], target: [0, 0.42, 0] }
 const root = resolve('.previews/capture')
 const picture = (folder, id, stage) => join(folder, `${id}-${stage}.jpg`)
 
@@ -26,79 +27,17 @@ if (baseline && destination.toLowerCase() === baseline.toLowerCase()) {
   throw new Error('A capture cannot replace the one it is compared with')
 }
 
-/** Runs in the page before the app. Takes over the clock, and holds the scene still at each moment. */
-function takeOver() {
-  const capture = window.capture = { going: false, tick: 0, since: 0, still: 0 }
-
-  function reached({ press, running, workpieces }) {
-    const pieces = [...workpieces.values()]
-    const down = press.atBottom || capture.still > 48
-    switch (capture.stage) {
-      case 'rest': return !running || capture.since > 480
-      // The ram needs its full force to get going.
-      case 'contact': return down || (capture.since > 10 && press.thrust > 3)
-      case 'failure': {
-        const failed = pieces.some(piece => piece.definition.material.fracture ? piece.fragments : piece.damaged)
-        // A moment later, the pieces have started to part.
-        capture.failedFor = failed ? (capture.failedFor ?? 0) + 1 : undefined
-        capture.missed = down && !failed
-        return down || capture.failedFor > 6
-      }
-      // Rubble can go on giving way for a long time.
-      case 'squeezed': return down || capture.since > 480
-      case 'released': return capture.since > 30
-      case 'settled': return !running || capture.since > 1440
-    }
-  }
-  // From above, the plate would hide the crush. This looks in just over the bed, before the app reads its home view.
-  Promise.all([import('/src/scene/pressView.ts'), import('/src/simulation/PressSimulation.ts')]).then(([view, { PressSimulation }]) => {
-    Object.assign(view.homePosition, [1.5, 1.05, 4.9])
-    Object.assign(view.homeTarget, [0, 0.42, 0])
-    const { advance } = PressSimulation.prototype
-    const fixedStep = 1 / 120
-    PressSimulation.prototype.advance = function () {
-      capture.simulation = this
-      let ticks = 0
-      for (; ticks < 2 && capture.going; ticks++) {
-        const { gap } = this.press
-        advance.call(this, fixedStep)
-        capture.tick++
-        capture.since++
-        capture.still = Math.abs(this.press.gap - gap) < 1e-4 ? capture.still + 1 : 0
-        if (reached(this)) capture.going = false
-      }
-      return ticks * fixedStep
-    }
-    capture.ready = true
-  })
-}
-
 async function photograph(game, browser, id, output) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 840 }, deviceScaleFactor: 2 })
   try {
     page.setDefaultTimeout(60_000)
-    await game.open(page, { id }, takeOver)
-    const box = await page.locator('.viewport canvas').boundingBox()
-    const clip = { x: box.x + box.width / 2 - 400, y: box.y + box.height / 2 - 300, width: 800, height: 600 }
     const ticks = {}
-    for (const stage of Object.keys(stages)) {
-      if (stage === 'contact') await page.keyboard.down('s')
-      if (stage === 'released') {
-        await page.keyboard.up('s')
-        await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === 'Reset press' || button.textContent.trim() === 'Reset press').click())
-      }
-      await page.evaluate(stage => {
-        Object.assign(window.capture, { stage, since: 0, still: 0, missed: false, going: window.capture.simulation.running })
-      }, stage)
-      await page.waitForFunction(() => !window.capture.going)
-      await page.waitForFunction(() => window.unshaped <= 0)
-      // The last frame reaches the screen.
-      await page.waitForTimeout(150)
-      const { missed, tick } = await page.evaluate(() => ({ missed: window.capture.missed, tick: window.capture.tick }))
-      if (missed) continue
+    await crush(game, page, id, async (stage, tick) => {
       ticks[stage] = tick
+      const box = await page.locator('.viewport canvas').boundingBox()
+      const clip = { x: box.x + box.width / 2 - 400, y: box.y + box.height / 2 - 300, width: 800, height: 600 }
       await page.screenshot({ path: picture(output, id, stage), type: 'jpeg', quality: 90, clip })
-    }
+    }, view)
     return ticks
   } finally {
     await page.close()
