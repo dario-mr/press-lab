@@ -1,11 +1,13 @@
 # Photorealism roadmap
 
+**Current priority — material response.** Keep the tenth pass as the lighting baseline. The next improvements should make the tool's path, the material's failure and the damage left after release easier to read during play. See [next passes](#next-passes) and the [review of all 33 catalogue entries](material-realism.md).
+
 Use the same object, tick, camera, viewport and graphics quality to compare changes. Judge the home view, a close-up and replay. A prettier still can hide flicker, poor contact or an unreadable crush.
 
 ## First pass
 
 - [x] **Contact and ambient occlusion**. On High, twelve depth samples around each pixel attenuated indirect light on the bed and workpieces, until the tenth pass replaced them. The bed mirror reinforces contact on Medium and High. The existing shadow map and plate shading still handle overhead occlusion. Inspect the rim of the can and gaps in rubble. Screen-space shading cannot see hidden surfaces or correct collider gaps.
-- [x] **Camera and exposure**. Double-click an intact object to lower the sightline while keeping the chosen side. Press 0 to return home. [Workshop.tsx](../src/scene/Workshop.tsx) adjusts exposure with orbit distance and softens distant wall texture detail with a mip bias. This approximates background defocus. Geometry edges, the floor and foreground retain their sharpness.
+- [x] **Camera and exposure**. Double-click an intact object to lower the sightline while keeping the chosen side. Press 0 to return home. [The workshop renderer](../src/rendering/workshopRenderer.ts) adjusts exposure with orbit distance and softens distant wall texture detail with a mip bias. This approximates background defocus. Geometry edges, the floor and foreground retain their sharpness.
 - [x] **Lighting and reflections**. [hallReflections.ts](../src/rendering/hallReflections.ts) captures the actual hall and its emissive fixtures into one HDR environment for steel, glass and other workpieces. The walls still use the baked image. Local panels approximate nearby press parts. The planar bed reflection follows the moving load separately.
 - [x] **Steel and press surfaces**. [pressModel.ts](../src/rendering/pressModel.ts) adds fine grinding lines, broader wear and roughness variation to steel in local coordinates. The finest pattern fades as the camera moves away. Check for shimmer during orbit and sliding marks on moving parts.
 
@@ -69,11 +71,18 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 
 ## Next passes
 
-- [ ] **Further fracture detail**. Assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
-- [ ] **Material response**. Add compression marks to rubber. Evaluate light scattering in other fruit. Keep texture scale physical.
-- [ ] **Further transfer**. Extend contact prints to shaped tools and intact objects. Add paint pickup, sliding scratches, runoff and drying. Check overlays on wet metal from grazing angles.
-- [ ] **Advanced lighting and optics**. Evaluate local dynamic probes, filmed HDR reference, full-scene lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
-- [ ] **Ultra and offline capture**. Compare temporal antialiasing, supersampling, accumulated shadows, reflection resolution and higher particle limits. Accumulate subframes in deterministic replay for video without charging live gameplay.
+Work through these one object at a time. Verify each change before applying it to another material. The [catalogue review](material-realism.md) gives the reasons, test scenes and lower-priority candidates.
+
+- [ ] **Tool contact and permanent damage.** Start with the cardboard box under the point, then rainbow clay under the cylinder. The lid should fold or visibly open where the tip enters. Clay should retain a local impression without lifting the whole block. Check the same spot on a second stroke.
+- [ ] **Transfer under load.** Start with watermelon pulp on the wedge. Match the print to the contact face and carry it up on release. Extend to apple and dry powders after checking clean, undo and replay. Try paint pickup on the flat plate separately.
+- [ ] **Recovery and displacement.** Match exposed keyboard switches to the dent left by the tool. Contrast rubber springing back with clay keeping an imprint. Check small and offset hits before adding transient surface marks. Give the egg white a visible path around large obstacles before considering more expensive liquid interactions.
+- [ ] **Fracture and sound.** Fix cases where a break, a sound and the visible damage disagree. Give a fragment a collider only when it changes support, motion or a later stroke. Keep fine debris cosmetic.
+
+## Deferred lighting and optics
+
+Resume live rendering work for a reproducible problem such as shimmer during replay, missing contact or an unreadable transparent edge. Show the problem in motion and compare frame cost at the same tick and quality. Keep dynamic probes, filmed HDR reference, bloom and impact vibration deferred. Evaluate temporal antialiasing only if visible instability warrants it.
+
+Reserve full-scene lens blur, motion blur, supersampling, accumulated shadows, higher reflection resolution and larger particle budgets for a future offline capture mode. Use deterministic replay to accumulate subframes. Keep ordinary gameplay and the default camera unchanged.
 
 ## Verification
 
