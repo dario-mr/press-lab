@@ -10,6 +10,7 @@ import { pineFinish, pineFragment, pineVertex } from './crate'
 import type { MeshStandardMaterial } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { applySoap } from './soap'
+import { masonryMaps } from './workpieceAssets'
 import { surfaceNoise } from './surfaceNoise'
 
 // Finish returns pigment multiplier, surface relief in scene units, roughness offset, and accent coverage.
@@ -38,16 +39,24 @@ const finishes: Record<string, string> = {
       0.00025 * pores + 0.00031 * fleck - 0.002 * scar, 0.12 * pores, scar);
   `,
   flesh: /* glsl */ `
-    // Evaluate the fruit in its original volume, including secondary cuts.
-    float juice = grain(p * 15.0) - 0.5;
-    float fibre = grain(p * 65.0) - 0.5;
-    float pulp = grain(p * 230.0) - 0.5;
-    float r = length(p) + 0.014 * juice + 0.006 * fibre;
-    float rind = smoothstep(0.424, 0.458, r);
-    pigment = mix(pigment, vec3(0.76, 0.29, 0.18), smoothstep(0.399, 0.45, r));
-    pigment = mix(pigment, vec3(0.79, 0.81, 0.48), rind);
-    pigment = mix(pigment, vec3(0.21, 0.39, 0.036), smoothstep(0.466, 0.489, r));
-    pigment = mix(pigment, vec3(0.013, 0.075, 0.012), smoothstep(0.485, 0.498, r));
+    // Project the torn fibres in the intact fruit, so they follow the
+    // surface when pieces rotate or are squeezed flat.
+    vec3 n = abs(normalize(cross(dFdx(p), dFdy(p))));
+    vec3 w = n * n * n * n;
+    w /= dot(w, vec3(1.0));
+    float juice = grain(p * 13.0) - 0.5;
+    vec3 uvw = p * 2.45 + 0.07 * juice;
+    vec3 fibres = texture2D(melonFlesh, uvw.zy).rgb * w.x
+                + texture2D(melonFlesh, uvw.xz).rgb * w.y
+                + texture2D(melonFlesh, uvw.xy).rgb * w.z;
+    float grainHeight = fibres.r - 0.66;
+    float r = length(p) + 0.018 * juice + 0.016 * grainHeight;
+    float rind = smoothstep(0.422, 0.46, r);
+    pigment = fibres * vec3(0.68, 0.68, 0.79) + vec3(0.015, 0.002, 0.007);
+    pigment = mix(pigment, vec3(0.85, 0.31, 0.23), smoothstep(0.39, 0.455, r));
+    pigment = mix(pigment, vec3(0.7, 0.76, 0.44), rind);
+    pigment = mix(pigment, vec3(0.18, 0.36, 0.04), smoothstep(0.464, 0.49, r));
+    pigment = mix(pigment, vec3(0.013, 0.06, 0.012), smoothstep(0.482, 0.496, r));
 
     // Six curving rows of tapered pips, offset along the tilted stem axis.
     vec3 q = vec3(0.96 * p.x + 0.28 * p.y, 0.96 * p.y - 0.28 * p.x, p.z);
@@ -63,9 +72,11 @@ const finishes: Record<string, string> = {
     float d = length(seed * vec3(2.7, 4.2, 5.0));
     float row = step(abs(cell.z), 1.0) * step(0.14, length(q.xz)) * step(r, 0.385);
     float pip = row * step(0.22, gritHash(id + 7.0)) * (1.0 - smoothstep(0.83, 1.0, d));
-    float relief = (0.003 * fibre + 0.0014 * pulp + 0.005 * juice) * (1.0 - 0.8 * rind);
-    float shade = 1.0 + (0.72 * juice + 0.67 * fibre + 0.54 * pulp) * (1.0 - 0.78 * rind);
-    return vec4(shade, mix(relief, 0.004 * (1.0 - d), pip), -0.61 + 0.17 * fibre + 0.22 * rind - 0.1 * pip, pip);
+    float socket = row * (1.0 - smoothstep(0.94, 1.48, d));
+    float relief = 0.0045 * grainHeight * (1.0 - 0.86 * rind) - 0.003 * socket;
+    float shade = 1.0 + 0.4 * juice - 0.36 * socket;
+    float rough = mix(0.74 - 0.23 * smoothstep(0.02, 0.31, grainHeight), 0.58, rind);
+    return vec4(shade, mix(relief, 0.003 * (1.0 - d), pip), mix(rough, 0.32, pip) - 0.93, pip);
   `,
   // Fine rings from the lathe that the metal was spun on.
   lavalamp: /* glsl */ `
@@ -121,6 +132,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
 
   material.customProgramCacheKey = () => name
   material.onBeforeCompile = (shader) => {
+    if (name === 'flesh') shader.uniforms.melonFlesh = { value: masonryMaps.melon.breakColor }
     if (name === 'carton') shader.uniforms.cartonPrint = { value: cartonPrint() }
     shader.uniforms.finishDimensions = { value: [width, height, depth] }
     shader.uniforms.finishScale = { value: scale }
@@ -142,6 +154,7 @@ export function applyWorkpieceFinish(material: MeshStandardMaterial, definition:
       ${name === 'egg' ? 'varying float vLining;' : ''}
       ${wood ? pineFragment : ''}
       ${name === 'carton' ? cartonFragment : ''}
+      ${name === 'flesh' ? 'uniform sampler2D melonFlesh;' : ''}
       uniform vec3 finishDimensions;
       uniform float finishScale;
       ${surfaceNoise}

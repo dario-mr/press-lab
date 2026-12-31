@@ -50,28 +50,6 @@ export function catalogueModel({ id, dimensions }: WorkpieceDefinition) {
   }
 }
 
-// A smooth displacement field leaves matching tears across opposing faces.
-// Subdivide the longest edge first so neighbours split shared edges alike.
-function tornFace(out: number[], a: Vector3, b: Vector3, c: Vector3) {
-  const ab = a.distanceToSquared(b)
-  const bc = b.distanceToSquared(c)
-  const ca = c.distanceToSquared(a)
-  if (Math.max(ab, bc, ca) > 0.045 ** 2) {
-    if (bc > ab && bc >= ca) [a, b, c] = [b, c, a]
-    else if (ca > ab && ca > bc) [a, b, c] = [c, a, b]
-    const mid = a.clone().lerp(b, 0.5)
-    tornFace(out, a, mid, c)
-    tornFace(out, mid, b, c)
-    return
-  }
-  for (const p of [a, b, c]) {
-    const { x, y, z } = p
-    const amplitude = 0.007 * Math.min(1, Math.max(0, (0.46 - p.length()) * 20))
-    out.push(x + amplitude * Math.sin(53 * y + 23 * z),
-      y + amplitude * Math.sin(56 * z - 38 * x), z + amplitude * Math.sin(42 * x + 47 * y))
-  }
-}
-
 // A continuous field in the original shell's frame keeps both sides of
 // each break together. Sliding along the wall bends the line of the break
 // without opening holes between cut faces and glaze or adding triangles.
@@ -94,34 +72,22 @@ export function chipRims(positions: Float32Array, shape: string, { width, height
 export function curvedPiece(cell: FragmentGeometry, cap: number, definition: Extract<WorkpieceDefinition, { representation: 'rigid' }>) {
   const { geometry: shape, dimensions } = definition
   if (cell.bulbBase) return lampInsert(dimensions, cell).scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
-  const melon = shape === 'sphere'
-  const { indices, vertices, exteriorIndexCount, center } = cell
+  const { indices, vertices, center, exteriorIndexCount } = cell
   const mesh = new BufferGeometry()
   const source: number[] = []
-  const point = (index: number) => new Vector3().fromArray(vertices, indices[index] * 3).add(center)
-  for (let i = 0; i < indices.length; i += 3) {
-    if (melon && i >= exteriorIndexCount) tornFace(source, point(i), point(i + 1), point(i + 2))
-    else for (let j = i; j < i + 3; j++) {
-      const v = indices[j] * 3
-      source.push(vertices[v] + center.x, vertices[v + 1] + center.y, vertices[v + 2] + center.z)
-    }
+  for (const index of indices) {
+    const v = index * 3
+    source.push(vertices[v] + center.x, vertices[v + 1] + center.y, vertices[v + 2] + center.z)
   }
   const positions = new Float32Array(source)
   mesh.setAttribute('restPosition', new Float32BufferAttribute(positions, 3))
   const handle = shape === 'mug' && center.x > dimensions.depth - dimensions.width / 2
-  if (!melon && !handle) chipRims(positions, shape, dimensions)
+  if (!handle) chipRims(positions, shape, dimensions)
   mesh.setAttribute('position', new BufferAttribute(positions, 3))
   mesh.addGroup(0, exteriorIndexCount, 0)
   mesh.addGroup(exteriorIndexCount, positions.length / 3 - exteriorIndexCount, cap)
   mesh.computeVertexNormals()
   const normals = mesh.attributes.normal
-  if (melon) {
-    const normal = new Vector3()
-    for (let i = 0; i < exteriorIndexCount; i++) {
-      normal.fromArray(positions, i * 3).normalize()
-      normals.setXYZ(i, normal.x, normal.y, normal.z)
-    }
-  }
   if (handle) {
     const normal = new Vector3()
     for (let i = 0; i < exteriorIndexCount; i++) {

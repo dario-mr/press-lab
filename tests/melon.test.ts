@@ -1,5 +1,8 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { contactFracture } from '../src/objects/contactFracture'
+import { workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { usesPieceWorker } from '../src/rendering/fractureDisplay'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { keepDraftBottom } from '../src/simulation/placementDraft'
 import { fixedStep } from '../src/simulation/rig.mjs'
@@ -12,6 +15,36 @@ afterEach(() => simulation.dispose())
 function run(ticks: number) {
   for (let i = 0; i < ticks; i++) simulation.advance(fixedStep)
 }
+
+it('prepares the worker meshes under load and reuses the same pattern at rupture', () => {
+  const melon = simulation.spawn('melon', { x: 0, z: 0 })!
+  run(140)
+  simulation.move('lower')
+  for (let i = 0; i < 600 && melon.fractureDefinition === melon.definition; i++) run(1)
+  const cut = melon.fractureDefinition
+  expect(usesPieceWorker(cut)).toBe(true)
+  expect(cut).not.toBe(melon.definition)
+  expect(melon.fragments).toBeUndefined()
+  run(15)
+  expect(melon.fragments).toBeUndefined()
+  for (let i = 0; i < 300 && !melon.fragments; i++) run(1)
+  expect(melon.fragments).toBeDefined()
+  expect(melon.fractureDefinition).toBe(cut)
+})
+
+it('separates the heart from the rind and lets plate-clipped chunks tear again', () => {
+  const cut = contactFracture(workpieceDefinitions.melon, {
+    head: 'flat', point: [0.76, 0.4, 0], rotation: [0, 0, 0, 1],
+  })
+  if (cut.representation !== 'rigid') throw Error('Expected rigid fruit')
+  const pieces = cut.fracturePattern!
+  expect(pieces.some(part => !part.exteriorIndexCount && part.children)).toBe(true)
+  expect(pieces.some(part => part.freshCutIndex !== undefined && part.children)).toBe(true)
+  for (const part of pieces) {
+    if (!part.children) continue
+    expect(part.children.reduce((sum, child) => sum + child.volume, 0)).toBeCloseTo(part.volume, 7)
+  }
+})
 
 it.each(['flat', 'point', 'wedge', 'cylinder'] as const)('opens sideways under a centered or offset %s and settles after a second stroke', head => {
   for (const x of [0, 0.1]) {

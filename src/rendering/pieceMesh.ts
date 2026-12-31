@@ -5,9 +5,10 @@ import { fragmentDisplayGeometry } from './fragmentGeometry'
 import { appleBlades, applePiece } from './apple'
 import type { TriangleBlocks } from './clipGeometry'
 import { meshPiece as meshMasonry, type MasonryId } from './masonryPiece'
+import { melonPiece } from './melonPiece'
 import { soapPiece } from './soapPiece'
 
-export type PieceId = MasonryId | 'apple' | 'ice' | 'soap'
+export type PieceId = MasonryId | 'melon' | 'apple' | 'ice' | 'soap'
 /** One piece, and the half of a wedge cut that it comes from. */
 export interface PieceRequest { cell: FragmentGeometry; half?: FragmentGeometry }
 type Size = WorkpieceDefinition['dimensions']
@@ -15,6 +16,7 @@ interface CutModel { model: BufferGeometry; blocks: TriangleBlocks; dimensions: 
 
 /** One detailed piece in its body frame. Apple and ice retain their original outer skin. */
 export function meshPiece(id: PieceId, { cell, half }: PieceRequest, cutFrom?: CutModel) {
+  if (id === 'melon') return melonPiece(cell)
   if (id === 'ice') {
     const { model, blocks, dimensions } = cutFrom!
     return fragmentDisplayGeometry(model, cell, dimensions, 1, blocks)

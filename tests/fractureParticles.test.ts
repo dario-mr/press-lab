@@ -27,7 +27,7 @@ it.each([
   ['alarmclock', []],
   ['lavalamp', ['glass']],
   ['glass', ['glass', 'dust']],
-  ['melon', ['juice']],
+  ['melon', ['juice', 'chip']],
   ['egg', ['juice', 'chip', 'yolk']],
   ['apple', ['juice']],
   ['mug', ['chip']],
@@ -67,7 +67,7 @@ it('breathes a little dust from an opening crack, and none from a crack that was
   expect(advance(new FractureParticles())).toBe(0)
 })
 
-it.each(['glass', 'mug', 'ice', 'concrete', 'soap'] as const)('starts %s debris on the scaled, rotated preview seams', id => {
+it.each(['glass', 'mug', 'ice', 'concrete', 'soap', 'melon'] as const)('starts %s debris on the scaled, rotated preview seams', id => {
   const effects = new FractureParticles()
   const piece = simulation.spawn(id, { x: 0.1, z: 0 })!
   const scale = 0.73
@@ -151,7 +151,8 @@ it('stops juice on the bed without bouncing and leaves every drop as a stain', (
   const piece = simulation.spawn('melon', { x: 0, z: 0 })!
   piece.observeCompression(1e5, 1)
   const advance = () => effects.advance(simulation.workpieces, simulation.plateY, fixedStep, simulation.residue)
-  const drops = advance()
+  advance()
+  const drops = effects.particles.filter(p => p.kind === 'juice').length
   expect(drops).toBeGreaterThan(0)
   const drop = effects.particles[0]
   drop.position.set(0, 0.01, 0)

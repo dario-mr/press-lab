@@ -4,6 +4,7 @@ import type { WorkpieceDefinition } from './workpieceDefinitions'
 
 type Size = WorkpieceDefinition['dimensions']
 
+export const melonSize = Object.freeze({ width: 0.94, height: 0.94, depth: 0.94 })
 export const cartonSize = Object.freeze({ width: 0.94, height: 0.68, depth: 0.76 })
 
 // Fractions of the half extents. Keep contacts closer together near the

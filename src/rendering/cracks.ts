@@ -4,10 +4,13 @@ import {
 } from 'three'
 import type { ToolContact } from '../objects/contactFracture'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
+import { melonSize } from '../objects/catalogueSolids'
+import { rindDeformation } from './fruitDent'
 import { crackEdges, edgeStride } from './crackEdges'
 
 // Reach is the fraction of the distance from the nearest seam to the
 // farthest. Even at peak load some breaks stay hidden until separation.
+const rind = { reach: 0.87, width: 1, opacity: 1, sheen: 0.12, shade: '#661819', light: '#ffe9a7' }
 const ceramic = { reach: 0.66, width: 0.36, opacity: 0.34, sheen: 0.85, shade: '#625450', light: '#fff2db' }
 const glass = { reach: 0.74, width: 0.40, opacity: 0.54, sheen: 1, shade: '#acccd1', light: '#f4ffff' }
 const ice = { reach: 0.82, width: 0.86, opacity: 0.58, sheen: 0.32, shade: '#c2e0eb', light: '#f6ffff' }
@@ -93,7 +96,7 @@ export function surfaceCracks(definition: WorkpieceDefinition, contact: ToolCont
   const material = crackMaterial()
   const { origin, front, pixel, shade, glint, lift, response, load } = material.uniforms
   const { id } = definition
-  const finish = id === 'soap' ? soap : id === 'ice' ? ice : id === 'glass' || id === 'bulb' ? glass
+  const finish = id === 'melon' ? rind : id === 'soap' ? soap : id === 'ice' ? ice : id === 'glass' || id === 'bulb' ? glass
     : id === 'brick' || id === 'concrete' ? masonry : ceramic
   shade.value.set(finish.shade)
   glint.value.set(finish.light)
@@ -117,11 +120,29 @@ export function surfaceCracks(definition: WorkpieceDefinition, contact: ToolCont
   mesh.scale.setScalar(scale)
   mesh.frustumCulled = false
   mesh.raycast = () => {}
+  const compression = definition.representation === 'rigid' && definition.material.fracture?.compressionBeforeSplit
+  let last = -1
   const viewport = new Vector4()
   mesh.onBeforeRender = renderer => { pixel.value = 2 / renderer.getCurrentViewport(viewport).w }
   return {
     mesh,
     update(progress: number) {
+      if (id === 'melon' && compression) {
+        const opening = Math.max(0, (progress - 0.62) / 0.38)
+        if (opening && progress !== last) {
+          const diameter = melonSize.width
+          const move = rindDeformation(contact, diameter / 2, diameter * (1 - progress * compression), 1)
+          for (let i = 0; i < edges.length; i += edgeStride) {
+            for (const j of [i, i + 3]) {
+              move(a.fromArray(edges, j).setLength(diameter / 2))
+              a.toArray(data.array, j)
+            }
+          }
+          data.needsUpdate = true
+          last = progress
+        }
+        progress = opening
+      }
       mesh.visible = progress > 0
       load.value = progress
       front.value = first + Math.sqrt(progress) * travel

@@ -3,7 +3,7 @@ import { fanSurface, paintFan, paintFanSize, paintTube, paintTubeSize } from './
 import type { Rotation, Vector } from '@dimforge/rapier3d-compat'
 import { canDiameter, canHeight, canSurface, compactCan } from './canSurface.mjs'
 import { bottleDiameter, bottleHeight, bottleSurface, compactBottle, springCoil, springSize } from './catalogueGeometry'
-import { cartonSize, cartonSurface } from './catalogueSolids'
+import { cartonSize, cartonSurface, melonSize } from './catalogueSolids'
 import {
   chipCollider, ballCollider, boxCollider, brickCollider, concreteCollider, glassCollider, mugCollider, profileCollider,
   type Collider,
@@ -136,7 +136,6 @@ const brickSize = Object.freeze({ width: 1.08, height: 0.48, depth: 0.63 })
 const tileSize = Object.freeze({ width: 0.96, height: 0.1, depth: 0.96 })
 
 const glassSize = Object.freeze({ width: 0.53, height: 1.29, depth: 0.53 })
-const melonSize = Object.freeze({ width: 0.94, height: 0.94, depth: 0.94 })
 const shibaSize = Object.freeze({ width: 0.465, height: 1.25, depth: 1.176 })
 const eggSize = Object.freeze({ width: 0.52, height: 0.71, depth: 0.52 })
 // Placement bounds follow the rotated box, so start with its lowest corner
@@ -294,7 +293,7 @@ const definitions = Object.freeze({
     id: 'melon', name: 'Watermelon', catalogueName: 'Melon',
     description: 'A mottled green rind and soft red flesh that break down under pressure.',
     category: 'food', dimensions: melonSize, mass: 3.4,
-    appearance: { color: '#759e34', fractureColor: '#a30b1b', metalness: 0, roughness: 0.4 },
+    appearance: { color: '#759e34', fractureColor: '#bf1928', metalness: 0, roughness: 0.4 },
     defaultPose: upright(melonSize.height / 2),
     ...rind,
     geometry: 'sphere',
@@ -581,11 +580,11 @@ export const workpieceDefinitions = definitions satisfies {
 /** Shapes cut from one solid field, whose display pieces are meshed before they come loose. */
 export const isMasonry = ({ id }: Pick<WorkpieceDefinition, 'id'>) => id === 'brick' || id === 'concrete' || id === 'tile'
 
-const brittleSurfaces = new Set(['brick', 'concrete', 'tile', 'mug', 'piggy', 'glass', 'bulb', 'ice', 'soap'])
+const brittleSurfaces = new Set(['melon', 'brick', 'concrete', 'tile', 'mug', 'piggy', 'glass', 'bulb', 'ice', 'soap'])
 export const showsCracks = ({ id }: Pick<WorkpieceDefinition, 'id'>) => brittleSurfaces.has(id)
 
 /** These fix their crack when the load sets in, so the display can build the pieces before they come loose. */
-export const meshesAhead = (definition: Pick<WorkpieceDefinition, 'id'>) => isMasonry(definition) || definition.id === 'apple' || definition.id === 'soap'
+export const meshesAhead = (definition: Pick<WorkpieceDefinition, 'id'>) => isMasonry(definition) || definition.id === 'apple' || definition.id === 'melon' || definition.id === 'soap'
 export const defaultWorkpiece = workpieceDefinitions.ball
 // The catalogue places a stack. Saved scenes, duplication and replay operate on individual chips.
 const stackCount = 11

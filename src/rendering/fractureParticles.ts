@@ -51,7 +51,10 @@ const sprays: Partial<Record<WorkpieceId, Spray[]>> = {
     { kind: 'dust', count: 8, color: '#c7eee8' },
     { kind: 'glass', count: 56, color: '#7fcab5' },
   ],
-  melon: [{ kind: 'juice', count: 126, color: '#bb0e23' }],
+  melon: [
+    { kind: 'juice', count: 176, color: '#9e2931' },
+    { kind: 'chip', count: 38, color: '#ba1521' },
+  ],
   egg: [
     { kind: 'juice', count: 27, color: '#ffb840' },
     { kind: 'chip', count: 12, color: '#ffebce' },
@@ -233,6 +236,11 @@ export class FractureParticles {
           transfer(p, residue.marks)
           p.landedAt = p.age
         }
+        if (p.kind === 'chip' && p.owner.definition.id === 'melon') {
+          // A clump sticks where it leaves its permanent deposit.
+          alive--
+          continue
+        }
         p.velocity.y = Math.abs(p.velocity.y) * 0.32
         p.velocity.multiplyScalar(0.75)
       }
@@ -281,12 +289,12 @@ export class FractureParticles {
         const melon = piece.definition.id === 'melon'
         const scale = (piece.definition.size?.factor ?? 1) * (piece.definition.id === 'glass' ? 0.62 : 1)
         for (let i = 0; i < count && particles.length < capacity; i++) {
-          const site = solid && sample ? sample() : undefined
+          const site = (solid || (melon && firstBreak)) && sample ? sample() : undefined
           if (solid && sample && !site) break
           const { body, geometry } = site?.shard ?? from[i % from.length]
           // Reserve part of the existing burst for fines. A later split
           // sheds a few short-lived slivers instead of another full spray.
-          const fine = solid && !dust && (!firstBreak || i % 3 === 2)
+          const fine = solid && !melon && !dust && (!firstBreak || i % 3 === 2)
           // Juice follows the opening seams. Smaller drops travel furthest.
           const motion = body.linvel()
           const angle = melon && firstBreak
@@ -294,11 +302,19 @@ export class FractureParticles {
             : between(0, Math.PI * 2)
           const speed = between(range.speed[0], range.speed[1]) * (fine ? 0.53 : site ? 0.74 : lamp ? 0.6 : 1)
           const velocity = new Vector3(Math.sin(angle) * speed, between(0.2, dust ? 0.7 : 2), Math.cos(angle) * speed)
-          if (site) {
+          if (site && !melon) {
             velocity.multiplyScalar(0.45).addScaledVector(site.outward, speed * 0.7)
             velocity.addScaledVector(motion, 0.55)
           } else velocity.addScaledVector(motion, 0.22)
-          const size = melon || lamp ? between(0.004, 0.023 - 0.004 * speed) : between(range.size[0], range.size[1])
+          // Thick clots travel with the opening rind. The slower jets pool
+          // below the split, while a fine spray escapes across the plate.
+          if (melon) {
+            velocity.y *= 0.54
+            velocity.multiplyScalar(solid ? 0.63 : firstBreak ? 1 : 0.58)
+          }
+          const size = melon && solid ? between(0.012, 0.041)
+            : melon && (speed < 1.5 || !firstBreak) ? between(0.011, 0.026)
+            : melon || lamp ? between(0.004, 0.023 - 0.004 * speed) : between(range.size[0], range.size[1])
           let relativeSize = site ? 0.78 : 1
           if (fine) relativeSize = 0.28
           else if (dust && site) relativeSize = firstBreak ? 0.74 : 0.42
@@ -676,7 +692,8 @@ export class ParticleDisplay {
         this.poseStain(size, p.spin, (p.age - p.landedAt) / spreadTime(p.size))
       } else if (p.kind === 'juice') {
         object.lookAt(this.target.addVectors(p.velocity, p.position))
-        object.scale.set(size, size, size * (1 + 0.24 * p.velocity.length()))
+        const radius = p.owner.definition.id === 'melon' ? size * 0.62 : size
+        object.scale.set(radius, radius, size * (1 + 0.24 * p.velocity.length()))
       } else if (p.kind === 'spark') {
         object.lookAt(this.target.addVectors(p.velocity, p.position))
         object.scale.set(size * 0.085, size * 0.085, size)

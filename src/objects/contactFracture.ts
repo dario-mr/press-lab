@@ -60,6 +60,7 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
   )
   const axis = new Vector3(0, 1, 0).applyQuaternion(rotation)
   const flat = head === 'flat'
+  const melonRandom = randomSequence(seed)
 
   function cut<T>(part: T, cell: FragmentGeometry, split: Split<T>): T[] {
     // Limit radial cracks to the neighbourhood of the tip. A wedge instead
@@ -201,10 +202,8 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
       case 'keyboard': return keyboardPattern(contact, scale)
       case 'toycar': return toyCarPattern(contact)
       case 'alarmclock': return alarmClockPattern
-      case 'sphere': case 'apple': {
-        const fruit = geometry === 'sphere' ? melonPattern : applePattern
-        return fruit(size, flat ? seed : undefined).flatMap(solids)
-      }
+      case 'sphere': return melonPattern(size, rotation, flat ? melonRandom : undefined).flatMap(solids)
+      case 'apple': return applePattern(size, flat ? seed : undefined).flatMap(solids)
       case 'crate': {
         const random = randomSequence(seed)
         return cratePattern(random, flat).flatMap(cell => cut(cell, cell, plankSplit(point)))
@@ -227,6 +226,24 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
     }
   }
 
+  // Cut the tool footprint first so even pieces clipped by the plate can
+  // tear again. Shear flesh off the rind, then crumble the exposed heart.
+  function tearMelon(cell: FragmentGeometry, depth: number): FragmentGeometry {
+    const skin = cell.exteriorIndexCount > 0
+    if (!depth || cell.volume < (skin ? 0.018 : 0.006)) return cell
+    const normal = new Vector3(melonRandom() - 0.5, melonRandom() - 0.5, melonRandom() - 0.5).normalize()
+    if (skin && depth === 3) {
+      // Thick shoulders shed flesh. Long side strips snap across their
+      // span rather than peeling into thin parallel sheets.
+      const pole = Math.abs(axis.dot(cell.center))
+      if (pole > size.width * 0.2) normal.addScaledVector(cell.center, 6).normalize()
+      else normal.addScaledVector(axis, 1.45).normalize()
+    }
+    const offset = (melonRandom() - 0.5) * 0.32 * Math.cbrt(cell.volume)
+    const parts = splitSolid(cell, normal, normal.dot(cell.center) + offset)
+    return parts ? { ...cell, children: parts.map(part => tearMelon(part, depth - 1)) } : cell
+  }
+
   let pattern = generate()
   if (pattern.length === 1 && !pattern[0].parts) {
     // At a grazing hit the cutting plane may miss the bulk of the solid.
@@ -240,8 +257,8 @@ export function contactFracture(definition: WorkpieceDefinition, contact: ToolCo
     pattern = pattern.map(cell => crushMasonry(cell, definition.id === 'brick' ? 3 : 4))
   } else if (geometry === 'apple') {
     pattern = pattern.map(cell => ({ ...secondary(cell, 2), sliced: head === 'wedge' }))
-  } else if (!flat && geometry === 'sphere') {
-    pattern = pattern.map(cell => secondary(cell, 2))
+  } else if (geometry === 'sphere') {
+    pattern = pattern.map(cell => tearMelon(cell, 3))
   } else if (geometry === 'cuboid') {
     pattern = pattern.map(snap)
     if (!flat) pattern = pattern.flatMap(shatter)

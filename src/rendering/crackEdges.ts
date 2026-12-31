@@ -102,7 +102,7 @@ function traceSeams(definition: WorkpieceDefinition, children?: readonly Fragmen
   for (const { a, b, normal, owner } of edges.values()) {
     // Match the sign of the shared relief field on opposite masonry faces.
     const side = Math.sign(Math.abs(normal.x) > 1e-6 ? normal.x : Math.abs(normal.y) > 1e-6 ? normal.y : normal.z)
-    const steps = skin || ice ? Math.max(1, Math.ceil(a.distanceTo(b) / 0.02)) : 1
+    const steps = skin || ice || base.id === 'melon' ? Math.max(1, Math.ceil(a.distanceTo(b) / 0.02)) : 1
     for (let i = 0; i <= steps; i++) {
       p.lerpVectors(a, b, i / steps)
       if (skin) {

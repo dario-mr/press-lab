@@ -1,4 +1,4 @@
-import { IcosahedronGeometry, Plane, Triangle, Vector3 } from 'three'
+import { IcosahedronGeometry, Plane, Quaternion, Triangle, Vector3 } from 'three'
 import { appleRings, glassProfile, mugHandle, profiles } from './catalogueSolids'
 import type { Split } from './contactFracture'
 import type { FragmentGeometry } from './cuboidFracture'
@@ -159,9 +159,7 @@ export function trimSolid({ vertices, indices, center, exteriorIndexCount }: Fra
   return fragment(cutSolid(faces, normal, distance, true))
 }
 
-// Start with a solid rind. Scattered seeds produce both skin pieces and
-// interior pulp. Subsequent loads split each chunk along independent planes.
-export function melonPattern(size: Size, seed?: number) {
+export function melonPattern(size: Size, rotation: Quaternion, random?: () => number) {
   const radius = size.width / 2
   const mesh = new IcosahedronGeometry(radius, 3)
   const { position } = mesh.attributes
@@ -170,7 +168,27 @@ export function melonPattern(size: Size, seed?: number) {
     skin.push({ points: [0, 1, 2].map(j => new Vector3().fromBufferAttribute(position, i + j)), skin: true })
   }
   mesh.dispose()
-  return seed === undefined ? [fragment(skin)] : fruitPieces(skin, radius, seed, 2)
+  if (!random) return [fragment(skin)]
+
+  // The sides bow out between the two loaded caps. Space the cracks around
+  // the press axis, leaving an irregular heart that can escape the rind.
+  const sides = 5 + Math.floor(3 * random())
+  const phase = random() * Math.PI * 2
+  const seeds: Vector3[] = []
+  function site(angle: number, reach: number, height: number) {
+    seeds.push(new Vector3(reach * Math.cos(angle), height, reach * Math.sin(angle))
+      .multiplyScalar(radius).applyQuaternion(rotation))
+  }
+  for (let i = 0; i < sides; i++) {
+    site(phase + (i + 0.5 * random()) * 2 * Math.PI / sides, 0.7 + 0.18 * random(), 0.5 * random() - 0.25)
+  }
+  for (const sign of [-1, 1]) {
+    site(random() * 2 * Math.PI, 0.17, sign * 0.84)
+    site(random() * 2 * Math.PI, 0.12, sign * 0.23)
+  }
+  site(phase, 0.23, 0)
+  site(phase + Math.PI, 0.19, 0)
+  return fruitPieces(skin, seeds)
 }
 
 // The shoulder quads are not planar. Use the same diagonal as the display
@@ -186,23 +204,13 @@ export function applePattern(size: Size, seed?: number) {
       skin.push({ points: [a[j], b[j], b[k]], skin: true }, { points: [a[j], b[k], a[k]], skin: true })
     }
   }
-  return seed === undefined ? [fragment(skin)] : fruitPieces(skin, size.width / 2, seed, 0)
-}
-
-function fruitPieces(skin: Face[], radius: number, seed: number, splits: number) {
+  if (seed === undefined) return [fragment(skin)]
   const random = randomSequence(seed)
   const direction = () => new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize()
-  const seeds = Array.from({ length: 13 }, () => direction().multiplyScalar(radius * (0.25 + 0.62 * random())))
-  function build(faces: Face[], depth: number): FragmentGeometry {
-    const cell = fragment(faces)
-    // A strip of tough rind holds a larger chunk together than bare pulp.
-    const minVolume = radius ** 3 * (cell.exteriorIndexCount ? 0.19 : 0.085)
-    if (!depth || cell.volume < minVolume) return cell
-    const normal = direction()
-    const distance = normal.dot(cell.center)
-    const children = [1, -1].map(sign => build(cutSolid(faces, normal.clone().multiplyScalar(sign), distance * sign), depth - 1))
-    return { ...cell, children }
-  }
+  return fruitPieces(skin, Array.from({ length: 13 }, () => direction().multiplyScalar(size.width / 2 * (0.25 + 0.62 * random()))))
+}
+
+function fruitPieces(skin: Face[], seeds: Vector3[]) {
   return seeds.map(seed => {
     let faces = skin
     for (const other of seeds) {
@@ -210,7 +218,7 @@ function fruitPieces(skin: Face[], radius: number, seed: number, splits: number)
       const normal = other.clone().sub(seed).normalize()
       faces = cutSolid(faces, normal, normal.dot(seed.clone().lerp(other, 0.5)))
     }
-    return build(faces, splits)
+    return fragment(faces)
   })
 }
 

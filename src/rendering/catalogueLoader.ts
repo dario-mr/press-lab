@@ -1,7 +1,7 @@
 import { workpieceCatalogue, type WorkpieceDefinition, type WorkpieceId } from '../objects/workpieceDefinitions'
 import { loadHall } from './hallModel'
 import { loadPress } from './pressModel'
-import { hasImportedModel, loadWorkpieceAsset } from './workpieceAssets'
+import { needsWorkpieceAsset, loadWorkpieceAsset } from './workpieceAssets'
 
 export type Availability = 'waiting' | 'loading' | 'ready' | 'failed'
 
@@ -11,7 +11,7 @@ const parallel = 4
 // The top of the catalogue is on screen first.
 let order = workpieceCatalogue.map(({ id }) => id)
 let availability: ReadonlyMap<WorkpieceId, Availability> =
-  new Map(order.map(id => [id, hasImportedModel(id) ? 'waiting' : 'ready']))
+  new Map(order.map(id => [id, needsWorkpieceAsset(id) ? 'waiting' : 'ready']))
 const listeners = new Set<() => void>()
 
 export const getAvailability = () => availability

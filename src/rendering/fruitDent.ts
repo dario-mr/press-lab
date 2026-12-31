@@ -13,6 +13,20 @@ export function dentFruit(geometry: BufferGeometry, contact: ToolContact, radius
   if (!geometry.hasAttribute('restPosition')) geometry.setAttribute('restPosition', position.clone())
   const { restPosition } = geometry.attributes
   geometry.userData.seams ??= findSeams(geometry)
+  const move = rindDeformation(contact, radius, height, scale)
+  const point = new Vector3()
+  for (let i = 0; i < position.count; i++) {
+    move(point.fromBufferAttribute(restPosition, i))
+    position.setXYZ(i, point.x, point.y, point.z)
+  }
+  position.needsUpdate = true
+  geometry.computeVertexNormals()
+  joinSeams(geometry, geometry.userData.seams)
+  geometry.computeBoundingSphere()
+}
+
+// The split follows the bulge of the intact fruit until the pieces detach.
+export function rindDeformation(contact: ToolContact, radius: number, height: number, scale: number) {
   const rotation = new Quaternion().fromArray(contact.rotation)
   const inverse = rotation.clone().invert()
   const tip = new Vector3().fromArray(contact.point).multiplyScalar(scale).applyQuaternion(inverse)
@@ -20,9 +34,8 @@ export function dentFruit(geometry: BufferGeometry, contact: ToolContact, radius
   // The widest part of a squeezed rind spreads as the two contact patches grow.
   const expansion = (contact.head === 'flat' ? 0.62 : 0.22) * depth / radius
   const width = (contact.head === 'cylinder' ? 0.48 : 0.24) + depth / radius
-  const point = new Vector3()
-  for (let i = 0; i < position.count; i++) {
-    point.fromBufferAttribute(restPosition, i).applyQuaternion(inverse)
+  return (point: Vector3) => {
+    point.applyQuaternion(inverse)
     const latitude = point.y / radius
     const bulge = 1 + expansion * (1 - latitude ** 2)
     point.x *= bulge
@@ -37,12 +50,7 @@ export function dentFruit(geometry: BufferGeometry, contact: ToolContact, radius
       point.y -= depth * latitude ** 2 * Math.exp(-distance / width ** 2)
     }
     point.applyQuaternion(rotation)
-    position.setXYZ(i, point.x, point.y, point.z)
   }
-  position.needsUpdate = true
-  geometry.computeVertexNormals()
-  joinSeams(geometry, geometry.userData.seams)
-  geometry.computeBoundingSphere()
 }
 
 /** Bends the stalk of the whole model or of one piece. `normals` are those of the straight stalk. */

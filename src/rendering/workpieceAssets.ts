@@ -31,6 +31,7 @@ import lavaLampUrl from '../assets/models/lava-lamp.glb?url'
 import concreteUrl from '../assets/models/concrete.glb?url'
 import rockColorUrl from '../assets/textures/geode-color.webp'
 import rockNormalUrl from '../assets/textures/geode-normal.webp'
+import melonFleshUrl from '../assets/textures/melon-flesh.webp'
 import appleFleshUrl from '../assets/textures/apple-flesh.webp'
 import clayBreakUrl from '../assets/textures/clay-break.webp'
 import clayBreakNormalUrl from '../assets/textures/clay-break-normal.webp'
@@ -104,14 +105,15 @@ interface Asset {
 }
 
 const assets = new Map<string, Asset>()
-const loading = new Map<string, Promise<Asset>>()
+const loading = new Map<string, Promise<Asset | undefined>>()
 
 export let rockColor: Texture
 export let rockNormal: Texture
-/** The unbroken surface and fresh breaks of each masonry material and of soap, and the apple's flesh. */
+/** The unbroken surface and fresh breaks of each masonry material and of soap, and the fruit flesh. */
 export type MasonryMaps = Partial<Record<'skinColor' | 'skinNormal' | 'breakColor' | 'breakNormal', Texture>>
 export const masonryMaps: Record<string, MasonryMaps> = {}
 const masonryUrls: Readonly<Record<string, Readonly<Partial<Record<keyof MasonryMaps, string>>>>> = {
+  melon: { breakColor: melonFleshUrl },
   apple: { breakNormal: appleFleshUrl },
   brick: { skinColor: claySkinUrl, skinNormal: claySkinNormalUrl, breakColor: clayBreakUrl, breakNormal: clayBreakNormalUrl },
   concrete: {
@@ -293,12 +295,17 @@ async function loadAsset(loader: GLTFLoader, { url, capMaterial }: Source): Prom
   return { geometry, materials, size }
 }
 
+// Some procedural models only need their surface maps.
+export function needsWorkpieceAsset(id: string) {
+  return hasImportedModel(id) || id in masonryUrls
+}
+
 export function loadWorkpieceAsset(piece: string) {
   const id = modelOf(piece)
   let pending = loading.get(id)
   if (!pending) {
     pending = Promise.all([
-      loadAsset(new GLTFLoader(), sources[id]),
+      hasImportedModel(id) ? loadAsset(new GLTFLoader(), sources[id]) : undefined,
       id === 'geode' && Promise.all([rockColorUrl, rockNormalUrl].map(url =>
         new TextureLoader().loadAsync(url))).then(([color, normal]) => {
         color.colorSpace = SRGBColorSpace
@@ -314,7 +321,7 @@ export function loadWorkpieceAsset(piece: string) {
         return [name, map]
       })).then(maps => { masonryMaps[id] = Object.fromEntries(maps) }),
     ]).then(([asset]) => {
-      assets.set(id, asset)
+      if (asset) assets.set(id, asset)
       return asset
     })
     loading.set(id, pending)

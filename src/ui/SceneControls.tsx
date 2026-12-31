@@ -4,7 +4,7 @@ import { settledPreset } from '../presets/settled'
 import { workpieceDefinitions, type WorkpieceId } from '../objects/workpieceDefinitions'
 import { prioritize } from '../rendering/catalogueLoader'
 import type { PressSimulation } from '../simulation/PressSimulation'
-import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAssets'
+import { needsWorkpieceAsset, loadWorkpieceAsset } from '../rendering/workpieceAssets'
 import { deleteScene, listScenes, readScene, writeScene } from './sceneStorage'
 import { sceneFormat } from '../simulation/sceneState'
 import { decodeScene, encodeScene, sharingProblem } from '../simulation/sharedScene'
@@ -16,7 +16,7 @@ const shareKey = '#scene='
 
 function loadAssets(ids: readonly WorkpieceId[]) {
   prioritize(ids)
-  return Promise.all(ids.filter(hasImportedModel).map(loadWorkpieceAsset))
+  return Promise.all(ids.filter(needsWorkpieceAsset).map(loadWorkpieceAsset))
 }
 
 function SceneCard({ name, image, preset, disabled, onClick }: {

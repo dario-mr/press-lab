@@ -486,7 +486,10 @@ export class WorkpieceInstance {
       // The final pieces yield progressively along the current load axis, even
       // if they have tumbled since the previous squeeze. Keep the fruit mass.
       const turn = new Matrix4().makeRotationFromQuaternion(new Quaternion().copy(shard.body.rotation()))
-      const squeeze = turn.clone().transpose().multiply(new Matrix4().makeScale(1.035, 0.82, 1.035)).multiply(turn)
+      // Rind keeps its arch under load. Bare pulp loses juice and spreads.
+      const rind = definition.id === 'melon' && shard.geometry.exteriorIndexCount > 0
+      const strain = rind ? new Matrix4().makeScale(1.009, 0.93, 1.009) : new Matrix4().makeScale(1.035, 0.82, 1.035)
+      const squeeze = turn.clone().transpose().multiply(strain).multiply(turn)
       if (shard.compression) squeeze.multiply(shard.compression)
       compressFragment(shard, squeeze, definition.material)
       shard.body.setAngularDamping(6)

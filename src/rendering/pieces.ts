@@ -40,8 +40,8 @@ export function plainPiece({ parts, ...cell }: FragmentGeometry, id?: PieceId) {
   piece.setAttribute('position', new Float32BufferAttribute(positions, 3))
   piece.setAttribute('restPosition', new Float32BufferAttribute(rest, 3))
   piece.computeVertexNormals()
-  if (id === 'ice') {
-    piece.setAttribute('facetEdge', new BufferAttribute(new Float32Array(rest.length).fill(1), 3))
+  if (id === 'ice' || id === 'melon') {
+    if (id === 'ice') piece.setAttribute('facetEdge', new BufferAttribute(new Float32Array(rest.length).fill(1), 3))
     piece.addGroup(0, cell.exteriorIndexCount, 0)
     piece.addGroup(cell.exteriorIndexCount, cell.indices.length - cell.exteriorIndexCount, 1)
     return piece.scale(fragmentHullScale, fragmentHullScale, fragmentHullScale)
@@ -61,6 +61,7 @@ export function plainPiece({ parts, ...cell }: FragmentGeometry, id?: PieceId) {
 // Vertices and indices that hold most breaks without growing.
 const capacity: Record<string, [number, number][]> = {
   masonry: [[120_000, 720_000]],
+  melon: [[90_000, 0], [300_000, 0]],
   apple: [[100_000, 0], [5_000, 0], [170_000, 0]],
   ice: [[90_000, 0], [16_000, 0]],
   soap: [[180_000, 1_100_000]],
