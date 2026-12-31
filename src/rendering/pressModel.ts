@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import pressUrl from '../assets/models/press.glb?url'
 import type { BedFixture } from '../simulation/bedFixtures'
 import type { PressHead } from '../simulation/pressHeads'
-import { mirrorBed } from './bedMirror'
+import { mirrorBed, mirrorPlaten } from './bedMirror'
 
 type PressPart = 'frame' | 'bed' | 'ram' | 'needle' | PressHead | Exclude<BedFixture, 'none'>
 
@@ -25,6 +25,12 @@ export function loadPress() {
     const bed = parts.bed as Mesh<BufferGeometry, MeshStandardMaterial>
     bed.material = bed.material.clone() // the platen shares it
     mirrorBed(bed)
+    parts.flat.traverse(part => {
+      if (part instanceof Mesh && part.material.name === 'Steel') {
+        part.material = part.material.clone()
+        mirrorPlaten(part.material)
+      }
+    })
     const steel = new Set<MeshStandardMaterial>()
     scene.traverse(part => {
       if (part instanceof Mesh && part.material.name === 'Steel') steel.add(part.material)

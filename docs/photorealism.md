@@ -52,12 +52,18 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 - [x] **Wooden crate**. Fine [end checks](../src/rendering/crate.ts) extend along the grain as the load builds. The checks follow the original board texture and can end away from the final break. Short tapered fibers stay attached to snapped ends. They share the batch for exposed wood and have no extra colliders.
 - [x] **Ceramic mug**. [Broken stoneware](../src/rendering/workpieceFinish.ts) shows fine pores and a thin, uneven glaze along the wall. A few dark flakes share the original 21-chip burst. The [visible shards](../src/rendering/catalogueModels.ts) retain 98.5% of their dimensions while the solver keeps 94%. This narrows the initial gaps around the print. Close-packed shards can overlap slightly.
 
+## Eighth pass
+
+- [x] **Area lighting**. On High, a 3.6 × 1.8 m [rectangular light](../src/scene/Workshop.tsx) shares the cool fill with a weaker directional light. The broad highlight is easiest to see on the shoulder of the aluminum can. The key light still casts the shadows.
+- [x] **Local reflections**. The [flat platen](../src/rendering/bedMirror.ts) picks up a soft image of the load on its underside. High renders this 256 × 256 reflection only when the camera can see underneath and a load is present. At every quality level, [glossy materials](../src/rendering/plateShade.ts) approximate nearby steel by tracing a reflected ray to the bed or flat platen. Surface roughness softens the boundaries.
+- [x] **Depth-aware background defocus**. High caches the [hall and its depth](../src/rendering/hallFocus.ts) until the view, projection or viewport changes. The blur radius grows with distance behind the orbit target and tops out at 0.45% of the viewport height. The live floor softens its distant markings separately. The press, load and flying debris stay sharp. Medium and Low retain the earlier texture filtering.
+
 ## Next passes
 
 - [ ] **Further fracture detail**. Assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
 - [ ] **Material response**. Add compression marks to rubber, moist fruit and subsurface scattering. Test glass overlap, absorption, glints and projected tinted light. Keep texture scale physical.
 - [ ] **Further transfer**. Extend contact prints to shaped tools and intact objects. Add paint pickup, sliding scratches, runoff and drying. Check overlays on wet metal from grazing angles.
-- [ ] **Advanced lighting and optics**. Evaluate full-scene GTAO, local dynamic probes, indirect bounce, area lights, filmed HDR reference, depth-aware lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
+- [ ] **Advanced lighting and optics**. Evaluate full-scene GTAO, local dynamic probes, indirect bounce, filmed HDR reference, full-scene lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
 - [ ] **Ultra and offline capture**. Compare temporal antialiasing, supersampling, accumulated shadows, reflection resolution and higher particle limits. Accumulate subframes in deterministic replay for video without charging live gameplay.
 
 ## Verification
@@ -246,3 +252,36 @@ The separate rendering test used a stationary close-up at first failure and afte
 | Brick | 6.27 → 5.63 ms | 6.64 → 6.91 ms |
 | Crate | 4.44 → 4.41 ms | 4.67 → 4.67 ms |
 | Mug | 3.34 → 3.36 ms | 3.04 → 3.08 ms |
+
+## Eighth pass measurements
+
+Compared against `baaf389` on Apple M2 Pro, Chromium 160 with Metal, High quality, 1440 × 840 CSS viewport at device scale 2. All 63 pairs matched ticks. The standard camera covered seven loads at six stages. The can, glass bottle and brick also used the home view at rest and the double-click view at all six stages.
+
+Compare the can at tick 376 for the red reflection above its rim. In the brick close-up at tick 120, compare the distant bench drawers with the edges of the holes in the clay. The effect is much smaller in the home view.
+
+### Rendering cost
+
+Time per draw in milliseconds at 1669 × 1135, before → after. Each cell compares medians of 11 batches of ten draws after two warmup batches, with a one-pixel readback per batch to wait for GPU completion. These measurements include reflections and the main view with physics paused. Fixed views reuse the hall image. The orbit test starts at home with the load at rest and rotates the camera by 0.004 radians per draw, refreshing the hall each time.
+
+| Load | Home | Close at rest | Close after settling | Orbit |
+| --- | --- | --- | --- | --- |
+| Can | 3.50 → 4.22 | 2.45 → 2.83 | 2.61 → 3.08 | 3.71 → 4.12 |
+| Glass | 8.23 → 9.00 | 8.87 → 9.36 | 6.92 → 8.12 | 8.32 → 9.04 |
+| Brick | 3.93 → 4.49 | 3.08 → 3.68 | 6.47 → 8.08 | 4.14 → 4.70 |
+
+### Live crush performance
+
+The production benchmark used `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 brick-4 crate-1 mug-1 glass-1 melon-1` twice per revision. Values average the two contact runs. The longest callback includes physics. Callback times exclude asynchronous GPU work.
+
+| Load | FPS | Simulation speed | Slowest half-second | Non-physics p95 | Longest callback | Rigid fragments |
+| --- | --- | --- | --- | --- | --- | --- |
+| Can | 60 → 60 | 100% → 100.5% | 99.5% → 99% | 5.20 → 4.85 ms | 10.85 → 12.80 ms | 0 → 0 |
+| PET | 59.5 → 60 | 100% → 100% | 99.5% → 100% | 3.20 → 3.10 ms | 9.20 → 9.65 ms | 0 → 0 |
+| Brick | 60 → 60 | 100% → 100% | 100% → 99% | 3.10 → 2.90 ms | 10.90 → 11.55 ms | 86 → 86 |
+| Four bricks | 60 → 60 | 98% → 97% | 93% → 89.5% | 5.50 → 5.10 ms | 13.60 → 13.00 ms | 304 → 304 |
+| Crate | 55 → 55.5 | 95% → 95.5% | 88% → 89.5% | 1.80 → 1.80 ms | 15.65 → 15.40 ms | 46 → 46 |
+| Mug | 59.5 → 60 | 99% → 98.5% | 98% → 97.5% | 1.70 → 1.60 ms | 14.70 → 12.00 ms | 56 → 56 |
+| Glass | 60 → 60 | 100% → 100% | 99.5% → 100% | 1.60 → 1.65 ms | 13.05 → 12.35 ms | 46 → 46 |
+| Melon | 59 → 58 | 99% → 98% | 95.5% → 93.5% | 2.10 → 2.30 ms | 20.25 → 20.10 ms | 28 → 28 |
+
+Across the eight loads, mean frame rate went from 59.1 to 59.2 FPS. The four-brick case stayed at 60 FPS while the slowest half-second of simulation dropped from 93% to 89.5% of real time. Two runs per load give a limited picture of run-to-run variation, especially for short stalls.

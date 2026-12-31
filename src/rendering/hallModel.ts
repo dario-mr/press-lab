@@ -7,6 +7,7 @@ import hallUrl from '../assets/models/hall.glb?url'
 import floorLightUrl from '../assets/textures/floor-light.webp'
 import floorUrl from '../assets/textures/floor.webp'
 import wallsUrl from '../assets/textures/hall.webp'
+import { defocus, focusDistance, viewportHeight } from './hallFocus'
 import { floorY } from '../simulation/rig.mjs'
 
 // From scripts/preview/workshop.py: half the width of the hall, one bay between columns, the lamps' height.
@@ -15,7 +16,7 @@ const bay = half * 2 / 5
 const lampY = floorY + 13.7
 // Brings the light of the Blender scene to the exposure and tone curve of the game.
 const exposure = 0.7
-// Bias only the distant wall atlas. The floor, moving objects and controls stay in focus.
+// Lower quality levels soften just the wall atlas without an extra render target.
 export const hallDefocus = { value: 0 }
 export const dustTime = { value: 0 }
 
@@ -116,6 +117,8 @@ function concreteFloor(slab: Texture, light: Texture) {
   const material = new MeshStandardMaterial()
   material.onBeforeCompile = shader => {
     shader.uniforms.slabMap = { value: slab }
+    shader.uniforms.focusDistance = focusDistance
+    shader.uniforms.viewportHeight = viewportHeight
     shader.uniforms.floorLight = { value: light }
     shader.vertexShader = 'varying vec2 floorAt;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloorAt = position.xy;')
@@ -133,7 +136,9 @@ function concreteFloor(slab: Texture, light: Texture) {
 }
 
 const floorFunctions = /* glsl */ `
+  ${defocus}
   ${clerestory}
+  uniform float viewportHeight;
   uniform sampler2D slabMap; // roughness, shade, stains
   uniform sampler2D floorLight; // light of the hall, light of the lamp over the press, broad shade
   varying vec2 floorAt;
@@ -150,10 +155,14 @@ const floorColor = /* glsl */ `
   mat2 turn = pick < 0.5 ? mat2(1.0, 0.0, 0.0, 1.0) : mat2(0.0, 1.0, 1.0, 0.0);
   turn[0] *= fract(pick * 2.0) < 0.5 ? 1.0 : -1.0;
   turn[1] *= fract(pick * 4.0) < 0.5 ? 1.0 : -1.0;
-  vec3 pour = textureGrad(slabMap, turn * (p / SLAB - slab) + 0.5, turn * dFdx(p) / SLAB, turn * dFdy(p) / SLAB).rgb;
+  // Broaden the footprint of the distant floor grain and painted seams
+  // without blurring the press or the shadows at its feet.
+  float floorBlur = blurRadius(gl_FragCoord.w) * viewportHeight;
+  float filterWidth = sqrt(1.0 + min(16.0, floorBlur * floorBlur));
+  vec3 pour = textureGrad(slabMap, turn * (p / SLAB - slab) + 0.5, turn * dFdx(p) * filterWidth / SLAB, turn * dFdy(p) * filterWidth / SLAB).rgb;
   float shade = pour.g * (0.75 + 0.5 * baked.b) * (1.0 - 0.16 * fract(pick * 8.0));
   // The same picture again, much smaller, keeps the grain sharp up close.
-  shade *= clamp(texture2D(slabMap, p / 1.3).g / textureLod(slabMap, p / 1.3, 5.0).g, 0.6, 1.5);
+  shade *= clamp(texture2D(slabMap, p / 1.3, log2(filterWidth)).g / textureLod(slabMap, p / 1.3, 5.0).g, 0.6, 1.5);
   diffuseColor.rgb = shade * vec3(0.93, 1.05, 1.12);
 
   // Oil and water have dried where people work, and dirt gathers along the saw cuts.
@@ -163,7 +172,7 @@ const floorColor = /* glsl */ `
   float grime = 0.5 * smoothstep(0.24, 0.0, cut + pour.g * 0.7);
   float stain = pour.b * (0.18 + 0.5 * smoothstep(9.0, 1.5, away));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.036, 0.034, 0.031), 0.75 * max(grime, stain));
-  vec2 aa = max(fwidth(p), vec2(0.0001));
+  vec2 aa = max(filterWidth * fwidth(p), vec2(0.0001));
   vec2 seams = (1.0 - smoothstep(vec2(0.0), aa + 0.008, cuts - 0.008)) * min(vec2(1.0), 0.03 / aa);
   float seam = max(seams.x, seams.y);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018), 0.85 * seam);
@@ -171,7 +180,7 @@ const floorColor = /* glsl */ `
   // The painted outline of the press's cell, scuffed through to the slab.
   vec2 edge = abs(p) - vec2(2.15, 1.74);
   float d = max(edge.x, edge.y);
-  float width = max(fwidth(d), 0.002);
+  float width = max(filterWidth * fwidth(d), 0.002);
   float line = 1.0 - smoothstep(0.049 - width * 0.5, 0.049 + width * 0.5, abs(d));
   float wear = texture2D(slabMap, p * 0.41).g / textureLod(slabMap, p * 0.1, 5.0).g;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.29, 0.035), line * (0.08 + 0.85 * smoothstep(0.84, 0.93, wear)));

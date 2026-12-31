@@ -1,3 +1,5 @@
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
+import { focusDistance, viewportHeight } from '../rendering/hallFocus'
 import { contactPass } from '../rendering/contactShade'
 import { isPaint } from '../objects/paintTubes'
 import { paintStrand } from '../rendering/bedPaint'
@@ -25,8 +27,11 @@ import { SelectionOutline } from './SelectionOutline'
 import { detailedSurface } from '../rendering/deformableDetail'
 import { materialLayers, outlineLayer, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
 
+RectAreaLightUniformsLib.init()
+
 function LightingAndFloor({ quality }: { quality: Quality }) {
   const { size } = useThree()
+  const high = quality === qualityLevels.high
   const resolution = Math.min(quality.shadowMap, size.width < 720 ? 1024 : 2048)
   return (
     <>
@@ -39,8 +44,11 @@ function LightingAndFloor({ quality }: { quality: Quality }) {
         shadow-camera-top={shadowBox.half} shadow-camera-bottom={-shadowBox.half}
         shadow-camera-near={shadowBox.near} shadow-camera-far={shadowBox.far}
         shadow-normalBias={0.006} shadow-bias={-0.00002} />
-      <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={0.85} />
-      <Suspense><WorkshopInterior /></Suspense>
+      <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={high ? 0.26 : 0.85} />
+      {/* Share the cool fill with a broad shop light. Keep the shadowed key. */}
+      {high && <rectAreaLight position={[-3.8, 3.8, -3.6]} width={3.6} height={1.8}
+        color="#d5eaff" intensity={3.8} onUpdate={light => light.lookAt(0, 0.55, 0)} />}
+      <Suspense><WorkshopInterior high={high} /></Suspense>
     </>
   )
 }
@@ -243,9 +251,11 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     const distance = orbit.current?.getDistance() ?? 12
     const close = Math.max(0, Math.min(1, (10 - distance) / 6))
     dustTime.value = simulation.elapsedSeconds
-    hallDefocus.value = close * 2.4
+    focusDistance.value = distance
+    viewportHeight.value = quality === qualityLevels.high ? size.height : 0
+    hallDefocus.value = quality === qualityLevels.high ? 0 : close * 2.4
     gl.toneMappingExposure = 0.93 + 0.08 * close
-    if (objects.current) reflectInBed(gl, scene, camera, objects.current)
+    if (objects.current) reflectInBed(gl, scene, camera, objects.current, workpieces.current)
     renderView()
     if (!drawn.current && press.current?.children.length && scene.getObjectByName('hall')) {
       drawn.current = true

@@ -25,6 +25,22 @@ export function shadeBetweenPlates(material: MeshStandardMaterial) {
       float visibility = 1.0 - smoothstep(-0.06, 0.06, plateEdge) * (lower + upper - lower * upper);
       reflectedLight.indirectDiffuse *= visibility;
       reflectedLight.indirectSpecular *= visibility;
+      // The room probe cannot follow the moving steel. Intersect the reflected
+      // ray with the two plates and soften the footprint on rough surfaces.
+      {
+        vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+        float plane = ray.y > 0.0 ? platenHeight : 0.0;
+        float travel = (plane - atPlate.y) / (abs(ray.y) < 0.001 ? 0.001 : ray.y);
+        if (travel > 0.0 && travel < 3.0 && atPlate.y > 0.0 && (ray.y < 0.0 || platenHeight > 0.0)) {
+          vec2 hit = abs(atPlate.xz + travel * ray.xz);
+          float spread = 0.025 + travel * material.roughness * material.roughness;
+          float coverage = 1.0 - smoothstep(-spread, spread, max(hit.x, hit.y) - ${plateHalfWidth.toFixed(2)});
+          vec3 steel = vec3(0.37, 0.39, 0.42) * (ray.y > 0.0 ? 0.58 : 1.0);
+          vec3 brdf = EnvironmentBRDF(geometryNormal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness);
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, steel * brdf * visibility,
+            0.55 * coverage * (1.0 - smoothstep(0.55, 0.95, material.roughness)));
+        }
+      }
     `)
   }
   return material
