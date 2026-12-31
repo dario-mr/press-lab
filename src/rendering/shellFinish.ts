@@ -45,7 +45,7 @@ export function petFinish(layer: MeshPhysicalMaterial, width: number) {
         #ifdef USE_TRANSMISSION
           material.transmissionAlpha = max(material.transmissionAlpha, 0.20 + 0.46 * grazing + 0.24 * frost);
         #endif
-        totalDiffuse *= exp(-grazing * vec3(1.65, 0.83, 0.57)) * visibility * nearby;
+        totalDiffuse *= exp(-grazing * vec3(1.65, 0.83, 0.57)) * visibility;
         totalDiffuse = mix(totalDiffuse, scattered, 0.44 * frost);
       `)
   }

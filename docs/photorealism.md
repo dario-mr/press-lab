@@ -4,7 +4,7 @@ Use the same object, tick, camera, viewport and graphics quality to compare chan
 
 ## First pass
 
-- [x] **Contact and ambient occlusion**. On High, [contactShade.ts](../src/rendering/contactShade.ts) renders workpiece depth at 75% of the CSS viewport dimensions. Twelve nearby samples attenuate indirect light on the bed and workpieces. The bed mirror reinforces contact on Medium and High. The existing shadow map and plate shading still handle overhead occlusion. Inspect the rim of the can and gaps in rubble. Screen-space shading cannot see hidden surfaces or correct collider gaps.
+- [x] **Contact and ambient occlusion**. On High, twelve depth samples around each pixel attenuated indirect light on the bed and workpieces, until the tenth pass replaced them. The bed mirror reinforces contact on Medium and High. The existing shadow map and plate shading still handle overhead occlusion. Inspect the rim of the can and gaps in rubble. Screen-space shading cannot see hidden surfaces or correct collider gaps.
 - [x] **Camera and exposure**. Double-click an intact object to lower the sightline while keeping the chosen side. Press 0 to return home. [Workshop.tsx](../src/scene/Workshop.tsx) adjusts exposure with orbit distance and softens distant wall texture detail with a mip bias. This approximates background defocus. Geometry edges, the floor and foreground retain their sharpness.
 - [x] **Lighting and reflections**. [hallReflections.ts](../src/rendering/hallReflections.ts) captures the actual hall and its emissive fixtures into one HDR environment for steel, glass and other workpieces. The walls still use the baked image. Local panels approximate nearby press parts. The planar bed reflection follows the moving load separately.
 - [x] **Steel and press surfaces**. [pressModel.ts](../src/rendering/pressModel.ts) adds fine grinding lines, broader wear and roughness variation to steel in local coordinates. The finest pattern fades as the camera moves away. Check for shimmer during orbit and sliding marks on moving parts.
@@ -62,12 +62,16 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 
 - [x] **Watermelon**. On [torn faces](../src/rendering/workpieceFinish.ts), juice softens the fine relief in hollows. A little indirect red light approximates scattering in the pulp, fading out at the rind and seeds. A thin wet margin follows [contact prints](../src/rendering/contactPrints.ts). [Settling drops](../src/rendering/fractureParticles.ts) spread a little wider with less color in the film. The same shading applies to saved stains. The solver, particle count and stored deposits are unchanged.
 
+## Tenth pass
+
+- [x] **Ambient occlusion and bounced light**. On High, [ambientLight.ts](../src/rendering/ambientLight.ts) measures how much of the hall each point of the press, load and nearby floor can see. It searches a depth image at 75% of the CSS viewport dimensions for the horizon within half a metre (GTAO, Jimenez et al. 2016). Surfaces that block the hall's light add their own color instead, read from a small lit image of the same frame. Both change indirect light only, so highlights and cast shadows stay as they were. Where the bed mirror or plate shading already darkens a point, the darker value counts. This replaces the contact shading from the first pass. Clear glass and PET neither block nor bounce light, and surfaces outside the frame or hidden behind others have no effect.
+
 ## Next passes
 
 - [ ] **Further fracture detail**. Assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
 - [ ] **Material response**. Add compression marks to rubber. Evaluate light scattering in other fruit. Keep texture scale physical.
 - [ ] **Further transfer**. Extend contact prints to shaped tools and intact objects. Add paint pickup, sliding scratches, runoff and drying. Check overlays on wet metal from grazing angles.
-- [ ] **Advanced lighting and optics**. Evaluate full-scene GTAO, local dynamic probes, indirect bounce, filmed HDR reference, full-scene lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
+- [ ] **Advanced lighting and optics**. Evaluate local dynamic probes, filmed HDR reference, full-scene lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
 - [ ] **Ultra and offline capture**. Compare temporal antialiasing, supersampling, accumulated shadows, reflection resolution and higher particle limits. Accumulate subframes in deterministic replay for video without charging live gameplay.
 
 ## Verification
@@ -319,3 +323,80 @@ The production benchmark used `node scripts/benchmark-scenes.mjs --objects glass
 | Watermelon | 58.75 → 58 | 98.75% → 99% | 94.75% → 96.25% | 1.90 → 1.82 ms | 19.45 → 20.15 ms | 28 → 28 |
 
 The benchmark stops at the bottom or after half a simulated second with little movement. Watermelon contact windows covered 212–214 ticks before and 156–157 after, ending at gaps near 0.082 and 0.080 respectively. The different lengths limit the live comparison. Use the fixed views above to compare rendering at identical ticks.
+
+## Tenth pass measurements
+
+Compared four configurations on Apple M2 Pro, Chromium 160 with Metal, High quality, 1440 × 840 CSS viewport at device scale 2:
+
+- **Baseline** is `3fa99da`.
+- **GTAO only** drops the lit image and the bounced light.
+- **Bounce only** adds bounced light on top of the baseline's contact shading, so it pays for both passes.
+- **Both** is the version in use.
+
+All 66 views matched ticks across the four. The standard camera covered seven loads at six stages. The can, brick and watermelon also used the double-click view at all six stages and the home view at rest and after settling.
+
+| Load | Rest | Contact | Failure | Compressed | Released | Settled |
+| --- | --- | --- | --- | --- | --- | --- |
+| Can | 120 | 376 | 389 | 501 | 532 | 714 |
+| PET | 120 | 352 | 373 | 501 | 532 | 782 |
+| Brick | 120 | 444 | 477 | 838 | 869 | 1263 |
+| Crate | 120 | 399 | 427 | 516 | 547 | 713 |
+| Mug | 120 | 390 | 404 | 505 | 536 | 786 |
+| Glass | 120 | 323 | 339 | 507 | 538 | 836 |
+| Watermelon | 120 | 375 | 432 | 530 | 561 | 763 |
+
+The table gives the range, across loads and stages, of the share of pixels that moved more than 24 of 255 levels in any channel.
+
+| View | GTAO only | Bounce only | Both |
+| --- | ---: | ---: | ---: |
+| Home | 0.21–0.41% | 0.01–0.12% | 0.17–0.33% |
+| Standard, except full compression | 0.13–1.06% | 0.03–0.26% | 0.08–0.65% |
+| Standard, full compression | 0.89–1.40% | 0.05–0.06% | 0.81–1.27% |
+| Close, except full compression | 0.14–4.91% | 0.00–0.96% | 0.11–2.95% |
+| Close, full compression | 1.74–6.73% | 0.00% | 1.66–6.09% |
+
+The largest change is the slot under the platen at full compression. GTAO alone turns it almost black, and the bounce brings back some of the steel. In the brick close-up at tick 869, compare the gaps between the pieces. In the watermelon close-up at tick 120, look at the bed on either side of the rind. Away from that slot, glass and PET barely change.
+
+To check for flicker, the camera orbited the settled crate and brick in 0.0008 radian steps. The mean second difference between frames was 0.80 → 0.79 levels for the crate and 0.87 → 0.87 for the brick, baseline → both.
+
+### Rendering cost
+
+Milliseconds per draw at 1669 × 1135, with physics paused and the camera stationary. Each round took the median of 11 ten-draw batches after two warmup batches, with a one-pixel readback to wait for the GPU. Each cell is the median of four rounds with the order of the configurations varied. These timings include reflections, the ambient or contact passes and the main view.
+
+| View | Load | Baseline | GTAO only | Bounce only | Both | Added by both |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Home at rest | Can | 3.88 | 4.49 | 5.08 | 5.00 | +1.12 |
+| Home at rest | Brick | 4.28 | 4.94 | 5.58 | 5.50 | +1.21 |
+| Home at rest | Glass | 8.79 | 9.27 | 10.23 | 9.92 | +1.12 |
+| Home at rest | Watermelon | 3.76 | 4.38 | 4.99 | 4.94 | +1.18 |
+| Home after settling | Can | 3.99 | 4.54 | 5.08 | 5.00 | +1.01 |
+| Home after settling | Brick | 6.57 | 7.05 | 8.76 | 8.51 | +1.94 |
+| Home after settling | Glass | 8.32 | 8.96 | 11.51 | 11.26 | +2.94 |
+| Home after settling | Watermelon | 4.92 | 5.45 | 6.42 | 6.24 | +1.32 |
+| Close at rest | Can | 3.06 | 2.98 | 3.73 | 3.40 | +0.34 |
+| Close at rest | Brick | 3.50 | 3.64 | 4.79 | 4.25 | +0.75 |
+| Close at rest | Glass | 9.15 | 8.53 | 10.16 | 8.87 | −0.27 |
+| Close at rest | Watermelon | 2.95 | 3.21 | 3.88 | 3.54 | +0.59 |
+| Close after settling | Can | 3.01 | 3.13 | 3.95 | 3.61 | +0.60 |
+| Close after settling | Brick | 7.69 | 7.49 | 10.53 | 9.66 | +1.97 |
+| Close after settling | Glass | 10.96 | 10.44 | 11.92 | 11.01 | +0.06 |
+| Close after settling | Watermelon | 4.47 | 4.56 | 5.66 | 5.28 | +0.81 |
+
+Other activity on the machine slowed some rounds by up to a factor of three, usually one of the four. The remaining rounds mostly agreed to about 0.1 ms. The baseline can at rest up close is the least certain cell, with rounds between 2.79 and 6.27 ms. Close-up glass costs about the same as before, probably because clear parts no longer sample the contact shading.
+
+### Live crush performance
+
+The production benchmark used `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 brick-4 crate-1 mug-1 glass-1 melon-1` twice per configuration, in reverse order the second time. Values average the two contact runs, listed as baseline / GTAO only / bounce only / both. The longest callback includes physics. Callback times exclude asynchronous GPU work.
+
+| Load | FPS | Simulation speed | Slowest half-second | Non-physics p95 | Longest callback |
+| --- | --- | --- | --- | --- | --- |
+| Can | 60 / 60 / 60 / 60 | 100 / 100 / 100 / 100% | 100 / 100 / 100 / 100% | 5.05 / 4.95 / 5.25 / 5.25 ms | 10.80 / 11.05 / 11.90 / 11.15 ms |
+| PET | 60 / 60 / 60 / 60 | 100 / 100 / 100 / 100% | 100 / 100 / 100 / 100% | 2.90 / 2.85 / 3.05 / 3.00 ms | 9.60 / 9.80 / 10.55 / 9.80 ms |
+| Brick | 60 / 60 / 60 / 60 | 100 / 100 / 100 / 100% | 100 / 100 / 100 / 100% | 2.80 / 2.85 / 3.35 / 3.45 ms | 10.00 / 10.30 / 15.50 / 13.05 ms |
+| Four bricks | 60 / 60 / 60 / 60 | 98.5 / 97 / 97.5 / 98.5% | 94.5 / 91 / 91.5 / 92.5% | 5.35 / 5.10 / 6.45 / 6.90 ms | 13.25 / 13.10 / 19.65 / 15.65 ms |
+| Crate | 55.5 / 55 / 55.5 / 55.5 | 95.5 / 95 / 95 / 96% | 90 / 89 / 90 / 90.5% | 2.35 / 1.85 / 4.20 / 2.70 ms | 16.00 / 14.95 / 20.05 / 15.15 ms |
+| Mug | 59.5 / 59.5 / 59 / 59.5 | 98.5 / 99 / 99 / 98.5% | 97 / 98 / 98 / 97% | 1.60 / 2.70 / 1.70 / 2.25 ms | 14.75 / 15.90 / 17.20 / 14.60 ms |
+| Glass | 59.5 / 60 / 60 / 60 | 99 / 99.5 / 99.5 / 98.5% | 97.5 / 99 / 98.5 / 96.5% | 2.40 / 1.65 / 1.85 / 2.45 ms | 12.60 / 13.00 / 13.45 / 12.80 ms |
+| Watermelon | 58.5 / 58 / 58.5 / 58 | 98.5 / 100 / 98.5 / 98.5% | 94.5 / 98 / 95.5 / 95.5% | 2.00 / 2.60 / 2.30 / 2.70 ms | 22.65 / 19.60 / 23.95 / 23.30 ms |
+
+Rigid fragment counts were identical in every run. Averaged over the eight loads, all four configurations ran at 59.1 FPS. The bounce needs an extra lit draw of the press and load, which costs time on the main thread. It shows most clearly with rubble. The non-physics p95 for four bricks rose from 5.35 to 6.90 ms, by a similar amount in both runs. Two runs per load say little about occasional long callbacks.

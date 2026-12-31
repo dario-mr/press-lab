@@ -1,5 +1,5 @@
 import { platenHeight } from './plateShade'
-import { contactShade } from './contactShade'
+import { ambientShade } from './ambientLight'
 import { plateHalfDepth, plateHalfWidth } from '../simulation/rig.mjs'
 import { Box3, DepthTexture, Frustum, Group, Light, LinearMipmapLinearFilter, Matrix4, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Scene, type WebGLRenderer } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
@@ -128,7 +128,7 @@ export function mirrorBed(mesh: Mesh<BufferGeometry, MeshStandardMaterial>) {
 }
 
 const bedReflection: MeshStandardMaterial['onBeforeCompile'] = shader => {
-  contactShade(shader)
+  ambientShade(shader, 'ambientOcclusion')
   shader.uniforms.bedImage = { value: image }
   shader.uniforms.bedDepth = { value: target.depthTexture }
   shader.uniforms.depthScale = depthScale

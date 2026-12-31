@@ -3,6 +3,7 @@ import { BufferAttribute, MathUtils, Mesh, type BufferGeometry, type MeshStandar
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import pressUrl from '../assets/models/press.glb?url'
 import type { BedFixture } from '../simulation/bedFixtures'
+import { ambientShade } from './ambientLight'
 import type { PressHead } from '../simulation/pressHeads'
 import { mirrorBed, mirrorPlaten } from './bedMirror'
 
@@ -31,13 +32,26 @@ export function loadPress() {
         mirrorPlaten(part.material)
       }
     })
-    const steel = new Set<MeshStandardMaterial>()
+    const materials = new Set<MeshStandardMaterial>()
     scene.traverse(part => {
-      if (part instanceof Mesh && part.material.name === 'Steel') steel.add(part.material)
+      if (part instanceof Mesh) materials.add(part.material)
     })
-    for (const material of steel) brushSteel(material)
+    for (const material of materials) {
+      if (material.name === 'Steel') brushSteel(material)
+      if (material !== bed.material) receiveAmbient(material)
+    }
     return { ...parts, deflect: frameMotion(parts.frame, parts.needle) }
   })
+}
+
+function receiveAmbient(material: MeshStandardMaterial) {
+  const previous = material.onBeforeCompile
+  const key = material.customProgramCacheKey()
+  material.customProgramCacheKey = () => 'ambient-' + key
+  material.onBeforeCompile = function (shader, renderer) {
+    previous.call(this, shader, renderer)
+    ambientShade(shader, material.aoMap ? 'ambientOcclusion' : undefined)
+  }
 }
 
 // Cut along the length of each face: X, or Z on the ends, as the baked marks run. Local coordinates keep the machining

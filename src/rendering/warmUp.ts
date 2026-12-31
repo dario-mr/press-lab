@@ -1,4 +1,4 @@
-import type { contactPass } from './contactShade'
+import type { ambientPass } from './ambientLight'
 import {
   BatchedMesh, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Group, HalfFloatType, InstancedMesh, Line, LineBasicMaterial,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type Object3D, Scene,
@@ -88,7 +88,7 @@ const nextTask = () => new Promise(resolve => setTimeout(resolve))
  */
 export async function warmUp(
   renderer: WebGLRenderer, scene: Scene, camera: Camera, particles: ParticleDisplay,
-  contacts: ReturnType<typeof contactPass>, cancelled: () => boolean,
+  ambient: ReturnType<typeof ambientPass>, drawView: () => void, cancelled: () => boolean,
 ) {
   // Glass, ice and PET refract an image of the scene and the bed reflects one, drawn without tone mapping by other programs.
   const offscreen = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
@@ -113,14 +113,14 @@ export async function warmUp(
       part.frustumCulled = false
       if (part instanceof BatchedMesh) part.perObjectFrustumCulled = false
     })
-    // The stand-ins cover no pixels, so the screen already shows the workshop.
+    // The stand-ins cover no pixels, so the screen shows the workshop as in any other frame.
     drawScene()
     scene.remove(root)
   }
 
   function drawScene() {
     const { toneMapping } = renderer
-    renderer.render(scene, camera)
+    drawView()
     renderer.toneMapping = NoToneMapping
     renderer.setRenderTarget(offscreen)
     renderer.render(scene, camera)
@@ -141,7 +141,7 @@ export async function warmUp(
   await compile(particles.group)
   if (cancelled()) return
   particles.showAll(drawScene)
-  renderer.render(scene, camera)
+  drawView()
   await nextTask()
   if (cancelled()) return
   particles.rehearse()
@@ -150,8 +150,11 @@ export async function warmUp(
   soundEngine.prepare()
 
   const casters = new Scene().add(...shadowStandIns())
-  contacts.draw(renderer, casters, camera, 1, 1)
-  contacts.finish()
+  // The lights of the scene are part of every program, even for depth.
+  scene.add(casters)
+  ambient.draw(renderer, scene, [casters], [], camera, 1, 1)
+  ambient.finish()
+  scene.remove(casters)
   const pieces: WorkpieceDefinition[] = []
   // Share the screen and offscreen draws, keeping batches small to limit frame stalls.
   const remaining = new Set(workpieceCatalogue.map(({ id }) => id))
@@ -197,7 +200,7 @@ export async function warmUp(
   if (cancelled()) return
   // Shadow depth programs compile only in a shadow pass.
   scene.add(casters)
-  renderer.render(scene, camera)
+  drawView()
   scene.remove(casters)
   for (const mesh of casters.children) if (mesh instanceof BatchedMesh || mesh instanceof InstancedMesh) mesh.dispose()
   offscreen.dispose()

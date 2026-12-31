@@ -7,6 +7,7 @@ import hallUrl from '../assets/models/hall.glb?url'
 import floorLightUrl from '../assets/textures/floor-light.webp'
 import floorUrl from '../assets/textures/floor.webp'
 import wallsUrl from '../assets/textures/hall.webp'
+import { ambientShade } from './ambientLight'
 import { defocus, focusDistance, viewportHeight } from './hallFocus'
 import { floorY } from '../simulation/rig.mjs'
 
@@ -126,10 +127,12 @@ function concreteFloor(slab: Texture, light: Texture) {
       .replace('#include <map_fragment>', floorColor)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = floorRoughness;')
       .replace('#include <lights_fragment_end>', floorShine)
+    ambientShade(shader, 'foot')
   }
   const floor = new Mesh(new PlaneGeometry(half * 2, half * 2), material)
   floor.rotation.x = -Math.PI / 2
   floor.position.y = floorY
+  floor.name = 'floor'
   floor.receiveShadow = true
   floor.raycast = () => {}
   return floor

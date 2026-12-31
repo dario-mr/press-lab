@@ -1,6 +1,6 @@
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { focusDistance, viewportHeight } from '../rendering/hallFocus'
-import { contactPass } from '../rendering/contactShade'
+import { ambientPass } from '../rendering/ambientLight'
 import { isPaint } from '../objects/paintTubes'
 import { paintStrand } from '../rendering/bedPaint'
 import { pasteRibbon } from '../rendering/toothpaste'
@@ -145,8 +145,8 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     camera.layers.enable(outlineLayer)
   }, [camera, size.width, size.height])
   const previews = useRef<Group>(null)
-  const contacts = useMemo(contactPass, [])
-  useEffect(() => () => contacts.dispose(), [contacts])
+  const ambient = useMemo(ambientPass, [])
+  useEffect(() => () => ambient.dispose(), [ambient])
   const workpieces = useRef<ThreeScene>(null)
   const press = useRef<Group>(null)
   const objects = useRef<Group>(null)
@@ -159,15 +159,19 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   useImperativeHandle(interaction, () => controller, [controller])
   const overlays = useRef<Group>(null)
   const renderView = useCallback(() => {
-    if (workpieces.current && quality === qualityLevels.high && simulation.workpieces.size) {
-      contacts.draw(gl, workpieces.current, camera, size.width * 0.75, size.height * 0.75)
+    if (objects.current && quality === qualityLevels.high) {
+      const floor = scene.getObjectByName('floor')
+      ambient.draw(gl, scene, floor ? [objects.current, floor] : [objects.current],
+        [particles.group, previews.current!, controller.vortex.group], camera, size.width * 0.75, size.height * 0.75)
     }
     try {
       gl.render(scene, camera)
     } finally {
-      contacts.finish()
+      ambient.finish()
     }
-  }, [gl, scene, camera, contacts, quality, simulation, size.width, size.height])
+  }, [gl, scene, camera, ambient, quality, particles, controller, size.width, size.height])
+  const drawView = useRef(renderView)
+  useLayoutEffect(() => { drawView.current = renderView }, [renderView])
   useImperativeHandle(capturePreview, () => () => {
     const source = gl.domElement
     const preview = document.createElement('canvas')
@@ -208,9 +212,9 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   }, [quality, particles, invalidate])
   useEffect(() => {
     let cancelled = false
-    void warmUp(gl, scene, camera, particles, contacts, () => cancelled)
+    void warmUp(gl, scene, camera, particles, ambient, () => drawView.current(), () => cancelled)
     return () => { cancelled = true }
-  }, [gl, scene, camera, particles, contacts])
+  }, [gl, scene, camera, particles, ambient])
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
     const seeking = simulation.seeking

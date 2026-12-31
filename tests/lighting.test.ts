@@ -1,5 +1,6 @@
-import { Group, Matrix4, PerspectiveCamera, Scene, Vector3, type Camera, type WebGLRenderer } from 'three'
+import { Color, Group, Matrix4, Mesh, MeshPhysicalMaterial, PerspectiveCamera, PointLight, Scene, Vector3, type Camera, type WebGLRenderer } from 'three'
 import { expect, it, vi } from 'vitest'
+import { ambientPass } from '../src/rendering/ambientLight'
 import { reflectInBed, setBedReflection } from '../src/rendering/bedMirror'
 import { hallBackdrop } from '../src/rendering/hallFocus'
 import { platenHeight } from '../src/rendering/plateShade'
@@ -65,4 +66,42 @@ it('only mirrors the load when looking under the moving flat platen', () => {
     platenHeight.value = previous
     setBedReflection(512)
   }
+})
+
+it('gathers ambient light from the solid parts only and leaves the scene as it was', () => {
+  const scene = new Scene(), objects = new Group(), dust = new Group(), hall = new Group(), lamp = new PointLight()
+  const steel = new Mesh(), glass = new Mesh(undefined, new MeshPhysicalMaterial({ transmission: 0.9 }))
+  const ghost = new Mesh()
+  ghost.visible = false
+  objects.add(steel, glass, ghost, dust)
+  scene.add(objects, hall, lamp)
+  scene.background = new Color('red')
+  const camera = new PerspectiveCamera()
+  camera.layers.enable(1)
+  const parts = [objects, steel, glass, ghost, dust, hall, lamp]
+  const seen: boolean[][] = []
+  const render = vi.fn((drawn: unknown) => {
+    if (drawn !== scene) return
+    expect(scene.background).toBeNull()
+    seen.push(parts.map(part => part.visible))
+  })
+  const renderer = { render, shadowMap: { autoUpdate: true }, setRenderTarget: vi.fn() }
+  const ambient = ambientPass()
+  const draw = () => ambient.draw(renderer as unknown as WebGLRenderer, scene, [objects], [dust], camera, 90, 60)
+  const untouched = () => {
+    expect(parts.map(part => part.visible)).toEqual([true, true, true, false, true, true, true])
+    expect(scene.background).toEqual(new Color('red'))
+    expect(scene.overrideMaterial).toBeNull()
+    expect(camera.layers.mask).toBe(3)
+    expect(renderer.shadowMap.autoUpdate).toBe(true)
+    expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(null)
+  }
+  draw()
+  // Once lit, once for depth.
+  expect(seen).toEqual(Array(2).fill([true, true, false, false, false, false, true]))
+  untouched()
+  render.mockImplementationOnce(() => { throw new Error('lost') })
+  expect(draw).toThrow('lost')
+  untouched()
+  ambient.dispose()
 })
