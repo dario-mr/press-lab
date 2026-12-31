@@ -91,7 +91,8 @@ export async function warmUp(
   ambient: ReturnType<typeof ambientPass>, drawView: () => void, cancelled: () => boolean,
 ) {
   // Glass, ice and PET refract an image of the scene and the bed reflects one, drawn without tone mapping by other programs.
-  const offscreen = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
+  // Two pixels wide, since the image behind glass is half that size.
+  const offscreen = new WebGLRenderTarget(2, 2, { type: HalfFloatType })
 
   // Stay out of the scene while compiling, so no frame in between waits on an unfinished program.
   async function compile(root: Object3D) {

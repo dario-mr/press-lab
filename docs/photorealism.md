@@ -64,7 +64,8 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 
 ## Tenth pass
 
-- [x] **Ambient occlusion and bounced light**. On High, [ambientLight.ts](../src/rendering/ambientLight.ts) measures how much of the hall each point of the press, load and nearby floor can see. It searches a depth image at 75% of the CSS viewport dimensions for the horizon within half a metre (GTAO, Jimenez et al. 2016). Surfaces that block the hall's light add their own color instead, read from a small lit image of the same frame. Both change indirect light only, so highlights and cast shadows stay as they were. Where the bed mirror or plate shading already darkens a point, the darker value counts. This replaces the contact shading from the first pass. Clear glass and PET neither block nor bounce light, and surfaces outside the frame or hidden behind others have no effect.
+- [x] **Ambient occlusion and bounced light**. On High, [ambientLight.ts](../src/rendering/ambientLight.ts) measures how much of the hall each point of the press, load and nearby floor can see. It searches a depth image at half the drawn width and height for the horizon within half a metre (GTAO, Jimenez et al. 2016). Surfaces that block the hall's light add their own color instead, read from a small lit image of the same frame. Both change indirect light only, so highlights and cast shadows stay as they were. Where the bed mirror or plate shading already darkens a point, the darker value counts. This replaces the contact shading from the first pass. Clear glass and PET neither block nor bounce light, and surfaces outside the frame or hidden behind others have no effect.
+- [x] **Cheaper glass**. The scene behind transparent objects is drawn at half the width and height. Refraction and the background defocus hide the difference.
 
 ## Next passes
 
@@ -78,7 +79,7 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 
 Run `node scripts/capture.mjs --as before can bottle brick crate mug glass melon`, then repeat with `--as after --against before can bottle brick crate mug glass melon`. Inspect rest, contact, failure, full compression, release and settling. For rendering changes, check that the recorded ticks agree. For physics changes, compare matching stages and record timing differences. Capture double-click framing separately.
 
-Run `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 crate-1 mug-1 glass-1 melon-1` twice per revision on the same machine, without other GPU workloads. Compare contact FPS, simulation speed, p95 non-physics callback time and worst frames. The callback excludes asynchronous GPU work. A capped frame rate alone cannot measure GPU headroom.
+Run `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 crate-1 mug-1 glass-1 melon-1` twice per revision on the same machine, without other GPU workloads. Compare contact FPS, simulation speed, p95 non-physics callback time and worst frames. Repeat the rendering test in a 3440 × 1300 window at device scale 1, where costs tied to CSS size show up. The callback excludes asynchronous GPU work. A capped frame rate alone cannot measure GPU headroom.
 
 ## First pass measurements
 
@@ -331,7 +332,9 @@ Compared four configurations on Apple M2 Pro, Chromium 160 with Metal, High qual
 - **Baseline** is `3fa99da`.
 - **GTAO only** drops the lit image and the bounced light.
 - **Bounce only** adds bounced light on top of the baseline's contact shading, so it pays for both passes.
-- **Both** is the version in use.
+- **Both** is `4f492c8`.
+
+The version in use also draws less on large windows and behind glass. See [larger windows](#larger-windows).
 
 All 66 views matched ticks across the four. The standard camera covered seven loads at six stages. The can, brick and watermelon also used the double-click view at all six stages and the home view at rest and after settling.
 
@@ -400,3 +403,34 @@ The production benchmark used `node scripts/benchmark-scenes.mjs --objects can-1
 | Watermelon | 58.5 / 58 / 58.5 / 58 | 98.5 / 100 / 98.5 / 98.5% | 94.5 / 98 / 95.5 / 95.5% | 2.00 / 2.60 / 2.30 / 2.70 ms | 22.65 / 19.60 / 23.95 / 23.30 ms |
 
 Rigid fragment counts were identical in every run. Averaged over the eight loads, all four configurations ran at 59.1 FPS. The bounce needs an extra lit draw of the press and load, which costs time on the main thread. It shows most clearly with rubble. The non-physics p95 for four bricks rose from 5.35 to 6.90 ms, by a similar amount in both runs. Two runs per load say little about occasional long callbacks.
+
+### Larger windows
+
+The figures above come from one 1440 × 840 window at device scale 2. The ambient images followed the CSS size, so a 3440 × 1300 window at device scale 1 gave them five times as many pixels. Three.js also redraws the opaque scene for every view with glass in it, at full resolution with 4× MSAA. Two changes followed `4f492c8`: the ambient images now measure half the drawn width and height, and so does the scene behind glass. The first changes nothing at device scale 2.
+
+Milliseconds per draw at home, `3fa99da` → `4f492c8` → both changes. Each value averages the medians of two rounds, in reverse order the second time.
+
+| Load | 1440 × 840, scale 2 | 1728 × 1000, scale 2 | 3440 × 1300, scale 1 |
+| --- | ---: | ---: | ---: |
+| Can, at rest | 3.9 → 5.0 → 5.0 | 5.4 → 7.0 → 7.2 | 6.6 → 10.2 → 8.3 |
+| Can, settled | 4.0 → 5.3 → 5.2 | 5.6 → 7.0 → 7.2 | 6.9 → 10.2 → 8.5 |
+| Brick, at rest | 4.3 → 5.5 → 5.5 | 6.1 → 7.8 → 7.7 | 7.4 → 10.5 → 8.7 |
+| Brick, settled | 6.7 → 8.6 → 8.6 | 8.3 → 11.1 → 10.6 | 9.4 → 13.6 → 11.8 |
+| Glass, at rest | 8.9 → 9.9 → 7.3 | 12.4 → 13.5 → 9.6 | 15.0 → 18.2 → 11.6 |
+| Glass, settled | 8.7 → 11.5 → 8.8 | 11.8 → 15.5 → 11.2 | 14.7 → 19.6 → 12.8 |
+| Bottle pyramid, at rest | 16.5 → 16.0 → 13.4 | 20.2 → 20.5 → 15.8 | 21.4 → 23.7 → 16.3 |
+| Bottle pyramid, settled | 27.7 → 25.4 → 22.5 | 32.6 → 30.2 → 25.9 | 32.3 → 32.5 → 25.2 |
+
+Production contact benchmark at 3440 × 1300, two runs per version, in the same order.
+
+| Load | FPS | Simulation speed | Slowest half-second |
+| --- | ---: | ---: | ---: |
+| Brick | 60 → 60 → 60 | 100 → 100 → 100% | 100 → 100 → 100% |
+| Four bricks | 60 → 60 → 60 | 97.5 → 97.5 → 98% | 91 → 90.5 → 92.5% |
+| Glass | 57.5 → 45.5 → 60 | 99 → 91 → 100% | 96 → 76.5 → 99% |
+| Watermelon | 58 → 58 → 58 | 99.5 → 99 → 98.5% | 97 → 97.5 → 94.5% |
+| Bottle pyramid | 41 → 36 → 51.5 | 51 → 46 → 60% | 32 → 29 → 40% |
+
+The browser presented at most 60 frames per second. A 100 Hz display leaves 10 ms per frame, which the settled brick, the glass bottle and the pyramid still exceed at this size. Physics limits the rest of the bottle pyramid: single ticks take 5 to 6 ms at the median and 12 to 14 ms at the 95th percentile, against 8.3 ms of real time. On Low quality it still reaches only 67% of real time.
+
+Captures at 3440 × 1300 covered nine loads, and at 1728 × 1000 the five with glass, ice or PET. Each used the home and double-click views at rest, at full compression and after settling. At most 0.02% of pixels moved more than 24 levels. The lava lamp is excluded because its wax moves in real time.

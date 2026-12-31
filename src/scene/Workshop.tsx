@@ -161,15 +161,16 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   const renderView = useCallback(() => {
     if (objects.current && quality === qualityLevels.high) {
       const floor = scene.getObjectByName('floor')
+      // Half the drawn pixels. The CSS size would cost far more on a large screen with a pixel ratio of 1.
       ambient.draw(gl, scene, floor ? [objects.current, floor] : [objects.current],
-        [particles.group, previews.current!, controller.vortex.group], camera, size.width * 0.75, size.height * 0.75)
+        [particles.group, previews.current!, controller.vortex.group], camera, gl.domElement.width / 2, gl.domElement.height / 2)
     }
     try {
       gl.render(scene, camera)
     } finally {
       ambient.finish()
     }
-  }, [gl, scene, camera, ambient, quality, particles, controller, size.width, size.height])
+  }, [gl, scene, camera, ambient, quality, particles, controller])
   const drawView = useRef(renderView)
   useLayoutEffect(() => { drawView.current = renderView }, [renderView])
   useImperativeHandle(capturePreview, () => () => {
@@ -327,7 +328,8 @@ export function Workshop(props: WorkshopProps) {
   const quality = qualityLevels[props.quality]
   return (
     <ViewportBoundary>
-      <Canvas gl={{ stencil: true }} resize={{ debounce: 0 }} frameloop="demand" shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
+      {/* The scene behind glass is drawn separately. Half its resolution is enough through a refracting wall. */}
+      <Canvas gl={{ stencil: true, transmissionResolutionScale: 0.5 }} resize={{ debounce: 0 }} frameloop="demand" shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} onDrawn={() => setDrawn(true)} quality={quality} />
       </Canvas>
