@@ -1,10 +1,10 @@
-import { isPaint, paintFold, paintIndex, paintLead, paintUnit } from '../objects/paintTubes'
+import { isPaint, paintFold, paintHang, paintIndex, paintLead, paintUnit } from '../objects/paintTubes'
 import { tubeMouth } from '../objects/toothpaste'
 import { defaultCatalogueScale } from '../objects/workpieceDefinitions'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { PressController } from './PressController'
 import { headRise } from './pressHeads'
-import { bedTop } from './rig.mjs'
+import { bedTop, fixedStep, floorY } from './rig.mjs'
 import type { Residue } from './trial'
 
 /** Squares along each side of the bed. */
@@ -16,7 +16,31 @@ const cells = paintCells, count = cells ** 2
 /** The middle of a column or a row. */
 export const paintAt = (index: number) => (index + 0.5 - cells / 2) * paintCell
 
-/** Oil paint lying on the bed. Kept in a scene's residue, so it outlives the tubes. */
+/** What a tube squeezes out in one tick. It lands in folds ahead of the mouth. */
+interface Squeeze {
+  channel: number
+  /** A centimetre of the tube, in metres. */
+  unit: number
+  /** The mouth, and the level direction it points in. */
+  x: number
+  z: number
+  wayX: number
+  wayZ: number
+  /** The shares of the filling that were out before and after it. */
+  from: number
+  to: number
+}
+
+/** Paint in the air below a raised tube. */
+export interface FallingPaint extends Squeeze {
+  /** Where it lets go of the mouth, and the bed or the floor below. */
+  top: number
+  ground: number
+  /** Seconds since it let go. */
+  age: number
+}
+
+/** Oil paint lying on the bed or falling onto it. Kept in a scene's residue, so it outlives the tubes. */
 export interface BedPaint {
   /** The depth of blue, yellow and red in each square, in metres. */
   readonly amounts: Float32Array
@@ -26,18 +50,21 @@ export interface BedPaint {
   plate?: Float32Array
   pickedUp?: boolean
   flowing: boolean
+  falling?: FallingPaint[]
   /** Counts the changes, for the display. */
   revision: number
 }
 
 const freshPaint = (): BedPaint => ({ amounts: new Float32Array(3 * count), flowing: false, revision: 0 })
-export const copyPaint = (paint: BedPaint): BedPaint => ({ ...paint, amounts: paint.amounts.slice() })
+export const copyPaint = (paint: BedPaint): BedPaint => ({
+  ...paint, amounts: paint.amounts.slice(), falling: paint.falling?.map(drop => ({ ...drop })),
+})
 
 /** Paint thinner than this leaves the steel bare, which also rounds off the edge. */
 export const paintFilm = 0.004
 /** Asked every frame, so it runs without a callback for each square. */
-export function paintShows({ amounts, plate }: BedPaint) {
-  if (plate) return true
+export function paintShows({ amounts, plate, falling }: BedPaint) {
+  if (plate || falling?.length) return true
   for (let i = 0; i < amounts.length; i += 3) if (amounts[i] + amounts[i + 1] + amounts[i + 2] > paintFilm) return true
   return false
 }
@@ -47,10 +74,10 @@ const stiffness = 0.025
 /** No pile that three of the largest tubes leave is as high as this. */
 const highest = 0.25
 /** What a tube squeezes out in all, in cubic centimetres at its normal size. */
-const filling = 14.5
+export const paintFilling = 14.5
 const bead = 0.42
 
-/** Lays what a tube has just squeezed out in folds ahead of its mouth. */
+/** Takes what a tube has just squeezed out. It lands at once from a mouth near the bed, and falls from a higher one. */
 export function squeezePaint(residue: Residue, { definition, surface, physics }: WorkpieceInstance, from: number) {
   const to = surface?.paste ?? 0
   if (physics?.kind !== 'deformable' || to <= Math.max(from, paintLead)) return
@@ -60,19 +87,49 @@ export function squeezePaint(residue: Residue, { definition, surface, physics }:
   if (at.y < 0) return
   const unit = paintUnit * (definition.size?.factor ?? 1)
   const flat = Math.hypot(way.x, way.z) || 1
-  const x = way.x / flat, z = way.z / flat
-  const { amounts } = residue.paint ??= freshPaint()
-  const channel = paintIndex(definition.id)
-  const start = Math.max(from, paintLead)
+  const paint = residue.paint ??= freshPaint()
+  const squeeze = { channel: paintIndex(definition.id), unit, x: at.x, z: at.z, wayX: way.x / flat, wayZ: way.z / flat, from: Math.max(from, paintLead), to }
+  const top = at.y - paintHang * unit
+  if (top <= 0) return lay(paint, squeeze)
+  const drop = { ...squeeze, top, ground: 0, age: 0 }
+  const { x, z } = fallingAt({ ...drop, age: Infinity })
+  if (Math.max(Math.abs(x), Math.abs(z)) > bedTop / 2) drop.ground = floorY
+  ;(paint.falling ??= []).push(drop)
+}
+
+const gravity = 9.81
+/** Paint falls as fast as anything else. */
+export const fallSpeed = ({ age }: FallingPaint) => gravity * age
+const fallen = ({ age, top, ground }: FallingPaint) => gravity * age ** 2 / 2 / (top - ground)
+
+/** It drifts from the end of the hanging paint to the middle of the folds. */
+export function fallingAt(drop: FallingPaint) {
+  const { x, z, wayX, wayZ, unit, top, ground, to } = drop
+  const share = Math.min(1, fallen(drop))
+  const ahead = (1 + (paintFold(to).middle - 1) * share) * unit
+  return { x: x + wayX * ahead, y: top + (ground - top) * share, z: z + wayZ * ahead }
+}
+
+function land(paint: BedPaint) {
+  if (!paint.falling?.length) return
+  paint.falling = paint.falling.filter(drop => {
+    drop.age += fixedStep
+    if (fallen(drop) < 1) return true
+    if (!drop.ground) lay(paint, drop)
+    return false
+  })
+}
+
+function lay(paint: BedPaint, { channel, unit, x, z, wayX, wayZ, from, to }: Squeeze) {
   // About 26 cm of folds for a whole tube. Two stamps to a square leave no beads.
-  const stamps = Math.ceil((to - start) * 26 * unit * 2 / paintCell)
-  const depth = filling * unit ** 3 * (to - start) / stamps / paintCell ** 2
+  const stamps = Math.ceil((to - from) * 26 * unit * 2 / paintCell)
+  const depth = paintFilling * unit ** 3 * (to - from) / stamps / paintCell ** 2
   for (let i = 1; i <= stamps; i++) {
-    const { ahead, aside } = paintFold(start + (to - start) * i / stamps)
-    stamp(amounts, channel, at.x + (x * ahead - z * aside) * unit, at.z + (z * ahead + x * aside) * unit, bead * unit, depth)
+    const { ahead, aside } = paintFold(from + (to - from) * i / stamps)
+    stamp(paint.amounts, channel, x + (wayX * ahead - wayZ * aside) * unit, z + (wayZ * ahead + wayX * aside) * unit, bead * unit, depth)
   }
-  residue.paint.flowing = true
-  residue.paint.revision++
+  paint.flowing = true
+  paint.revision++
 }
 
 const weights = new Float64Array(400)
@@ -98,9 +155,10 @@ const totals = new Float32Array(count), over = new Float32Array(count), limits =
 const walls = new Uint8Array(count)
 const passes = 6, leap = 6
 
-/** Pushes the paint out from under the tool and the tubes, on fixed ticks. Colours that meet run into each other. */
+/** Lands what was falling and pushes the paint out from under the tool and the tubes, on fixed ticks. Colours that meet run into each other. */
 export function spreadPaint({ paint }: Residue, press: PressController, pieces: Iterable<WorkpieceInstance>) {
   if (!paint) return
+  land(paint)
   const { amounts } = paint
   const { head } = press
   // The ridges rise by up to a half, so any sooner the plate would flatten them again.

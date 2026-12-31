@@ -1,8 +1,9 @@
-import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, DynamicDrawUsage, HalfFloatType, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three'
-import { paintDrop, paintIndex, paintLead, paintUnit, pigments } from '../objects/paintTubes'
+import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, DynamicDrawUsage, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three'
+import { paintDrop, paintHang, paintIndex, paintLead, paintUnit, pigments } from '../objects/paintTubes'
 import { tubeMouth } from '../objects/toothpaste'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
-import { paintAt, paintCell, paintCells, paintFilm, paintGrain } from '../simulation/bedPaint'
+import { fallingAt, fallSpeed, paintAt, paintCell, paintCells, paintFilling, paintFilm, paintGrain, type FallingPaint } from '../simulation/bedPaint'
+import { fixedStep } from '../simulation/rig.mjs'
 import type { BroomSweep } from './broomSweep'
 import { shadeBetweenPlates } from './plateShade'
 import { strand, strandFaces } from './toothpaste'
@@ -193,7 +194,85 @@ export class PaintDisplay {
   }
 }
 
-/** The paint hanging from a mouth, from the bore down to where it lands on the bed. */
+/** Paint falling from raised tubes. What left a mouth without a pause is one smooth strand. */
+export class PaintStream {
+  readonly group = new Group()
+  private readonly rows = 40
+  private readonly sides = 20
+  private readonly faces = strandFaces(this.rows, this.sides)
+  private readonly materials = pigments.map(([r, g, b]) => new MeshStandardMaterial({ color: new Color(r, g, b), roughness: 0.21 }))
+
+  // The first strand is there from the start, so its shader compiles during the warm-up.
+  constructor() { this.add() }
+
+  update(falling: readonly FallingPaint[] = []) {
+    const runs: FallingPaint[][] = []
+    for (const drop of falling) {
+      const run = runs.find(run => {
+        const last = run[run.length - 1]
+        return last.to === drop.from && last.channel === drop.channel && last.age - drop.age < 0.05
+      })
+      if (run) run.push(drop)
+      else runs.push([drop])
+    }
+    while (this.group.children.length < runs.length) this.add()
+    this.group.children.forEach((child, i) => {
+      child.visible = i < runs.length
+      if (child.visible) this.shape(child as Mesh, runs[i])
+    })
+  }
+
+  private add() {
+    const geometry = new BufferGeometry()
+    geometry.setIndex(this.faces)
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array((this.rows + 1) * this.sides * 3), 3).setUsage(DynamicDrawUsage))
+    const mesh = new Mesh(geometry, this.materials[0])
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.frustumCulled = mesh.visible = false
+    this.group.add(mesh)
+  }
+
+  /** Stacks level rings from the lowest paint, which left the mouth first, up to the last. */
+  private shape(mesh: Mesh, run: readonly FallingPaint[]) {
+    const { rows, sides } = this
+    const { unit, channel } = run[0]
+    mesh.material = this.materials[channel]
+    const points = run.map(fallingAt)
+    // It gets thinner as it speeds up. Averaged over a few ticks, because the tube empties in small jerks.
+    const radii = run.map((_, i) => {
+      const a = Math.max(0, i - 4), b = Math.min(run.length - 1, i + 4)
+      const long = Math.max(0.001, points[b].y - points[a].y + fallSpeed(run[i]) * fixedStep)
+      return Math.min(0.55 * unit, Math.sqrt(paintFilling * unit ** 3 * (run[b].to - run[a].from) / (Math.PI * long)))
+    })
+    const last = run.length - 1
+    // The top stays inside the paint that hangs from the mouth.
+    const bottom = points[0].y - radii[0], long = Math.max(points[last].y - bottom, 2 * radii[0])
+    const position = mesh.geometry.attributes.position
+    for (let row = 0, k = 0; row <= rows; row++) {
+      // Closer together towards the round ends.
+      const up = long * (1 - Math.cos(Math.PI * row / rows)) / 2
+      while (k < last - 1 && points[k + 1].y < bottom + up) k++
+      const a = points[k], b = points[Math.min(last, k + 1)]
+      const t = b.y > a.y ? Math.min(1, Math.max(0, (bottom + up - a.y) / (b.y - a.y))) : 0
+      const full = radii[k] + (radii[Math.min(last, k + 1)] - radii[k]) * t
+      const end = Math.min(1, up / radii[0], (long - up) / radii[last])
+      const radius = full * Math.sqrt(1 - (1 - end) ** 2)
+      for (let side = 0; side < sides; side++) {
+        const angle = 2 * Math.PI * side / sides
+        position.setXYZ(row * sides + side, a.x + (b.x - a.x) * t + radius * Math.sin(angle), bottom + up, a.z + (b.z - a.z) * t + radius * Math.cos(angle))
+      }
+    }
+    position.needsUpdate = true
+    mesh.geometry.computeVertexNormals()
+  }
+
+  dispose() {
+    for (const mesh of this.group.children) (mesh as Mesh).geometry.dispose()
+    for (const material of this.materials) material.dispose()
+  }
+}
+
+/** The paint hanging from a mouth, from the bore down to where it lands on the bed or starts to fall. */
 export function paintStrand({ id, size }: WorkpieceDefinition) {
   const rows = 16, sides = 20
   const unit = paintUnit * (size?.factor ?? 1)
@@ -213,7 +292,7 @@ export function paintStrand({ id, size }: WorkpieceDefinition) {
       const flat = Math.hypot(way.x, way.z) || 1
       const long = Math.min(1, amount / paintLead)
       // Its end sinks into the paint on the bed. Off the bed or high above it, a short end hangs from the mouth.
-      const fall = Math.min(at.y + 2 * radius, 2.5 * unit)
+      const fall = Math.min(at.y, paintHang * unit) + 2 * radius
       const ahead = new Vector3(way.x / flat, 0, way.z / flat)
       at.addScaledVector(way, -0.25 * unit)
       draw((t, result) => {

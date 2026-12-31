@@ -78,6 +78,8 @@ export const fanSurface = () => joined(paintFan)
 
 /** How far ahead of the mouth the paint reaches the bed. */
 export const paintDrop = 1.1
+/** How far below the mouth the bed can be for the hanging paint to reach it. From any higher, the paint falls the rest. */
+export const paintHang = 1.7
 /** The share of the filling that it takes to get there. */
 export const paintLead = 0.05
 /** Centimetres ahead of and beside the mouth where the paint lands, folding from side to side as more pushes it on. */
@@ -86,5 +88,6 @@ export function paintFold(amount: number) {
   const folds = 2.5
   const turn = 2 * Math.PI * folds * t + 0.7 * (Math.sin(5 * t + folds) - Math.sin(folds))
   const swing = 0.8 * Math.min(1, 5 * t) * (1 + 0.25 * Math.sin(7 * t + 1))
-  return { ahead: paintDrop + 3 * t + 0.12 * Math.sin(2 * turn), aside: swing * Math.sin(turn) }
+  const middle = paintDrop + 3 * t
+  return { middle, ahead: middle + 0.12 * Math.sin(2 * turn), aside: swing * Math.sin(turn) }
 }

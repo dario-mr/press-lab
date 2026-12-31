@@ -1,8 +1,9 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { tubeMouth } from '../src/objects/toothpaste'
+import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { PressSimulation } from '../src/simulation/PressSimulation'
-import { paintAt, paintCell, paintCells, spreadPaint } from '../src/simulation/bedPaint'
+import { fallingAt, paintAt, paintCell, paintCells, spreadPaint } from '../src/simulation/bedPaint'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import { returnRam } from './returnRam'
 
@@ -221,4 +222,37 @@ it('exchanges pigment only at wet contact and only once per lift', () => {
   expect(plate[k + 1]).toBe(0)
   spreadPaint(sim.residue, sim.press, [])
   expect(sim.residue.paint.plate).toBe(film)
+})
+
+it('lets paint fall from a raised tube before it lands, also from a scene saved in between', () => {
+  const block = scaledWorkpiece(workpieceDefinitions.concrete, 0.75).dimensions.height
+  sim.loadSharedScene({
+    head: 'cylinder', fixture: 'none', speed: 0.6, force: 2500,
+    pieces: [
+      { id: 'concrete', scale: 0.75, pose: { position: { x: 0, y: block / 2 + 0.01, z: 0 }, orientation: { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 } } },
+      { id: 'yellowpaint', scale: 0.75, pose: { position: { x: 0.1, y: block + 0.12, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } } },
+    ],
+  })
+  settle()
+  sim.move('lower')
+  const falling = () => sim.residue.paint?.falling ?? []
+  for (let i = 0; i < 700 && !falling().length; i++) sim.advance(fixedStep)
+  const start = fallingAt(falling()[0]).y
+  // From 40 cm it takes over a quarter of a second.
+  expect(start).toBeGreaterThan(0.35)
+  for (let i = 0; i < 30; i++) sim.advance(fixedStep)
+  expect(fallingAt(falling()[0]).y).toBeLessThan(0.6 * start)
+  expect(total(1)).toBe(0)
+  expect(sim.soiled).toBe(true)
+  sim.move('stop')
+  const scene = structuredClone(sim.saveScene())
+  settle()
+  expect(falling()).toEqual([])
+  const landed = paint()
+  expect(total(1)).toBeGreaterThan(5)
+
+  expect(sim.loadScene(scene)).toBe(true)
+  expect(total(1)).toBe(0)
+  settle()
+  expect(total(1)).toBeCloseTo(landed.reduce((sum, depth) => sum + depth), 0)
 })

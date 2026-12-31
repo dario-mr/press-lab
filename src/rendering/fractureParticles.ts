@@ -14,7 +14,7 @@ import { lampViolet, runLiquid } from '../simulation/bedLiquid'
 import { addMark, cleanResidue, markLimit, spreadTime, type Mark, type Residue } from '../simulation/trial'
 import { bedTop, floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 import { LiquidDisplay } from './bedLiquid'
-import { PaintDisplay } from './bedPaint'
+import { PaintDisplay, PaintStream } from './bedPaint'
 import { BroomSweep } from './broomSweep'
 import { crackSite, debrisSites } from './debrisSeams'
 import { LiquidSurface } from './liquidSurface'
@@ -581,6 +581,7 @@ export class ParticleDisplay {
   private readonly film = new DustFilm(this.sweep)
   private readonly paint = new PaintDisplay(this.sweep)
   private platePaint?: PaintDisplay
+  private readonly stream = new PaintStream()
   private readonly chips = new InstancedMesh(chipGeometry(), new MeshStandardMaterial({ roughness: 0.8 }), capacity)
   private readonly glass = new InstancedMesh(new TetrahedronGeometry(1), new MeshStandardMaterial({ roughness: 0.12, metalness: 0.45 }), capacity)
   private readonly juice = liquidBatch(32, 8, capacity + stainLimit)
@@ -625,7 +626,7 @@ export class ParticleDisplay {
       mesh.receiveShadow = true
     }
     this.pour.mesh.renderOrder = 3
-    this.group.add(this.film.mesh, this.paint.mesh, this.liquid.mesh, this.pour.mesh, this.sweep.group)
+    this.group.add(this.film.mesh, this.paint.mesh, this.stream.group, this.liquid.mesh, this.pour.mesh, this.sweep.group)
   }
 
   set density(share: number) { this.simulation.density = share }
@@ -678,6 +679,7 @@ export class ParticleDisplay {
       this.platePaint.update(film)
       this.platePaint.mesh.position.y = plateY - plateHalfHeight - 0.0005
     }
+    this.stream.update(residue.paint?.falling)
     this.pour.update(residue.pours)
     for (const mesh of Object.values(this.batches)) mesh.count = 0
     const object = this.transform
@@ -843,6 +845,7 @@ export class ParticleDisplay {
     this.film.dispose()
     this.paint.dispose()
     this.platePaint?.dispose()
+    this.stream.dispose()
     this.liquid.dispose()
     this.pour.dispose()
     for (const mesh of Object.values(this.batches)) {

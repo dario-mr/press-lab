@@ -219,7 +219,7 @@ export class PressSimulation {
   get running() {
     if (this.disposed || this.placement) return false
     if (this.replaying) return !this.replay.paused && !this.replay.finished
-    return this.residue.pours.length > 0 || this.residue.liquid?.flowing || this.residue.paint?.flowing || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
+    return this.residue.pours.length > 0 || this.residue.liquid?.flowing || this.residue.paint?.flowing || !!this.residue.paint?.falling?.length || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
       this.debris.hasMotion(this.workpieces.values())
   }
 
