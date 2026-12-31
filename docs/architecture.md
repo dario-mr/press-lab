@@ -61,7 +61,7 @@ The same start and inputs give the same result, which replay depends on. Keep th
 
 ## Drawing the workshop
 
-[Workshop](../src/scene/Workshop.tsx) owns the scene graph. After the simulation and mesh updates, [workshopRenderer](../src/rendering/workshopRenderer.ts) draws the cached hall backdrop, bed and platen reflections, ambient lighting and main view in that order. Warm-up and thumbnails reuse the last reflection. The floor and backdrop register when the hall loads.
+[Workshop](../src/scene/Workshop.tsx) owns the scene graph. After the simulation and mesh updates, [workshopRenderer](../src/rendering/workshopRenderer.ts) draws the cached hall backdrop, bed and platen reflections, ambient lighting and main view in that order. Warm-up and thumbnails reuse the last reflection. The floor and backdrop register when the hall loads. Nothing is drawn or warmed up before then, because materials compile different programs without its reflections.
 
 Put solid objects in the reflected group. Its effects group holds previews, particles and the vortex, which appear in the mirror but do not occlude the scene. The ambient pass skips transmissive material groups individually so opaque parts of the same mesh still cast shade. Overlays stay outside both passes.
 

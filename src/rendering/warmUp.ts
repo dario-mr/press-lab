@@ -11,7 +11,6 @@ import { crackMaterial } from './cracks'
 import { prepareFractureModel } from './fractureDisplay'
 import type { ParticleDisplay } from './fractureParticles'
 import { hasVertexAlpha } from './workpieceAssets'
-import { loadHall } from './hallModel'
 import { loadPress } from './pressModel'
 import { loadHose } from './vacuumVortex'
 import { fragmentMaterials, materialLayers, outlines, workpieceMaterial } from './workpieceVisual'
@@ -190,7 +189,6 @@ export async function warmUp(
     draw(standIns.add(batches))
     if (batches.children.length) casters.add(...batches.children)
   }
-  await loadHall().catch(() => undefined)
   await compile(scene)
   const vacuum = await loadHose().then(group => group.clone().translateY(1000), () => undefined)
   if (cancelled()) return

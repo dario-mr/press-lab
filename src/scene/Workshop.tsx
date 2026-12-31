@@ -27,7 +27,7 @@ import { materialLayers, outlineLayer, workpieceGeometry, workpieceMaterial } fr
 
 RectAreaLightUniformsLib.init()
 
-function LightingAndFloor({ quality, renderer }: { quality: Quality; renderer: WorkshopRenderer }) {
+function LightingAndFloor({ quality, renderer, onLit }: { quality: Quality; renderer: WorkshopRenderer; onLit: () => void }) {
   const { size } = useThree()
   const high = quality === qualityLevels.high
   const resolution = Math.min(quality.shadowMap, size.width < 720 ? 1024 : 2048)
@@ -46,7 +46,7 @@ function LightingAndFloor({ quality, renderer }: { quality: Quality; renderer: W
       {/* Share the cool fill with a broad shop light. Keep the shadowed key. */}
       {high && <rectAreaLight position={[-3.8, 3.8, -3.6]} width={3.6} height={1.8}
         color="#d5eaff" intensity={3.8} onUpdate={light => light.lookAt(0, 0.55, 0)} />}
-      <Suspense><WorkshopInterior renderer={renderer} high={high} /></Suspense>
+      <Suspense><WorkshopInterior renderer={renderer} high={high} onLit={onLit} /></Suspense>
     </>
   )
 }
@@ -191,6 +191,9 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   const stepping = useRef(false)
   const drawn = useRef(false)
   const warmed = useRef(false)
+  // Without the hall's reflections, every material would compile a program that is never used again.
+  const [lit, setLit] = useState(false)
+  const onLit = useCallback(() => setLit(true), [])
   useEffect(() => () => particles.dispose(), [particles])
   useLayoutEffect(() => {
     renderer.setQuality(quality)
@@ -198,6 +201,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     invalidate()
   }, [renderer, quality, particles, invalidate])
   useEffect(() => {
+    if (!lit) return
     let cancelled = false
     const ready = () => {
       if (cancelled || warmed.current) return
@@ -207,7 +211,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     // A failed warm-up only costs smoothness, so it must not hold the loading screen.
     void warmUp(gl, scene, camera, particles, renderView, () => cancelled, ready).finally(ready)
     return () => { cancelled = true }
-  }, [gl, scene, camera, particles, renderView, invalidate])
+  }, [lit, gl, scene, camera, particles, renderView, invalidate])
   useFrame((_, delta) => {
     const before = simulation.sceneRevision
     const seeking = simulation.seeking
@@ -245,8 +249,9 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   useFrame(() => {
     // React must commit the replacement meshes before the first draw after a seek.
     if (simulation.seeking || (simulation.replayPaused && renderedRevision !== simulation.sceneRevision)) return
+    if (!lit) return
     renderer.drawFrame(objects.current, effects.current, workpieces.current, size, orbit.current?.getDistance() ?? 12, simulation.elapsedSeconds)
-    if (!drawn.current && warmed.current && press.current?.children.length && scene.getObjectByName('hall')) {
+    if (!drawn.current && warmed.current && press.current?.children.length) {
       drawn.current = true
       onDrawn()
     }
@@ -257,7 +262,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   const gizmoVisible = selectedIds.every(id => simulation.workpieces.get(id)?.lifecycle === 'active') && selected?.lifecycle === 'active' && (simulation.canSpawn || controller.manipulatingSelection)
   return (
     <>
-      <LightingAndFloor renderer={renderer} quality={quality} />
+      <LightingAndFloor renderer={renderer} quality={quality} onLit={onLit} />
       <OrbitControls ref={orbit} makeDefault target={homeTarget} minDistance={1.8} maxDistance={20} zoomSpeed={0.35}
         maxPolarAngle={Math.PI * 0.505} enableDamping dampingFactor={0.09}
         onChange={() => controller.limitCamera()} />

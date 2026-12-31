@@ -1038,6 +1038,30 @@ test('shows a loading message until the press is drawn', async ({ page }) => {
   for (const control of controls) await expect(control).toBeVisible()
 })
 
+test('compiles no shaders before the hall can light the press', async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = Object.assign(window, { linked: 0 })
+    const link = WebGL2RenderingContext.prototype.linkProgram
+    WebGL2RenderingContext.prototype.linkProgram = function (program) {
+      state.linked++
+      link.call(this, program)
+    }
+  })
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route(/floor\.webp$/, async route => {
+    await held
+    await route.continue()
+  })
+  const press = page.waitForResponse(/press\.glb$/)
+  await page.goto('/')
+  await (await press).finished()
+  await page.waitForTimeout(2000)
+  expect(await page.evaluate(() => (window as unknown as { linked: number }).linked)).toBe(0)
+  release()
+  await expect(page.getByText('Building up pressure…')).toHaveCount(0, { timeout: 15_000 })
+})
+
 test('keeps the loading message through the shared warm-up, even if part of it fails', async ({ page }) => {
   let fail = () => {}
   const held = new Promise<void>(resolve => { fail = resolve })

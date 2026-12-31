@@ -13,7 +13,7 @@ for (let i = 0; i < dust.length; i += 3) {
   dust[i + 2] = -24 + 19 * ((i * 0.41421356) % 1)
 }
 
-export function WorkshopInterior({ high, renderer }: { high: boolean; renderer: WorkshopRenderer }) {
+export function WorkshopInterior({ high, renderer, onLit }: { high: boolean; renderer: WorkshopRenderer; onLit: () => void }) {
   const { gl, scene, invalidate } = useThree()
   const { hall, floor } = use(loadHall())
   const backdrop = useMemo(() => high ? hallBackdrop(hall) : undefined, [high, hall])
@@ -30,13 +30,14 @@ export function WorkshopInterior({ high, renderer }: { high: boolean; renderer: 
     const probe = hallReflections(gl, hall)
     scene.environment = probe.texture
     scene.environmentIntensity = 1.25
+    onLit()
     invalidate()
     return () => {
       scene.environment = null
       reflection.dispose()
       probe.dispose()
     }
-  }, [gl, scene, hall, floor, invalidate])
+  }, [gl, scene, hall, floor, onLit, invalidate])
   return <>
     <primitive object={backdrop?.mesh ?? hall} />
     <primitive object={floor} />
