@@ -39,19 +39,25 @@ Inspect the wrench openings, vise handle and drawer gaps from the front and at a
 - [x] **Machine and material sounds**. Vary pump pitch and hydraulic noise with travel, direction and load. Vent on loaded reversal. Bring in a creak as cracks grow, then friction as pieces slide. Check one fast candidate per physics tick and use slip at the bed contact so rolling stays quiet.
 - [x] **Slow playback**. Scale pitch by the cube root of simulation speed in live playback and film capture. Keep room decay in real time.
 
+## Sixth pass
+
+- [x] **PET bottle**. Clearer transmission preserves plate and contact shading. A fine mold seam follows the wall. Strong folds roughen and whiten as the plastic buckles. The molded feet extend one collision particle radius below the cage so the bottle meets the bed at rest. The rigid cap is unchanged.
+- [x] **Aluminum can**. Folds slightly dull the enamel. Only isolated flecks at the sharpest bends reveal reflective aluminum. A single crush leaves most of the print intact. The pattern stays fixed to the printed surface and leaves the rolled rims and lid alone. See [shell finishes](../src/rendering/shellFinish.ts).
+- [x] **Persistent folds**. Both finishes use the maximum bend recorded at each hinge. [Surface binding](../src/rendering/workpieceModels.ts) blends the wear with the same weights as the moving skin. [Replay tests](../tests/multipleWorkpieces.test.ts) check that compact bottles keep their damage through release and replay. The thresholds are visual estimates. The solver still treats the walls as continuous shells.
+
 ## Next passes
 
-- [ ] **Further fracture detail**. Extend crack growth, model torn fibers and exposed aluminum, and assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
-- [ ] **Material response**. Add stress whitening and mold seams to plastic, exposed aluminum at folds, compressed rubber, wood fibers, porous ceramic cuts, moist fruit and subsurface scattering. Test glass overlap, absorption, glints and projected tinted light. Keep texture scale physical.
+- [ ] **Further fracture detail**. Extend crack growth, model torn fibers, and assess which smaller fragments need colliders. Keep cosmetic debris independently budgeted.
+- [ ] **Material response**. Add compression marks to rubber, wood fibers, porous ceramic cuts, moist fruit and subsurface scattering. Test glass overlap, absorption, glints and projected tinted light. Keep texture scale physical.
 - [ ] **Further transfer**. Extend contact prints to shaped tools and intact objects. Add paint pickup, sliding scratches, runoff and drying. Check overlays on wet metal from grazing angles.
 - [ ] **Advanced lighting and optics**. Evaluate full-scene GTAO, local dynamic probes, indirect bounce, area lights, filmed HDR reference, depth-aware lens blur, highlight bloom, motion blur and restrained impact vibration. Check temporal stability and transparent edges.
 - [ ] **Ultra and offline capture**. Compare temporal antialiasing, supersampling, accumulated shadows, reflection resolution and higher particle limits. Accumulate subframes in deterministic replay for video without charging live gameplay.
 
 ## Verification
 
-Run `node scripts/capture.mjs --as before can brick glass melon`, then repeat with `--as after --against before`. Inspect rest, contact, failure, full compression, release and settling. For rendering changes, check that the recorded ticks agree. For physics changes, compare matching stages and record timing differences. Capture double-click framing separately.
+Run `node scripts/capture.mjs --as before can bottle brick glass melon`, then repeat with `--as after --against before can bottle brick glass melon`. Inspect rest, contact, failure, full compression, release and settling. For rendering changes, check that the recorded ticks agree. For physics changes, compare matching stages and record timing differences. Capture double-click framing separately.
 
-Run `node scripts/benchmark-scenes.mjs --objects can-1 brick-1 glass-1 melon-1` twice per revision on the same machine, without other GPU workloads. Compare contact FPS, simulation speed, p95 non-physics callback time and worst frames. The callback excludes asynchronous GPU work. A capped frame rate alone cannot measure GPU headroom.
+Run `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1 brick-1 glass-1 melon-1` twice per revision on the same machine, without other GPU workloads. Compare contact FPS, simulation speed, p95 non-physics callback time and worst frames. The callback excludes asynchronous GPU work. A capped frame rate alone cannot measure GPU headroom.
 
 ## First pass measurements
 
@@ -176,3 +182,29 @@ As a control, the rendering-only test repeated the previous pass's 1669 × 1135 
 ### Shorter workshop reflections
 
 The original 57–159 ms delays and roughly one-second decay made impacts sound too distant. Removed feedback, shortened the paths to 13 and 21 ms and lowered the send from 0.145 to 0.055. The dry path and steel resonance are unchanged. Repeating the offline test gave 98.00 ms versus 97.45 ms for the initial mix across 20 renders per version. The live results above apply to the initial mix.
+
+## Sixth pass measurements
+
+Compared against `07179e8` on Apple M2 Pro, Chromium 160 with Metal, High quality, 1440 × 840 CSS viewport at device scale 2. The home view and double-click close-up used matching ticks before and after. Rest, contact, failure, compression, release and settling occurred at 120, 376, 389, 501, 532 and 714 for the can and 120, 352, 373, 501, 532 and 782 for the PET bottle.
+
+Production contact benchmark with `node scripts/benchmark-scenes.mjs --objects can-1 bottle-1`, two runs per version. Each column averages the two runs. The last column includes physics. Neither callback metric measures asynchronous GPU work.
+
+| Load | FPS | Simulation speed | p95 physics tick | Non-physics p95 | Longest callback |
+| --- | --- | --- | --- | --- | --- |
+| Can | 60 → 60 | 100% → 100% | 2.90 → 2.90 ms | 5.10 → 5.10 ms | 11.10 → 11.90 ms |
+| PET bottle | 60 → 60 | 100% → 100% | 2.95 → 3.20 ms | 2.50 → 2.85 ms | 9.05 → 9.95 ms |
+
+Both PET runs showed a higher non-physics p95. The simulation now tracks bottle folds and the renderer blends the damage across the skin. Both updated PET runs covered 154 contact ticks versus 150 in the baseline runs. Two runs cannot isolate the cost of each change.
+
+For the close-ups, double-click focus was applied at rest without selecting or moving the object. The first version exposed long strips of aluminum. In the settled close-up, 27,828 pixels differed from the original by more than 24 in any RGB channel. Limiting chips to isolated spots on tight folds and reducing the gloss change brought that count down to 593. This measures visible change in the JPEG, including highlights and compression artifacts.
+
+The GPU-synchronized close-up test repeated the first pass method at 1669 × 1135. Each number is the median time per frame across eleven ten-draw batches after two warmup batches. The order was baseline, initial finish, initial finish, baseline, final finish. Only the can changed between the initial and final finishes.
+
+| Close-up | Baseline runs | Initial finish runs | Final finish |
+| --- | --- | --- | --- |
+| Can at rest | 2.76 / 2.43 ms | 2.60 / 2.55 ms | 2.53 ms |
+| Can settled | 2.80 / 2.73 ms | 2.78 / 2.87 ms | 2.80 ms |
+| PET at rest | 5.34 / 8.30 ms | 8.71 / 8.60 ms | 9.16 ms |
+| PET settled | 5.76 / 8.15 ms | 8.49 / 8.00 ms | 8.15 ms |
+
+The can stayed within the baseline range. The PET baseline varied by almost 3 ms at rest. The revised upright bottle was slower in every run, but the initial 3.37 ms difference fell to 0.30 ms in reverse order. The settled bottle was within 0.15 ms of baseline in reverse order. The live FPS cap can hide this variation.

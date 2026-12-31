@@ -238,6 +238,24 @@ it('keeps metal highlights and raised details continuous across a bent solver ed
   geometry.dispose()
 })
 
+it('blends wear from both faces at a fold and keeps it off the surrounding print', () => {
+  const rest = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1, 0])
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute([0.2, 0, 0, 0.2, 0.5, 0], 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute([0, 0, 1, 0, 0, 1], 3))
+  const wear = new Float32BufferAttribute([0, 0], 1)
+  geometry.setAttribute('wear', wear)
+  const damage = new Float32Array(6)
+  const detail = bindSurfaceDetail(geometry, rest, [0, 1, 2, 1, 0, 3], { blend: true, damage })
+  detail.update(rest)
+  expect(wear.getX(0)).toBe(0)
+  damage[2] = 1
+  detail.update(transformed(rest))
+  expect(wear.getX(0)).toBeCloseTo(0.5)
+  expect(wear.getX(1)).toBe(0)
+  geometry.dispose()
+})
+
 it('retains a local metal crease after unloading a bent hinge', () => {
   const rest = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1, 0])
   const geometry = new BufferGeometry()

@@ -333,6 +333,8 @@ it('folds three bottles on lighter meshes and preserves the crushed bodies acros
   run(460)
   expect(simulation.press.gap).toBeLessThan(0.12)
   const surfaces = bottles.map(piece => piece.surface)
+  const loaded = surfaces.map(surface => surface!.folds!.weights.slice())
+  for (const weights of loaded) expect(Math.max(...weights)).toBeGreaterThan(0.6)
   simulation.move('raise')
   run(450)
   simulation.move('stop')
@@ -349,7 +351,12 @@ it('folds three bottles on lighter meshes and preserves the crushed bodies acros
   }
   simulation.stopReplay()
   const restored = [...simulation.workpieces.values()]
-  restored.forEach((piece, i) => expect(piece.surface!.positions).toEqual(surfaces[i]!.positions))
+  restored.forEach((piece, i) => {
+    expect(piece.surface!.positions).toEqual(surfaces[i]!.positions)
+    const wear = piece.surface!.folds!.weights
+    expect(wear).toEqual(surfaces[i]!.folds!.weights)
+    expect(wear.every((value, j) => value >= loaded[i][j])).toBe(true)
+  })
   const damaged = restored.map(piece => piece.surface)
   simulation.move('lower')
   restored.forEach((piece, i) => expect(piece.surface).toBe(damaged[i]))

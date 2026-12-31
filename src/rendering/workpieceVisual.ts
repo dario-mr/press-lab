@@ -5,6 +5,7 @@ import {
 import { isMasonry, type WorkpieceAppearance, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import type { PlacementDraft } from '../simulation/placementDraft'
 import { bottleGlass } from './bottleGlass'
+import { enamelFinish, petFinish } from './shellFinish'
 import { shadeBetweenPlates } from './plateShade'
 import { IceMaterial } from './ice'
 import { catalogueModel } from './catalogueModels'
@@ -69,17 +70,9 @@ function surfaceMaterials(definition: WorkpieceDefinition, ghost = false, previe
   })
   for (const layer of materialLayers(material)) {
     if (definition.id === 'bottle' && layer instanceof MeshPhysicalMaterial && layer.name === 'Clear PET') {
-      layer.side = FrontSide
-      layer.thickness = definition.dimensions.width * 0.12
-      // More plastic lies along the view ray at rib edges and tight folds.
-      layer.onBeforeCompile = shader => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_fragment>', /* glsl */ `
-          #include <transmission_fragment>
-          float grazing = 1.0 - abs(dot(normal, normalize(vViewPosition)));
-          totalDiffuse *= exp(-grazing * vec3(1.9, 0.74, 0.48));
-        `)
-      }
+      petFinish(layer, definition.dimensions.width)
     }
+    if (definition.id === 'can' && layer.name === 'Baked enamel') enamelFinish(layer)
     if (quality && definition.id === 'lavalamp' && layer instanceof MeshPhysicalMaterial && layer.name === 'Glass') {
       fillBottle(layer, definition, quality.wax)
     }

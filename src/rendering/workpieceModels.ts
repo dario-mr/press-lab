@@ -215,7 +215,7 @@ export function bindSurfaceDetail(
       // Plain numbers, since vector objects make this loop several times slower.
       for (let i = 0; i < ends.length; i++) {
         if (k === ends[i]) continue
-        let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0
+        let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0, worn = 0
         for (; k < ends[i]; k += stride) {
           const face = anchors[k] * 18
           const weight = anchors[k + 1]
@@ -237,7 +237,7 @@ export function bindSurfaceDetail(
             for (let j = 0; j < 3; j++) {
               crease = Math.max(crease, bends[anchors[k] * 3 + j] * (1 - 4 * anchors[k + 2 + j]))
             }
-            wear?.setX(i, crease)
+            worn += weight * crease
             if (crease > 0) {
               crease = metal ? Math.min(1, crease * 1.6) : Math.min(0.85, crease)
               const fx = frames[face + 15], fy = frames[face + 16], fz = frames[face + 17]
@@ -263,6 +263,7 @@ export function bindSurfaceDetail(
           nz += sz * weight
         }
         const length = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
+        wear?.setX(i, worn)
         position.setXYZ(i, px, py, pz)
         shadingNormals.setXYZ(i, nx / length, ny / length, nz / length)
       }

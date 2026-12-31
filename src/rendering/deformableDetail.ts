@@ -1,5 +1,5 @@
 import { bindTube } from './toothpaste'
-import { Box3, type BufferGeometry } from 'three'
+import { Box3, Float32BufferAttribute, type BufferGeometry } from 'three'
 import type { WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { hasImportedModel, importedGeometry, rigidAssetGeometry } from './workpieceAssets'
 import { bindClay } from './clayLayers'
@@ -32,7 +32,13 @@ export function detailedSurface(
     if (!indices) throw new Error('The simulation surface requires triangle indices.')
     // Fit the model to the simulated surface, which is what the skin is bound to.
     const bounds = new Box3().setFromArray(rest)
+    // The cage ends at the particle centres. Extend the moulded feet to the contact plane.
+    if (definition.representation === 'thin-shell' && definition.id === 'bottle') bounds.min.y -= definition.material.particleRadius
     const geometry = importedGeometry(definition.id, bounds)
+    if (definition.id === 'can' || definition.id === 'bottle') {
+      geometry.setAttribute('wear', new Float32BufferAttribute(new Float32Array(geometry.attributes.position.count), 1))
+      geometry.setAttribute('restPosition', geometry.attributes.position.clone())
+    }
     if (definition.tube) {
       const detail = bindTube(geometry, rest, indices, definition.tube.spout)
       detail.update(positions)

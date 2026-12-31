@@ -239,6 +239,7 @@ const definitions = Object.freeze({
     ...bottlePlastic,
     selfContacts: true,
     crossingRecovery: true,
+    showsFolds: true,
     // Self-contact can keep a folded wall awake.
     settling: Object.freeze({ whole: 'once damaged' }),
   }),
