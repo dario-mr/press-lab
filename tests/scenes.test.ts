@@ -13,6 +13,35 @@ function run(ticks: number) {
   for (let i = 0; i < ticks; i++) sim.advance(fixedStep)
 }
 
+it('follows the active preset through edits, undo, redo and clearing', () => {
+  const preset = () => sim.snapshot().preset
+  const scene = sim.shareScene()
+  sim.loadSharedScene(scene, { preset: 'first' })
+  sim.spawn('tile')
+  sim.loadScene(sim.saveScene(), { preset: 'second' })
+  expect(preset()).toBe('second')
+  sim.travelHistory('undo')
+  expect(preset()).toBe('first')
+  sim.travelHistory('undo')
+  expect(sim.workpieces.size).toBe(0)
+  expect(preset()).toBe('first')
+  sim.travelHistory('undo')
+  expect(preset()).toBeUndefined()
+  for (const id of ['first', 'first', 'second']) {
+    sim.travelHistory('redo')
+    expect(preset()).toBe(id)
+  }
+
+  const saved = sim.saveScene()
+  for (const leave of [() => sim.clear(), () => sim.loadScene(saved), () => sim.loadSharedScene(scene)]) {
+    leave()
+    expect(preset()).toBeUndefined()
+    returnRam(sim)
+    sim.travelHistory('undo')
+    expect(preset()).toBe('second')
+  }
+})
+
 it('undoes a group copy and deletion as single edits and drops stale redo entries', () => {
   const first = sim.spawn('tile', { x: 0, z: 0 })!
   const second = sim.spawn('brick', { stackOn: first.id })!

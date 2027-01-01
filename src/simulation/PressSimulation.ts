@@ -82,10 +82,11 @@ export class PressSimulation {
     disposeTrial(previous)
   }
 
-  loadScene(scene: SceneState, { settled = false } = {}) {
+  loadScene(scene: SceneState, { settled = false, preset }: { settled?: boolean; preset?: string } = {}) {
     if (!this.canSpawn) return false
     const before = this.saveScene()
     this.restore(scene)
+    this.trial.preset = preset
     if (settled) this.stroke.reset()
     this.remember(before)
     return true
@@ -103,11 +104,12 @@ export class PressSimulation {
   }
 
   /** Rebuild a shared setup on a fresh bench, as one undoable edit. */
-  loadSharedScene(scene: SharedScene, { settle = false } = {}) {
+  loadSharedScene(scene: SharedScene, { settle = false, preset }: { settle?: boolean; preset?: string } = {}) {
     if (!this.canSpawn) return false
     const before = this.saveScene()
     try {
       this.replaceTrial('empty', true, { ...scene, maxForce: scene.force })
+      this.trial.preset = preset
       for (const { id, scale, pose } of scene.pieces) {
         this.addWorkpiece(scaledWorkpiece(workpieceDefinitions[id], scale), pose)
       }
@@ -820,6 +822,7 @@ export class PressSimulation {
       canReplay: this.canReplay, replaying: this.replaying,
       placing: Boolean(this.placement),
       specimen: this.specimen,
+      preset: this.trial.preset,
       cycleActive: this.cycleActive,
       canStartCycle: this.experiment
         ? this.press.atTop && this.strokeLimit(measure) !== undefined

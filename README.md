@@ -71,7 +71,7 @@ The badge at the top left of the viewport shows the active preset’s name. You 
 | **Reset press** (up arrow on the press controls) | Raises the ram and leaves the objects and debris in place. |
 | **Undo** immediately after a restart | Brings back the previous scene, including damage and residue. |
 
-Loading a save or link, clearing the bed, or using Undo or Redo ends the preset session. To start it again, pick the preset from **Scenes**.
+Loading a save or link, or clearing the bed, ends the preset session. To start it again, pick the preset from **Scenes**. **Undo** and **Redo** keep the badge in step with the scene: undoing an edit stays in the preset, undoing the load leaves it, and undoing a clear returns to it.
 
 ## Saving and sharing
 

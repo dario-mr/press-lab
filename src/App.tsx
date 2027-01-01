@@ -2,7 +2,7 @@ import { init } from '@dimforge/rapier3d-compat'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { soundEngine } from './audio/SoundEngine'
 import { ObjectCatalogue, useCatalogueThumbnails } from './ui/ObjectCatalogue'
-import type { ScenePreset } from './presets/catalogue'
+import { scenePresets } from './presets/catalogue'
 import { SceneControls, useSceneSetup } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
 import { ReplayControls } from './ui/ReplayControls'
@@ -90,9 +90,8 @@ export default function App() {
     refresh()
   }, [selectedIds, simulation, refresh])
 
-  const [activePreset, setActivePreset] = useState<ScenePreset>()
-  const loaded = useCallback((preset?: ScenePreset) => {
-    setActivePreset(preset)
+  const activePreset = scenePresets.find(({ id }) => id === readings?.preset)
+  const loaded = useCallback(() => {
     interaction.current?.select()
     refresh()
   }, [refresh])
@@ -118,7 +117,6 @@ export default function App() {
 
   function clearScene() {
     interaction.current?.clearScene()
-    setActivePreset(undefined)
     refresh()
   }
 

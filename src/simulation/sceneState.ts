@@ -22,7 +22,7 @@ export function captureScene(trial: Trial) {
     plate: plate.handle, collider: plateCollider.handle, joint: joint.handle,
     minGap: controller.requestedMinGap, maxGap: controller.maxGap,
     speed: controller.speed, force: controller.maxForce, head: controller.head,
-    fixture: controller.fixture, fixtureBody: controller.fixtureBody?.handle,
+    fixture: controller.fixture, fixtureBody: controller.fixtureBody?.handle, preset: trial.preset,
     pieces: Array.from(workpieces.values(), piece => piece.saveState()),
     residue: copyResidue(residue, id => ids.indexOf(id)),
   }
@@ -53,7 +53,7 @@ export function restoreScene(state: SceneState): Trial {
       workpieces.set(piece.id, piece)
     }
     const ids = [...workpieces.keys()]
-    return { ...rig, controller, workpieces, specimen: 'empty', residue: copyResidue(state.residue, place => ids[place] ?? -1) }
+    return { ...rig, controller, workpieces, specimen: 'empty', preset: state.preset, residue: copyResidue(state.residue, place => ids[place] ?? -1) }
   } catch (error) {
     world.free()
     throw error

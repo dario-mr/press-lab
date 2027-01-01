@@ -49,6 +49,8 @@ export interface Trial extends ReturnType<typeof createRig> {
   controller: PressController
   workpieces: Map<number, WorkpieceInstance>
   residue: Residue
+  /** The preset this scene came from, kept through edits. */
+  preset?: string
 }
 
 export function createWorkpieceRig(definition?: WorkpieceDefinition) {

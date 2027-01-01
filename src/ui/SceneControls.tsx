@@ -41,7 +41,7 @@ function SceneCard({ name, image, preset, disabled, onClick }: {
 }
 
 // The gallery, preset badge and incoming links share one load order.
-export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (preset?: ScenePreset) => void) {
+export function useSceneSetup(simulation: PressSimulation | undefined, loaded: () => void) {
   const [notice, setNotice] = useState('')
   const [opening, setOpening] = useState(false)
   const previous = useRef<ScenePreset>(undefined)
@@ -68,11 +68,12 @@ export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (
           : 'The scene changed while the preset was loading. Try again.')
         return
       }
-      const opened = snapshot ? simulation.loadScene(snapshot, { settled: true })
-        : simulation.loadSharedScene(scene, { settle: !link })
+      const preset = link ? undefined : source.id
+      const opened = snapshot ? simulation.loadScene(snapshot, { settled: true, preset })
+        : simulation.loadSharedScene(scene, { settle: !link, preset })
       if (!opened) throw new Error('Scene unavailable')
       if (!link) previous.current = source
-      loaded(link ? undefined : source)
+      loaded()
       gallery?.close()
     } catch {
       if (current()) report(link ? 'This shared scene could not be opened.' : 'Could not load the preset. Check your connection and reopen the page to try again.')
