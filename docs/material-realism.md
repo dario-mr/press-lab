@@ -29,7 +29,7 @@ Apple and masonry fragments stay against the blade after splitting. Their solver
 **High impact, medium to high effort.** The flat plate leaves a low, broad stack. Under the cylinder, much of the block bends into a bowl at tick 778. The ends lift and the block changes tilt after release. The recorded cylinder case takes 7.1 seconds to settle, compared with 1.6 under the flat plate. Its final bounding height is 103% of the starting height. A curled edge can raise that number even when the centre stays dented.
 
 - Compare the collision skin with the [six visible layers](../src/rendering/clayLayers.ts) from the side. Track the centre depth, rim height and area supported by the bed through release. Separate whole-block tilt from actual recovery before tuning the material.
-- **Pass when** a centred punch leaves a readable depression and nearby displaced material, the layers remain ordered and the block settles without sustained rocking. Repeat just off centre and preserve the flat-plate spread. Compare with the rubber ball, which should recover its shape. Recheck [Rainbow Sandwich](scene-performance.md#clay-stacks) before changing lattice density.
+- **Pass when** a centred punch leaves a readable depression and nearby displaced material, the layers remain ordered and the block settles without sustained rocking. Repeat just off centre and preserve the flat-plate spread. Compare with the rubber ball, which should recover its shape. Recheck [stacks of three clay blocks](scene-performance.md#clay-stacks) before changing lattice density.
 
 ### 3. Watermelon — leave pulp where the wedge cut
 

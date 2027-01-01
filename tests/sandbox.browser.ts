@@ -1249,11 +1249,11 @@ test('opens Jawbreaker from Scenes and cancels a dismissed preset load', async (
   await expect(clear).toBeDisabled()
 })
 
-test('shares one Accordion snapshot between the gallery, first load and restart', async ({ page }) => {
+test('shares one Mint Condition snapshot between the gallery, first load and restart', async ({ page }) => {
   let downloads = 0
   let release!: () => void
   const paused = new Promise<void>(resolve => { release = resolve })
-  await page.route(/\/accordion(?:-[^/]+)?\.bin$/, async route => {
+  await page.route(/\/mint-condition(?:-[^/]+)?\.bin$/, async route => {
     downloads++
     await paused
     await route.continue()
@@ -1263,8 +1263,8 @@ test('shares one Accordion snapshot between the gallery, first load and restart'
   expect(downloads).toBe(0)
   await button('Scenes').click()
   await expect.poll(() => downloads).toBe(1)
-  await button('Open preset Accordion').click()
-  await expect(button('Open preset Accordion')).toBeDisabled()
+  await button('Open preset Mint Condition').click()
+  await expect(button('Open preset Mint Condition')).toBeDisabled()
   release()
   await button('Restart preset').click()
   await button('Undo').click()
@@ -1303,6 +1303,7 @@ test('updates the saved preview on overwrite and removes it on delete', async ({
   const original = await preview.getAttribute('src')
   await button('Close scenes').click()
   await button('Scenes').click()
+  await page.getByRole('tab', { name: 'Presets' }).click()
   await button('Open preset Bottle Pyramid').click()
   await expect(button('Restart preset')).toBeVisible()
   await myScenes()
@@ -1326,6 +1327,48 @@ test('updates the saved preview on overwrite and removes it on delete', async ({
   await myScenes()
   await expect(page.getByRole('tab', { name: 'My scenes' })).toHaveAttribute('aria-disabled', 'false')
   await expect(button('Load Before and after')).toHaveCount(0)
+})
+
+test('remembers the active gallery, searches and both scroll positions until reload', async ({ page }) => {
+  await sandbox(page)
+  await page.setViewportSize({ width: 950, height: 600 })
+  const scenes = page.getByRole('button', { name: 'Scenes', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Scenes' })
+  const grid = dialog.locator('.scene-grid:visible')
+  const scroll = () => grid.evaluate(el => el.scrollTop)
+  const search = dialog.getByRole('searchbox')
+  await scenes.click()
+  await expect.poll(scroll).toBe(0)
+  await dialog.getByRole('button', { name: 'Chaos', exact: true }).click()
+  await search.fill('cha')
+  await grid.evaluate(el => { el.scrollTop = 175 })
+  await dialog.getByRole('button', { name: 'Close scenes' }).click()
+  await scenes.click()
+  await expect(search).toHaveValue('cha')
+  await expect(dialog.getByRole('button', { name: 'Chaos', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(scroll).toBe(175)
+  await dialog.getByRole('tab', { name: 'My scenes' }).click()
+  for (const name of ['Test A', 'Test B', 'Test C', 'Test D', 'Other']) {
+    await dialog.getByLabel('Scene name').fill(name)
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await scenes.click()
+  }
+  await search.fill('test')
+  await expect(dialog.getByRole('button', { name: /^Load / })).toHaveCount(4)
+  await grid.evaluate(el => { el.scrollTop = 65 })
+  await dialog.getByRole('button', { name: 'Close scenes' }).click()
+  await scenes.click()
+  await expect(search).toHaveValue('test')
+  await expect.poll(scroll).toBe(65)
+  await dialog.getByRole('tab', { name: 'Presets' }).click()
+  await expect.poll(scroll).toBe(175)
+  await dialog.getByRole('tab', { name: 'My scenes' }).click()
+  await expect.poll(scroll).toBe(65)
+  await page.reload()
+  await scenes.click()
+  await expect(dialog.getByRole('tab', { name: 'Presets' })).toHaveAttribute('aria-selected', 'true')
+  await expect(search).toHaveValue('')
+  await expect.poll(scroll).toBe(0)
 })
 
 test('searches objects and presets and keeps the gallery steady across filters and tabs', async ({ page }) => {
@@ -1484,10 +1527,10 @@ test('shows every preset thumbnail and filters the gallery by category', async (
   await page.getByRole('button', { name: 'Scenes', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Scenes' })
   const cards = dialog.getByRole('button', { name: /^Open preset / })
-  await expect(cards).toHaveCount(22)
+  await expect(cards).toHaveCount(33)
   await expect.poll(() => cards.locator('img').evaluateAll(images =>
     images.every(img => img instanceof HTMLImageElement && img.naturalWidth > 0))).toBe(true)
-  for (const [category, count] of [['Satisfying', 7], ['Chaos', 7], ['Experiments', 4], ['Challenges', 4]] as const) {
+  for (const [category, count] of [['Satisfying', 7], ['Chaos', 12], ['Experiments', 8], ['Challenges', 6]] as const) {
     await dialog.getByRole('button', { name: category, exact: true }).click()
     await expect(cards).toHaveCount(count)
     await expect(cards.locator('small')).toHaveText(Array(count).fill(category))
@@ -1546,7 +1589,7 @@ test('keeps Surprise me in the gallery and skips the current preset', async ({ p
   await scenes.click()
   await dialog.getByRole('button', { name: 'Experiments' }).click()
   await dialog.getByRole('button', { name: 'Surprise me' }).click()
-  await expect(controls.locator('span')).toHaveText(/^(Double Trouble|Last One Standing|Walking on Eggshells)$/)
+  await expect(controls.locator('span')).toHaveText(/^(Double Trouble|Last One Standing|Walking on Eggshells|Trampoline|Shock Absorber|The Weakest Link|Glass vs\. Plastic)$/)
   const previous = await controls.locator('span').innerText()
   await expect(controls.getByRole('button')).toHaveCount(1)
   await scenes.click()
@@ -1562,6 +1605,7 @@ test('keeps restart through a crush and save, then clears it on a saved scene or
   const speed = page.getByRole('slider', { name: 'Ram speed', exact: true })
   const scenes = button('Scenes')
   await scenes.click()
+  await page.getByRole('tab', { name: 'Presets' }).click()
   await button('Open preset Jawbreaker').click()
   await speed.press('End')
   await expect(speed).toHaveValue('0.85')
@@ -1593,6 +1637,7 @@ test('keeps restart through a crush and save, then clears it on a saved scene or
   await expect(speed).toHaveValue('0.85')
   await expect(restart).toBeEnabled()
   await scenes.click()
+  await page.getByRole('tab', { name: 'Presets' }).click()
   await button('Open preset Jawbreaker').click()
   await expect(restart).toBeEnabled()
   await scenes.click()
@@ -1601,6 +1646,7 @@ test('keeps restart through a crush and save, then clears it on a saved scene or
   await expect(restart).toBeHidden()
   await expect(speed).toHaveValue('0.85')
   await scenes.click()
+  await page.getByRole('tab', { name: 'Presets' }).click()
   await button('Open preset Jawbreaker').click()
   await expect(restart).toBeEnabled()
   await page.evaluate(hash => { location.hash = hash }, new URL(link).hash)

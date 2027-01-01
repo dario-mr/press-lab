@@ -8,7 +8,7 @@ import { printBladeContact, printContact, printMelonCut } from './contactPrints'
 import { bedFixtures } from './bedFixtures'
 import { occupiedBounds } from './placement'
 import { pressHeads, wedgeEdge } from './pressHeads'
-import { fixedStep, plateHalfHeight } from './rig.mjs'
+import { fixedStep, floorY, plateHalfHeight } from './rig.mjs'
 import type { Trial } from './trial'
 
 interface Load {
@@ -20,6 +20,7 @@ interface Load {
   stress: number
   /** The fixture's reaction from below, concentrated the same way. */
   support: number
+  floorImpulse?: number
   direct?: boolean
   shard?: RigidFragment
 }
@@ -159,7 +160,16 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
         if (entry) entry.support += bedFixtures[controller.fixture].concentration * event.totalForceMagnitude() * world.timestep
         return
       }
-      if (!tool(a) && !tool(b)) return
+      if (!tool(a) && !tool(b)) {
+        // Only the floor collider is fixed with its centre below the workshop floor.
+        const entry = loads.get(a) ?? loads.get(b)
+        if (!entry || entry.shard) return
+        const other = world.getCollider(entry.collider.handle === a ? b : a)
+        if (other.translation().y < floorY && other.parent()?.isFixed()) {
+          entry.floorImpulse = (entry.floorImpulse ?? 0) + Math.abs(event.totalForce().y) * world.timestep
+        }
+        return
+      }
       // Loose chips and detached fragments can touch the tool without carrying a fracture load.
       contact = true
       const entry = loads.get(tool(a) ? b : a)
@@ -179,7 +189,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
   let changed = 0
   let singleLoad = 0
   const tip = new Vector3().copy(trial.plate.translation()).setY(controller.gap)
-  for (const { piece, impulse, stress, support, shard, direct, collider } of loads.values()) {
+  for (const { piece, impulse, stress, support, shard, direct, collider, floorImpulse } of loads.values()) {
     if (workpieces.size === 1) singleLoad += impulse / fixedStep
     // The load from above and the reaction from below are the same squeeze; count the harsher one.
     const force = Math.max(stress, support) / fixedStep
@@ -202,8 +212,8 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
     }
     // Shattering removes the intact collider, so take its centre while it still exists.
     const melon = direct && controller.head === 'wedge' && piece.definition.id === 'melon' ? collider.translation() : undefined
-    piece.observeCompression(force, fixedStep, direct
-      ? () => toolContact(trial, collider, piece.definition.size?.factor ?? 1) : undefined)
+    const contactAtTool = direct ? () => toolContact(trial, collider, piece.definition.size?.factor ?? 1) : undefined
+    piece.observeCompression(force, fixedStep, contactAtTool, floorImpulse)
     if (!piece.fragments) continue
     if (melon) printMelonCut(trial.residue.marks, melon, piece.definition.dimensions.width / 2, tip.y)
     changed++

@@ -80,7 +80,7 @@ export class LiquidSurface {
     this.mesh.geometry = geometry
   }
 
-  private cover({ positions: p, left, count, unit, x: atX, z: atZ }: LampPour) {
+  private cover({ positions: p, left, count, unit, x: atX, y: atY, z: atZ }: LampPour) {
     const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity]
     for (let i = 0; i < 3 * count; i++) {
       low[i % 3] = Math.min(low[i % 3], p[i])
@@ -161,7 +161,7 @@ export class LiquidSurface {
         }
         const long = Math.hypot(nxAt, nyAt, nzAt) || 1
         const vertex = corner[here] = this.corners++
-        position.setXYZ(vertex, atX + (from[0] + i + x) * cell * unit, (from[1] + j + y) * cell * unit, atZ + (from[2] + k + z) * cell * unit)
+        position.setXYZ(vertex, atX + (from[0] + i + x) * cell * unit, atY + (from[1] + j + y) * cell * unit, atZ + (from[2] + k + z) * cell * unit)
         normal.setXYZ(vertex, nxAt / long, nyAt / long, nzAt / long)
         // Two faces for each edge from the first corner that the skin crosses, between the four cells around that edge.
         const inside = mask & 1

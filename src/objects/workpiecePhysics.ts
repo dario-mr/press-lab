@@ -1,5 +1,5 @@
 import {
-  ColliderDesc, RigidBodyDesc, SoftBodyCellModel, SoftBodyDesc, SoftBodyMaterial,
+  ActiveEvents, ColliderDesc, RigidBodyDesc, SoftBodyCellModel, SoftBodyDesc, SoftBodyMaterial,
   type Collider, type RigidBody, type SoftBody, type SpringCoefficients, type World,
 } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
@@ -191,6 +191,7 @@ export function rigidCollider(
   const { friction, restitution = 0, hollow } = definition.material
   const collider = world.createCollider(new ColliderDesc(shape).setMass(definition.mass)
     .setFriction(friction).setRestitution(restitution), body)
+  if (definition.material.fracture?.floorImpactSpeed) collider.setActiveEvents(ActiveEvents.CONTACT_FORCE_EVENTS)
   if (hollow) {
     body.recomputeMassPropertiesFromColliders()
     const { x, y, z } = body.localCom()

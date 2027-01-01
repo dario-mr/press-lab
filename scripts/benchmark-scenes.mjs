@@ -1,4 +1,4 @@
-// Production browser benchmark. Run with optional preset IDs, e.g. node scripts/benchmark-scenes.mjs accordion
+// Production browser benchmark. Run with optional preset IDs, e.g. node scripts/benchmark-scenes.mjs domino-effect
 import { chromium } from '@playwright/test'
 import { build, createServer, preview } from 'vite'
 import { mkdtemp, rm } from 'node:fs/promises'

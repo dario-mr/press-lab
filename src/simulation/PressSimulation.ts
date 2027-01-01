@@ -221,7 +221,7 @@ export class PressSimulation {
   get running() {
     if (this.disposed || this.placement) return false
     if (this.replaying) return !this.replay.paused && !this.replay.finished
-    return this.residue.pours.length > 0 || this.residue.liquid?.flowing || this.residue.paint?.flowing || !!this.residue.paint?.falling?.length || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
+    return this.residue.pours.length > 0 || this.residue.liquid?.flowing || this.residue.floorLiquid?.some(p => p.flowing) || this.residue.paint?.flowing || !!this.residue.paint?.falling?.length || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
       this.debris.hasMotion(this.workpieces.values())
   }
 
@@ -400,7 +400,7 @@ export class PressSimulation {
 
   get soiled() {
     const { juice, dust, marks, paint, pours, liquid } = this.residue
-    if (juice.length || dust.length || marks.length || pours.length || paint && paintShows(paint) || liquid && liquidShows(liquid)) return true
+    if (juice.length || dust.length || marks.length || pours.length || paint && paintShows(paint) || liquid && liquidShows(liquid) || this.residue.floorLiquid?.some(liquidShows)) return true
     for (const piece of this.workpieces.values()) if (piece.yolk || piece.fragments?.some(f => f.pickup)) return true
     return false
   }

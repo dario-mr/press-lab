@@ -23,7 +23,7 @@ function run(ticks: number) {
 }
 
 it('gives each preset a distinct ID and thumbnail', () => {
-  expect(scenePresets).toHaveLength(22)
+  expect(scenePresets).toHaveLength(33)
   expect(new Set(scenePresets.map(preset => preset.id)).size).toBe(scenePresets.length)
   expect(new Set(scenePresets.map(preset => preset.thumbnail)).size).toBe(scenePresets.length)
 })
@@ -94,29 +94,10 @@ it('squeezes a full ribbon from every tube in Mint Condition', () => {
   tubes.forEach((tube, i) => expect(tube.surface!.paste).toBeGreaterThanOrEqual(squeezed[i]))
 })
 
-it('leaves the smallest doll whole when the press stops after the fourth shell', () => {
-  sim.loadSharedScene(setup('nested-destruction'), { settle: true })
-  const [dolls] = sim.workpieces.values()
-  // Every shell adds its splinters to the count. The last doll breaks into the remaining four.
-  for (const pieces of [17, 33, 49, 65]) {
-    sim.move('lower')
-    for (let i = 0; i < 900 && (dolls.fragments?.length ?? 0) < pieces; i++) run(1)
-    run(12)
-    sim.move('stop')
-    run(240)
-    expect(dolls.fragments).toHaveLength(pieces)
-  }
+it('holds the ram still on clay squashed between bricks', () => {
+  sim.loadSharedScene(brickClayStack, { settle: true })
   sim.move('lower')
-  run(600)
-  expect(dolls.fragments).toHaveLength(68)
-})
-
-it.each([
-  ['Rainbow Sandwich', setup('rainbow-sandwich'), 420], ['a stack with bricks', brickClayStack, 700],
-] as const)('holds the ram still on squashed clay in %s', (_, scene, ticks) => {
-  sim.loadSharedScene(scene, { settle: true })
-  sim.move('lower')
-  run(ticks)
+  run(700)
   sim.move('stop')
   run(60)
   const { gap, thrust } = sim.press
@@ -195,10 +176,11 @@ it.each(['save-the-egg', 'safe-parking'])('rewards stopping after the first crac
 })
 
 it.each([
-  'rainbow-sandwich', 'accordion', 'wax-factory', 'bottle-pyramid',
-  'payday', 'monday-morning', 'double-trouble', 'mint-condition',
-  'disco-inferno', 'nested-destruction', 'action-painting', 'house-of-cards',
-  'smoothie', 'rush-hour', 'gem-rush', 'walking-on-eggshells', 'last-bulb',
+  'worst-jenga', 'gumball-machine', 'glass-castle', 'rainbow-waterfall',
+  'forbidden-ice-cream', 'bottle-pyramid',
+  'monday-morning', 'double-trouble', 'mint-condition',
+  'disco-inferno', 'house-of-cards',
+  'smoothie', 'lava-on-the-rocks', 'glass-vs-plastic', 'weakest-link', 'walking-on-eggshells', 'last-bulb',
 ])(
   'damages every object under the press in %s', id => {
     sim.loadSharedScene(setup(id), { settle: true })
@@ -208,6 +190,138 @@ it.each([
     for (const piece of pieces) expect(piece.damaged, piece.definition.id).toBe(true)
   },
 )
+
+it('squeezes all three colors before the center tile breaks', () => {
+  sim.loadSharedScene(setup('color-bomb'), { settle: true })
+  const [tile, ...tubes] = sim.workpieces.values()
+  sim.move('lower')
+  for (let i = 0; i < 800 && !tile.fragments; i++) run(1)
+  expect(tile.fragments).toBeDefined()
+  for (const tube of tubes) expect(tube.surface!.paste).toBeGreaterThan(0.1)
+})
+
+it('pops every bulb in order with a distinct beat between pops', () => {
+  sim.loadSharedScene(setup('bubble-wrap'), { settle: true })
+  sim.move('lower')
+  for (const bulb of sim.workpieces.values()) {
+    run(10)
+    expect(bulb.damaged).toBe(false)
+    for (let i = 0; i < 450 && !bulb.damaged; i++) run(1)
+    expect(bulb.damaged).toBe(true)
+  }
+})
+
+it('topples the whole line and shatters both lamps after the wedge stops', () => {
+  sim.loadSharedScene(setup('domino-effect'), { settle: true })
+  const pieces = [...sim.workpieces.values()]
+  const tiles = pieces.filter(piece => piece.definition.id === 'tile')
+  const lamps = pieces.filter(piece => piece.definition.id === 'lavalamp')
+  const chips = pieces.filter(piece => piece.definition.id === 'chips')
+  const start = tiles.map(tile => tile.pose!.position.x)
+  const moved = (i: number) => start[i] - tiles[i].pose!.position.x > 0.03
+
+  sim.move('lower')
+  for (let i = 0; i < 300 && !moved(0); i++) run(1)
+  sim.move('stop')
+  expect(moved(0)).toBe(true)
+  for (let i = 1; i < tiles.length; i++) {
+    // The wedge stays above the followers. Each must wait for its neighbour.
+    expect(sim.press.gap).toBeGreaterThan(boundsFor(tiles[i]).max.y)
+    expect(moved(i)).toBe(false)
+    for (let tick = 0; tick < 60 && !moved(i); tick++) run(1)
+    expect(moved(i)).toBe(true)
+  }
+  expect(lamps.every(lamp => lamp.pose!.position.y > 0)).toBe(true)
+  run(300)
+  expect(tiles.every(tile => !tile.damaged)).toBe(true)
+  expect(lamps).toHaveLength(2)
+  expect(sim.residue.floorLiquid).toHaveLength(1)
+  for (const lamp of lamps) {
+    expect(lamp.fragments?.some(f => f.geometry.lamp?.kind === 'wax')).toBe(true)
+  }
+  expect(chips.filter(chip => chip.pose!.position.y < 0).length).toBeGreaterThan(chips.length / 2)
+})
+
+it('breaks through the parking deck and hits both cars', () => {
+  sim.loadSharedScene(setup('parking-garage'), { settle: true })
+  const [lower, , , deck, upper] = sim.workpieces.values()
+  sim.move('lower')
+  run(260)
+  expect(upper.damaged).toBe(true)
+  expect(lower.damaged).toBe(false)
+  run(260)
+  expect(deck.fragments).toBeDefined()
+  expect(lower.damaged).toBe(true)
+})
+
+it('lets the player release the coins before hitting the bulbs', () => {
+  sim.loadSharedScene(setup('mission-impossible'), { settle: true })
+  const [, , front, back, , bank] = sim.workpieces.values()
+  sim.move('lower')
+  run(200)
+  sim.move('stop')
+  run(120)
+  expect(bank.fragments).toBeDefined()
+  expect(front.damaged || back.damaged).toBe(false)
+  sim.move('lower')
+  run(240)
+  expect(front.damaged || back.damaged).toBe(true)
+})
+
+it('opens the clock with time to spare before either bulb pops', () => {
+  sim.loadSharedScene(setup('defuse-the-bomb'), { settle: true })
+  const [clock, ...bulbs] = sim.workpieces.values()
+  sim.move('lower')
+  // Wait for the mechanism to spill out, past the initial crack in the face.
+  for (let i = 0; i < 600 && (clock.fragments?.length ?? 0) < 10; i++) run(1)
+  expect(clock.fragments!.length).toBeGreaterThanOrEqual(10)
+  run(45)
+  sim.move('stop')
+  run(120)
+  expect(bulbs.every(bulb => !bulb.damaged)).toBe(true)
+  sim.move('lower')
+  run(180)
+  expect(bulbs.every(bulb => bulb.damaged)).toBe(true)
+})
+
+it('leaves room to stop above the Shiba after the roof breaks', () => {
+  sim.loadSharedScene(setup('dont-wake-the-dog'), { settle: true })
+  const [dog, , , roof] = sim.workpieces.values()
+  const height = boundsFor(dog).max.y
+  sim.move('lower')
+  for (let i = 0; i < 600 && !roof.fragments; i++) run(1)
+  expect(roof.fragments).toBeDefined()
+  run(45)
+  sim.move('stop')
+  run(120)
+  expect(sim.press.gap).toBeGreaterThan(height)
+  sim.move('lower')
+  run(180)
+  expect(boundsFor(dog).max.y).toBeLessThan(height * 0.85)
+})
+
+it('cuts through all four courses of The Great Wall', () => {
+  sim.loadSharedScene(setup('great-wall'), { settle: true })
+  const bricks = [...sim.workpieces.values()]
+  sim.move('lower')
+  run(550)
+  for (const index of [1, 3, 6, 8]) expect(bricks[index].fragments).toBeDefined()
+})
+
+it('breaks the bank and scatters chips from both stacks', () => {
+  sim.loadSharedScene(setup('casino-heist'), { settle: true })
+  const [bank, ...chips] = sim.workpieces.values()
+  const starts = chips.map(chip => chip.pose!.position)
+  sim.move('lower')
+  run(430)
+  expect(bank.fragments).toBeDefined()
+  for (const side of [-1, 1]) {
+    expect(chips.some((chip, i) => {
+      const { x, z } = chip.pose!.position
+      return Math.sign(starts[i].x) === side && Math.hypot(x - starts[i].x, z - starts[i].z) > 0.4
+    })).toBe(true)
+  }
+})
 
 it('snaps every tile in Karate Chop and leaves the bricks whole', () => {
   sim.loadSharedScene(setup('karate-chop'), { settle: true })

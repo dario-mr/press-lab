@@ -6,12 +6,12 @@ import {
 import { waxColors } from '../objects/crayons'
 import type { RigidFragment } from '../objects/fracturePhysics'
 import { clockParts } from '../objects/clockModel'
-import { burstLamp, dropStride, mostDrops } from '../objects/lampPour'
+import { dropStride, mostDrops } from '../objects/lampPour'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import { headRise, pressHeads, type PressHead } from '../simulation/pressHeads'
-import { lampViolet, runLiquid } from '../simulation/bedLiquid'
-import { addMark, cleanResidue, markLimit, spreadTime, type Mark, type Residue } from '../simulation/trial'
+import { lampViolet, type BedLiquid } from '../simulation/bedLiquid'
+import { addMark, markLimit, spreadTime, type Mark, type Residue } from '../simulation/trial'
 import { bedTop, floorY, plateHalfDepth, plateHalfHeight, plateHalfWidth } from '../simulation/rig.mjs'
 import { LiquidDisplay } from './bedLiquid'
 import { PaintDisplay, PaintStream } from './bedPaint'
@@ -587,6 +587,7 @@ export class ParticleDisplay {
   private readonly juice = liquidBatch(32, 8, capacity + stainLimit)
   /** Drops of a burst lamp in the air. */
   private readonly drops = liquidBatch(8, 6, 4 * mostDrops, 0.75)
+  private readonly floorPools = new Map<BedLiquid, LiquidDisplay>()
   private readonly liquid = new LiquidDisplay(this.sweep, seenThroughGlass)
   // Drawn after the solid things, but it hides its own far side.
   private readonly pour = new LiquidSurface(new MeshStandardMaterial({ color: '#280c78', roughness: 0.08, ...seenThroughGlass, opacity: 0.88 }))
@@ -651,23 +652,28 @@ export class ParticleDisplay {
     for (const mesh of empty) mesh.count = 0
   }
 
-  /** Bursts a small lamp out of sight, because the code is several times slower at first. */
-  rehearse() {
-    const residue = cleanResidue()
-    residue.pours.push({ ...burstLamp({ translation: () => new Vector3(), rotation: () => new Quaternion() }, [], 0.3), piece: 0 })
-    for (let i = 0; i < 30; i++) {
-      runLiquid(residue, { gap: 2, head: 'flat' }, new Map())
-      if (i % 2) this.pour.update(residue.pours)
-    }
-    this.pour.update([])
-  }
-
   update(pieces: ReadonlyMap<number, WorkpieceInstance>, plateY: number, camera: Camera, dt: number, residue: Residue, head: PressHead = 'flat') {
     const active = this.simulation.advance(pieces, plateY, dt, residue, head)
     if (!this.sweep.group.visible) {
       this.film.update(residue.dust)
       this.paint.update(residue.paint?.amounts, residue.paint?.revision)
       this.liquid.update(residue.liquid)
+      const pools = residue.floorLiquid ?? []
+      for (const [pool, display] of this.floorPools) {
+        if (pools.includes(pool)) continue
+        this.group.remove(display.mesh)
+        display.dispose()
+        this.floorPools.delete(pool)
+      }
+      for (const pool of pools) {
+        let display = this.floorPools.get(pool)
+        if (!display) {
+          display = new LiquidDisplay(this.sweep, seenThroughGlass, pool.width, pool.height)
+          this.floorPools.set(pool, display)
+          this.group.add(display.mesh)
+        }
+        display.update(pool, floorY)
+      }
     }
     const film = head === 'flat' ? residue.paint?.plate : undefined
     if (film && !this.platePaint) {
@@ -787,9 +793,9 @@ export class ParticleDisplay {
       mesh.setColorAt(mesh.count++, this.tint.set(stain.color))
     }
     this.tint.set(lampViolet)
-    for (const { drops: d, dropCount, x, z, unit } of residue.pours) for (let i = 0; i < dropCount && this.drops.count < 4 * mostDrops; i++) {
+    for (const { drops: d, dropCount, x, y, z, unit } of residue.pours) for (let i = 0; i < dropCount && this.drops.count < 4 * mostDrops; i++) {
       const at = dropStride * i, size = d[at + 6] * unit
-      object.position.set(x + d[at] * unit, d[at + 1] * unit, z + d[at + 2] * unit)
+      object.position.set(x + d[at] * unit, y + d[at + 1] * unit, z + d[at + 2] * unit)
       const speed = Math.hypot(d[at + 3], d[at + 4], d[at + 5]) * unit
       object.lookAt(this.target.set(d[at + 3], d[at + 4], d[at + 5]).add(object.position))
       object.scale.set(size, size, size * (1 + 0.3 * speed))
@@ -833,7 +839,7 @@ export class ParticleDisplay {
       copy.material.onBeforeCompile = mesh.material.onBeforeCompile
       group.add(copy)
     }
-    for (const dabs of [this.paint.dabs(), this.liquid.dabs()]) {
+    for (const dabs of [this.paint.dabs(), this.liquid.dabs(), ...Array.from(this.floorPools.values(), p => p.dabs())]) {
       if (dabs.count) group.add(dabs)
       else disposeDabs(dabs)
     }
@@ -847,6 +853,7 @@ export class ParticleDisplay {
     this.platePaint?.dispose()
     this.stream.dispose()
     this.liquid.dispose()
+    for (const display of this.floorPools.values()) display.dispose()
     this.pour.dispose()
     for (const mesh of Object.values(this.batches)) {
       mesh.dispose()

@@ -24,6 +24,7 @@ export interface Residue {
   /** Liquid that is still falling, and what has landed. */
   pours: LampPour[]
   liquid?: BedLiquid
+  floorLiquid?: BedLiquid[]
 }
 
 export const spreadTime = (size: number) => 0.09 * Math.max(1, (size / 0.045) ** 2)

@@ -4,12 +4,15 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, WebGLRenderTarget, type Camera, type Material, type Object3D, Scene,
   type WebGLRenderer,
 } from 'three'
+import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
+import { PressSimulation } from '../simulation/PressSimulation'
+import { fixedStep } from '../simulation/rig.mjs'
 import { soundEngine } from '../audio/SoundEngine'
 import { workpieceCatalogue, type WorkpieceDefinition } from '../objects/workpieceDefinitions'
 import { nextLoaded } from './catalogueLoader'
 import { crackMaterial } from './cracks'
-import { prepareFractureModel } from './fractureDisplay'
-import type { ParticleDisplay } from './fractureParticles'
+import { fragmentBatches, prepareFractureModel } from './fractureDisplay'
+import { ParticleDisplay } from './fractureParticles'
 import { hasVertexAlpha } from './workpieceAssets'
 import { loadPress } from './pressModel'
 import { loadHose } from './vacuumVortex'
@@ -78,6 +81,44 @@ function shadowStandIns() {
 
 const nextTask = () => new Promise(resolve => setTimeout(resolve))
 
+// A real impact also exercises the glass cutter, wax separation and Rapier body creation.
+// The rehearsal owns its world and display, so a preset can already be running.
+export async function rehearseLamp(camera: Camera, cancelled: () => boolean, draw: (group: Group, lamp: WorkpieceInstance) => void) {
+  const simulation = new PressSimulation('empty')
+  const spray = new ParticleDisplay()
+  try {
+    simulation.loadSharedScene({
+      head: 'flat', fixture: 'none', speed: 0.6, force: 2500,
+      pieces: [{ id: 'lavalamp', scale: 0.55, pose: {
+        position: { x: -2, y: -0.2, z: 0 }, orientation: { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 },
+      } }],
+    })
+    const lamp = simulation.workpiece!
+    // Drop it sideways so the liquid starts spreading right at impact.
+    for (let tick = 0; tick < 60 && !lamp.fragments; tick++) {
+      if (tick % 10 === 0) {
+        await nextTask()
+        if (cancelled()) return
+      }
+      simulation.advance(fixedStep)
+    }
+    if (!lamp.fragments) return
+    // Spread the first few frames of the pour over separate tasks.
+    for (let frame = 0; frame < 10; frame++) {
+      await nextTask()
+      if (cancelled()) return
+      const elapsed = simulation.advance(2 * fixedStep)
+      spray.update(simulation.workpieces, simulation.plateY, camera, elapsed, simulation.residue)
+    }
+    await nextTask()
+    if (cancelled()) return
+    draw(spray.group, lamp)
+  } finally {
+    spray.dispose()
+    simulation.dispose()
+  }
+}
+
 /**
  * Prepares what the first use of each catalogue piece would otherwise do mid-frame. Compiles the
  * shader programs of whole pieces, ghosts, fragments, particle sprays and tools, including their
@@ -144,9 +185,6 @@ export async function warmUp(
   drawView()
   await nextTask()
   if (cancelled()) return
-  particles.rehearse()
-  await nextTask()
-  if (cancelled()) return
   soundEngine.prepare()
   onSharedReady()
 
@@ -187,6 +225,31 @@ export async function warmUp(
     await compile(standIns)
     if (cancelled()) return
     draw(standIns.add(batches))
+    if (ready.some(piece => piece.id === 'lavalamp')) {
+      await nextTask()
+      if (cancelled()) return
+      await rehearseLamp(camera, cancelled, (group, lamp) => {
+        const materials = fragmentMaterials(lamp.definition, lamp.definition.appearance!)
+        const display = fragmentBatches(lamp.fractureDefinition, materials)
+        const target = renderer.getRenderTarget()
+        try {
+          if (display && !('prepare' in display)) {
+            display.update(lamp.fragments!)
+            group.add(display.group)
+          }
+          group.traverse(part => { part.frustumCulled = false })
+          scene.add(group)
+          renderer.setRenderTarget(offscreen)
+          renderer.render(scene, camera)
+        } finally {
+          renderer.setRenderTarget(target)
+          scene.remove(group)
+          display?.dispose()
+          for (const material of materials) material.dispose()
+        }
+      })
+      if (cancelled()) return
+    }
     if (batches.children.length) casters.add(...batches.children)
   }
   await compile(scene)

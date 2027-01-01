@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { presetCategories, scenePresets, softBodyPresets, surprisePreset, type ScenePreset } from '../presets/catalogue'
 import { settledPreset } from '../presets/settled'
 import { workpieceDefinitions, type WorkpieceId } from '../objects/workpieceDefinitions'
@@ -122,6 +122,9 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
     [name, teaser, category, ...scene.pieces.map(piece => workpieceDefinitions[piece.id].name)]
       .some(text => text.toLowerCase().includes(search)))
   const [saved, setSaved] = useState(new Map<string, string | undefined>())
+  const [savedQuery, setSavedQuery] = useState('')
+  const savedSearch = savedQuery.trim().toLowerCase()
+  const visibleSaved = [...saved].filter(([key]) => key.toLowerCase().includes(savedSearch))
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -135,11 +138,34 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   const { requests, notice, openSetup } = setup
   const busy = saving || setup.opening
 
+  // The dialog itself scrolls on short screens. Ignore layout changes during its exit transition.
+  const offsets = useRef({ Presets: { grid: 0, dialog: 0 }, 'My scenes': { grid: 0, dialog: 0 } })
+  const presetsGrid = useRef<HTMLDivElement>(null)
+  const savedGrid = useRef<HTMLDivElement>(null)
+  const grid = tab === 'Presets' ? presetsGrid : savedGrid
+  const restoreScroll = useCallback(() => {
+    if (!dialog.current?.open || !grid.current) return
+    dialog.current.scrollTop = offsets.current[tab].dialog
+    grid.current.scrollTop = offsets.current[tab].grid
+  }, [tab, grid])
+  useLayoutEffect(restoreScroll, [restoreScroll, saved])
+
+  function rememberScroll() {
+    if (!dialog.current?.open || !grid.current) return
+    offsets.current[tab] = { grid: grid.current.scrollTop, dialog: dialog.current.scrollTop }
+  }
+
+  function refreshSaved() {
+    void run(async () => setSaved(await listScenes()))
+  }
+
   function open() {
     setup.setNotice('')
     dialog.current?.showModal()
     for (const preset of softBodyPresets) void settledPreset(preset.id)
-    dialog.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus()
+    dialog.current!.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus({ preventScroll: true })
+    restoreScroll()
+    if (tab === 'My scenes') refreshSaved()
   }
 
   function openPreset(preset: ScenePreset) {
@@ -185,9 +211,7 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
     setTab(next)
     setDeleting(undefined)
     setError('')
-    if (next === 'My scenes') {
-      void run(async () => setSaved(await listScenes()))
-    }
+    if (next === 'My scenes') refreshSaved()
   }
 
   return (
@@ -223,18 +247,15 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11z" /></svg>
         <span>Scenes</span>
       </button>
-      <dialog ref={dialog} closedby="any" aria-labelledby="scene-title" className="scene-dialog" onClose={() => {
-        delete dialog.current!.dataset.switched
-        setCopied('')
-        setName('')
-        setSaved(new Map())
-        setError('')
-        setTab('Presets')
-        setFilter('All')
-        setQuery('')
-        setDeleting(undefined)
-        trigger.current?.focus()
-      }}>
+      <dialog ref={dialog} closedby="any" aria-labelledby="scene-title" className="scene-dialog"
+        onScrollCapture={rememberScroll} onClose={() => {
+          delete dialog.current!.dataset.switched
+          setCopied('')
+          setName('')
+          setError('')
+          setDeleting(undefined)
+          trigger.current?.focus()
+        }}>
         <div className="scene-heading">
           <h2 id="scene-title">Scenes</h2>
           <button className="share-setup" disabled={busy || !readings?.workpieceCount} aria-live="polite"
@@ -265,7 +286,10 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
         <div role="tabpanel" id="scene-panel-0" aria-labelledby="scene-tab-0" hidden={tab !== 'Presets'}>
           <div className="preset-search">
             <input type="search" aria-label="Search presets" placeholder="Search presets or objects" value={query}
-              onChange={event => setQuery(event.target.value)} />
+              onChange={event => {
+                offsets.current.Presets.grid = 0
+                setQuery(event.target.value)
+              }} />
             <button className="surprise-button" aria-label="Surprise me" {...tooltip('Surprise me')} disabled={busy || !enabled || !visiblePresets.length}
               onClick={() => openPreset(surprisePreset(visiblePresets, setup.previous.current))}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -276,9 +300,12 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
           <div className="preset-filters" role="group" aria-label="Preset category">
             {filters.map(category => <button key={category} aria-pressed={filter === category}
               disabled={busy}
-              onClick={() => setFilter(category)}>{category}</button>)}
+              onClick={() => {
+                if (filter !== category) offsets.current.Presets.grid = 0
+                setFilter(category)
+              }}>{category}</button>)}
           </div>
-          <div className="scene-grid" key={filter + search}>
+          <div ref={presetsGrid} className="scene-grid" key={filter + search}>
             {!visiblePresets.length && <p role="status">No matching presets. Try another search or category.</p>}
             {visiblePresets.map(preset => <SceneCard key={preset.id} preset={preset}
               name={preset.name} image={preset.thumbnail} disabled={busy || !enabled}
@@ -301,8 +328,16 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
               value={name} onChange={event => setName(event.target.value)} />
             <button disabled={busy || !name.trim()}>{saved.has(name.trim()) ? 'Overwrite' : 'Save'}</button>
           </form>
-          <div className="scene-grid saved-list">
-            {Array.from(saved, ([key, image]) => <div className="saved-scene" key={key}>
+          <div className="saved-search">
+            <input type="search" aria-label="Search my scenes" placeholder="Search my scenes" value={savedQuery}
+              onChange={event => {
+                offsets.current['My scenes'].grid = 0
+                setSavedQuery(event.target.value)
+              }} />
+          </div>
+          <div ref={savedGrid} className="scene-grid saved-list" key={savedSearch}>
+            {savedSearch && !visibleSaved.length && !saving && <p role="status">No matching scenes.</p>}
+            {visibleSaved.map(([key, image]) => <div className="saved-scene" key={key}>
               <SceneCard name={key} image={image} disabled={busy || deleting === key}
                 onClick={() => void run(async () => {
                   const request = ++requests.current

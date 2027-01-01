@@ -69,6 +69,8 @@ export interface RigidMaterial {
   readonly fracture?: {
     readonly forceThreshold: number
     readonly sustainedSeconds: number
+    /** Vertical floor impulse per unit mass (m/s) that breaks the object in a single hit. */
+    readonly floorImpactSpeed?: number
     readonly compressionBeforeSplit?: number
     readonly fragmentFriction: number
     /** Collision size of a loose piece. Defaults to `fragmentHullScale`. */
@@ -241,7 +243,7 @@ export const lampGlass = rigid({
 export const lampBottle = rigid({
   friction: 0.5, restitution: 0.03, stiffContacts: true,
   fracture: {
-    forceThreshold: 380, sustainedSeconds: 0.06, fragmentFriction: 0.34,
+    forceThreshold: 380, sustainedSeconds: 0.06, floorImpactSpeed: 1.8, fragmentFriction: 0.34,
     releaseRate: 2.6, upwardReleaseScale: 0.12, secondaryForce: 20, secondaryReleaseRate: 1.2,
   },
 })

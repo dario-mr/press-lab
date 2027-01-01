@@ -2,7 +2,6 @@ import { init, World } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { workpieceDefinitions, type WorkpieceId } from '../src/objects/workpieceDefinitions'
-import { scenePresets } from '../src/presets/catalogue'
 import type { Placement } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
@@ -388,7 +387,11 @@ it('crushes both stacks on light meshes and keeps the folds during release', () 
 })
 
 it('restores the full clay lattice for a pointed stroke after saving an intact stack', () => {
-  const scene = scenePresets.find(({ id }) => id === 'rainbow-sandwich')!.scene
+  const pieces = [0.22, 0.65, 1.08].map(y => ({
+    id: 'clay' as const, scale: 0.55,
+    pose: { position: { x: 0, y, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+  }))
+  const scene = { ...simulation.shareScene(), pieces }
   expect(simulation.loadSharedScene(scene)).toBe(true)
   function particles() {
     return [...simulation.workpieces.values()].map(({ physics }) =>
@@ -447,7 +450,11 @@ it('does not count a shell on the distant floor towards a crowded stroke', () =>
 })
 
 it('folds a stack of two cans in place, with the short contact range from the first touch', () => {
-  const stack = scenePresets.find(({ id }) => id === 'accordion')!.scene
+  const pieces = [0.01, 0.66].map(y => ({
+    id: 'can' as const, scale: 0.6,
+    pose: { position: { x: 0, y, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+  }))
+  const stack = { ...simulation.shareScene(), pieces }
   expect(simulation.loadSharedScene(stack, { settle: true })).toBe(true)
   run(240)
   const cans = [...simulation.workpieces.values()]

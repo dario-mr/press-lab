@@ -438,6 +438,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   gap: 8px;
 }
 .scene-heading { justify-content: space-between; }
+.saved-search { display: flex; margin-top: 10px; }
 .preset-search { display: flex; gap: 8px; }
 .preset-search .surprise-button { color: var(--amber); padding: 8px 10px; }
 .surprise-button svg { width: 20px; height: 20px; }
@@ -529,6 +530,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 .preset-filters button { font-size: 12px; border-radius: 18px; }
 .preset-filters [aria-pressed=true] { color: #211b0d; background: var(--amber); border-color: var(--amber); }
 .scene-grid {
+  overflow-anchor: none;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

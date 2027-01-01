@@ -6,7 +6,7 @@ import type { RigidFragment } from './fracturePhysics'
 import { baseRadius, lampUnit } from './lavaLamp'
 import { cavityRadius, type Lump } from './lavaWax'
 
-// The liquid of a burst lamp until it lies on the bed. Most of it is a fluid of particles that push each other away when
+// The liquid of a burst lamp until it settles. Most of it is a fluid of particles that push each other away when
 // crowded. The bursting glass also throws out strands, which break up into drops. Whatever lands is handed over where it
 // lands. It is part of the scene, so it runs on fixed ticks without random numbers. Nothing in the physics feels it.
 // Lengths are in centimetres of the lamp, along the world's axes from the foot of the lamp.
@@ -43,6 +43,8 @@ export interface LampPour {
   piece: number
   /** Where the lamp stood, and the length of a centimetre there. */
   readonly x: number
+  /** Height of the surface the pour starts on. Particle heights are relative to it. */
+  readonly y: number
   readonly z: number
   readonly unit: number
   age: number
@@ -62,7 +64,7 @@ export const copyPour = (pour: LampPour): LampPour => ({
 /** What becomes of the liquid. In world units. */
 export interface Landing {
   bed(x: number, z: number, radius: number, volume: number): void
-  floor(x: number, z: number, radius: number): void
+  floor(x: number, z: number, radius: number, volume: number): void
   head(x: number, rise: number, z: number, radius: number): void
 }
 
@@ -78,11 +80,13 @@ const middle = new Vector3(), point = new Vector3(), speed = new Vector3()
 /** Fills the space inside the glass that stood on this base, around the wax. */
 export function burstLamp(body: Pick<RigidFragment['body'], 'translation' | 'rotation'>, wax: readonly Lump[], scale: number): Omit<LampPour, 'piece'> {
   const unit = lampUnit * scale
-  const { x, z } = body.translation()
+  const { x, y, z } = body.translation()
+  const surface = y < 0 ? floorY : 0
   const seed = 31 * x + 57 * z
   rotation.copy(body.rotation())
   middle.copy(body.translation())
   middle.x = middle.z = 0
+  middle.y -= surface
   middle.divideScalar(unit)
   const points: number[] = [], speeds: number[] = []
   const wide = Math.ceil(model.wide / 2 / spacing)
@@ -128,7 +132,7 @@ export function burstLamp(body: Pick<RigidFragment['body'], 'translation' | 'rot
   }
   const count = points.length / 3
   return {
-    x, z, unit, age: 0, count, positions: Float32Array.from(points), velocities: Float32Array.from(speeds),
+    x, y: surface, z, unit, age: 0, count, positions: Float32Array.from(points), velocities: Float32Array.from(speeds),
     left: new Float32Array(count).fill(1), dropCount: strands * beads, drops,
   }
 }
@@ -233,6 +237,7 @@ function apart(p: Float32Array, a: number, b: number) {
 function flow(pour: LampPour, base: RigidFragment | undefined, gap: number, head: PressHead, landing: Landing) {
   const { positions: p, velocities: v, left, unit, count } = pour
   const dt = fixedStep
+  const deposit = pour.y === floorY ? landing.floor : landing.bed
   const found = findPairs(p, count)
   for (let k = 0; k < found; k += 2) {
     const a = 3 * pairs[k], b = 3 * pairs[k + 1]
@@ -281,6 +286,7 @@ function flow(pour: LampPour, base: RigidFragment | undefined, gap: number, head
     inverse.copy(rotation.copy(base.body.rotation())).invert()
     middle.copy(base.body.translation())
     middle.x -= pour.x
+    middle.y -= pour.y
     middle.z -= pour.z
     middle.divideScalar(unit)
     for (const step of base.squash ?? []) tall *= step.left
@@ -308,9 +314,9 @@ function flow(pour: LampPour, base: RigidFragment | undefined, gap: number, head
     // Some get stuck between the head and the wreck.
     if (pour.age > 1.5) left[i] -= 2 * dt
     const x = pour.x + p[a] * unit, z = pour.z + p[a + 2] * unit
-    p[a + 1] = Math.min(p[a + 1], ceiling(gap, head, x, z) / unit - skin)
-    const bed = onBed(x, z)
-    const landed = bed && p[a + 1] < skin
+    if (pour.y === 0) p[a + 1] = Math.min(p[a + 1], ceiling(gap, head, x, z) / unit - skin)
+    const supported = pour.y === floorY || onBed(x, z)
+    const landed = supported && p[a + 1] < skin
     if (landed) p[a + 1] = skin
     const fall = v[a + 1]
     for (let axis = 0; axis < 3; axis++) v[a + axis] = (p[a + axis] - before[a + axis]) / dt * (landed && axis !== 1 ? Math.exp(-rub * dt) : 1)
@@ -323,14 +329,14 @@ function flow(pour: LampPour, base: RigidFragment | undefined, gap: number, head
       }
       const stay = Math.min(left[i], left[i] * dt * (stays[0] + (stays[1] - stays[0]) * Math.min(1, slide / 60)))
       left[i] -= stay
-      landing.bed(x, z, 0.8 * spacing * unit, stay * volume * unit ** 3)
+      deposit(x, z, 0.8 * spacing * unit, stay * volume * unit ** 3)
       if (left[i] < 0.05) {
-        landing.bed(x, z, 0.8 * spacing * unit, left[i] * volume * unit ** 3)
+        deposit(x, z, 0.8 * spacing * unit, left[i] * volume * unit ** 3)
         left[i] = 0
       }
     }
     const alone = crowding[i] < 0.13 && left[i] === 1 && !landed && pour.age > 0.05
-    const over = !bed && p[a + 1] < 0
+    const over = !supported && p[a + 1] < 0
     if ((alone || over) && left[i] > 0 && burst(pour, i)) left[i] = 0
     if (left[i] > 0) continue
     const last = --pour.count
@@ -351,17 +357,18 @@ function fly(pour: LampPour, gap: number, head: PressHead, landing: Landing) {
       d[a + axis] += d[a + 3 + axis] * fixedStep
     }
     const x = pour.x + d[a] * unit, z = pour.z + d[a + 2] * unit, radius = d[a + 6]
-    const top = ceiling(gap, head, x, z)
+    const top = pour.y === floorY ? Infinity : ceiling(gap, head, x, z)
     if (d[a + 1] * unit > top && d[a + 4] > 0) {
       landing.head(x, top - gap, z, radius * unit)
       d[a + 1] = top / unit
       d[a + 4] *= -0.3
     }
-    const bed = onBed(x, z)
-    if (d[a + 1] > (bed ? 0 : floorY / unit)) continue
-    // One that went over the edge falls past the bed.
-    if (bed && d[a + 1] * unit > -0.1) landing.bed(x, z, 1.7 * radius * unit, 4.19 * (radius * unit) ** 3)
-    else landing.floor(x, z, radius * unit)
+    const y = pour.y + d[a + 1] * unit
+    // Drops below the bed keep falling even if they drift back under it.
+    const bed = pour.y === 0 && onBed(x, z) && y > -0.1
+    if (y > (bed ? 0 : floorY)) continue
+    const deposit = bed ? landing.bed : landing.floor
+    deposit(x, z, 1.7 * radius * unit, 4.19 * (radius * unit) ** 3)
     d.copyWithin(a, dropStride * --pour.dropCount, dropStride * (pour.dropCount + 1))
   }
 }

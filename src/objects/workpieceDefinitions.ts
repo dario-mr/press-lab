@@ -207,7 +207,7 @@ const definitions = Object.freeze({
     defaultPose: upright(brickSize.height / 2),
     appearance: Object.freeze({ color: '#954d43', metalness: 0, roughness: 0.91 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run brick test' }), minGap: 0.025 }),
-    catalogueScale: 0.9,
+    catalogueScale: 0.8,
     geometry: 'cored-brick',
     collider: brickCollider,
     ...firedClay,
@@ -282,7 +282,7 @@ const definitions = Object.freeze({
     geometry: 'crate',
     collider: crateCollider,
     press: { minGap: 0.025, cycle: { label: 'Run crate test' } },
-    catalogueScale: 1.1,
+    catalogueScale: 0.85,
   }),
   carton: Object.freeze({
     id: 'carton', name: 'Cardboard box', catalogueName: 'Box',
@@ -428,7 +428,7 @@ const definitions = Object.freeze({
     geometry: 'cored-brick',
     collider: concreteCollider,
     press: { minGap: 0.025, cycle: { label: 'Run concrete test' } },
-    catalogueScale: 1.1,
+    catalogueScale: 0.85,
   }),
   shiba: Object.freeze({
     id: 'shiba', name: 'Rubber Shiba', catalogueName: 'Shiba',

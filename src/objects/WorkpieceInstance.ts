@@ -517,13 +517,20 @@ export class WorkpieceInstance {
     return true
   }
 
-  observeCompression(force: number, dt: number, contact?: () => ToolContact | undefined) {
+  observeCompression(force: number, dt: number, contact?: () => ToolContact | undefined, floorImpulse = 0) {
     const physics = this.binding
     const definition = this.definition
     if (this.state !== 'active' || physics?.kind !== 'rigid' || definition.representation !== 'rigid') return
     const fracture = definition.material.fracture
     if (!fracture) return
     if (this.soap) return this.dentSoap(this.soap, force, dt, contact)
+
+    const touch = () => contact?.() ?? {
+      head: 'flat', point: [0, 0, 0], rotation: new Quaternion().copy(physics.body.rotation()).invert().toArray(),
+    } satisfies ToolContact
+    if (fracture.floorImpactSpeed && floorImpulse >= definition.mass * fracture.floorImpactSpeed) {
+      return this.shatter(touch())
+    }
 
     // A brief tap leaves no mark. Sustained compression opens seams and
     // permanently weakens the remaining section, even after unloading.
@@ -533,9 +540,6 @@ export class WorkpieceInstance {
     const previous = this.crackExtent
     const progress = this.secondsAboveThreshold / fracture.sustainedSeconds
     this.crackExtent = Math.min(1, Math.max(this.crackExtent, (progress - 0.15) / 0.85))
-    const touch = () => contact?.() ?? {
-      head: 'flat', point: [0, 0, 0], rotation: new Quaternion().copy(physics.body.rotation()).invert().toArray(),
-    } satisfies ToolContact
     const ahead = meshesAhead(definition)
     const brittle = showsCracks(definition)
     // An unloaded hairline remains in the material. Never replace its cut

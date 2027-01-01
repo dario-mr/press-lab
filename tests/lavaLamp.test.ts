@@ -7,12 +7,13 @@ import type { RigidFragment } from '../src/objects/fracturePhysics'
 import { cavityRadius, floor, LavaWax, stride } from '../src/objects/lavaWax'
 import { WorkpieceInstance } from '../src/objects/WorkpieceInstance'
 import { FractureParticles, ParticleDisplay } from '../src/rendering/fractureParticles'
+import { rehearseLamp } from '../src/rendering/warmUp'
 import { LiquidSurface } from '../src/rendering/liquidSurface'
-import { liquidCell, liquidCells, shore } from '../src/simulation/bedLiquid'
+import { liquidShows, liquidCell, liquidCells, shore } from '../src/simulation/bedLiquid'
 import { occupiedBounds } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import type { PressHead } from '../src/simulation/pressHeads'
-import { fixedStep } from '../src/simulation/rig.mjs'
+import { fixedStep, floorY } from '../src/simulation/rig.mjs'
 import { markLimit } from '../src/simulation/trial'
 
 let simulation: PressSimulation
@@ -20,10 +21,10 @@ beforeAll(async () => { await init() })
 beforeEach(() => { simulation = new PressSimulation('empty') })
 afterEach(() => simulation.dispose())
 
-function place({ head = 'flat', scale = 0.75, x = 0, z = 0 }: { head?: PressHead; scale?: number; x?: number; z?: number } = {}) {
+function place({ head = 'flat', scale = 0.75, x = 0, z = 0, bottom = 0 }: { bottom?: number; head?: PressHead; scale?: number; x?: number; z?: number } = {}) {
   simulation.loadSharedScene({
     head, fixture: 'none', speed: 0.6, force: 2500,
-    pieces: [{ id: 'lavalamp', scale, pose: { position: { x, y: lavaLampSize.height * scale / 2, z }, orientation: { x: 0, y: 0, z: 0, w: 1 } } }],
+    pieces: [{ id: 'lavalamp', scale, pose: { position: { x, y: bottom + lavaLampSize.height * scale / 2, z }, orientation: { x: 0, y: 0, z: 0, w: 1 } } }],
   })
   return [...simulation.workpieces.values()][0]
 }
@@ -50,6 +51,47 @@ const level = ({ particles }: LavaWax) => {
   for (let i = 1; i < particles.length; i += stride) sum += particles[i]
   return sum * stride / particles.length
 }
+
+it('rehearses a real lamp impact with a floor puddle in a disposable world', async () => {
+  let drawn = false
+  await rehearseLamp(new PerspectiveCamera(), () => false, (group, lamp) => {
+    expect(parts(lamp, 'wax').length).toBeGreaterThan(0)
+    expect(group.children.some(mesh => mesh.visible && mesh.position.y === floorY)).toBe(true)
+    drawn = true
+  })
+  expect(drawn).toBe(true)
+})
+
+it('survives a gentle landing on the workshop floor', () => {
+  const lamp = place({ x: 3, bottom: floorY + 0.03 })
+  run(120)
+  expect(lamp.pose!.position.y).toBeLessThan(0)
+  expect(lamp.damaged).toBe(false)
+})
+
+it('shatters on a fall from bed height and splashes the floor', () => {
+  const lamp = place({ x: 3 })
+  run(20)
+  expect(lamp.damaged).toBe(false)
+  run(100)
+  expect(parts(lamp, 'wax').length).toBeGreaterThan(0)
+  const { floorLiquid, juice, liquid } = simulation.residue
+  expect(floorLiquid?.some(liquidShows)).toBe(true)
+  expect(juice).toHaveLength(0)
+  expect(liquid).toBeUndefined()
+  const saved = simulation.saveScene()
+  const initial = structuredClone(floorLiquid)
+  run(80)
+  const spread = simulation.residue.floorLiquid
+  const area = (pools: typeof spread) => pools!.reduce((sum, p) => sum + p.depths.filter(d => d > shore).length, 0)
+  expect(area(spread)).toBeGreaterThan(area(initial))
+  expect(simulation.loadScene(saved)).toBe(true)
+  expect(simulation.residue.floorLiquid).toEqual(initial)
+  run(80)
+  expect(simulation.residue.floorLiquid).toEqual(spread)
+  simulation.clear()
+  expect(simulation.residue.floorLiquid).toBeUndefined()
+})
 
 it('keeps the wax moving inside the bottle for as long as the lamp stands', () => {
   const wax = LavaWax.warm({ x: 0, z: 0 })
@@ -254,7 +296,6 @@ it('restores liquid in mid-air and lets it land the same way', () => {
   const display = new ParticleDisplay()
   const camera = new PerspectiveCamera()
   try {
-    display.rehearse()
     const scene = simulation.saveScene(), saved = spill()
     expect(saved.pours[0].dropCount).toBeGreaterThan(300)
     expect(saved.pours[0].piece).toBe(0)
