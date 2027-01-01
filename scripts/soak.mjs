@@ -79,7 +79,7 @@ async function soakPhysics(server) {
     samples.push({
       cycle, 'WebAssembly (MB)': +(memory.buffer.byteLength / MB).toFixed(1),
       'saved scenes': past.length + future.length,
-      'saved scenes (MB)': +([...past, ...future].reduce((sum, { bytes }) => sum + bytes.byteLength, 0) / MB).toFixed(1),
+      'saved scenes (MB)': +([...past, ...future].reduce((sum, { scene }) => sum + scene.bytes.byteLength, 0) / MB).toFixed(1),
       'heap (MB)': +(heapUsed / MB).toFixed(1), 'buffers (MB)': +(arrayBuffers / MB).toFixed(1),
     })
   }
@@ -172,15 +172,15 @@ async function soakPage(url, scenes, { framePress, homePosition, homeTarget }) {
     for (let round = 1; round <= rounds; round++) {
       await page.evaluate(() => { window.soak.crushing = [] })
       for (const [left, right] of scenes) {
-        await drop(left, -0.45)
-        await drop(right, 0.65)
+        await drop(left, -0.32)
+        await drop(right, 0.58)
         await page.evaluate(() => { window.soak.frames = [] })
         await page.keyboard.down('ArrowDown')
         await page.waitForTimeout(2600)
         await page.keyboard.up('ArrowDown')
         await page.evaluate(() => { window.soak.crushing.push(...window.soak.frames) })
-        await clickUntil('Replay last crush', () => button('Stop replay').isVisible())
-        await click('Stop replay')
+        await clickUntil('Replay last crush', () => button('Exit replay').isVisible())
+        await click('Exit replay')
         await click('Reset press')
         await page.waitForFunction(element => element.disabled, await button('Reset press').elementHandle())
         await click('Remove all')

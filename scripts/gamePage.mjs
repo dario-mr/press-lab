@@ -61,8 +61,10 @@ function holdStill(view) {
     PressSimulation.prototype.flow = () => false
     const { advance } = PressSimulation.prototype
     const fixedStep = 1 / 120
-    PressSimulation.prototype.advance = function () {
-      capture.simulation = this
+    PressSimulation.prototype.advance = function (delta) {
+      // While loading, the game also rehearses a lamp in a simulation of its own.
+      capture.simulation ??= this
+      if (this !== capture.simulation) return advance.call(this, delta)
       let ticks = 0
       for (; ticks < 2 && capture.going; ticks++) {
         const { gap } = this.press

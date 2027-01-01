@@ -34,8 +34,10 @@ function takeOver({ flat, slow, width, height }) {
     Object.defineProperty(PressSimulation.prototype, 'running', { get() { return film.rolling || moving.call(this) } })
     const fixedStep = 1 / 120
 
-    PressSimulation.prototype.advance = function () {
-      film.simulation = this
+    PressSimulation.prototype.advance = function (delta) {
+      // While loading, the game also rehearses a lamp in a simulation of its own.
+      film.simulation ??= this
+      if (this !== film.simulation) return advance.call(this, delta)
       if (!film.rolling || window.unshaped > 0 || film.waiting > 6) return 0
       const { press } = this
       if (film.top === undefined) {
