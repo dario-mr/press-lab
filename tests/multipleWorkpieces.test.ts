@@ -6,6 +6,7 @@ import { scenePresets } from '../src/presets/catalogue'
 import type { Placement } from '../src/simulation/placement'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
+import { brickClayStack } from './brickClayStack'
 import { returnRam } from './returnRam'
 
 let simulation: PressSimulation
@@ -113,8 +114,7 @@ it('shortens contact prediction only while both dense fragment piles are present
 })
 
 it('shortens prediction as the two bricks around the clay break into debris', () => {
-  const scene = scenePresets.find(({ id }) => id === 'the-weakest-link')!.scene
-  expect(simulation.loadSharedScene(scene, { settle: true })).toBe(true)
+  expect(simulation.loadSharedScene(brickClayStack, { settle: true })).toBe(true)
   const normal = predictionDistance()
   simulation.move('lower')
   run(600)

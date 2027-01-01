@@ -17,9 +17,11 @@ it.each(softBodyPresets)('restores, crushes and restarts the baked $id', async (
     expect(sim.running).toBe(false)
     const pieces = [...sim.workpieces.values()]
     expect(pieces.every(piece => !piece.damaged)).toBe(true)
+    // The Shiba springs back from any load.
+    const breakable = pieces.filter(piece => piece.definition.id !== 'shiba')
     sim.move('lower')
-    for (let i = 0; i < 900 && pieces.some(piece => !piece.damaged); i++) sim.advance(fixedStep)
-    expect(pieces.every(piece => piece.damaged)).toBe(true)
+    for (let i = 0; i < 900 && breakable.some(piece => !piece.damaged); i++) sim.advance(fixedStep)
+    expect(breakable.every(piece => piece.damaged)).toBe(true)
     sim.move('stop')
     for (let i = 0; i < 240 && !sim.canSpawn; i++) sim.advance(fixedStep)
     expect(sim.loadScene(snapshot, { settled: true })).toBe(true)

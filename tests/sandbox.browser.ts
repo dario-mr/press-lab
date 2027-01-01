@@ -1479,18 +1479,18 @@ test.describe('mobile scene gallery', () => {
   })
 })
 
-test('shows all sixteen preset thumbnails and filters the gallery by category', async ({ page }) => {
+test('shows every preset thumbnail and filters the gallery by category', async ({ page }) => {
   await sandbox(page)
   await page.getByRole('button', { name: 'Scenes', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Scenes' })
   const cards = dialog.getByRole('button', { name: /^Open preset / })
-  await expect(cards).toHaveCount(16)
+  await expect(cards).toHaveCount(22)
   await expect.poll(() => cards.locator('img').evaluateAll(images =>
     images.every(img => img instanceof HTMLImageElement && img.naturalWidth > 0))).toBe(true)
-  for (const category of ['Satisfying', 'Chaos', 'Experiments', 'Challenges']) {
+  for (const [category, count] of [['Satisfying', 7], ['Chaos', 7], ['Experiments', 4], ['Challenges', 4]] as const) {
     await dialog.getByRole('button', { name: category, exact: true }).click()
-    await expect(cards).toHaveCount(4)
-    await expect(cards.locator('small')).toHaveText(Array(4).fill(category))
+    await expect(cards).toHaveCount(count)
+    await expect(cards.locator('small')).toHaveText(Array(count).fill(category))
   }
   await dialog.getByRole('button', { name: 'Open preset Safe Parking' }).click()
   await expect(dialog).toBeHidden()
@@ -1535,7 +1535,7 @@ test('keeps Surprise me in the gallery and skips the current preset', async ({ p
   await scenes.click()
   await dialog.getByRole('button', { name: 'Experiments' }).click()
   await dialog.getByRole('button', { name: 'Surprise me' }).click()
-  await expect(controls.locator('span')).toHaveText(/^(Glass vs Plastic|Double Trouble|The Weakest Link)$/)
+  await expect(controls.locator('span')).toHaveText(/^(Double Trouble|Last One Standing|Walking on Eggshells)$/)
   const previous = await controls.locator('span').innerText()
   await expect(controls.getByRole('button')).toHaveCount(1)
   await scenes.click()

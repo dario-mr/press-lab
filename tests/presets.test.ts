@@ -6,6 +6,7 @@ import { boundsFor } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 import { decodeScene, encodeScene, sharingProblem } from '../src/simulation/sharedScene'
+import { brickClayStack } from './brickClayStack'
 
 function setup(id: string) {
   return scenePresets.find(preset => preset.id === id)!.scene
@@ -22,7 +23,7 @@ function run(ticks: number) {
 }
 
 it('gives each preset a distinct ID and thumbnail', () => {
-  expect(scenePresets).toHaveLength(16)
+  expect(scenePresets).toHaveLength(22)
   expect(new Set(scenePresets.map(preset => preset.id)).size).toBe(scenePresets.length)
   expect(new Set(scenePresets.map(preset => preset.thumbnail)).size).toBe(scenePresets.length)
 })
@@ -70,12 +71,6 @@ it.each(scenePresets)('opens $id at rest and intact from the first frame', ({ sc
   expect(pieces.map(piece => piece.pose)).toEqual(poses)
 })
 
-it('matches the settled heights of the two bottles', () => {
-  sim.loadSharedScene(setup('glass-vs-plastic'), { settle: true })
-  const [glass, plastic] = [...sim.workpieces.values()].map(item => boundsFor(item).max.y)
-  expect(Math.abs(glass - plastic)).toBeLessThan(0.002)
-})
-
 it('brings the disco ball and both lava lamps to the plate together', () => {
   sim.loadSharedScene(setup('disco-inferno'), { settle: true })
   const tops = [...sim.workpieces.values()].map(item => boundsFor(item).max.y)
@@ -99,22 +94,6 @@ it('squeezes a full ribbon from every tube in Mint Condition', () => {
   tubes.forEach((tube, i) => expect(tube.surface!.paste).toBeGreaterThanOrEqual(squeezed[i]))
 })
 
-it.each(['between the bricks', 'on top'])('makes the clay %s the weakest link', place => {
-  const scene = setup('the-weakest-link')
-  let { pieces } = scene
-  if (place === 'on top') {
-    const [bottom, clay, top] = pieces
-    const thickness = 2 * bottom.pose.position.y
-    const raise = (piece: typeof clay, y: number) => ({ ...piece, pose: { ...piece.pose, position: { ...piece.pose.position, y } } })
-    pieces = [bottom, raise(clay, clay.pose.position.y + thickness), raise(top, bottom.pose.position.y + thickness)]
-  }
-  sim.loadSharedScene({ ...scene, pieces }, { settle: true })
-  const layers = [...sim.workpieces.values()]
-  sim.move('lower')
-  for (let i = 0; i < 600 && layers.every(layer => !layer.damaged); i++) run(1)
-  expect(layers.map(layer => layer.damaged)).toEqual([false, true, false])
-})
-
 it('leaves the smallest doll whole when the press stops after the fourth shell', () => {
   sim.loadSharedScene(setup('nested-destruction'), { settle: true })
   const [dolls] = sim.workpieces.values()
@@ -132,8 +111,10 @@ it('leaves the smallest doll whole when the press stops after the fourth shell',
   expect(dolls.fragments).toHaveLength(68)
 })
 
-it.each([['rainbow-sandwich', 420], ['the-weakest-link', 700]] as const)('holds the ram still on squashed clay in %s', (id, ticks) => {
-  sim.loadSharedScene(setup(id), { settle: true })
+it.each([
+  ['Rainbow Sandwich', setup('rainbow-sandwich'), 420], ['a stack with bricks', brickClayStack, 700],
+] as const)('holds the ram still on squashed clay in %s', (_, scene, ticks) => {
+  sim.loadSharedScene(scene, { settle: true })
   sim.move('lower')
   run(ticks)
   sim.move('stop')
@@ -213,19 +194,11 @@ it.each(['save-the-egg', 'safe-parking'])('rewards stopping after the first crac
   expect(protectedObject.damaged).toBe(true)
 })
 
-it.each(['point', 'flat'] as const)('shows the effect of the %s head in Precision Strike', head => {
-  sim.loadSharedScene(setup('precision-strike'))
-  sim.setHead(head)
-  run(300)
-  sim.move('lower')
-  run(480)
-  expect([...sim.workpieces.values()].map(piece => piece.damaged)).toEqual([head === 'flat', true, head === 'flat'])
-})
-
 it.each([
   'rainbow-sandwich', 'accordion', 'wax-factory', 'bottle-pyramid',
-  'payday', 'monday-morning', 'glass-vs-plastic', 'double-trouble',
-  'mint-condition', 'disco-inferno', 'the-weakest-link', 'nested-destruction',
+  'payday', 'monday-morning', 'double-trouble', 'mint-condition',
+  'disco-inferno', 'nested-destruction', 'action-painting', 'house-of-cards',
+  'smoothie', 'rush-hour', 'gem-rush', 'walking-on-eggshells', 'last-bulb',
 ])(
   'damages every object under the press in %s', id => {
     sim.loadSharedScene(setup(id), { settle: true })
@@ -236,16 +209,60 @@ it.each([
   },
 )
 
+it('snaps every tile in Karate Chop and leaves the bricks whole', () => {
+  sim.loadSharedScene(setup('karate-chop'), { settle: true })
+  sim.move('lower')
+  run(600)
+  expect([...sim.workpieces.values()].filter(piece => !piece.damaged).map(piece => piece.definition.id)).toEqual(['brick', 'brick'])
+})
+
+it('leaves only the Shiba standing in Last One Standing', () => {
+  sim.loadSharedScene(setup('last-one-standing'), { settle: true })
+  const pieces = [...sim.workpieces.values()]
+  const [shiba] = pieces
+  const height = shiba.height!
+  sim.move('lower')
+  run(600)
+  expect(shiba.height!).toBeLessThan(0.5 * height)
+  sim.move('raise')
+  run(600)
+  expect(shiba.height!).toBeGreaterThan(0.95 * height)
+  expect(pieces.filter(piece => !piece.damaged)).toEqual([shiba])
+})
+
+it('cracks the brick before any egg in Walking on Eggshells', () => {
+  sim.loadSharedScene(setup('walking-on-eggshells'), { settle: true })
+  const pieces = [...sim.workpieces.values()]
+  sim.move('lower')
+  for (let i = 0; i < 900 && pieces.every(piece => !piece.damaged); i++) run(1)
+  expect(pieces.filter(piece => piece.damaged).map(piece => piece.definition.id)).toEqual(['brick'])
+})
+
+it('leaves half a second to save the smallest bulb in Last Bulb', () => {
+  sim.loadSharedScene(setup('last-bulb'), { settle: true })
+  const bulbs = [...sim.workpieces.values()]
+  const broken = () => bulbs.map(bulb => bulb.damaged)
+  sim.move('lower')
+  for (let i = 0; i < 900 && !bulbs[3].damaged; i++) run(1)
+  run(45)
+  sim.move('stop')
+  run(240)
+  expect(broken()).toEqual([true, true, true, true, false])
+  sim.move('lower')
+  run(240)
+  expect(broken()).toEqual([true, true, true, true, true])
+})
+
 it('keeps damage in a personal save and shares only the edited starting setup', async () => {
-  const preset = setup('precision-strike')
+  const preset = setup('last-bulb')
   const original = structuredClone(preset)
   sim.loadSharedScene(preset)
-  const [left] = sim.workpieces.values()
-  expect(sim.removeMany([left.id])).toBe(true)
+  const [largest] = sim.workpieces.values()
+  expect(sim.removeMany([largest.id])).toBe(true)
   sim.setSpeed(0.55)
   sim.setMaxForce(1800)
   const edited = sim.shareScene()
-  expect(edited.pieces).toHaveLength(2)
+  expect(edited.pieces).toHaveLength(4)
   sim.move('lower')
   run(400)
   sim.move('stop')

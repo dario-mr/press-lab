@@ -11,7 +11,7 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 - **Crushable objects**, from cans and bricks to eggs, watermelons and laptops, each failing in its own way: shattering, crumpling, splintering, tearing or bursting.
 - **Configurable press:** ram speed, force limit, four heads and three bed fixtures.
 - **Replay** with frame stepping, slow motion through the aftermath of a break and a camera that follows a fragment.
-- [**Scene presets**](#scene-presets) with 16 ready-to-crush setups and one-click restart.
+- [**Scene presets**](#scene-presets) with 22 ready-to-crush setups and one-click restart.
 - **Scene building** with snapping, stacking, undo and redo, and scenes saved in your browser.
 - [**Persistent mess**](#persistent-mess) that builds up across crushes.
 - **Spatial audio** and particle effects.
@@ -59,7 +59,7 @@ Replay pauses on the last frame. Press **Play** to watch it again or **Exit repl
 
 ## Scene presets
 
-Open **Scenes → Presets** to pick one of 16 setups. Try **Bottle Pyramid** for a cascade of glass or **Save the Egg** to see if you can crack a brick bridge without breaking the egg underneath. Lower the press when you’re ready. Loading a preset replaces the current scene in one undoable edit.
+Open **Scenes → Presets** to pick one of 22 setups. Try **Bottle Pyramid** for a cascade of glass or **Save the Egg** to see if you can crack a brick bridge without breaking the egg underneath. Lower the press when you’re ready. Loading a preset replaces the current scene in one undoable edit.
 
 Search the catalogue by object name. In **Presets**, search by preset or object name and choose a category to narrow the results. The shuffle icon (**Surprise me**) picks from the visible matches and skips the last preset when there’s another choice.
 

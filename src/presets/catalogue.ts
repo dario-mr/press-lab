@@ -27,15 +27,15 @@ const rotations = {
   end: { x: 0, y: 0, z: quarter, w: quarter },
 }
 
-function bounds(id: WorkpieceId, scale: number, turn: keyof typeof rotations) {
+function bounds(id: WorkpieceId, scale: number, orientation = rotations.upright) {
   // Shells start at their base, and some rigid colliders are off-centre.
-  const pose = { position: { x: 0, y: 0, z: 0 }, orientation: rotations[turn] }
+  const pose = { position: { x: 0, y: 0, z: 0 }, orientation }
   return placedBounds(createPlacementDraft(workpieceDefinitions[id], pose), pose, scale)
 }
 
-function piece(id: WorkpieceId, scale: number, x = 0, z = 0, bottom = 0, turn: keyof typeof rotations = 'upright') {
-  const position = { x, y: bottom - bounds(id, scale, turn).min.y, z }
-  return { id, scale, pose: { position, orientation: rotations[turn] } }
+function piece(id: WorkpieceId, scale: number, x = 0, z = 0, bottom = 0, orientation = rotations.upright) {
+  const position = { x, y: bottom - bounds(id, scale, orientation).min.y, z }
+  return { id, scale, pose: { position, orientation } }
 }
 
 function preset(id: string, name: string, category: ScenePreset['category'], teaser: string,
@@ -47,7 +47,7 @@ function preset(id: string, name: string, category: ScenePreset['category'], tea
 }
 
 function height(id: WorkpieceId, scale: number) {
-  const { min, max } = bounds(id, scale, 'upright')
+  const { min, max } = bounds(id, scale)
   return max.y - min.y
 }
 
@@ -68,14 +68,46 @@ function bottlePyramid() {
   const rise = pitch * Math.sqrt(3) / 2
   const stop = pitch + diameter / 2 + workpieceDefinitions.brick.dimensions.depth * stopScale / 2
   return [
-    ...[-stop, stop].map(x => piece('brick', stopScale, x, 0, 0, 'sideways')),
-    ...[-1, 0, 1].map(i => piece('glass', scale, i * pitch, 0, 0, 'bottleOnSide')),
-    ...[-0.5, 0.5].map(i => piece('glass', scale, i * pitch, 0, rise, 'bottleOnSide')),
-    piece('glass', scale, 0, 0, rise * 2, 'bottleOnSide'),
+    ...[-stop, stop].map(x => piece('brick', stopScale, x, 0, 0, rotations.sideways)),
+    ...[-1, 0, 1].map(i => piece('glass', scale, i * pitch, 0, 0, rotations.bottleOnSide)),
+    ...[-0.5, 0.5].map(i => piece('glass', scale, i * pitch, 0, rise, rotations.bottleOnSide)),
+    piece('glass', scale, 0, 0, rise * 2, rotations.bottleOnSide),
   ]
 }
 
-const supports = [-0.46, 0.46].map(x => piece('brick', 0.5, x, 0, 0, 'end'))
+// Pairs of tiles lean together, three below and two above, with flat ones on top of each storey.
+function houseOfCards() {
+  const scale = 0.5
+  const lean = Math.PI / 9
+  const width = workpieceDefinitions.tile.dimensions.width * scale
+  const thickness = height('tile', scale)
+  const foot = (width * Math.sin(lean) + thickness * Math.cos(lean)) / 2
+  const storey = width * Math.cos(lean) + thickness * Math.sin(lean)
+  const pitch = width + 0.004
+  // The painted faces point outwards.
+  const turn = (Math.PI / 2 - lean) / 2
+  return [3, 2].flatMap((pairs, row) => {
+    const bottom = row * (storey + thickness)
+    return Array.from({ length: pairs }, (_, i) => {
+      const x = (i - (pairs - 1) / 2) * pitch
+      const pair = [-1, 1].map(side => piece('tile', scale, x + side * foot, 0, bottom,
+        { x: 0, y: 0, z: -side * Math.sin(turn), w: Math.cos(turn) }))
+      return i ? [...pair, piece('tile', scale, x - pitch / 2, 0, bottom + storey)] : pair
+    }).flat()
+  })
+}
+
+// Six tubes point their nozzles at the middle of the bed.
+function paintWheel() {
+  const colors = ['paint', 'yellowpaint', 'redpaint'] as const
+  return Array.from({ length: 6 }, (_, i) => {
+    const angle = i * Math.PI / 3
+    return piece(colors[i % 3], 0.6, -0.54 * Math.cos(angle), 0.54 * Math.sin(angle), 0,
+      { x: 0, y: Math.sin(angle / 2), z: 0, w: Math.cos(angle / 2) })
+  })
+}
+
+const supports = [-0.46, 0.46].map(x => piece('brick', 0.5, x, 0, 0, rotations.end))
 const bridgeHeight = workpieceDefinitions.brick.dimensions.width / 2
 
 export const scenePresets: readonly ScenePreset[] = [
@@ -87,9 +119,17 @@ export const scenePresets: readonly ScenePreset[] = [
     [-0.4, 0.4].map(z => piece('crayons', 0.9, 0, z)), 0.7),
   // Each nozzle points past the next tube, with room on the bed for its ribbon to curl.
   preset('mint-condition', 'Mint Condition', 'Satisfying', 'Squeeze four ribbons of toothpaste from a pinwheel of tubes.', [
-    piece('toothpaste', 0.6, 0.24, 0.42), piece('toothpaste', 0.6, 0.42, -0.24, 0, 'sideways'),
-    piece('toothpaste', 0.6, -0.24, -0.42, 0, 'reversed'), piece('toothpaste', 0.6, -0.42, 0.24, 0, 'reversedSideways'),
+    piece('toothpaste', 0.6, 0.24, 0.42), piece('toothpaste', 0.6, 0.42, -0.24, 0, rotations.sideways),
+    piece('toothpaste', 0.6, -0.24, -0.42, 0, rotations.reversed), piece('toothpaste', 0.6, -0.42, 0.24, 0, rotations.reversedSideways),
   ], 0.3),
+  preset('action-painting', 'Action Painting', 'Satisfying', 'Mix red, yellow and blue from six tubes of paint.',
+    paintWheel(), 0.45),
+  preset('karate-chop', 'Karate Chop', 'Satisfying', 'Chop through five tiles in a single stroke.', [
+    ...[-0.4, 0.4].map(x => piece('brick', 0.5, x, 0, 0, rotations.sideways)),
+    ...[0, 1, 2, 3, 4].map(i => piece('tile', 1, 0, 0, height('brick', 0.5) + i * height('tile', 1))),
+  ], 0.5, 'wedge'),
+  preset('gem-rush', 'Gem Rush', 'Satisfying', 'Crush three dull rocks into a carpet of amethyst.',
+    [piece('geode', 0.7, -0.45, 0.35), piece('geode', 0.7, 0.45, 0.35), piece('geode', 0.7, 0, -0.42)], 0.35),
   // Two low side stops keep the bottom row from rolling out under the upper tiers.
   preset('bottle-pyramid', 'Bottle Pyramid', 'Chaos', 'Bring down six glass bottles in a chain reaction.',
     bottlePyramid(), 0.55),
@@ -103,22 +143,39 @@ export const scenePresets: readonly ScenePreset[] = [
     piece('disco', height('lavalamp', 0.75) / height('disco', 1)),
     ...[-0.65, 0.65].map(x => piece('lavalamp', 0.75, x)),
   ], 0.5),
-  preset('glass-vs-plastic', 'Glass vs Plastic', 'Experiments', 'Two bottles at the same height. Which bottle gives way first?',
-    [piece('glass', 0.72, -0.38), piece('bottle', 0.848, 0.38)], 0.45),
+  preset('house-of-cards', 'House of Cards', 'Chaos', 'Bring thirteen carefully balanced tiles crashing down.',
+    houseOfCards(), 0.3),
+  // The apples keep the melon from rolling away.
+  preset('smoothie', 'Smoothie', 'Chaos', 'Burst a melon, then press the four apples around it.', [
+    piece('melon', 0.9), ...[-0.4, 0.4].flatMap(x => [-0.4, 0.4].map(z => piece('apple', 0.5, x, z))),
+  ], 0.5),
+  preset('rush-hour', 'Rush Hour', 'Chaos', 'Flatten four cars and send their wheels flying.', [
+    piece('toycar', 0.7, -0.5, 0.3), piece('toycar', 0.7, 0.5, 0.3, 0, rotations.reversed),
+    piece('toycar', 0.7, -0.3, -0.45, 0, rotations.sideways), piece('toycar', 0.7, 0.3, -0.45, 0, rotations.reversedSideways),
+  ], 0.4),
   preset('jawbreaker', 'Jawbreaker', 'Experiments', 'Split a geode with the wedge to reveal its crystals.',
     [piece('geode', 0.75, 0, 0, 0.3)], 0.4, 'wedge', 'vblock'),
   preset('double-trouble', 'Double Trouble', 'Experiments', 'Will the rind split at the point or on the spikes?',
     [piece('melon', 0.9, 0, 0, 0.2)], 0.35, 'point', 'spikes'),
-  preset('the-weakest-link', 'The Weakest Link', 'Experiments', 'Brick, clay, brick. Which layer will give way first?',
-    stack(['brick', 0.75], ['clay', 0.6], ['brick', 0.75]), 0.3),
+  preset('last-one-standing', 'Last One Standing', 'Experiments', 'Five objects go under the press. Which one gets back up?', [
+    piece('shiba', 0.8), piece('mug', 0.55, -0.58, 0.45), piece('egg', 0.65, 0.55, 0.45),
+    piece('glass', 0.55, -0.55, -0.45), piece('bulb', 0.7, 0.55, -0.45),
+  ], 0.5),
+  preset('walking-on-eggshells', 'Walking on Eggshells', 'Experiments', 'Six eggs carry a brick. Which cracks first?', [
+    ...[-0.3, 0, 0.3].flatMap(x => [-0.16, 0.16].map(z => piece('egg', 0.5, x, z))),
+    piece('brick', 0.9, 0, 0, height('egg', 0.5)),
+  ], 0.3),
   preset('save-the-egg', 'Save the Egg', 'Challenges', 'Can you crack the bridge and keep the egg intact?',
     [...supports, piece('egg', 0.55), piece('brick', 1, 0, 0, bridgeHeight)], 0.25, 'wedge'),
-  preset('precision-strike', 'Precision Strike', 'Challenges', 'Break only the middle bottle.',
-    [-0.58, 0, 0.58].map(x => piece('glass', 0.75, x)), 0.3, 'point'),
   preset('safe-parking', 'Safe Parking', 'Challenges', 'Can you collapse the crate without damaging the car?',
-    [...supports, piece('toycar', 0.65, 0, 0, 0, 'reversedSideways'), piece('crate', 0.8, 0, 0, bridgeHeight)], 0.25, 'point'),
+    [...supports, piece('toycar', 0.65, 0, 0, 0, rotations.reversedSideways), piece('crate', 0.8, 0, 0, bridgeHeight)], 0.25, 'point'),
   preset('nested-destruction', 'Nested Destruction', 'Challenges', 'Can you split every shell and leave the smallest doll intact?',
     [piece('dolls', 1)], 0.25, 'cylinder'),
+  // Each bulb is about 11 cm shorter than the last, which leaves half a second to react.
+  preset('last-bulb', 'Last Bulb', 'Challenges', 'Can you pop four bulbs and save the smallest?', [
+    piece('bulb', 1, -0.66, 0.3), piece('bulb', 0.88, -0.2, -0.4), piece('bulb', 0.76, 0.2, 0.3),
+    piece('bulb', 0.64, 0.52, -0.3), piece('bulb', 0.5, 0.75, 0.35),
+  ], 0.25),
 ]
 
 // These setups are expensive to settle at runtime. Bake their resting worlds ahead of time.
