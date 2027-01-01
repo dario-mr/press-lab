@@ -57,6 +57,12 @@ export class ReplayController {
     this.recording = { scene, start, inputs: [], duration: 0 }
   }
 
+  /** Put back an earlier recording. Ticks settled since then do not belong to it. */
+  reinstate(recording?: Recording) {
+    this.capturing = false
+    this.recording = recording
+  }
+
   /** Record an input already reflected in the live scene, such as drift between strokes. */
   recordInput(apply: () => void) {
     if (this.playback) return

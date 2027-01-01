@@ -1,7 +1,7 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, assert, beforeAll, beforeEach, expect, it } from 'vitest'
 import { toothpasteTube } from '../src/objects/toothpaste'
-import { bindObjectives } from '../src/presets/objectives'
+import { bindObjectives } from '../src/simulation/ChallengeAttempt'
 import { scenePresets } from '../src/presets/catalogue'
 import { boundsFor } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'

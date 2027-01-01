@@ -12,7 +12,7 @@ The player reads the brief, inspects the scene, adjusts whatever the assignment 
 
 ### 1. Evaluate objectives
 
-[bindObjectives](../src/presets/objectives.ts) returns a function that reads the current simulation state. Call it once to bind after each load, then invoke the returned function on live ticks. Its `satisfied` flag is provisional. The attempt controller in step 2 owns the final verdict. Run `pnpm exec vitest run tests/presets.test.ts` to check the six setups.
+[bindObjectives](../src/simulation/ChallengeAttempt.ts) returns a function that reads the current simulation state. Call it once to bind after each load, then invoke the returned function on live ticks. Its `satisfied` flag is provisional. The attempt controller in step 2 owns the final verdict. Run `pnpm exec vitest run tests/presets.test.ts` to check the six setups.
 
 - [x] Bind each preset's targets and protected objects once after loading the initial scene. Distinguish the roof from its supports and the smallest bulb from its neighbors.
 - [x] Report completed and required counts and the first violated protection rule. Protection takes precedence over completing the target on the same tick.
@@ -20,25 +20,29 @@ The player reads the brief, inspects the scene, adjusts whatever the assignment 
 
 | Assignment | Required event | Failure |
 | --- | --- | --- |
-| Save the Egg | Bridge brick fractures | Egg damaged |
+| Save the Egg | Bridge brick fractures | Egg breaks |
 | Safe Parking | Crate fractures | Toy car damaged |
-| Last Bulb | Four larger bulbs pop | Smallest bulb damaged |
-| Mission Impossible | Bank releases coins | Either bulb damaged |
-| Defuse the Bomb | Clock glass shatters | Either bulb damaged |
+| Last Bulb | Four larger bulbs pop | Smallest bulb pops |
+| Mission Impossible | Bank releases coins | Either bulb pops |
+| Defuse the Bomb | Clock glass shatters | Either bulb pops |
 | Don't Wake the Dog | Roof tile fractures | Press touches Shiba |
 
 ### 2. Run the six precision assignments
 
-- [ ] Add a challenge entry point beside the existing preset action. Starting a challenge loads its original setup, including baked soft bodies, and creates a fresh attempt. Keep the player's sandbox recoverable.
-- [ ] Lock scene edits, undo, automatic cycles and equipment changes during these fixed setups. Check keyboard and touch paths as well as visible controls.
-- [ ] Sample objectives after each live physics tick. Latch failures immediately, including brief contact. Treat completed targets as provisional until the ram stops and debris settles. An early stop with incomplete targets lets the player continue.
-- [ ] Freeze the outcome on completion. Replay and seeking cannot change it. Retry reloads the assignment and discards all attempt state. Test an early stop, overshoot, delayed impact, replay, retry and exit.
+[ChallengeAttempt](../src/simulation/ChallengeAttempt.ts) owns the verdict. `PressSimulation` starts, retries and exits an attempt, and keeps the sandbox scene, its undo history and its replay until the player exits. A win needs the ram stopped and the debris at rest, or three seconds stopped if something keeps rolling. A hairline crack is not a failure, because it can be too faint to see and may never spread. A failure shows at once and can't be undone, but the player keeps the press and the scene plays on until it settles, for up to three seconds. Opening a shared link leaves the challenge. Run `pnpm exec vitest run tests/challenges.test.ts` and `pnpm exec playwright test tests/challenges.browser.ts`.
+
+The time between the last target and failure is shortest in Last Bulb and Defuse the Bomb, at about half a second. Consider this when calibrating difficulty.
+
+- [x] Add a challenge entry point beside the existing preset action. Starting a challenge loads its original setup, including baked soft bodies, and creates a fresh attempt. Keep the player's sandbox recoverable.
+- [x] Lock scene edits, undo, automatic cycles and equipment changes during these fixed setups. Check keyboard and touch paths as well as visible controls.
+- [x] Sample objectives after each live physics tick. Latch failures immediately, including brief contact. Treat completed targets as provisional until the ram stops and debris settles. An early stop with incomplete targets lets the player continue.
+- [x] Freeze the outcome on completion. Replay and seeking cannot change it. Retry reloads the assignment and discards all attempt state. Test an early stop, overshoot, delayed impact, replay, retry and exit.
 
 ### 3. Show the result
 
 - [ ] Display the brief, target count and protected objects during play. Highlight the failed object and explain the cause in plain language. Keep humor secondary to useful feedback.
 - [ ] Offer one-action retry, replay and next level. Reuse slow motion around the decisive event. Allow skipping playback and respect reduced motion.
-- [ ] Browser-test the full loop on desktop and a narrow touch viewport. Playtest whether players can explain a failure and retry without help.
+- [ ] Browser-test the full loop on desktop and a narrow touch viewport. On a phone held sideways the status is below the fold, so the target count can't be seen while pressing. Playtest whether players can explain a failure and retry without help.
 
 ### 4. Score and save
 

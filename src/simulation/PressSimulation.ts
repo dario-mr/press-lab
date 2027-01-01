@@ -4,6 +4,7 @@ import { SimulationClock, type SimulationSpeed } from './SimulationClock'
 import { ContactPolicy, type SolverIterations, type Substeps } from './ContactPolicy'
 import { DebrisMonitor } from './DebrisMonitor'
 import { PlacementController } from './PlacementController'
+import { ChallengeAttempt } from './ChallengeAttempt'
 import { PressCycle } from './PressCycle'
 import { ReplayController } from './ReplayController'
 import { WorkpieceInstance } from '../objects/WorkpieceInstance'
@@ -26,6 +27,13 @@ import type { SharedScene } from './sharedScene'
 const experimentOpenGap = 1.98
 
 export class PressSimulation {
+  private challenge?: {
+    sandbox: SceneState
+    speed: SimulationSpeed
+    recording: ReplayController['recording']
+    initial: SceneState
+    attempt: ChallengeAttempt
+  }
   private trial: ReturnType<typeof createTrial>
   private readonly events: EventQueue
   private experiment = false
@@ -108,26 +116,75 @@ export class PressSimulation {
     if (!this.canSpawn) return false
     const before = this.saveScene()
     try {
-      this.replaceTrial('empty', true, { ...scene, maxForce: scene.force })
-      this.trial.preset = preset
-      for (const { id, scale, pose } of scene.pieces) {
-        this.addWorkpiece(scaledWorkpiece(workpieceDefinitions[id], scale), pose)
-      }
-      if (settle) {
-        // Settle the meshes the first stroke will use. Swapping them later wakes the stack.
-        this.prepareMeshes()
-        // Resolve contacts before the first preset frame, without advancing the display clock.
-        // Bound the work in case a future stack never comes to rest.
-        for (let i = 0; i < settleSteps * 3 && this.running; i++) this.step()
-        this.refreshGeometry()
-        this.sounds.drain()
-      }
+      this.buildSetup(scene, settle, preset)
     } catch (error) {
       this.restore(before)
       throw error
     }
     this.remember(before)
     return true
+  }
+
+  private buildSetup(scene: SharedScene, settle: boolean, preset?: string) {
+    this.replaceTrial('empty', true, { ...scene, maxForce: scene.force })
+    this.trial.preset = preset
+    for (const { id, scale, pose } of scene.pieces) {
+      this.addWorkpiece(scaledWorkpiece(workpieceDefinitions[id], scale), pose)
+    }
+    if (settle) {
+      // Settle the meshes the first stroke will use. Swapping them later wakes the stack.
+      this.prepareMeshes()
+      // Resolve contacts before the first preset frame, without advancing the display clock.
+      // Bound the work in case a future stack never comes to rest.
+      for (let i = 0; i < settleSteps * 3 && this.running; i++) this.step()
+      this.refreshGeometry()
+      this.sounds.drain()
+    }
+  }
+
+  startChallenge(id: string, scene: SharedScene, baked?: SceneState) {
+    if (!this.canSpawn) return false
+    const sandbox = this.saveScene()
+    const recording = this.replay.recording
+    try {
+      if (baked) {
+        this.restore(baked)
+        this.trial.preset = id
+      } else {
+        this.buildSetup(scene, true, id)
+      }
+      const initial = this.saveScene()
+      const attempt = new ChallengeAttempt(id, this)
+      this.challenge = { sandbox, recording, speed: this.simulationSpeed, initial, attempt }
+      this.replay.recording = undefined
+      this.stroke.reset()
+      this.edits++
+      return true
+    } catch (error) {
+      this.restore(sandbox)
+      this.replay.reinstate(recording)
+      throw error
+    }
+  }
+
+  retryChallenge() {
+    const challenge = this.challenge
+    if (!challenge || this.replaying) return
+    this.restore(challenge.initial)
+    this.stroke.reset()
+    this.replay.recording = undefined
+    challenge.attempt = new ChallengeAttempt(challenge.attempt.id, this)
+    this.edits++
+  }
+
+  exitChallenge() {
+    const challenge = this.challenge
+    if (!challenge || this.replaying) return
+    this.restore(challenge.sandbox)
+    this.setSimulationSpeed(challenge.speed)
+    this.replay.reinstate(challenge.recording)
+    this.challenge = undefined
+    this.edits++
   }
 
   travelHistory(direction: 'undo' | 'redo') {
@@ -149,13 +206,18 @@ export class PressSimulation {
   private checkpoint() {
     if (!this.experiment) return
     const scene = this.saveScene()
-    this.remember(scene)
+    if (!this.challenge) this.remember(scene)
     return scene
+  }
+
+  get challengeProgress() {
+    const attempt = this.challenge?.attempt
+    return attempt && { ...attempt.progress, result: attempt.result }
   }
 
   get canReplay() {
     // Residual motion after release can block placement, but a replay saves the whole moving world.
-    return !!this.replay.recording && !this.disposed && !this.placement && !this.replaying &&
+    return (!this.challenge || !!this.challenge.attempt.result) && !!this.replay.recording && !this.disposed && !this.placement && !this.replaying &&
       !this.cycleActive && this.press.command === 'stop'
   }
   get replaying() { return this.replay.playing }
@@ -221,6 +283,7 @@ export class PressSimulation {
   get running() {
     if (this.disposed || this.placement) return false
     if (this.replaying) return !this.replay.paused && !this.replay.finished
+    if (this.challenge?.attempt.result) return false
     return this.residue.pours.length > 0 || this.residue.liquid?.flowing || this.residue.floorLiquid?.some(p => p.flowing) || this.residue.paint?.flowing || !!this.residue.paint?.falling?.length || this.cycleActive || this.stroke.settling || this.press.command !== 'stop' ||
       this.debris.hasMotion(this.workpieces.values())
   }
@@ -229,7 +292,7 @@ export class PressSimulation {
 
   get canSpawn() {
     // Objects can be arranged wherever the press has stopped; placements must fit below its plate.
-    return !this.disposed && !this.placement && !this.replaying && !this.cycleActive && this.press.command === 'stop' && this.press.stopped
+    return !this.challenge && !this.disposed && !this.placement && !this.replaying && !this.cycleActive && this.press.command === 'stop' && this.press.stopped
   }
 
   spawn(id: WorkpieceId, placement?: Placement): WorkpieceInstance | undefined {
@@ -383,7 +446,7 @@ export class PressSimulation {
   }
 
   removeMany(ids: readonly number[]) {
-    if (this.disposed || this.placement || this.replaying) return false
+    if (this.challenge || this.disposed || this.placement || this.replaying) return false
     if (!ids.length || ids.some(id => !this.workpieces.has(id))) return false
     this.checkpoint()
     const openForPlacement = this.canSpawn
@@ -423,7 +486,7 @@ export class PressSimulation {
   }
 
   clear() {
-    if (this.disposed || this.placement || this.replaying) return
+    if (this.challenge || this.disposed || this.placement || this.replaying) return
     const { gap } = this.press
     this.checkpoint()
     this.resetExperiment()
@@ -433,6 +496,7 @@ export class PressSimulation {
   }
 
   resetExperiment() {
+    if (this.challenge) return
     this.replaceTrial('empty', true)
   }
 
@@ -513,6 +577,7 @@ export class PressSimulation {
   }
 
   reset(specimen?: Specimen) {
+    if (this.challenge) return
     if (specimen === undefined && this.experiment) this.resetExperiment()
     else this.replaceTrial(specimen ?? this.specimen, false)
   }
@@ -558,7 +623,7 @@ export class PressSimulation {
   }
 
   move(command: PressCommand) {
-    if (this.placement || this.replaying) return
+    if (this.challenge?.attempt.result || this.placement || this.replaying) return
     if (command !== 'stop' && this.press.command === 'stop') {
       // A crush starts when the press leaves the top; lowering again part way down continues it.
       const { recording } = this.replay
@@ -622,12 +687,14 @@ export class PressSimulation {
   }
 
   setSpeed(speed: number) {
+    if (this.challenge) return
     const previous = this.press.speed
     this.replay.input(() => this.press.setSpeed(speed))
     if (previous !== this.press.speed) this.edits++
   }
 
   setMaxForce(force: number) {
+    if (this.challenge) return
     const previous = this.press.maxForce
     this.replay.input(() => {
       this.press.setMaxForce(force)
@@ -655,7 +722,7 @@ export class PressSimulation {
   }
 
   resetPress() {
-    if (this.disposed || this.placement || this.replaying) return
+    if (this.challenge || this.disposed || this.placement || this.replaying) return
     this.checkpoint()
     this.returnPress()
     this.clock.discardPendingTime()
@@ -680,7 +747,7 @@ export class PressSimulation {
 
   // Automatic specimen cycles are used by physics tests only.
   startCycle() {
-    if (this.disposed || this.placement || this.cycleActive || this.press.command !== 'stop') return
+    if (this.challenge || this.disposed || this.placement || this.cycleActive || this.press.command !== 'stop') return
     if (this.experiment) {
       if (!this.press.atTop) return
       this.prepareMeshes()
@@ -719,6 +786,11 @@ export class PressSimulation {
 
     this.stroke.step(this.press)
     this.press.measureThrust()
+    if (this.challenge && !this.replaying) {
+      // The soft surface normally refreshes only once per rendered frame.
+      for (const piece of this.workpieces.values()) if (piece.surface) piece.synchronise()
+      this.challenge.attempt.step(this)
+    }
     if (recording) this.replay.afterStep(detectContact && (contact || this.softContact()), changed > 0)
   }
 
@@ -821,15 +893,16 @@ export class PressSimulation {
       soiled: this.soiled,
       experiment: this.experiment,
       canSpawn: this.canSpawn,
-      canUndo: this.history.canUndo, canRedo: this.history.canRedo,
+      challenge: this.challengeProgress,
+      canUndo: !this.challenge && this.history.canUndo, canRedo: !this.challenge && this.history.canRedo,
       canReplay: this.canReplay, replaying: this.replaying,
       placing: Boolean(this.placement),
       specimen: this.specimen,
       preset: this.trial.preset,
       cycleActive: this.cycleActive,
-      canStartCycle: this.experiment
+      canStartCycle: !this.challenge && (this.experiment
         ? this.press.atTop && this.strokeLimit(measure) !== undefined
-        : Boolean(this.workpiece?.definition.press?.cycle),
+        : Boolean(this.workpiece?.definition.press?.cycle)),
       command: this.press.command,
       speed: this.press.speed,
       maxForce: this.press.maxForce,

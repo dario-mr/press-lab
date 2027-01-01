@@ -48,7 +48,7 @@ interface Props {
 export function PressControls({ simulation, readings, refresh }: Props) {
   const hold = useRef<Hold>(null)
   const canControl = Boolean(simulation && readings && !readings.placing)
-  const canDrive = canControl && !readings?.replaying
+  const canDrive = canControl && !readings?.replaying && !readings?.challenge?.result
   const blocked = readings?.placing ? 'Finish placing the object first' : readings?.replaying ? 'Stop replay first' : undefined
   const rate = readings?.simulationSpeed ?? 1
   const [label, multiplier] = playbackLabels[rate]
@@ -78,7 +78,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
 
   const startHold = useCallback((direction: Direction, button: HTMLButtonElement, input: Hold['input']) => {
     // A new press of the other direction takes over; its release or the old one's no longer matters.
-    if (!simulation || simulation.placement || hold.current?.direction === direction
+    if (!simulation || simulation.placement || (hold.current?.direction === direction && simulation.press.command === direction)
       || (direction === 'lower' ? simulation.press.atBottom : simulation.press.atTop)) return
 
     hold.current = { direction, button, input }
@@ -146,7 +146,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
 
   return (
     <section className="control-section press-control" aria-label="Press control">
-      <div className="press-actions">
+      <div className="press-actions" data-challenge={!!readings?.challenge}>
         <div className="action-row press-buttons">
           <button ref={lowerButton} className="secondary-button lower-button hold-button" type="button"
             aria-keyshortcuts="ArrowDown S" {...tooltip(blocked ?? (readings?.atBottom ? 'Already at the bottom' : 'Hold ↓ or S, or focus and hold Space or Enter'))} disabled={!canDrive || readings?.atBottom}
@@ -159,7 +159,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             <span aria-hidden="true">↑</span> Raise
           </button>
         </div>
-        <button className="secondary-button" type="button" disabled={!canDrive || readings?.atTop}
+        {!readings?.challenge && <button className="secondary-button" type="button" disabled={!canDrive || readings?.atTop}
           aria-label="Reset press" {...tooltip(blocked ?? (readings?.atTop ? 'Press is already raised' : 'Raise the ram fully and keep the objects in place'))} onClick={() => {
             hold.current = null
             simulation?.resetPress()
@@ -169,13 +169,13 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 4h14M12 20V9M6 14l6-6 6 6" />
           </svg>
-        </button>
+        </button>}
         <span className="press-separator" aria-hidden="true" />
         <button className="secondary-button replay-launch" type="button" disabled={!readings?.canReplay}
           aria-label="Replay last crush"
           {...tooltip(readings?.canReplay
             ? 'Replay the last crush with slow motion and frame controls'
-            : blocked ?? 'Lower the press from the top and stop it to replay a crush')} onClick={() => {
+            : readings?.challenge ? 'Finish the challenge to replay this attempt' : blocked ?? 'Lower the press from the top and stop it to replay a crush')} onClick={() => {
             simulation?.startReplay(replayPreferences.rate, replayPreferences.follow)
             refresh()
           }}>

@@ -6,6 +6,7 @@ import { scenePresets } from './presets/catalogue'
 import { SceneControls, useSceneSetup } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
 import { ReplayControls } from './ui/ReplayControls'
+import { ChallengePanel } from './ui/ChallengePanel'
 import { PressControls, PressSetup } from './ui/PressControls'
 import { SelectionPanel } from './ui/SelectionPanel'
 import { LoadingMessage } from './ui/LoadingMessage'
@@ -90,6 +91,7 @@ export default function App() {
     refresh()
   }, [selectedIds, simulation, refresh])
 
+  const challenge = readings?.challenge
   const activePreset = scenePresets.find(({ id }) => id === readings?.preset)
   const loaded = useCallback(() => {
     interaction.current?.select()
@@ -173,6 +175,12 @@ export default function App() {
         <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
         <SceneControls capturePreview={capturePreview} setup={setup} simulation={simulation} readings={readings} history={history} loaded={loaded}
           clean={() => interaction.current?.clean()} clearScene={clearScene} />
+        {challenge && <div className="scene-tools">
+          <button className="scenes-button" disabled={readings?.replaying} onClick={() => {
+            simulation?.exitChallenge()
+            loaded()
+          }}>Exit challenge</button>
+        </div>}
         <ShortcutGuide dialog={shortcuts} />
         <Settings quality={quality} showShortcuts={() => shortcuts.current?.showModal()} setQuality={level => {
           setQuality(level)
@@ -182,10 +190,17 @@ export default function App() {
 
       <div className="workbench">
         <div className="workbench-sidebar" inert={readings?.replaying}>
-          <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availability={availability} start={(id, event) => {
-            interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
-          }} />
-          <PressSetup simulation={simulation} readings={readings} refresh={refresh} />
+          {challenge && activePreset ? (
+            <ChallengePanel preset={activePreset} challenge={challenge} command={readings.command} retry={() => {
+              simulation?.retryChallenge()
+              loaded()
+            }} />
+          ) : <>
+            <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availability={availability} start={(id, event) => {
+              interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
+            }} />
+            <PressSetup simulation={simulation} readings={readings} refresh={refresh} />
+          </>}
         </div>
 
         <section className="stage" aria-label="Compression test" onContextMenu={(event) => event.preventDefault()}>
@@ -200,49 +215,51 @@ export default function App() {
           {simulation && readings?.timeline ? (
             <ReplayControls simulation={simulation} timeline={readings.timeline} speed={readings.simulationSpeed} refresh={refresh} />
           ) : <>
-            {activePreset && (
-              <div className="preset-badge" role="group" aria-label="Preset controls">
-                <span aria-live="polite">{activePreset.name}</span>
-                <button disabled={!readings?.canSpawn || setup.opening} aria-label="Restart preset"
-                  {...tooltip(`Restart ${activePreset.name}`)} onClick={() => void setup.openSetup(activePreset)}>
-                  <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor"
-                    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 8a7 7 0 1 1 1.2 6M3 3v5h5" />
-                  </svg>
-                </button>
-              </div>
-            )}
-            <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
-              canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
-              duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
-            <div className={`placement-tools${showRotation ? ' rotating' : ''}`}>
-              <button type="button" aria-pressed={snapping} disabled={readings?.placing}
-                {...tooltip('Snap to centres and edges, centre stacks and rotate in 15° steps')}
-                onClick={() => setSnapping(value => !value)}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="M4 3v10a8 8 0 0 0 16 0V3h-5v10a3 3 0 0 1-6 0V3ZM4 8h5m6 0h5" />
-                </svg>
-                Snap{snapping && mode === 'rotate' ? ' 15°' : ''}
-              </button>
-              {showRotation && selected && (
-                <RotationInput key={selected.id} disabled={!readings?.canSpawn} rotate={(axis, angle) => {
-                  const applied = simulation?.rotateBy(selected.id, axis, angle)
-                  if (applied) refresh()
-                  return Boolean(applied)
-                }} />
+            {!challenge && <>
+              {activePreset && (
+                <div className="preset-badge" role="group" aria-label="Preset controls">
+                  <span aria-live="polite">{activePreset.name}</span>
+                  <button disabled={!readings?.canSpawn || setup.opening} aria-label="Restart preset"
+                    {...tooltip(`Restart ${activePreset.name}`)} onClick={() => void setup.openSetup(activePreset)}>
+                    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 8a7 7 0 1 1 1.2 6M3 3v5h5" />
+                    </svg>
+                  </button>
+                </div>
               )}
-            </div>
-            {!readings?.placing && damagedSelection && (
-              <div className="placement-tools restore-tools">
-                <button type="button" disabled={!readings?.canSpawn} onClick={restoreSelected}
-                  {...tooltip('Replace this damaged object at its last placed position, rotation and size')}>
-                  Restore object
+              <SelectionPanel selected={selected} count={selectedIds.length} active={activeSelection} thumbnail={selected && images?.get(selected.definition.id)}
+                canEdit={Boolean(readings?.canSpawn)} canResize={canResize} mode={mode} setMode={setMode}
+                duplicate={() => interaction.current?.duplicate()} remove={remove} deselect={deselect} />
+              <div className={`placement-tools${showRotation ? ' rotating' : ''}`}>
+                <button type="button" aria-pressed={snapping} disabled={readings?.placing}
+                  {...tooltip('Snap to centres and edges, centre stacks and rotate in 15° steps')}
+                  onClick={() => setSnapping(value => !value)}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M4 3v10a8 8 0 0 0 16 0V3h-5v10a3 3 0 0 1-6 0V3ZM4 8h5m6 0h5" />
+                  </svg>
+                  Snap{snapping && mode === 'rotate' ? ' 15°' : ''}
                 </button>
-                {blockedAtGap !== undefined && blockedAtGap === readings?.gap && (
-                  <span role="alert">No room for a fresh copy. Raise the press or move nearby objects.</span>
+                {showRotation && selected && (
+                  <RotationInput key={selected.id} disabled={!readings?.canSpawn} rotate={(axis, angle) => {
+                    const applied = simulation?.rotateBy(selected.id, axis, angle)
+                    if (applied) refresh()
+                    return Boolean(applied)
+                  }} />
                 )}
               </div>
-            )}
+              {!readings?.placing && damagedSelection && (
+                <div className="placement-tools restore-tools">
+                  <button type="button" disabled={!readings?.canSpawn} onClick={restoreSelected}
+                    {...tooltip('Replace this damaged object at its last placed position, rotation and size')}>
+                    Restore object
+                  </button>
+                  {blockedAtGap !== undefined && blockedAtGap === readings?.gap && (
+                    <span role="alert">No room for a fresh copy. Raise the press or move nearby objects.</span>
+                  )}
+                </div>
+              )}
+            </>}
             <PressControls simulation={simulation} readings={readings} refresh={refresh} />
           </>}
         </section>

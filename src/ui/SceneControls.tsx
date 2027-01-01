@@ -47,7 +47,7 @@ export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (
   const previous = useRef<ScenePreset>(undefined)
   // Only the most recent request may replace the scene.
   const requests = useRef(0)
-  const openSetup = useCallback(async (source: ScenePreset | string, gallery?: HTMLDialogElement, report = setNotice) => {
+  const openSetup = useCallback(async (source: ScenePreset | string, gallery?: HTMLDialogElement, report = setNotice, challenge = false) => {
     if (!simulation) return
     const link = typeof source === 'string'
     const request = ++requests.current
@@ -69,7 +69,9 @@ export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (
         return
       }
       const preset = link ? undefined : source.id
-      const opened = snapshot ? simulation.loadScene(snapshot, { settled: true, preset })
+      if (link) simulation.exitChallenge()
+      const opened = challenge && !link ? simulation.startChallenge(source.id, scene, snapshot)
+        : snapshot ? simulation.loadScene(snapshot, { settled: true, preset })
         : simulation.loadSharedScene(scene, { settle: !link, preset })
       if (!opened) throw new Error('Scene unavailable')
       if (!link) previous.current = source
@@ -168,9 +170,9 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
     if (tab === 'My scenes') refreshSaved()
   }
 
-  function openPreset(preset: ScenePreset) {
+  function openPreset(preset: ScenePreset, challenge = false) {
     setError('')
-    void openSetup(preset, dialog.current!, setError)
+    void openSetup(preset, dialog.current!, setError, challenge)
   }
 
   async function share() {
@@ -215,7 +217,7 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   }
 
   return (
-    <div className="scene-tools">
+    <div className="scene-tools" hidden={!!readings?.challenge}>
       <div className="history-tools" role="group" aria-label="History">
         <button className="bar-tool compact" disabled={!enabled || !readings.canUndo} aria-keyshortcuts="Meta+Z Control+Z" {...tooltip(blocked ?? (readings?.canUndo ? 'Undo (Ctrl/Cmd+Z)' : 'No edits to undo'))} aria-label="Undo"
           onClick={() => history('undo')}>
@@ -307,9 +309,18 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
           </div>
           <div ref={presetsGrid} className="scene-grid" key={filter + search}>
             {!visiblePresets.length && <p role="status">No matching presets. Try another search or category.</p>}
-            {visiblePresets.map(preset => <SceneCard key={preset.id} preset={preset}
-              name={preset.name} image={preset.thumbnail} disabled={busy || !enabled}
-              onClick={() => openPreset(preset)} />)}
+            {visiblePresets.map(preset => (
+              <div key={preset.id} className="preset-card">
+                <SceneCard preset={preset} name={preset.name} image={preset.thumbnail} disabled={busy || !enabled}
+                  onClick={() => openPreset(preset)} />
+                {preset.category === 'Challenges' && (
+                  <button className="play-challenge" disabled={busy || !enabled}
+                    aria-label={`Play challenge ${preset.name}`} onClick={() => openPreset(preset, true)}>
+                    Play challenge
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
         </div>
         <div role="tabpanel" id="scene-panel-1" aria-labelledby="scene-tab-1" hidden={tab !== 'My scenes'}>

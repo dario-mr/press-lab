@@ -29,6 +29,7 @@ Particles add landed drops and dust to `residue` so scenes save them. The liquid
 | [compression.ts](../src/simulation/compression.ts) | One tick: solve, read the loads, break what gave way |
 | [PlacementController](../src/simulation/PlacementController.ts) | The open draft, and finding and checking where objects can go |
 | [ReplayController](../src/simulation/ReplayController.ts) | Recording a crush and playing it back |
+| [ChallengeAttempt](../src/simulation/ChallengeAttempt.ts) | The objectives of a challenge and the verdict on one attempt |
 | [sceneState.ts](../src/simulation/sceneState.ts) | Saving and restoring a world, and undo history |
 | [DebrisMonitor](../src/simulation/DebrisMonitor.ts) | Whether anything still moves, so the display can stop |
 
@@ -53,7 +54,8 @@ Each tick:
 3. `DebrisMonitor` tracks translation and rotation separately. For bent fragments it measures translation at the centre of mass. A loose sheet can still have its origin at the centre of its former parent.
 4. Each object updates what the solver doesn't know, such as buckling or an apple's stalk. Then paint and spilled liquid flow.
 5. Sounds are collected, and the press advances its stroke.
-6. Record the tick or advance the replay cursor and apply inputs for the next tick. Inputs at tick zero run when playback starts.
+6. During a challenge, the attempt checks its objectives. Replay skips this, so it can't change the verdict.
+7. Record the tick or advance the replay cursor and apply inputs for the next tick. Inputs at tick zero run when playback starts.
 
 Replay stores the starting scene, timed inputs and the first contact and fracture ticks. Rigid contact comes from tool force events. Soft contact is estimated from surface points and their contact skin within the head footprint. Seeking forward runs fixed ticks in batches with a 12 ms frame budget. Seeking backward restores the starting scene first. Seek batches discard transient audio. The renderer holds the previous frame until the seek completes and React commits the new meshes. Playback pauses at the end. When a stroke continues, `WorkpieceInstance.captureIdle` records drift since the last tick using the checkpoint’s Rapier body handles. Exiting replay restores the live scene and its speed.
 

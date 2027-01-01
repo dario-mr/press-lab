@@ -75,6 +75,8 @@ The badge at the top left of the viewport shows the active preset’s name. You 
 
 Loading a save or link, or clearing the bed, ends the preset session. To start it again, pick the preset from **Scenes**. **Undo** and **Redo** keep the badge in step with the scene: undoing an edit stays in the preset, undoing the load leaves it, and undoing a clear returns to it.
 
+Six presets in the **Challenges** category also have **Play challenge**. Break the targets, release **Lower** before you damage what’s protected, and wait for the debris to settle. Objects and press settings are locked during an attempt. **Retry challenge** starts over, and you can replay the attempt once it ends. **Exit challenge** brings back your previous scene with its undo history and replay.
+
 ## Saving and sharing
 
 Use **Scenes → My scenes** to save a personal copy on this device, including damage and debris. Saving or overwriting a scene updates its preview. Your edits leave the built-in preset unchanged.

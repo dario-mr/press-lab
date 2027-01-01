@@ -1,10 +1,10 @@
 import { clockCase } from '../objects/alarmClock'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
-import type { PressSimulation } from '../simulation/PressSimulation'
+import type { PressSimulation } from './PressSimulation'
+import { fixedStep } from './rig.mjs'
 
 const fractured = (piece: WorkpieceInstance) => !!piece.fragments
-const damaged = (piece: WorkpieceInstance) => piece.damaged
 
 // Bind to the original placements once per load. A completed target is provisional
 // until the attempt ends. Sample every live tick so brief contact isn't missed.
@@ -22,7 +22,7 @@ export function bindObjectives(id: string, sim: PressSimulation) {
     achieved = fractured,
     protection: 'damage' | 'contact' = 'damage',
   ) {
-    const violation = protection === 'contact' ? (piece: WorkpieceInstance) => sim.touchesSoftPiece(piece) : damaged
+    const violation = protection === 'contact' ? (piece: WorkpieceInstance) => sim.touchesSoftPiece(piece) : fractured
     return () => {
       const failed = protectedPieces.find(violation)
       const completed = targets.filter(achieved).length
@@ -63,5 +63,35 @@ export function bindObjectives(id: string, sim: PressSimulation) {
       return objective([roof('tile')], select('shiba'), fractured, 'contact')
     default:
       throw new Error(`Unknown challenge: ${id}`)
+  }
+}
+
+/** Bind only to live pieces. Replay replaces those instances after the verdict is final. */
+export class ChallengeAttempt {
+  private readonly evaluate: ReturnType<typeof bindObjectives>
+  private endingTicks = 0
+  progress: ReturnType<ChallengeAttempt['evaluate']>
+  result?: 'won' | 'lost'
+
+  constructor(readonly id: string, simulation: PressSimulation) {
+    this.evaluate = bindObjectives(id, simulation)
+    this.progress = this.evaluate()
+  }
+
+  step(simulation: PressSimulation) {
+    if (this.result) return
+    if (!this.progress.failure) this.progress = this.evaluate()
+    const { press } = simulation
+    const { failure, satisfied } = this.progress
+    // After a failure the player keeps the press, so the break can play out before the scene freezes.
+    if (!failure && !(satisfied && press.command === 'stop' && press.stopped)) {
+      this.endingTicks = 0
+      return
+    }
+    // Wait for secondary impacts. Rolling coins can keep the solver awake indefinitely.
+    this.endingTicks++
+    if (simulation.running && this.endingTicks * fixedStep < 3) return
+    press.move('stop')
+    this.result = failure ? 'lost' : 'won'
   }
 }

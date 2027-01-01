@@ -333,6 +333,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   align-items: center;
   gap: 7px;
 }
+.press-actions[data-challenge=true] .press-buttons { grid-column: span 2; }
 .press-actions > button, .press-buttons button { min-height: 36px; }
 .press-separator { align-self: stretch; width: 1px; margin-inline: 4px; background: #ffffff38; }
 .playback-speed {
@@ -971,3 +972,19 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   .replay-choice + .replay-choice::after { display: none; }
   .replay-choice + .replay-choice { margin-left: 4px; }
 }
+
+.scene-tools[hidden] { display: none; }
+.preset-card { display: flex; flex-direction: column; min-width: 0; gap: 5px; }
+.preset-card .scene-card { flex: 1; }
+.intro .play-challenge { background: var(--amber); color: #211b0d; }
+.intro .play-challenge:hover:enabled { background: #ffda84; }
+.challenge-panel { padding: 18px; overflow-y: auto; }
+.challenge-panel small { font-weight: 650; color: var(--amber); letter-spacing: .08em; text-transform: uppercase; }
+.challenge-panel h2 { margin: 6px 0; font-size: 21px; }
+.challenge-panel p { margin: 6px 0; }
+.challenge-panel [role=status] { margin: 16px 0; padding: 12px; background: #161e22; border-radius: 8px; }
+.challenge-panel strong { color: var(--amber); }
+.challenge-panel [data-result=won] strong { color: #90e2af; }
+.challenge-panel [data-result=lost] strong { color: #ffa39c; }
+.challenge-panel .challenge-hint { color: var(--muted); font-size: 13px; }
+.challenge-panel button { margin-top: 12px; width: 100%; }

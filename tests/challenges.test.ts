@@ -1,0 +1,148 @@
+import { init } from '@dimforge/rapier3d-compat'
+import { readFile } from 'node:fs/promises'
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { scenePresets, softBodyPresets } from '../src/presets/catalogue'
+import { decodePreset } from '../src/presets/settled'
+import { PressSimulation } from '../src/simulation/PressSimulation'
+import { fixedStep } from '../src/simulation/rig.mjs'
+
+const challenges = scenePresets.filter(preset => preset.category === 'Challenges')
+let sim: PressSimulation
+beforeAll(async () => { await init() })
+beforeEach(() => { sim = new PressSimulation('empty') })
+afterEach(() => sim.dispose())
+
+function run(ticks: number) {
+  for (let i = 0; i < ticks; i++) sim.advance(fixedStep)
+}
+
+const progress = () => sim.challengeProgress!
+
+async function start(preset: typeof challenges[number]) {
+  const baked = softBodyPresets.includes(preset)
+    ? await decodePreset(new Response(new Uint8Array(await readFile(`src/presets/${preset.id}.bin`)))) : undefined
+  expect(sim.startChallenge(preset.id, preset.scene, baked)).toBe(true)
+}
+
+it.each(challenges)('can win, replay, retry and lose $id', async preset => {
+  await start(preset)
+  const original = sim.shareScene()
+  sim.move('lower')
+  run(20)
+  sim.move('stop')
+  run(240)
+  expect(progress()).toMatchObject({ completed: 0, result: undefined })
+  expect(sim.canReplay).toBe(false)
+  sim.move('lower')
+  for (let i = 0; i < 1000 && !progress().satisfied; i++) run(1)
+  expect(progress().satisfied).toBe(true)
+  run(12)
+  sim.move('stop')
+  expect(progress().result).toBeUndefined()
+  run(450)
+  expect(progress().result).toBe('won')
+  expect(sim.running).toBe(false)
+  sim.startReplay()
+  expect(sim.replaying).toBe(true)
+  sim.seekReplay(50)
+  while (sim.seeking) sim.advance(fixedStep)
+  expect(progress().result).toBe('won')
+  sim.stopReplay()
+  sim.move('lower')
+  expect(sim.running).toBe(false)
+  sim.retryChallenge()
+  expect(sim.shareScene()).toEqual(original)
+  expect(progress()).toMatchObject({ completed: 0, result: undefined })
+  expect(sim.canReplay).toBe(false)
+  sim.move('lower')
+  for (let i = 0; i < 1200 && !progress().failure; i++) run(1)
+  const { reason, pieceId } = progress().failure!
+  // By the time the panel reports a break, the pieces exist to show it.
+  if (reason === 'damage') expect(sim.workpieces.get(pieceId)!.fragments).toBeDefined()
+  // The press stays with the player while the scene plays out.
+  const { gap } = sim.press
+  run(120)
+  expect(progress().result).toBeUndefined()
+  expect(sim.running).toBe(true)
+  expect(sim.press.gap).toBeLessThan(gap)
+  run(300)
+  expect(progress()).toMatchObject({ result: 'lost', failure: { reason, pieceId } })
+  expect(sim.running).toBe(false)
+  expect(sim.canReplay).toBe(true)
+})
+
+it('loses to an impact that lands after the ram was told to stop', async () => {
+  await start(challenges.find(({ id }) => id === 'dont-wake-the-dog')!)
+  sim.move('lower')
+  while (!progress().satisfied) run(1)
+  run(72)
+  expect(progress()).toMatchObject({ satisfied: true, result: undefined })
+  sim.move('stop')
+  run(10)
+  expect(sim.press.stopped).toBe(true)
+  expect(progress().result).toBeUndefined()
+  run(60)
+  expect(progress().failure).toMatchObject({ reason: 'contact' })
+  run(360)
+  expect(progress().result).toBe('lost')
+})
+
+it('forgives a bulb that is cracked but never pops', async () => {
+  await start(challenges.find(({ id }) => id === 'mission-impossible')!)
+  const bulbs = [...sim.workpieces.values()].filter(piece => piece.definition.id === 'bulb')
+  sim.move('lower')
+  for (let i = 0; i < 1000 && !bulbs.some(bulb => bulb.damaged); i++) run(1)
+  expect(bulbs.some(bulb => bulb.damaged)).toBe(true)
+  sim.move('stop')
+  run(450)
+  expect(bulbs.every(bulb => !bulb.fragments)).toBe(true)
+  expect(progress()).toMatchObject({ result: 'won', failure: undefined })
+})
+
+it('locks editing and returns to the original sandbox with its recording and history', () => {
+  sim.spawn('egg')
+  sim.move('lower')
+  run(25)
+  sim.move('stop')
+  run(200)
+  const sandbox = sim.shareScene()
+  sim.startReplay()
+  const { duration } = sim.snapshot().timeline!
+  sim.stopReplay()
+  expect(sim.startChallenge(challenges[0].id, challenges[0].scene)).toBe(true)
+  const setup = sim.shareScene()
+  expect(sim.snapshot()).toMatchObject({ canSpawn: false, canUndo: false, canStartCycle: false })
+  expect(sim.spawn('brick')).toBeUndefined()
+  const ids = [...sim.workpieces.keys()]
+  expect(sim.removeMany(ids)).toBe(false)
+  expect(sim.beginPlacement(ids[0])).toBeUndefined()
+  expect(sim.beginCataloguePlacement('egg')).toBeUndefined()
+  expect(sim.beginResize(ids[0])).toBeUndefined()
+  expect(sim.beginGroupMove(ids[0], ids)).toBeUndefined()
+  expect(sim.duplicateGroup(ids)).toBeUndefined()
+  expect(sim.rotateBy(ids[0], 'y', 90)).toBe(false)
+  sim.setSpeed(0.1)
+  sim.setMaxForce(100)
+  sim.setHead('point')
+  sim.setFixture('ring')
+  sim.startCycle()
+  sim.clear()
+  sim.travelHistory('undo')
+  expect(sim.shareScene()).toEqual(setup)
+  sim.move('lower')
+  run(30)
+  sim.retryChallenge()
+  sim.move('lower')
+  run(30)
+  sim.exitChallenge()
+  expect(sim.shareScene()).toEqual(sandbox)
+  expect(sim.snapshot()).toMatchObject({ challenge: undefined, canReplay: true, canUndo: true })
+  // The sandbox settles again on return. Its recording must not grow.
+  run(200)
+  sim.startReplay()
+  expect(sim.snapshot().timeline!.duration).toBe(duration)
+  sim.stopReplay()
+  sim.travelHistory('undo')
+  expect(sim.press.atTop).toBe(true)
+  expect(sim.workpiece?.definition.id).toBe('egg')
+})
