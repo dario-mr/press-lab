@@ -136,15 +136,21 @@ export async function warmUp(
 
   // Stay out of the scene while compiling, so no frame in between waits on an unfinished program.
   async function compile(root: Object3D) {
-    const direct = renderer.compileAsync(root, camera, scene)
+    // compileAsync looks its programs up again on every check and throws once the renderer is disposed.
+    const programs = () => [...renderer.compile(root, camera, scene)].map(material =>
+      (renderer.properties.get(material) as { currentProgram: { isReady: () => boolean | null } }).currentProgram)
+    const direct = programs()
     const { toneMapping } = renderer
     const target = renderer.getRenderTarget()
     renderer.toneMapping = NoToneMapping
     renderer.setRenderTarget(offscreen)
-    const images = renderer.compileAsync(root, camera, scene)
+    const images = programs()
     renderer.setRenderTarget(target)
     renderer.toneMapping = toneMapping
-    await Promise.all([direct, images])
+    // A lost context answers null.
+    while (!cancelled() && [...direct, ...images].some(program => program.isReady() === false)) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
   }
 
   // A compiled program is only finished by its first draw, which takes long enough to drop frames.

@@ -117,6 +117,8 @@ interface WorkshopProps {
   mode: GizmoMode
   snapping: boolean
   quality: QualityLevel
+  /** Behind the menu. Nothing moves, sounds or draws. */
+  paused: boolean
 }
 
 function Gizmo({ interaction, mode, snapping }: { interaction: SandboxInteraction; mode: GizmoMode; snapping: boolean }) {
@@ -132,7 +134,7 @@ function Gizmo({ interaction, mode, snapping }: { interaction: SandboxInteractio
     onObjectChange={() => interaction.gizmoChange()} onMouseUp={() => interaction.gizmoEnd()} />
 }
 
-function Scene({ simulation, capturePreview, interaction, selectedIds, select, refresh, mode, snapping, onDrawn, quality }: Omit<WorkshopProps, 'quality'> & {
+function Scene({ simulation, capturePreview, interaction, selectedIds, select, refresh, mode, snapping, onDrawn, quality, paused }: Omit<WorkshopProps, 'quality'> & {
   onDrawn: () => void
   quality: Quality
 }) {
@@ -185,6 +187,13 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     return preview.toDataURL('image/webp', 0.88)
   }, [gl, camera, renderView, invalidate])
   useEffect(() => controller.connect(), [controller])
+  useEffect(() => {
+    if (!paused) return invalidate()
+    // Without another frame, the motor would hold its last note.
+    soundEngine.update({ motor: 0, strain: 0 }, [], camera.matrixWorld)
+    // The next mode would open on a glimpse of this scene. Its first frame shows the canvas again.
+    gl.domElement.style.visibility = 'hidden'
+  }, [paused, gl, camera, invalidate])
   const [, updateMeshTopology] = useReducer((current: number) => current + 1, 0)
   const renderedRevision = simulation.sceneRevision
   const lastRefresh = useRef(0)
@@ -251,6 +260,8 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
     if (simulation.seeking || (simulation.replayPaused && renderedRevision !== simulation.sceneRevision)) return
     if (!lit) return
     renderer.drawFrame(objects.current, effects.current, workpieces.current, size, orbit.current?.getDistance() ?? 12, simulation.elapsedSeconds)
+    // One frame may already be queued when the view pauses.
+    if (!paused) gl.domElement.style.visibility = ''
     if (!drawn.current && warmed.current && press.current?.children.length) {
       drawn.current = true
       onDrawn()
@@ -323,7 +334,7 @@ export function Workshop(props: WorkshopProps) {
   return (
     <ViewportBoundary>
       {/* The scene behind glass is drawn separately. Half its resolution is enough through a refracting wall. */}
-      <Canvas gl={{ stencil: true, transmissionResolutionScale: 0.5 }} resize={{ debounce: 0 }} frameloop="demand" shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
+      <Canvas gl={{ stencil: true, transmissionResolutionScale: 0.5 }} resize={{ debounce: 0 }} frameloop={props.paused ? 'never' : 'demand'} shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} onDrawn={() => setDrawn(true)} quality={quality} />
       </Canvas>

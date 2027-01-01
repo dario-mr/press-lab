@@ -36,6 +36,8 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
   background: radial-gradient(ellipse at 38% 0%, #1a2328, transparent 65%), #14191d;
 }
 
+.lab[hidden] { display: none; }
+
 /* Padding, not a fixed height, lets a notice add a row. */
 .intro { padding: calc((var(--top-bar-height) - var(--bar-tool-height)) / 2) 9px; }
 

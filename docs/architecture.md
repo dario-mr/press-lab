@@ -65,6 +65,8 @@ The same start and inputs give the same result, which replay depends on. Keep th
 
 [Workshop](../src/scene/Workshop.tsx) owns the scene graph. After the simulation and mesh updates, [workshopRenderer](../src/rendering/workshopRenderer.ts) draws the cached hall backdrop, bed and platen reflections, ambient lighting and main view in that order. Warm-up and thumbnails reuse the last reflection. The floor and backdrop register when the hall loads. Nothing is drawn or warmed up before then, because materials compile different programs without its reflections.
 
+[App](../src/App.tsx) mounts the Workshop when the player first enters a mode, then keeps it hidden and paused behind the main menu and the Campaign page. Shared materials hold on to every renderer that drew them, so unmounting it would leak the whole view.
+
 Put solid objects in the reflected group. Its effects group holds previews, particles and the vortex, which appear in the mirror but do not occlude the scene. The ambient pass skips transmissive material groups individually so opaque parts of the same mesh still cast shade. It also skips materials that do not write depth, such as crack lines. Overlays stay outside both passes.
 
 Material compile hooks and frame draws share ambient and mirror resources keyed by WebGL renderer. The workshop disposes them on unmount. The ambient textures are only bound for the main view, including its refraction pass. This keeps them out of their own inputs.

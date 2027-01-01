@@ -108,6 +108,9 @@ export default function App() {
 
   const setup = useSceneSetup(simulation, loaded, game)
   const playing = game === 'Sandbox' || !!challenge
+  // Shared materials hold on to every renderer that drew them, so build one view and keep it.
+  const [opened, setOpened] = useState(playing)
+  if (playing && !opened) setOpened(true)
 
   function leave(destination?: GameMode) {
     const attempting = challenge && !challenge.result && !challenge.failure && challenge.score.downstrokes > 0
@@ -121,6 +124,7 @@ export default function App() {
     }
     setup.cancelSetup()
     deselect()
+    interaction.current?.resetCamera()
     if (challenge) simulation?.exitChallenge()
     else simulation?.stopReplay()
     refresh()
@@ -214,22 +218,19 @@ export default function App() {
     }} />
   </>
 
-  if (!game) return <MainMenu enter={setGame} settings={settings} />
-  if (game === 'Campaign' && !challenge) {
-    return (
+  return <>
+    {!game && <MainMenu enter={setGame} settings={settings} />}
+    {game === 'Campaign' && !challenge && (
       <CampaignPicker leave={() => leave()} settings={settings} images={images} problem={error ? 'The physics engine could not start.' : setup.notice}
         disabled={!readings?.canSpawn || setup.opening} play={preset => void setup.openSetup(preset)} />
-    )
-  }
-
-  return (
-    <main className="lab" onPointerDownCapture={event => {
+    )}
+    {opened && <main className="lab" hidden={!playing} onPointerDownCapture={event => {
       // Keep native touch focus and magnification off buttons. Pointer holds and clicks still fire.
       if (event.pointerType === 'touch' && event.target instanceof Element && event.target.closest('button')) {
         event.preventDefault()
       }
     }}>
-      <TopBar leave={() => leave()} disabled={!challenge && !!readings && !readings.canSpawn && !readings.replaying && !readings.placing}
+      {playing && <TopBar leave={() => leave()} disabled={!challenge && !!readings && !readings.canSpawn && !readings.replaying && !readings.placing}
         trail={<h1 className="crumb">{challenge ? 'Campaign' : 'Sandbox'}</h1>}>
         {challenge ? <>
           {setup.notice && <span role="status" className="scene-notice">{setup.notice}</span>}
@@ -237,10 +238,10 @@ export default function App() {
         </> : <SceneControls capturePreview={capturePreview} setup={setup} simulation={simulation} readings={readings} history={history} loaded={loaded}
           clean={() => interaction.current?.clean()} clearScene={clearScene} />}
         {settings}
-      </TopBar>
+      </TopBar>}
 
       <div className="workbench">
-        <div className="workbench-sidebar" inert={readings?.replaying}>
+        {playing && <div className="workbench-sidebar" inert={readings?.replaying}>
           {challenge && activePreset ? (
             <ChallengePanel key={activePreset.id} preset={activePreset} challenge={challenge} command={readings.command} canReplay={readings.canReplay}
               predict={index => {
@@ -255,18 +256,18 @@ export default function App() {
             }} />
             <PressSetup simulation={simulation} readings={readings} refresh={refresh} />
           </>}
-        </div>
+        </div>}
 
         <section className="stage" aria-label="Compression test" onContextMenu={(event) => event.preventDefault()}>
           <div className="viewport" aria-label="Interactive 3D hydraulic press">
             {simulation
               ? <Workshop capturePreview={capturePreview} simulation={simulation} interaction={interaction} selectedIds={selectedIds} select={select}
-                  refresh={refresh} mode={mode} snapping={snapping} quality={quality} />
+                  refresh={refresh} mode={mode} snapping={snapping} quality={quality} paused={!playing} />
               : error
                 ? <div className="viewport-message" role="alert">The physics engine could not start.</div>
                 : <LoadingMessage />}
           </div>
-          {simulation && readings?.timeline ? (
+          {playing && (simulation && readings?.timeline ? (
             <ReplayControls simulation={simulation} timeline={readings.timeline} speed={readings.simulationSpeed} failed={!!challenge?.failure} refresh={refresh} />
           ) : <>
             {!challenge && <>
@@ -315,11 +316,13 @@ export default function App() {
               )}
             </>}
             <PressControls simulation={simulation} readings={readings} refresh={refresh} />
-          </>}
+          </>)}
         </section>
       </div>
-      <LeaveDialog dialog={leaveDialog} leave={() => leave(leavingFor.current)} />
-      <Tooltip />
-    </main>
-  )
+      {playing && <>
+        <LeaveDialog dialog={leaveDialog} leave={() => leave(leavingFor.current)} />
+        <Tooltip />
+      </>}
+    </main>}
+  </>
 }
