@@ -6,6 +6,7 @@ const chapters = [
   { first: 'save-the-egg', name: 'First Day', lesson: 'Hold Lower to press. Release to stop.' },
   { first: 'last-bulb', name: 'Handle with Care', lesson: 'Watch the target count. Release as soon as the last target breaks.' },
   { first: 'defuse-the-bomb', name: 'Collateral Damage', lesson: 'Leave room for falling debris. Protected objects must survive until everything settles.' },
+  { first: 'domino-effect', name: 'Chain Reaction', lesson: 'Tip the first tile, then let the falling line do the work.' },
 ]
 
 export function campaignProgress(score = bestStars) {

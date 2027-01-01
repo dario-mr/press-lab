@@ -223,7 +223,7 @@ export class PressSimulation {
   get failedPiece() {
     const failure = this.challenge?.attempt.progress.failure
     const { position = 0, decisive = 0 } = this.replay.timeline ?? {}
-    return failure && position >= decisive ? [...this.workpieces.values()][failure.index] : undefined
+    return failure?.index !== undefined && position >= decisive ? [...this.workpieces.values()][failure.index] : undefined
   }
 
   get canReplay() {

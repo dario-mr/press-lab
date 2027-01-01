@@ -6,7 +6,8 @@ import { decodePreset } from '../src/presets/settled'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 
-const challenges = scenePresets.filter(preset => preset.category === 'Challenges')
+const domino = scenePresets.find(preset => preset.id === 'domino-effect')!
+const challenges = scenePresets.filter(preset => preset.category === 'Challenges' && preset !== domino)
 let sim: PressSimulation
 beforeAll(async () => { await init() })
 beforeEach(() => { sim = new PressSimulation('empty') })
@@ -267,4 +268,73 @@ it.each([
   sim.move('stop')
   run(450)
   expect(progress().score).toMatchObject({ stars, downstrokes: strokes, precise: extra === 12 })
+})
+
+it('wins Domino Effect from one short stroke and replays the delayed second lamp break', async () => {
+  await start(domino)
+  sim.move('lower')
+  run(240)
+  sim.move('stop')
+  expect(progress()).toMatchObject({ completed: 0, required: 2, chain: { tipped: 1 } })
+  for (let i = 0; i < 300 && !progress().completed; i++) run(1)
+  expect(progress()).toMatchObject({ completed: 1, chain: { tipped: 6 }, satisfied: false })
+  run(450)
+  expect(progress()).toMatchObject({ completed: 2, result: 'won', score: { stars: 3 } })
+  sim.startReplay()
+  const { decisive } = sim.snapshot().timeline!
+  expect(decisive).toBeGreaterThan(240)
+  const broken = () => [...sim.workpieces.values()].filter(piece => piece.definition.id === 'lavalamp' && piece.fragments)
+  sim.seekReplay(decisive! - 1)
+  while (sim.seeking) sim.advance(fixedStep)
+  expect(broken()).toHaveLength(1)
+  sim.seekReplay(decisive!)
+  while (sim.seeking) sim.advance(fixedStep)
+  expect(broken()).toHaveLength(2)
+  sim.retryChallenge()
+  expect(progress()).toMatchObject({ completed: 0, chain: { tipped: 0 }, score: { downstrokes: 0 } })
+})
+
+it('ends an early Domino Effect stop and rejects a second stroke before the lamps land', async () => {
+  await start(domino)
+  sim.move('lower')
+  run(100)
+  sim.move('stop')
+  run(400)
+  expect(progress()).toMatchObject({ result: 'lost', failure: { reason: 'stalled' } })
+  expect(sim.failedPiece).toBeUndefined()
+  sim.retryChallenge()
+  sim.move('lower')
+  run(240)
+  sim.move('stop')
+  run(60)
+  sim.move('lower')
+  run(1)
+  expect(progress().failure?.reason).toBe('second-stroke')
+  run(400)
+  expect(progress()).toMatchObject({ result: 'lost', score: { stars: 0 } })
+  expect(sim.failedPiece).toBeUndefined()
+  sim.startReplay()
+  expect(sim.snapshot().timeline!.decisive).toBe(301)
+})
+
+it.each([[280, 2], [320, 1]])('scores a later Domino Effect release at tick %i', async (ticks, stars) => {
+  await start(domino)
+  sim.move('lower')
+  run(ticks)
+  sim.move('stop')
+  run(600)
+  expect(progress()).toMatchObject({ result: 'won', score: { stars } })
+})
+
+it('latches a direct wedge hit even if the lamp shatters on the same tick', async () => {
+  // Put one of the normally out-of-reach lamps directly under the wedge.
+  const lamp = domino.scene.pieces.find(piece => piece.id === 'lavalamp')!
+  const pose = { ...lamp.pose, position: { ...lamp.pose.position, x: 0, z: 0 } }
+  const pieces = domino.scene.pieces.map(piece => piece === lamp ? { ...lamp, pose } : piece)
+  await start({ ...domino, scene: { ...domino.scene, pieces } })
+  sim.move('lower')
+  for (let i = 0; i < 450 && !progress().failure; i++) run(1)
+  expect(progress().failure?.reason).toBe('contact')
+  expect(sim.failedPiece?.definition.id).toBe('lavalamp')
+  expect(progress().satisfied).toBe(false)
 })

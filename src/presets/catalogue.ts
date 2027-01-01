@@ -139,8 +139,6 @@ export const scenePresets: readonly ScenePreset[] = [
   preset('great-wall', 'The Great Wall', 'Satisfying', 'Drive a wedge down through four staggered courses of bricks.',
     [3, 2, 3, 2].flatMap((count, row) => Array.from({ length: count }, (_, i) =>
       piece('brick', 0.55, (i - (count - 1) / 2) * 0.6, 0, row * height('brick', 0.55)))), 0.4, 'wedge'),
-  preset('domino-effect', 'Domino Effect', 'Chaos', 'Tip the first tile and watch the line sweep two lava lamps off their stacks of chips.',
-    dominoEffect(), 0.55, 'wedge'),
   preset('worst-jenga', "The World's Worst Jenga", 'Chaos', 'Punch straight through five alternating layers of bricks.',
     Array.from({ length: 5 }, (_, row) => [-0.17, 0.17].map(offset =>
       piece('brick', 0.53, row % 2 ? offset : 0, row % 2 ? 0 : offset, row * height('brick', 0.53),
@@ -237,6 +235,8 @@ export const scenePresets: readonly ScenePreset[] = [
     ...[-0.44, 0.44].map(x => piece('tile', 0.95, x, 0, 0, rotations.end)),
     piece('tile', 1.1, 0, 0, workpieceDefinitions.tile.dimensions.width * 0.95),
   ], 0.25),
+  preset('domino-effect', 'Domino Effect', 'Challenges', 'Topple all six tiles in one downstroke to shatter both lava lamps. Keep the wedge off the lamps.',
+    dominoEffect(), 0.55, 'wedge'),
 ]
 
 export const challenges = scenePresets.filter(({ category }) => category === 'Challenges')

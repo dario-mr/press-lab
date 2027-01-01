@@ -126,6 +126,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
   let trapped: Map<number, number> | undefined
   for (const piece of workpieces.values()) {
     piece.load = 0
+    piece.touchedByTool = false
     const collider = piece.loadCollider
     const { material } = piece.definition
     const everyShard = 'stiffContacts' in material && material.stiffContacts
@@ -177,6 +178,7 @@ export function stepCompression(trial: Trial, events: EventQueue, substeps: numb
       const vertical = Math.abs(event.totalForce().y) * world.timestep
       entry.impulse += vertical
       entry.direct = true
+      if (!entry.shard) entry.piece.touchedByTool = true
       // A head's sloped faces turn thrust into larger normal forces that wedge a piece apart, and in
       // a brick's core opposite sides cancel in the vector sum. The summed magnitudes keep them.
       entry.stress += a === head || b === head

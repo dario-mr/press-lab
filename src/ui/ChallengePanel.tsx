@@ -27,7 +27,7 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
   replay: () => void
   open: (preset: ScenePreset) => void
 }) {
-  const { completed, required, satisfied, failure, result, score } = challenge
+  const { completed, required, satisfied, failure, result, score, chain } = challenge
   const { stars, downstrokes, minGap, requiredGap } = score
   const [best, setBest] = useState(() => bestStars(preset.id))
   useEffect(() => {
@@ -37,13 +37,18 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
     <span className="bonus-mark" aria-label={earned ? 'Earned' : 'Missed'}>{earned ? '★' : '☆'}</span>
   )
   const next = challenges[challenges.indexOf(preset) + 1]
+  const explanation = failure?.reason === 'second-stroke' ? 'You started a second downstroke.'
+    : failure?.reason === 'stalled' ? chain?.tipped === 0 ? 'The first tile stayed upright.'
+      : completed === 1 ? 'One lamp stayed intact.' : 'The chain stopped before both lamps shattered.'
+    : chain ? 'The wedge touched a lava lamp.' : rules[preset.id].failure
   const status = failure ? 'Challenge failed'
     : result ? 'Challenge complete'
     : satisfied && command === 'stop' ? 'Checking for damage…'
+    : chain ? `Lamps · ${completed} / ${required}`
     : `Targets · ${completed} / ${required}`
   return (
     <section className="challenge-panel" aria-label="Challenge">
-      <small>Precision challenge</small>
+      <small>{chain ? 'Chain reaction' : 'Precision challenge'}</small>
       <h2>{preset.name}</h2>
       <p>{preset.teaser}</p>
       <div role="status" data-result={failure ? 'lost' : result}>
@@ -51,7 +56,9 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
         {stars > 0 && <span className="earned-stars" aria-label={`${stars} of 3 stars`} role="img">
           {'★'.repeat(stars)}{'☆'.repeat(3 - stars)}
         </span>}
-        {failure ? <p>{rules[preset.id].failure}</p> : !result && <p>Protect · {rules[preset.id].protect}</p>}
+        {failure ? <p>{explanation}</p> : !result && (chain
+          ? <p>Tiles · {chain.tipped} / {chain.total}</p>
+          : <p>Protect · {rules[preset.id].protect}</p>)}
       </div>
       <div className="action-row">
         <button className="secondary-button" onClick={retry}><RetryIcon />Retry</button>
@@ -68,10 +75,14 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
       )}
       <div className="challenge-score">
         <div>Bonus stars <span>Best {best} / 3</span></div>
-        <div data-missed={downstrokes > 1}><span>{bonus(score.singleStroke)}One downstroke</span> <span>{downstrokes}</span></div>
+        {chain ? <div data-missed={chain.earlyRelease === false}>
+          <span>{bonus(!!chain.earlyRelease)}Release before the last tile tips</span>
+        </div> : <div data-missed={downstrokes > 1}><span>{bonus(score.singleStroke)}One downstroke</span> <span>{downstrokes}</span></div>}
         <div data-missed={!score.precise}><span>{bonus(score.precise)}Gap ≥ {requiredGap} cm</span> <span>Min {minGap} cm</span></div>
       </div>
-      {!failure && !result && <p className="challenge-hint">Hold Lower to press. Release to stop and let the pieces settle.</p>}
+      {!failure && !result && <p className="challenge-hint">{chain
+        ? 'Hold Lower until the first tile tips. Release and watch the chain reaction.'
+        : 'Hold Lower to press. Release to stop and let the pieces settle.'}</p>}
     </section>
   )
 }

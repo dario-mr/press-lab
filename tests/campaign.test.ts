@@ -13,7 +13,7 @@ it('unlocks precisely the next assignment after each one-star win', () => {
   }
   const finished = campaignProgress(() => 3)
   expect(finished.next).toBeUndefined()
-  expect(finished.total).toBe(18)
+  expect(finished.total).toBe(21)
   expect(finished.levels.every(level => level.unlocked)).toBe(true)
 })
 
@@ -21,6 +21,6 @@ it('keeps earned stars and recommends the first unfinished level when scores hav
   const { levels, next, total } = campaignProgress(id => id === 'last-bulb' ? 2 : 0)
   expect(next?.preset.id).toBe('save-the-egg')
   expect(total).toBe(2)
-  expect(levels.map(level => level.unlocked)).toEqual([true, false, true, true, false, false])
-  expect(levels.flatMap(level => level.chapter?.name ?? [])).toEqual(['First Day', 'Handle with Care', 'Collateral Damage'])
+  expect(levels.map(level => level.unlocked)).toEqual([true, false, true, true, false, false, false])
+  expect(levels.flatMap(level => level.chapter?.name ?? [])).toEqual(['First Day', 'Handle with Care', 'Collateral Damage', 'Chain Reaction'])
 })

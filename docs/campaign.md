@@ -4,15 +4,15 @@ Keep Sandbox unrestricted. Add a campaign where the player takes increasingly un
 
 ## First playable milestone
 
-Build ten short assignments. Start with the six existing precision presets, add one chain reaction and three construction puzzles. Make retries immediate and free. Aim for 15 seconds to a few minutes per attempt.
+Start with seven fixed setups, six precision assignments followed by one chain reaction. Construction puzzles belong to the separate [Build mode](build-mode.md). Make retries immediate and free. Aim for 15 seconds to a few minutes per attempt.
 
-The player reads the brief, inspects the scene, adjusts whatever the assignment allows, then operates the press. Show progress as it happens. After the press stops, let debris settle before awarding a win. On failure, identify the object and event that ended the attempt. Offer Retry, Adjust setup where allowed, and Watch replay. Keep the last setup available so that a small mistake doesn't cost a whole rebuild.
+The player reads the brief, inspects the scene, then operates the press. Show progress as it happens. After the press stops, let debris settle before awarding a win. On failure, identify the object and event that ended the attempt. Offer Retry and Watch replay. Retry restores the original setup.
 
 ## Implementation order
 
 ### 1. Evaluate objectives
 
-[bindObjectives](../src/simulation/ChallengeAttempt.ts) returns a function that reads the current simulation state. Call it once to bind after each load, then invoke the returned function on live ticks. Its `satisfied` flag is provisional. The attempt controller in step 2 owns the final verdict. Run `pnpm exec vitest run tests/presets.test.ts` to check the six setups.
+[bindObjectives](../src/simulation/ChallengeAttempt.ts) returns a function that reads the current simulation state. Call it once to bind after each load, then pass the downstroke count to the returned function on live ticks. Its `satisfied` flag is provisional. The attempt controller in step 2 owns the final verdict. Run `pnpm exec vitest run tests/presets.test.ts` to check the six setups.
 
 - [x] Bind each preset's targets and protected objects once after loading the initial scene. Distinguish the roof from its supports and the smallest bulb from its neighbors.
 - [x] Report completed and required counts and the first violated protection rule. Protection takes precedence over completing the target on the same tick.
@@ -49,9 +49,9 @@ The time between the last target and failure is shortest in Last Bulb and Defuse
 
 ### 4. Score and save
 
-[ChallengeAttempt](../src/simulation/ChallengeAttempt.ts) awards one star for winning, one for a single downstroke and one for keeping the tool at or above the assignment’s minimum gap. Both bonuses require a win and can be earned independently. Raising the ram cannot undo an overshoot. [Saved scores](../src/ui/challengeScores.ts) keep the highest total from one attempt per assignment in this browser.
+[ChallengeAttempt](../src/simulation/ChallengeAttempt.ts) awards each precision assignment one star for winning, one for a single downstroke and one for keeping the tool at or above the assignment’s minimum gap. Both bonuses require a win and can be earned independently. Raising the ram cannot undo an overshoot. [Saved scores](../src/ui/challengeScores.ts) keep the highest total from one attempt per assignment in this browser.
 
-Winning runs on all six assignments reached 2,500 N even when the player stopped as soon as the target broke. A peak force limit would give every such run the same score. The simulation still measures peak thrust. For the precision bonus, the table compares the lowest tool height in a winning run released 12 ticks after the last target with the minimum allowed for the star.
+Winning runs on all six precision assignments reached 2,500 N even when the player stopped as soon as the target broke. A peak force limit would give every such run the same score. The simulation still measures peak thrust. For the precision bonus, the table compares the lowest tool height in a winning run released 12 ticks after the last target with the minimum allowed for the star.
 
 | Assignment | Winning gap | Star threshold |
 | --- | ---: | ---: |
@@ -72,16 +72,16 @@ The [level picker](../src/ui/CampaignPicker.tsx) lives in **Scenes → Campaign*
 - [x] Show objectives, earned stars and the next available assignment. A single star opens the next level. Keep previously earned scores playable and leave all Sandbox tools available.
 - [x] Introduce one idea at a time in the six precision assignments. First Day teaches the controls with Save the Egg and Safe Parking. Handle with Care teaches timing with Last Bulb and Mission Impossible. Collateral Damage teaches protection with Defuse the Bomb and Don't Wake the Dog.
 
-After testing the first ten levels, expand the chapters. Chain Reaction teaches indirect effects, Engineering Department introduces building, and Questionable Science combines them.
+Chain Reaction introduces indirect effects. Playtest these seven assignments before expanding the chapters. Questionable Science can later combine timing, protection and indirect effects.
 
-### 6. Test creative solutions
+### 6. Test a chain reaction
 
-- [ ] Prototype Domino Effect as the seventh level. Shatter both lamps with one stroke by toppling the line. Track direct tool contact if the brief forbids touching a lamp.
-- [ ] Add a build phase with a finite inventory, fixed protected objects and a repeatable press cycle. Save the pre-stroke layout for adjustments. Enforce inventory limits on duplication, deletion and resize.
-- [ ] Prototype Egg Insurance (shelter an egg), The Great Escape (redirect a ball off the bed) and Unbreakable (sustain a specified load for five seconds). Verify feasible inventories, loads and durations in simulation before publishing. Look for two distinct winning designs per puzzle.
+- [x] Add Domino Effect as the seventh assignment. Use one downstroke to topple all six tiles and shatter both lava lamps. A second downstroke or direct wedge contact with an intact lamp ends the attempt. A short stroke that leaves the chain incomplete loses when the scene settles or three seconds after release, whichever comes first.
+- [x] Show tile and lamp counts separately. Award a star for success and bonuses for releasing before the last tile tips and maintaining at least 60 cm of clearance. The single downstroke is mandatory here. In simulation, releasing at ticks 240, 280 and 320 earns three, two and one stars respectively.
+- [x] Test delayed lamp breaks, direct contact, an incomplete stroke, retry, second strokes, replay and campaign completion. Run `pnpm exec vitest run tests/challenges.test.ts -t Domino` and `pnpm exec playwright test tests/challenges.browser.ts`.
 
 ### 7. Expand after playtesting
 
 Use observed retries, confusing failures and voluntary replays to choose what comes next. Try destruction goals based on fragment distance or juice coverage, paint mixing, and predictions about fracture order. Add discoveries, ranks and achievements if they reward experimentation.
 
-For repeat play, start with a daily assignment drawn from verified setups. Later, extend shared setups with objectives, inventory and a verified solution. Prototype Night Shift separately as an endless sequence of timed jobs with persistent debris and three mistakes allowed.
+For repeat play, start with a daily assignment drawn from verified setups. Later, extend shared setups with objectives and a verified solution. Prototype Night Shift separately as an endless sequence of timed jobs with persistent debris and three mistakes allowed.

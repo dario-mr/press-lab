@@ -1530,7 +1530,7 @@ test('shows every preset thumbnail and filters the gallery by category', async (
   await expect(cards).toHaveCount(33)
   await expect.poll(() => cards.locator('img').evaluateAll(images =>
     images.every(img => img instanceof HTMLImageElement && img.naturalWidth > 0))).toBe(true)
-  for (const [category, count] of [['Satisfying', 7], ['Chaos', 12], ['Experiments', 8], ['Challenges', 6]] as const) {
+  for (const [category, count] of [['Satisfying', 7], ['Chaos', 11], ['Experiments', 8], ['Challenges', 7]] as const) {
     await dialog.getByRole('button', { name: category, exact: true }).click()
     await expect(cards).toHaveCount(count)
     await expect(cards.locator('small')).toHaveText(Array(count).fill(category))

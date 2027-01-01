@@ -6,9 +6,17 @@ import { fixedStep } from './rig.mjs'
 
 const fractured = (piece: WorkpieceInstance) => !!piece.fragments
 
+type Progress = {
+  completed: number
+  required: number
+  satisfied: boolean
+  failure?: { index?: number; reason: 'damage' | 'contact' | 'second-stroke' | 'stalled' }
+  chain?: { tipped: number; total: number; earlyRelease?: boolean }
+}
+
 // Bind to the original placements once per load. A completed target is provisional
 // until the attempt ends. Sample every live tick so brief contact isn't missed.
-export function bindObjectives(id: string, sim: PressSimulation) {
+export function bindObjectives(id: string, sim: PressSimulation): (downstrokes?: number) => Progress {
   const pieces = [...sim.workpieces.values()]
   function select(kind: WorkpieceId, count = 1) {
     const matches = pieces.filter(piece => piece.definition.id === kind)
@@ -62,6 +70,38 @@ export function bindObjectives(id: string, sim: PressSimulation) {
         clock => !!clock.fragments && clockCase(clock.fragments).shed >= 2)
     case 'dont-wake-the-dog':
       return objective([roof('tile')], select('shiba'), fractured, 'contact')
+    case 'domino-effect': {
+      const tiles = select('tile', 6)
+      const lamps = select('lavalamp', 2)
+      const start = tiles.map(tile => tile.pose!.position.x)
+      let tipped = 0
+      let earlyRelease: boolean | undefined
+      let releasedTicks = 0
+      return (downstrokes = 0) => {
+        // The tall starter moves left first. Count each follower once as it
+        // leans into the next tile, even if it later slides back.
+        const pose = tiles[tipped]?.pose
+        if (pose && start[tipped] - pose.position.x > 0.03) {
+          tipped++
+          if (tipped === tiles.length) earlyRelease = sim.press.command !== 'lower'
+        }
+        const completed = lamps.filter(fractured).length
+        const hit = lamps.find(lamp => lamp.touchedByTool)
+        const done = tipped === tiles.length && completed === lamps.length
+        // Chips can roll indefinitely. Give the last impact time to land after release.
+        if (downstrokes && sim.press.command !== 'lower') releasedTicks++
+        let failure: Progress['failure']
+        if (hit) failure = { index: pieces.indexOf(hit), reason: 'contact' }
+        else if (downstrokes > 1) failure = { reason: 'second-stroke' }
+        else if (!done && releasedTicks && (!sim.running || releasedTicks * fixedStep >= 3)) {
+          failure = { reason: 'stalled' }
+        }
+        return {
+          completed, required: lamps.length, failure, satisfied: done && downstrokes === 1 && !failure,
+          chain: { tipped, total: tiles.length, earlyRelease },
+        }
+      }
+    }
     default:
       throw new Error(`Unknown challenge: ${id}`)
   }
@@ -76,6 +116,7 @@ const clearance: Record<string, number> = {
   'mission-impossible': 110,
   'defuse-the-bomb': 70,
   'dont-wake-the-dog': 94,
+  'domino-effect': 60,
 }
 
 /** Bind only to live pieces. Replay replaces those instances after the verdict is final. */
@@ -99,7 +140,8 @@ export class ChallengeAttempt {
     const minGap = Math.floor(this.minGap * 100)
     const singleStroke = this.downstrokes === 1
     const precise = minGap >= requiredGap
-    const stars = this.result === 'won' ? 1 + Number(singleStroke) + Number(precise) : 0
+    const strokeBonus = this.progress.chain ? this.progress.chain.earlyRelease : singleStroke
+    const stars = this.result === 'won' ? 1 + Number(strokeBonus) + Number(precise) : 0
     return { stars, downstrokes: this.downstrokes, peakThrust: this.peakThrust, minGap, requiredGap, singleStroke, precise }
   }
 
@@ -109,7 +151,7 @@ export class ChallengeAttempt {
     this.peakThrust = Math.max(this.peakThrust, simulation.press.thrust)
     this.minGap = Math.min(this.minGap, simulation.press.gap)
     const before = this.progress
-    if (!before.failure) this.progress = this.evaluate()
+    if (!before.failure) this.progress = this.evaluate(this.downstrokes)
     this.finish(simulation)
     return this.progress.completed > before.completed || this.progress.failure !== before.failure
   }
@@ -124,7 +166,7 @@ export class ChallengeAttempt {
     }
     // Wait for secondary impacts. Rolling coins can keep the solver awake indefinitely.
     this.endingTicks++
-    if (simulation.running && this.endingTicks * fixedStep < 3) return
+    if (failure?.reason !== 'stalled' && simulation.running && this.endingTicks * fixedStep < 3) return
     press.move('stop')
     this.result = failure ? 'lost' : 'won'
   }

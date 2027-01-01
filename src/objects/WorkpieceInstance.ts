@@ -238,6 +238,8 @@ export class WorkpieceInstance {
 
   /** How hard it was squeezed in the last tick, all its pieces together. In newtons. */
   load = 0
+  /** Direct tool contact with the intact body during any substep of this tick. */
+  touchedByTool = false
 
   get lastPlacement() { return this.placement }
   get damaged() {
