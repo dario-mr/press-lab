@@ -20,3 +20,10 @@ export function saveStars(id: string, stars: number) {
   } catch { /* Keep the session best. */ }
   return stars
 }
+
+export function clearStars(id: string) {
+  session.delete(id)
+  try {
+    localStorage.removeItem(key(id))
+  } catch { /* Storage is optional. */ }
+}

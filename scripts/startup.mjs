@@ -48,6 +48,7 @@ try {
     'longest frame since the last (ms)': Math.round(await page.evaluate(() => [window.longest, window.longest = 0][0])),
   })
   await page.goto(server.resolvedUrls.local[0], { waitUntil: 'commit' })
+  await page.getByRole('button', { name: 'Sandbox', exact: true }).click()
   const canvas = page.locator('.viewport canvas')
   await canvas.waitFor({ timeout: 60_000 })
   await page.getByText('Building up pressure…').waitFor({ state: 'detached', timeout: 60_000 })

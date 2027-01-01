@@ -129,6 +129,7 @@ async function soakPage(url, scenes, { framePress, homePosition, homeTarget }) {
     await page.addInitScript(instrument)
     const devtools = await page.context().newCDPSession(page)
     await page.goto(url)
+    await page.getByRole('button', { name: 'Sandbox', exact: true }).click()
     // Everything is loaded and warmed up before the first round.
     await page.waitForFunction(() => {
       const tiles = [...document.querySelectorAll('.catalogue-item')]

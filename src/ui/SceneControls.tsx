@@ -8,12 +8,12 @@ import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAsse
 import { deleteScene, listScenes, readScene, writeScene } from './sceneStorage'
 import { sceneFormat } from '../simulation/sceneState'
 import { decodeScene, encodeScene, sharingProblem } from '../simulation/sharedScene'
-import { CampaignPicker, campaignProgress } from './CampaignPicker'
+import type { GameMode } from './MainMenu'
 import { tooltip } from './Tooltip'
 
-const tabs = ['Presets', 'My scenes', 'Campaign'] as const
+const tabs = ['Presets', 'My scenes'] as const
 const filters = ['All', ...presetCategories] as const
-const shareKey = '#scene='
+export const shareKey = '#scene='
 
 function loadAssets(ids: readonly WorkpieceId[]) {
   prioritize(ids)
@@ -42,19 +42,19 @@ function SceneCard({ name, image, preset, disabled, onClick }: {
 }
 
 // The gallery, preset badge and incoming links share one load order.
-export function useSceneSetup(simulation: PressSimulation | undefined, loaded: () => void) {
+export function useSceneSetup(simulation: PressSimulation | undefined, loaded: () => void, mode: GameMode | undefined) {
   const [notice, setNotice] = useState('')
   const [opening, setOpening] = useState(false)
   const previous = useRef<ScenePreset>(undefined)
   // Only the most recent request may replace the scene.
   const requests = useRef(0)
-  const openSetup = useCallback(async (source: ScenePreset | string, gallery?: HTMLDialogElement, report = setNotice, challenge = false) => {
+  const openSetup = useCallback(async (source: ScenePreset | string, gallery?: HTMLDialogElement, report = setNotice) => {
     if (!simulation) return
     const link = typeof source === 'string'
     const request = ++requests.current
     const revision = simulation.editRevision
     const current = () => request === requests.current && (!gallery || gallery.open)
-    if (!link) setOpening(true)
+    setOpening(!link)
     setNotice('')
     try {
       const scene = link ? await decodeScene(source) : source.scene
@@ -71,23 +71,23 @@ export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (
       }
       const preset = link ? undefined : source.id
       simulation.exitChallenge()
-      const opened = challenge && !link ? simulation.startChallenge(source.id, scene, snapshot)
+      const opened = mode === 'Campaign' && !link ? simulation.startChallenge(source.id, scene, snapshot)
         : snapshot ? simulation.loadScene(snapshot, { settled: true, preset })
         : simulation.loadSharedScene(scene, { settle: !link, preset })
       if (!opened) throw new Error('Scene unavailable')
-      if (!link) previous.current = source
+      if (!link && mode === 'Sandbox') previous.current = source
       loaded()
       gallery?.close()
     } catch {
       if (current()) report(link ? 'This shared scene could not be opened.' : 'Could not load the preset. Check your connection and reopen the page to try again.')
     } finally {
-      if (!link) setOpening(false)
+      if (request === requests.current) setOpening(false)
     }
-  }, [simulation, loaded])
+  }, [simulation, loaded, mode])
 
   // Pasting a link into an open tab changes only the hash, without a reload.
   useEffect(() => {
-    if (!simulation) return
+    if (!simulation || mode !== 'Sandbox') return
     function openShared() {
       if (!location.hash.startsWith(shareKey)) return
       const code = location.hash.slice(shareKey.length)
@@ -97,9 +97,15 @@ export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (
     openShared()
     window.addEventListener('hashchange', openShared)
     return () => window.removeEventListener('hashchange', openShared)
-  }, [simulation, openSetup])
+  }, [simulation, openSetup, mode])
 
-  return { requests, notice, setNotice, openSetup, opening, previous }
+  function cancelSetup() {
+    requests.current++
+    setNotice('')
+    setOpening(false)
+  }
+
+  return { requests, notice, setNotice, openSetup, opening, previous, cancelSetup }
 }
 
 type Props = {
@@ -117,7 +123,6 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const [tab, setTab] = useState<typeof tabs[number]>('Presets')
-  const [progress, setProgress] = useState(() => campaignProgress())
   const [filter, setFilter] = useState<typeof filters[number]>('All')
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
@@ -130,6 +135,7 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   const savedSearch = savedQuery.trim().toLowerCase()
   const visibleSaved = [...saved].filter(([key]) => key.toLowerCase().includes(savedSearch))
   const [name, setName] = useState('')
+  const [preview, setPreview] = useState<string>()
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState<string>()
@@ -143,11 +149,10 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   const busy = saving || setup.opening
 
   // The dialog itself scrolls on short screens. Ignore layout changes during its exit transition.
-  const offsets = useRef({ Presets: { grid: 0, dialog: 0 }, 'My scenes': { grid: 0, dialog: 0 }, Campaign: { grid: 0, dialog: 0 } })
+  const offsets = useRef({ Presets: { grid: 0, dialog: 0 }, 'My scenes': { grid: 0, dialog: 0 } })
   const presetsGrid = useRef<HTMLDivElement>(null)
   const savedGrid = useRef<HTMLDivElement>(null)
-  const campaignGrid = useRef<HTMLDivElement>(null)
-  const grid = tab === 'Presets' ? presetsGrid : tab === 'Campaign' ? campaignGrid : savedGrid
+  const grid = tab === 'Presets' ? presetsGrid : savedGrid
   const restoreScroll = useCallback(() => {
     if (!dialog.current?.open || !grid.current) return
     dialog.current.scrollTop = offsets.current[tab].dialog
@@ -160,24 +165,23 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
     offsets.current[tab] = { grid: grid.current.scrollTop, dialog: dialog.current.scrollTop }
   }
 
-  function refreshSaved() {
+  function showSaved() {
+    setPreview(capturePreview.current?.())
     void run(async () => setSaved(await listScenes()))
   }
 
   function open() {
-    setProgress(campaignProgress())
     setup.setNotice('')
     dialog.current?.showModal()
     for (const preset of softBodyPresets) void settledPreset(preset.id)
     dialog.current!.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus({ preventScroll: true })
     restoreScroll()
-    if (tab === 'My scenes') refreshSaved()
+    if (tab === 'My scenes') showSaved()
   }
 
-  function openPreset(preset: ScenePreset, challenge = false) {
-    if (challenge && !progress.levels.some(level => level.preset === preset && level.unlocked)) return
+  function openPreset(preset: ScenePreset) {
     setError('')
-    void openSetup(preset, dialog.current!, setError, challenge)
+    void openSetup(preset, dialog.current!, setError)
   }
 
   async function share() {
@@ -218,11 +222,11 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
     setTab(next)
     setDeleting(undefined)
     setError('')
-    if (next === 'My scenes') refreshSaved()
+    if (next === 'My scenes') showSaved()
   }
 
   return (
-    <div className="scene-tools" hidden={!!readings?.challenge}>
+    <div className="scene-tools">
       <div className="history-tools" role="group" aria-label="History">
         <button className="bar-tool compact" disabled={!enabled || !readings.canUndo} aria-keyshortcuts="Meta+Z Control+Z" {...tooltip(blocked ?? (readings?.canUndo ? 'Undo (Ctrl/Cmd+Z)' : 'No edits to undo'))} aria-label="Undo"
           onClick={() => history('undo')}>
@@ -314,47 +318,41 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
           </div>
           <div ref={presetsGrid} className="scene-grid" key={filter + search}>
             {!visiblePresets.length && <p role="status">No matching presets. Try another search or category.</p>}
-            {visiblePresets.map(preset => {
-              const level = progress.levels.find(level => level.preset === preset)
-              return (
-                <div key={preset.id} className="preset-card">
-                  <SceneCard preset={preset} name={preset.name} image={preset.thumbnail} disabled={busy || !enabled}
-                    onClick={() => openPreset(preset)} />
-                  {level && (
-                    <button className="play-challenge" disabled={busy || !enabled || !level.unlocked}
-                      aria-label={`Play challenge ${preset.name}`} onClick={() => openPreset(preset, true)}>
-                      {level.unlocked ? 'Play challenge' : 'Campaign locked'}
-                    </button>
-                  )}
-                </div>
-              )
-            })}
+            {visiblePresets.map(preset => (
+              <SceneCard key={preset.id} preset={preset} name={preset.name} image={preset.thumbnail}
+                disabled={busy || !enabled} onClick={() => openPreset(preset)} />
+            ))}
           </div>
         </div>
         <div role="tabpanel" id="scene-panel-1" aria-labelledby="scene-tab-1" hidden={tab !== 'My scenes'}>
-          <p>Save the current scene, including damage and debris.</p>
-          <form onSubmit={event => {
-            event.preventDefault()
-            if (!simulation || !name.trim() || busy) return
-            void run(async () => {
-              const scene = simulation.saveScene()
-              const image = capturePreview.current!()
-              await writeScene(name.trim(), scene, image)
-              dialog.current?.close()
-            })
-          }}>
-            <input aria-label="Scene name" placeholder="Scene name" maxLength={60}
-              value={name} onChange={event => setName(event.target.value)} />
-            <button disabled={busy || !name.trim()}>{saved.has(name.trim()) ? 'Overwrite' : 'Save'}</button>
-          </form>
-          <div className="saved-search">
+          {(saved.size > 0 || savedQuery) && <div className="saved-search">
             <input type="search" aria-label="Search my scenes" placeholder="Search my scenes" value={savedQuery}
               onChange={event => {
                 offsets.current['My scenes'].grid = 0
                 setSavedQuery(event.target.value)
               }} />
-          </div>
-          <div ref={savedGrid} className="scene-grid saved-list" key={savedSearch}>
+          </div>}
+          <div ref={savedGrid} className="scene-grid" key={savedSearch}>
+            {!savedSearch && <form className="save-tile" onSubmit={event => {
+              event.preventDefault()
+              if (!simulation || !name.trim() || busy) return
+              void run(async () => {
+                const scene = simulation.saveScene()
+                const image = capturePreview.current!()
+                await writeScene(name.trim(), scene, image)
+                dialog.current?.close()
+              })
+            }}>
+              <div>
+                {preview && <img src={preview} alt="" />}
+                <span>Current scene</span>
+              </div>
+              <input aria-label="Scene name" placeholder="Scene name" maxLength={60}
+                value={name} onChange={event => setName(event.target.value)} />
+              <button disabled={busy || !name.trim()} {...tooltip('Saves everything as it is now, including damage and debris')}>
+                {saved.has(name.trim()) ? 'Overwrite' : 'Save'}
+              </button>
+            </form>}
             {savedSearch && !visibleSaved.length && !saving && <p role="status">No matching scenes.</p>}
             {visibleSaved.map(([key, image]) => <div className="saved-scene" key={key}>
               <SceneCard name={key} image={image} disabled={busy || deleting === key}
@@ -388,9 +386,6 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
                 </button>}
             </div>)}
           </div>
-        </div>
-        <div role="tabpanel" id="scene-panel-2" aria-labelledby="scene-tab-2" hidden={tab !== 'Campaign'}>
-          <CampaignPicker progress={progress} grid={campaignGrid} disabled={busy || !enabled} play={preset => openPreset(preset, true)} />
         </div>
         {error && <p role="alert">{error}</p>}
       </dialog>

@@ -6,7 +6,7 @@ Keep Sandbox unrestricted. Add a campaign where the player takes increasingly un
 
 The eleven fixed setups cover six precision assignments, one chain reaction and four experiments. Construction puzzles belong to [Build mode](build-mode.md). Timed endurance runs belong to [Night Shift](night-shift.md). Make retries immediate and free. Aim for 15 seconds to a few minutes per attempt.
 
-The player reads the brief, inspects the scene, then operates the press. Show progress as it happens. After the press stops, let debris settle before awarding a win. On failure, identify the object and event that ended the attempt. Offer Retry and Watch replay. Retry restores the original setup.
+The player reads the brief, inspects the scene, then operates the press. Show progress as it happens. After the press stops, let debris settle before awarding a win. On failure, identify the object and event that ended the attempt. Offer Retry and Replay. Retry restores the original setup.
 
 ## Implementation order
 
@@ -67,7 +67,7 @@ Winning runs on all six precision assignments reached 2,500 N even when the play
 
 ### 5. Organize the campaign
 
-The [level picker](../src/ui/CampaignPicker.tsx) lives in **Scenes → Campaign**. Start or continue with the first unfinished assignment, or replay a completed one to improve its stars. The picker and the challenge buttons in Presets share the same unlock rules. The preset cards themselves always open editable Sandbox setups.
+The [level picker](../src/ui/CampaignPicker.tsx) lives in **Main menu → Campaign**. The page opens at the first unfinished assignment, marked **Up next**. Players can also replay a completed one to improve its stars. Assignments are grouped into five chapters. Sandbox presets remain editable regardless of campaign progress.
 
 - [x] Show objectives, earned stars and the next available assignment. A single star opens the next level. Keep previously earned scores playable and leave all Sandbox tools available.
 - [x] Introduce one idea at a time in the six precision assignments. First Day teaches the controls with Save the Egg and Safe Parking. Handle with Care teaches timing with Last Bulb and Mission Impossible. Collateral Damage teaches protection with Defuse the Bomb and Don't Wake the Dog.
@@ -105,7 +105,7 @@ Each assignment awards one star for success, one for a single downstroke and one
 
 ### 7c. Achievements
 
-Open **Scenes → Campaign → Achievements** to see every requirement and progress bar. Select Achievements again to return to the assignments. The result panel names all newly earned achievements together. Stars alone control level access.
+Open **Main menu → Campaign** and select the trophy to open the [trophy case](../src/ui/TrophyCase.tsx). Each achievement is a medal: a ring with one arc per step around a lab object that gains its color as the steps fill. The card’s corner shows the step count, or a checkmark once earned. Earned medals come first, then the ones closest to completion. Press **Esc**, or click outside or on **×**, to close it. Stars alone control level access.
 
 | Achievement | Requirement |
 | --- | --- |
@@ -118,5 +118,7 @@ Open **Scenes → Campaign → Achievements** to see every requirement and progr
 
 [Achievement progress](../src/ui/achievements.ts) uses each assignment’s best stars plus its recorded single-downstroke wins. Three stars or a win in Domino Effect prove a single downstroke. Other two-star scores alone cannot identify which bonus was earned. A repeat win can count toward Steady Hand even if the star total stays the same. When the browser blocks storage, progress lasts for the session.
 
-- [x] Display all six achievements, progress and unlock notifications. Test repeat wins, multiple unlocks, reloads, blocked storage and mobile access.
+On the dev server, the Campaign page also has a [debug menu](../src/ui/DebugMenu.tsx). It completes or resets one assignment or all of them, along with the achievements they count toward.
+
+- [x] Display all six achievements and their progress. Test repeat wins, several achievements from one win, reloads, blocked storage and mobile access.
 - [ ] Playtest whether achievements encourage players to try different solutions.

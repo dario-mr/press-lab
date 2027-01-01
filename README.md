@@ -6,6 +6,8 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 
 ![Watermelons bursting under the hydraulic press in Press Lab](docs/press-lab.png)
 
+Choose **Sandbox** for free play or **Campaign** for chapter-based assignments. Select the Press Lab mark at the top left to return to the menu and change modes. Shared scene links open directly in Sandbox.
+
 ## Features
 
 - **Crushable objects**, from cans and bricks to eggs, watermelons and laptops, each failing in its own way: shattering, crumpling, splintering, tearing or bursting.
@@ -75,11 +77,11 @@ The badge at the top left of the viewport shows the active preset’s name. You 
 
 Loading a save or link, or clearing the bed, ends the preset session. To start it again, pick the preset from **Scenes**. **Undo** and **Redo** keep the badge in step with the scene: undoing an edit stays in the preset, undoing the load leaves it, and undoing a clear returns to it.
 
-Open **Scenes → Campaign** to see the eleven assignments, their objectives and your best stars. Win an assignment to unlock the next one. **Continue** picks up at the first unfinished assignment. In **Presets → Challenges**, you can open any setup in Sandbox or choose **Play challenge** for an unlocked assignment.
+Open **Main menu → Campaign** to see the eleven assignments, their objectives and your best stars. Win an assignment to unlock the next one. The page opens at the first unfinished assignment, marked **Up next**. To experiment freely with any assignment, choose **Sandbox → Scenes → Presets → Challenges**.
 
-Open **Scenes → Campaign → Achievements** to see the six goals and your progress. Wins can earn several achievements at once. For **Steady Hand**, win five different assignments with one downstroke each. Replaying a recording never adds progress.
+Open **Main menu → Campaign** and select the trophy to see the six medals. Each ring fills one step at a time, and the object inside gains its color as you progress. Wins can earn several achievements at once. For **Steady Hand**, win five different assignments with one downstroke each. Replaying a recording never adds progress.
 
-Break the targets, release **Lower** before you damage what’s protected, and wait for the debris to settle. Objects and press settings are locked during an attempt. The panel explains losses and marks any failed protected object in red. **Retry** starts over, even in the middle of a replay. **Watch replay** slows down around the moment that decided the attempt, and **F** jumps to it. A win earns one star. On precision assignments, earn an extra star for using a single downstroke and another for keeping the tool at or above the minimum gap shown in the panel. Your best score for each challenge stays in this browser. After a win, **Next** opens the following challenge. **Exit challenge** brings back your previous scene with its undo history and replay.
+Break the targets, release **Lower** before you damage what’s protected, and wait for the debris to settle. Objects and press settings are locked during an attempt. The sidebar shows the goal, your progress and the two bonus stars. After a loss it says what went wrong, and the failed protected object turns red. **Retry** starts over, even in the middle of a replay. **Replay** slows down around the moment that decided the attempt, and **F** jumps to it. A win earns one star. On precision assignments, earn an extra star for using a single downstroke and another for keeping the tool at or above the minimum gap shown in the sidebar. Your best score for each challenge stays in this browser. After a win, **Next** opens the following challenge. The arrow beside the assignment’s name returns to the chapter list. Choose **Main menu → Sandbox** to return to your previous scene with its undo history and replay.
 
 In **Domino Effect**, tip the first tile with a single downstroke and let the line knock both lava lamps off their stacks. Both must shatter without the wedge touching either lamp. Earn bonus stars for releasing before the last tile tips and keeping at least 60 cm of clearance.
 
@@ -87,7 +89,7 @@ In **Domino Effect**, tip the first tile with a single downstroke and let the li
 
 ## Saving and sharing
 
-Use **Scenes → My scenes** to save a personal copy on this device, including damage and debris. Saving or overwriting a scene updates its preview. Your edits leave the built-in preset unchanged.
+Open **Scenes → My scenes** and name the **Current scene** tile to save a personal copy on this device, including damage and debris. Saving or overwriting a scene updates its preview. Your edits leave the built-in preset unchanged.
 
 **Scenes → Share setup** copies a link to the edited starting setup, including object positions, sizes, rotations and press settings. The link opens with a clean bed and a raised ram. Damage, residue and replay stay out of the link.
 

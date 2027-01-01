@@ -3,10 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { soundEngine } from './audio/SoundEngine'
 import { ObjectCatalogue, useCatalogueThumbnails } from './ui/ObjectCatalogue'
 import { scenePresets } from './presets/catalogue'
-import { SceneControls, useSceneSetup } from './ui/SceneControls'
+import { MainMenu, type GameMode } from './ui/MainMenu'
+import { CampaignPicker } from './ui/CampaignPicker'
+import { TopBar } from './ui/TopBar'
+import { SceneControls, shareKey, useSceneSetup } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
 import { ReplayControls } from './ui/ReplayControls'
 import { ChallengePanel, RetryIcon } from './ui/ChallengePanel'
+import { LeaveDialog } from './ui/LeaveDialog'
 import { replayPreferences } from './ui/replayPreferences'
 import { PressControls, PressSetup } from './ui/PressControls'
 import { SelectionPanel } from './ui/SelectionPanel'
@@ -20,6 +24,7 @@ import { Workshop } from './scene/Workshop'
 import { PressSimulation } from './simulation/PressSimulation'
 
 export default function App() {
+  const [game, setGame] = useState<GameMode | undefined>(() => location.hash.startsWith(shareKey) ? 'Sandbox' : undefined)
   const [simulation, setSimulation] = useState<PressSimulation>()
   const [readings, setReadings] = useState<ReturnType<PressSimulation['snapshot']>>()
   const [error, setError] = useState(false)
@@ -30,6 +35,8 @@ export default function App() {
   const [mode, setMode] = useState<GizmoMode>('translate')
   const [quality, setQuality] = useState(savedQuality)
   const shortcuts = useRef<HTMLDialogElement>(null)
+  const leaveDialog = useRef<HTMLDialogElement>(null)
+  const leavingFor = useRef<GameMode>(undefined)
   const capturePreview = useRef<() => string>(null)
   const interaction = useRef<SandboxInteraction>(null)
   const { images, availability } = useCatalogueThumbnails()
@@ -99,7 +106,26 @@ export default function App() {
     refresh()
   }, [refresh])
 
-  const setup = useSceneSetup(simulation, loaded)
+  const setup = useSceneSetup(simulation, loaded, game)
+  const playing = game === 'Sandbox' || !!challenge
+
+  function leave(destination?: GameMode) {
+    const attempting = challenge && !challenge.result && !challenge.failure && challenge.score.downstrokes > 0
+    if (attempting && !leaveDialog.current?.open) {
+      // A held key would keep pressing behind the popup.
+      simulation?.move('stop')
+      refresh()
+      leavingFor.current = destination
+      leaveDialog.current?.showModal()
+      return
+    }
+    setup.cancelSetup()
+    deselect()
+    if (challenge) simulation?.exitChallenge()
+    else simulation?.stopReplay()
+    refresh()
+    setGame(destination)
+  }
 
   const history = useCallback((direction: 'undo' | 'redo') => {
     if (!simulation?.canSpawn || !(direction === 'undo' ? readings?.canUndo : readings?.canRedo)) return
@@ -138,6 +164,7 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (!playing) return
     function onKey(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], [popover=auto]:popover-open')) return
       const sandbox = interaction.current
@@ -177,7 +204,23 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [canResize, history, mode, remove, selectedId, selectedIds, simulation])
+  }, [playing, canResize, history, mode, remove, selectedId, selectedIds, simulation])
+
+  const settings = <>
+    <ShortcutGuide dialog={shortcuts} />
+    <Settings quality={quality} showShortcuts={() => shortcuts.current?.showModal()} setQuality={level => {
+      setQuality(level)
+      saveQuality(level)
+    }} />
+  </>
+
+  if (!game) return <MainMenu enter={setGame} settings={settings} />
+  if (game === 'Campaign' && !challenge) {
+    return (
+      <CampaignPicker leave={() => leave()} settings={settings} images={images} problem={error ? 'The physics engine could not start.' : setup.notice}
+        disabled={!readings?.canSpawn || setup.opening} play={preset => void setup.openSetup(preset)} />
+    )
+  }
 
   return (
     <main className="lab" onPointerDownCapture={event => {
@@ -186,27 +229,15 @@ export default function App() {
         event.preventDefault()
       }
     }}>
-      <header className="intro">
-        <h1 className="brand"><span className="press-mark" aria-hidden="true" />Press Lab</h1>
-        <SceneControls capturePreview={capturePreview} setup={setup} simulation={simulation} readings={readings} history={history} loaded={loaded}
-          clean={() => interaction.current?.clean()} clearScene={clearScene} />
-        {challenge && <div className="scene-tools">
+      <TopBar leave={() => leave()} disabled={!challenge && !!readings && !readings.canSpawn && !readings.replaying && !readings.placing}
+        trail={<h1 className="crumb">{challenge ? 'Campaign' : 'Sandbox'}</h1>}>
+        {challenge ? <>
           {setup.notice && <span role="status" className="scene-notice">{setup.notice}</span>}
-          {readings.replaying && <button className="bar-tool scenes-button" onClick={retryChallenge}><RetryIcon />Retry</button>}
-          <button className="bar-tool scenes-button" onClick={() => {
-            simulation?.exitChallenge()
-            loaded()
-          }}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6" /></svg>
-            Exit challenge
-          </button>
-        </div>}
-        <ShortcutGuide dialog={shortcuts} />
-        <Settings quality={quality} showShortcuts={() => shortcuts.current?.showModal()} setQuality={level => {
-          setQuality(level)
-          saveQuality(level)
-        }} />
-      </header>
+          {readings.replaying && <button className="bar-tool" onClick={retryChallenge}><RetryIcon />Retry</button>}
+        </> : <SceneControls capturePreview={capturePreview} setup={setup} simulation={simulation} readings={readings} history={history} loaded={loaded}
+          clean={() => interaction.current?.clean()} clearScene={clearScene} />}
+        {settings}
+      </TopBar>
 
       <div className="workbench">
         <div className="workbench-sidebar" inert={readings?.replaying}>
@@ -216,8 +247,8 @@ export default function App() {
                 simulation?.predictFracture(index)
                 refresh()
               }}
-              opening={setup.opening} retry={retryChallenge} replay={replayChallenge}
-              open={preset => void setup.openSetup(preset, undefined, undefined, true)} />
+              opening={setup.opening} leave={() => leave('Campaign')} retry={retryChallenge} replay={replayChallenge}
+              open={preset => void setup.openSetup(preset)} />
           ) : <>
             <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availability={availability} start={(id, event) => {
               interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
@@ -287,6 +318,7 @@ export default function App() {
           </>}
         </section>
       </div>
+      <LeaveDialog dialog={leaveDialog} leave={() => leave(leavingFor.current)} />
       <Tooltip />
     </main>
   )

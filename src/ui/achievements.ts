@@ -1,5 +1,6 @@
+import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import { challenges } from '../presets/catalogue'
-import { bestStars, saveStars } from './challengeScores'
+import { bestStars, clearStars, saveStars } from './challengeScores'
 
 const singleStrokes = new Set<string>()
 const strokeKey = (id: string) => 'press-lab-single-stroke-' + id
@@ -21,21 +22,21 @@ export function achievements(scores = challenges.map(preset => ({ preset, stars:
   const domino = scores.find(level => level.preset.id === 'domino-effect')!
   const strokes = scores.filter(level => wonInOne(level.preset.id, level.stars)).length
 
-  function goal(name: string, requirement: string, count: number, target: number) {
-    return { name, requirement, count: Math.min(count, target), target, earned: count >= target }
+  function goal(name: string, art: WorkpieceId, requirement: string, count: number, target: number) {
+    return { name, art, requirement, count: Math.min(count, target), target, earned: count >= target }
   }
   return [
-    goal('First Day', 'Complete your first assignment.', wins.length, 1),
-    goal('Steady Hand', 'Win five different assignments with one downstroke each.', strokes, 5),
-    goal('Chain Reaction', 'Earn three stars in Domino Effect.', domino.stars, 3),
-    goal('Lab Technician', 'Complete all eleven assignments.', wins.length, scores.length),
-    goal('Perfectionist', 'Earn all 33 campaign stars.', total, scores.length * 3),
-    goal('Scientist', 'Complete all four Questionable Science assignments.', wins.filter(level => science.includes(level.preset.id)).length, science.length),
+    goal('First Day', 'egg', 'Complete your first assignment.', wins.length, 1),
+    goal('Steady Hand', 'shiba', 'Win five different assignments with one downstroke each.', strokes, 5),
+    goal('Chain Reaction', 'lavalamp', 'Earn three stars in Domino Effect.', domino.stars, 3),
+    goal('Lab Technician', 'mug', 'Complete all eleven assignments.', wins.length, scores.length),
+    goal('Perfectionist', 'geode', 'Earn all 33 campaign stars.', total, scores.length * 3),
+    goal('Scientist', 'paint', 'Complete all four Questionable Science assignments.', wins.filter(level => science.includes(level.preset.id)).length, science.length),
   ]
 }
 
+/** Returns the best stars so far. */
 export function recordWin(id: string, stars: number, singleStroke: boolean) {
-  const before = achievements().filter(goal => goal.earned)
   const best = saveStars(id, stars)
   // A two-star win can earn the stroke bonus even when it doesn't improve the best score.
   if (singleStroke && !wonInOne(id, best)) {
@@ -44,6 +45,14 @@ export function recordWin(id: string, stars: number, singleStroke: boolean) {
       localStorage.setItem(strokeKey(id), '1')
     } catch { /* Keep the session win. */ }
   }
-  const unlocked = achievements().filter(goal => goal.earned && !before.some(old => old.name === goal.name))
-  return { best, unlocked: unlocked.map(goal => goal.name) }
+  return best
+}
+
+/** Achievements are counted from the levels, so they reset with them. */
+export function resetLevel(id: string) {
+  clearStars(id)
+  singleStrokes.delete(id)
+  try {
+    localStorage.removeItem(strokeKey(id))
+  } catch { /* Storage is optional. */ }
 }

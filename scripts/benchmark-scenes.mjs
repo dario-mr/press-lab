@@ -98,6 +98,7 @@ async function measure(browser, url, scene) {
     await page.addInitScript(observe)
     await page.goto(url + (scene.hash ?? ''))
     if (!scene.hash) {
+      await page.getByRole('button', { name: 'Sandbox', exact: true }).click()
       await page.getByRole('button', { name: 'Scenes', exact: true }).click()
       await page.getByRole('button', { name: 'Open preset ' + scene.name, exact: true }).click()
     }

@@ -25,3 +25,9 @@ it('keeps earned stars and recommends the first unfinished level when scores hav
   expect(levels.map(level => level.unlocked)).toEqual([true, false, true, true, false, false, false, false, false, false, false])
   expect(levels.flatMap(level => level.chapter?.name ?? [])).toEqual(['First Day', 'Handle with Care', 'Collateral Damage', 'Chain Reaction', 'Questionable Science'])
 })
+
+it('completes a chapter with one star in each of its levels', () => {
+  const stars: Record<string, number> = { 'save-the-egg': 1, 'safe-parking': 1, 'last-bulb': 3, 'domino-effect': 1, 'weakest-link': 3 }
+  const { levels, chapterDone } = campaignProgress(id => stars[id] ?? 0)
+  expect(levels.flatMap(({ chapter }, index) => chapter && chapterDone(index) ? chapter.name : [])).toEqual(['First Day', 'Chain Reaction'])
+})

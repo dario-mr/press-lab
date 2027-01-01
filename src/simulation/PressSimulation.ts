@@ -220,7 +220,7 @@ export class PressSimulation {
 
   get challengeProgress() {
     const attempt = this.challenge?.attempt
-    return attempt && { ...attempt.progress, result: attempt.result, score: attempt.score }
+    return attempt && { ...attempt.progress, result: attempt.result, score: attempt.score, checking: attempt.checking }
   }
 
   /** The object that lost the challenge. A replay names it only once it reaches that moment. */

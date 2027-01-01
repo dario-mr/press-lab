@@ -164,6 +164,9 @@ const clearance: Record<string, number> = {
   'weakest-link': 115,
 }
 
+/** Seconds to wait for secondary impacts. Rolling coins can keep the solver awake indefinitely. */
+const settleLimit = 3
+
 /** Bind only to live pieces. Replay replaces those instances after the verdict is final. */
 export class ChallengeAttempt {
   private readonly evaluate: ReturnType<typeof bindObjectives>
@@ -197,6 +200,11 @@ export class ChallengeAttempt {
     return { stars, downstrokes: this.downstrokes, peakThrust: this.peakThrust, minGap, requiredGap, areaBonus, singleStroke, precise }
   }
 
+  /** How much of the wait before the verdict has passed, from 0 to 1. It ends early once everything rests. */
+  get checking() {
+    return Math.min(1, this.endingTicks * fixedStep / settleLimit)
+  }
+
   /** Returns whether this tick broke a target or lost the attempt. */
   step(simulation: PressSimulation) {
     if (this.result) return false
@@ -219,9 +227,8 @@ export class ChallengeAttempt {
       this.endingTicks = 0
       return
     }
-    // Wait for secondary impacts. Rolling coins can keep the solver awake indefinitely.
     this.endingTicks++
-    if (failure?.reason !== 'stalled' && simulation.running && this.endingTicks * fixedStep < 3) return
+    if (failure?.reason !== 'stalled' && simulation.running && this.checking < 1) return
     press.move('stop')
     if (!failure && !satisfied) this.progress = { ...this.progress, failure: { reason: 'shortfall' } }
     this.result = satisfied ? 'won' : 'lost'
