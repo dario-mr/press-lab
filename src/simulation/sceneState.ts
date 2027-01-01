@@ -3,6 +3,7 @@ import { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import { scaledWorkpiece, workpieceDefinitions } from '../objects/workpieceDefinitions'
 import { copyLiquid } from './bedLiquid'
 import { copyPaint } from './bedPaint'
+import type { ReplayController } from './ReplayController'
 import { PressController } from './PressController'
 import type { Residue, Trial } from './trial'
 
@@ -60,19 +61,22 @@ export function restoreScene(state: SceneState): Trial {
   }
 }
 
+type HistoryEntry = { scene: SceneState; recording?: ReplayController['recording'] }
+
 export class SceneHistory {
-  private past: SceneState[] = []
-  private future: SceneState[] = []
+  private past: HistoryEntry[] = []
+  private future: HistoryEntry[] = []
 
   get canUndo() { return this.past.length > 0 }
   get canRedo() { return this.future.length > 0 }
 
-  record(state: SceneState) {
+  record(scene: SceneState, recording?: ReplayController['recording']) {
     this.future.length = 0
-    this.past.push(state)
+    this.past.push({ scene, recording })
     let size = 0
     for (let i = this.past.length - 1; i >= 0; i--) {
-      size += this.past[i].bytes.byteLength
+      const entry = this.past[i]
+      size += entry.scene.bytes.byteLength + (entry.recording?.scene.bytes.byteLength ?? 0)
       if (i < this.past.length - 1 && (size > 48 * 1024 * 1024 || this.past.length - i > 40)) {
         this.past.splice(0, i + 1)
         break
@@ -80,13 +84,13 @@ export class SceneHistory {
     }
   }
 
-  step(direction: 'undo' | 'redo', current: Trial, restore: (scene: SceneState) => void) {
+  step(direction: 'undo' | 'redo', current: Trial, recording: ReplayController['recording'], restore: (entry: HistoryEntry) => void) {
     const [from, to] = direction === 'undo' ? [this.past, this.future] : [this.future, this.past]
     const state = from.at(-1)
     if (!state) return
     const before = captureScene(current)
     restore(state)
     from.pop()
-    to.push(before)
+    to.push({ scene: before, recording })
   }
 }

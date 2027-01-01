@@ -115,13 +115,15 @@ export class PressSimulation {
   loadSharedScene(scene: SharedScene, { settle = false, preset }: { settle?: boolean; preset?: string } = {}) {
     if (!this.canSpawn) return false
     const before = this.saveScene()
+    const recording = this.replay.recording
     try {
       this.buildSetup(scene, settle, preset)
     } catch (error) {
       this.restore(before)
+      this.replay.reinstate(recording)
       throw error
     }
-    this.remember(before)
+    this.remember(before, recording)
     return true
   }
 
@@ -191,16 +193,16 @@ export class PressSimulation {
 
   travelHistory(direction: 'undo' | 'redo') {
     if (!this.canSpawn) return
-    this.history.step(direction, this.trial, scene => {
+    this.history.step(direction, this.trial, this.replay.recording, ({ scene, recording }) => {
       this.restore(scene)
+      this.replay.reinstate(recording)
       this.edits++
     })
-    this.replay.recording = undefined
   }
 
-  private remember(before: SceneState) {
+  private remember(before: SceneState, recording?: ReplayController['recording']) {
     this.edits++
-    this.history.record(before)
+    this.history.record(before, recording)
     this.replay.recording = undefined
     this.revision++
   }
@@ -634,10 +636,10 @@ export class PressSimulation {
   move(command: PressCommand) {
     if (this.challenge?.attempt.result || this.placement || this.replaying) return
     if (command !== 'stop' && this.press.command === 'stop') {
-      // A crush starts when the press leaves the top; lowering again part way down continues it.
+      // A challenge records the whole attempt, even if the ram returns to the top.
       const { recording } = this.replay
       const scene = this.checkpoint()
-      if (scene && command === 'lower' && (!recording || this.press.atTop)) this.replay.record(scene, this.steps)
+      if (scene && command === 'lower' && (!recording || (!this.challenge && this.press.atTop))) this.replay.record(scene, this.steps)
       else {
         this.replay.recording = recording
         if (recording && scene) {
