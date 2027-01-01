@@ -1,6 +1,7 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import type { PressCommand } from '../src/simulation/PressController'
+import { pressHeadIds } from '../src/simulation/pressHeads'
 import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 
@@ -170,4 +171,26 @@ it('has no event markers on an empty stroke and can cancel a pending seek', () =
   simulation.seekReplay(duration)
   simulation.stopReplay()
   expect(simulation.seeking).toBe(false)
+})
+
+it.each(pressHeadIds)('repeats every tick of a crush with the %s head', head => {
+  simulation.setHead(head)
+  simulation.spawn('brick', { x: 0, z: 0 })
+  runUntil(() => !simulation.running)
+  const pose = () => JSON.stringify([...simulation.workpieces.values()].map(({ physics, fragments }) =>
+    (fragments?.map(({ body }) => body) ?? (physics?.kind === 'rigid' ? [physics.body] : [])).map(body => [body.translation(), body.rotation()])))
+  const live: string[] = []
+  simulation.move('lower')
+  while (!simulation.press.atBottom && live.length < 1500) {
+    simulation.advance(fixedStep)
+    live.push(pose())
+  }
+  simulation.move('stop')
+  expect(simulation.snapshot().fragmentCount).toBeGreaterThan(0)
+
+  simulation.startReplay(1)
+  expect(live.findIndex(expected => {
+    simulation.advance(fixedStep)
+    return pose() !== expected
+  })).toBe(-1)
 })

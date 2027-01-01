@@ -109,20 +109,22 @@ export class PressController {
     this.thrust = Math.min(this.maxForce, Math.max(0, force))
   }
 
-  fitHead(head: PressHead) {
+  /** Bolt on a head, or adopt the colliders a restored world already carries for it. New ones would touch a tick later in a replay. */
+  fitHead(head: PressHead, restored = false) {
     const { world, plate, plateCollider } = this.rig
-    // A restored world already carries a head; replace whatever hangs below the platen.
-    for (let i = plate.numColliders() - 1; i >= 0; i--) {
-      const collider = plate.collider(i)
-      if (collider.handle !== plateCollider.handle) world.removeCollider(collider, false)
+    const fitted = Array.from({ length: plate.numColliders() }, (_, i) => plate.collider(i))
+      .filter(({ handle }) => handle !== plateCollider.handle)
+    if (restored) [this.headCollider, this.ramCollider] = fitted
+    else {
+      for (const collider of fitted) world.removeCollider(collider, false)
+      // A head replaces the flat plate and its carriage.
+      plateCollider.setEnabled(head === 'flat')
+      const desc = headColliderDesc(head)
+      this.headCollider = desc && world.createCollider(desc.setDensity(0)
+        .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(0), plate)
+      this.ramCollider = desc && world.createCollider(RAPIER.ColliderDesc.cylinder(ramReach / 2, ramRadius)
+        .setTranslation(0, pressHeads[head].depth + plateHalfHeight + ramReach / 2, 0).setDensity(0).setEnabled(false), plate)
     }
-    // A head replaces the flat plate and its carriage.
-    plateCollider.setEnabled(head === 'flat')
-    const desc = headColliderDesc(head)
-    this.headCollider = desc && world.createCollider(desc.setDensity(0)
-      .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(0), plate)
-    this.ramCollider = desc && world.createCollider(RAPIER.ColliderDesc.cylinder(ramReach / 2, ramRadius)
-      .setTranslation(0, pressHeads[head].depth + plateHalfHeight + ramReach / 2, 0).setDensity(0).setEnabled(false), plate)
     this.head = head
     this.setTravelLimits(this.requestedMinGap, this.upperGap)
   }

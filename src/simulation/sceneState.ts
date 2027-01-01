@@ -40,7 +40,7 @@ export function restoreScene(state: SceneState): Trial {
       joint: world.getImpulseJoint(state.joint) as PrismaticImpulseJoint, minGap: state.minGap,
     }
     const controller = new PressController(rig)
-    controller.fitHead(state.head)
+    controller.fitHead(state.head, true)
     controller.fitFixture(state.fixture, state.fixtureBody === undefined ? undefined : world.getRigidBody(state.fixtureBody))
     controller.setTravelLimits(state.minGap, state.maxGap)
     controller.setSpeed(state.speed)
