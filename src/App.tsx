@@ -211,7 +211,7 @@ export default function App() {
       <div className="workbench">
         <div className="workbench-sidebar" inert={readings?.replaying}>
           {challenge && activePreset ? (
-            <ChallengePanel preset={activePreset} challenge={challenge} command={readings.command} canReplay={readings.canReplay}
+            <ChallengePanel key={activePreset.id} preset={activePreset} challenge={challenge} command={readings.command} canReplay={readings.canReplay}
               opening={setup.opening} retry={retryChallenge} replay={replayChallenge}
               open={preset => void setup.openSetup(preset, undefined, undefined, true)} />
           ) : <>

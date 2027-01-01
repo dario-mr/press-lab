@@ -1009,3 +1009,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   }
   .challenge-panel { font-size: 13px; }
 }
+
+.earned-stars { display: block; color: var(--amber); font-size: 21px; letter-spacing: 3px; }
+.challenge-score { margin-top: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.challenge-score > div { display: flex; justify-content: space-between; gap: 5px; padding: 3px 0; }
+.challenge-score > div:first-child { color: var(--amber); font-weight: 650; }
+.challenge-score [data-missed=true] { color: #ffa39c; }
+.bonus-mark { margin-right: 4px; color: var(--amber); }

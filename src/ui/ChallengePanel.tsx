@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { bestStars, saveStars } from './challengeScores'
 import { challenges, type ScenePreset } from '../presets/catalogue'
 import type { PressSimulation } from '../simulation/PressSimulation'
 
@@ -25,7 +27,15 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
   replay: () => void
   open: (preset: ScenePreset) => void
 }) {
-  const { completed, required, satisfied, failure, result } = challenge
+  const { completed, required, satisfied, failure, result, score } = challenge
+  const { stars, downstrokes, minGap, requiredGap } = score
+  const [best, setBest] = useState(() => bestStars(preset.id))
+  useEffect(() => {
+    if (stars) setBest(saveStars(preset.id, stars))
+  }, [preset.id, stars])
+  const bonus = (earned: boolean) => stars > 0 && (
+    <span className="bonus-mark" aria-label={earned ? 'Earned' : 'Missed'}>{earned ? '★' : '☆'}</span>
+  )
   const next = challenges[challenges.indexOf(preset) + 1]
   const status = failure ? 'Challenge failed'
     : result ? 'Challenge complete'
@@ -38,6 +48,9 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
       <p>{preset.teaser}</p>
       <div role="status" data-result={failure ? 'lost' : result}>
         <strong>{status}</strong>
+        {stars > 0 && <span className="earned-stars" aria-label={`${stars} of 3 stars`} role="img">
+          {'★'.repeat(stars)}{'☆'.repeat(3 - stars)}
+        </span>}
         {failure ? <p>{rules[preset.id].failure}</p> : !result && <p>Protect · {rules[preset.id].protect}</p>}
       </div>
       <div className="action-row">
@@ -53,6 +66,11 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
         </button>
       )}
+      <div className="challenge-score">
+        <div>Bonus stars <span>Best {best} / 3</span></div>
+        <div data-missed={downstrokes > 1}><span>{bonus(score.singleStroke)}One downstroke</span> <span>{downstrokes}</span></div>
+        <div data-missed={!score.precise}><span>{bonus(score.precise)}Gap ≥ {requiredGap} cm</span> <span>Min {minGap} cm</span></div>
+      </div>
       {!failure && !result && <p className="challenge-hint">Hold Lower to press. Release to stop and let the pieces settle.</p>}
     </section>
   )

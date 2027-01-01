@@ -67,7 +67,7 @@ it.each(challenges)('can win, replay, retry and lose $id', async preset => {
   expect(sim.running).toBe(true)
   expect(sim.press.gap).toBeLessThan(gap)
   run(300)
-  expect(progress()).toMatchObject({ result: 'lost', failure })
+  expect(progress()).toMatchObject({ result: 'lost', failure, score: { stars: 0 } })
   // A replay slows down around the failure and names the object from then on, under its new id.
   sim.startReplay()
   const { decisive, duration } = sim.snapshot().timeline!
@@ -215,4 +215,56 @@ it('recovers the sandbox replay when undoing a shared link opened during a chall
     sim.stopReplay()
     sim.travelHistory('redo')
   }
+})
+
+it.each(challenges)('awards three stars for a precise single stroke on $id', async preset => {
+  await start(preset)
+  sim.move('lower')
+  sim.move('lower')
+  let peak = 0
+  for (let i = 0; i < 1000 && !progress().satisfied; i++) {
+    run(1)
+    peak = Math.max(peak, sim.press.thrust)
+  }
+  expect(peak).toBeGreaterThan(0)
+  run(12)
+  sim.move('stop')
+  expect(progress().score.stars).toBe(0)
+  run(450)
+  const { score } = progress()
+  expect(score).toMatchObject({ stars: 3, downstrokes: 1, peakThrust: peak, precise: true })
+  sim.startReplay()
+  sim.seekReplay(sim.snapshot().timeline!.duration)
+  while (sim.seeking) sim.advance(fixedStep)
+  expect(progress().score).toEqual(score)
+  sim.retryChallenge()
+  expect(progress().score).toMatchObject({ stars: 0, downstrokes: 0, peakThrust: 0 })
+
+  // Each assignment also has room to win after missing the clearance bonus.
+  sim.move('lower')
+  for (let i = 0; i < 1000 && !progress().satisfied; i++) run(1)
+  run(preset.id === 'safe-parking' ? 60 : 48)
+  sim.move('stop')
+  run(450)
+  expect(progress().score).toMatchObject({ stars: 2, downstrokes: 1, precise: false })
+})
+
+it.each([
+  { strokes: 1, extra: 90, stars: 2 },
+  { strokes: 2, extra: 12, stars: 2 },
+  { strokes: 2, extra: 90, stars: 1 },
+])('scores the two bonuses independently with $strokes strokes and $extra extra ticks', async ({ strokes, extra, stars }) => {
+  await start(challenges[0])
+  sim.move('lower')
+  if (strokes === 2) {
+    run(20)
+    sim.move('raise')
+    run(5)
+    sim.move('lower')
+  }
+  for (let i = 0; i < 1000 && !progress().satisfied; i++) run(1)
+  run(extra)
+  sim.move('stop')
+  run(450)
+  expect(progress().score).toMatchObject({ stars, downstrokes: strokes, precise: extra === 12 })
 })

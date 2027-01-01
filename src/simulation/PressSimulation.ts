@@ -216,7 +216,7 @@ export class PressSimulation {
 
   get challengeProgress() {
     const attempt = this.challenge?.attempt
-    return attempt && { ...attempt.progress, result: attempt.result }
+    return attempt && { ...attempt.progress, result: attempt.result, score: attempt.score }
   }
 
   /** The object that lost the challenge. A replay names it only once it reaches that moment. */
@@ -648,6 +648,8 @@ export class PressSimulation {
         }
       }
     }
+    // Count live transitions only. Replay applies recorded drive calls directly.
+    if (this.challenge && command === 'lower' && this.press.command !== 'lower') this.challenge.attempt.downstrokes++
     this.replay.input(() => this.drive(command))
   }
 

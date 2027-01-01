@@ -67,21 +67,47 @@ export function bindObjectives(id: string, sim: PressSimulation) {
   }
 }
 
+// Minimum tool clearance in centimetres. Winning runs hit the same relief
+// pressure even when the player presses much farther than necessary.
+const clearance: Record<string, number> = {
+  'save-the-egg': 90,
+  'safe-parking': 100,
+  'last-bulb': 50,
+  'mission-impossible': 110,
+  'defuse-the-bomb': 70,
+  'dont-wake-the-dog': 94,
+}
+
 /** Bind only to live pieces. Replay replaces those instances after the verdict is final. */
 export class ChallengeAttempt {
   private readonly evaluate: ReturnType<typeof bindObjectives>
   private endingTicks = 0
+  private minGap: number
+  private peakThrust = 0
+  downstrokes = 0
   progress: ReturnType<ChallengeAttempt['evaluate']>
   result?: 'won' | 'lost'
 
   constructor(readonly id: string, simulation: PressSimulation) {
+    this.minGap = simulation.press.gap
     this.evaluate = bindObjectives(id, simulation)
     this.progress = this.evaluate()
+  }
+
+  get score() {
+    const requiredGap = clearance[this.id]
+    const minGap = Math.floor(this.minGap * 100)
+    const singleStroke = this.downstrokes === 1
+    const precise = minGap >= requiredGap
+    const stars = this.result === 'won' ? 1 + Number(singleStroke) + Number(precise) : 0
+    return { stars, downstrokes: this.downstrokes, peakThrust: this.peakThrust, minGap, requiredGap, singleStroke, precise }
   }
 
   /** Returns whether this tick broke a target or lost the attempt. */
   step(simulation: PressSimulation) {
     if (this.result) return false
+    this.peakThrust = Math.max(this.peakThrust, simulation.press.thrust)
+    this.minGap = Math.min(this.minGap, simulation.press.gap)
     const before = this.progress
     if (!before.failure) this.progress = this.evaluate()
     this.finish(simulation)

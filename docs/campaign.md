@@ -49,8 +49,21 @@ The time between the last target and failure is shortest in Last Bulb and Defuse
 
 ### 4. Score and save
 
-- [ ] Award one star for success and two independent optional stars for mastery. Try a single continuous downstroke and a peak force limit first. Measure actual thrust and count transitions into lowering, excluding replay.
-- [ ] Calibrate bonuses with winning runs. Prefer level-specific goals over a universal timer. Record best stars locally by assignment ID and never reduce a previous best. Test reload and unavailable storage.
+[ChallengeAttempt](../src/simulation/ChallengeAttempt.ts) awards one star for winning, one for a single downstroke and one for keeping the tool at or above the assignment’s minimum gap. Both bonuses require a win and can be earned independently. Raising the ram cannot undo an overshoot. [Saved scores](../src/ui/challengeScores.ts) keep the highest total from one attempt per assignment in this browser.
+
+Winning runs on all six assignments reached 2,500 N even when the player stopped as soon as the target broke. A peak force limit would give every such run the same score. The simulation still measures peak thrust. For the precision bonus, the table compares the lowest tool height in a winning run released 12 ticks after the last target with the minimum allowed for the star.
+
+| Assignment | Winning gap | Star threshold |
+| --- | ---: | ---: |
+| Save the Egg | 96 cm | 90 cm |
+| Safe Parking | 109 cm | 100 cm |
+| Last Bulb | 53 cm | 50 cm |
+| Mission Impossible | 123 cm | 110 cm |
+| Defuse the Bomb | 73 cm | 70 cm |
+| Don't Wake the Dog | 99 cm | 94 cm |
+
+- [x] Score the settled win and two independent bonuses. Measure actual thrust and count transitions into lowering, excluding replay.
+- [x] Calibrate bonuses with winning runs. Save best stars locally by assignment ID. Test reload, weaker wins and unavailable storage.
 
 ### 5. Organize the campaign
 
