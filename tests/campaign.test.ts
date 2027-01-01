@@ -14,6 +14,7 @@ it('unlocks precisely the next assignment after each one-star win', () => {
   const finished = campaignProgress(() => 3)
   expect(finished.next).toBeUndefined()
   expect(finished.total).toBe(33)
+  expect(finished.goals.filter(goal => goal.earned)).toHaveLength(6)
   expect(finished.levels.every(level => level.unlocked)).toBe(true)
 })
 

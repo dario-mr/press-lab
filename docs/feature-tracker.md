@@ -6,7 +6,7 @@ Move features from **Idea** to **In progress**, **Tested** and **Shipped**.
 
 | Feature | Status | Intended behavior |
 | --- | --- | --- |
-| [Campaign](campaign.md) | In progress | Eleven assignments cover precision, chain reactions, shard travel, juice coverage, paint mixing and fracture prediction. The picker shows saved stars and unlocks the next assignment after a win. |
+| [Campaign](campaign.md) | In progress | Eleven assignments cover precision, chain reactions, shard travel, juice coverage, paint mixing and fracture prediction. The picker shows saved stars, unlocks the next assignment after a win and tracks six achievements. |
 | [Night Shift](night-shift.md) | Idea | Take timed jobs on a bench that retains debris. The third mistake ends the shift. |
 | [Build mode](build-mode.md) | Idea | Design a solution with limited parts, run a repeatable automatic press cycle and adjust the saved layout. Start with Egg Insurance, The Great Escape and Unbreakable. |
 | [Replay timeline and cinematic camera](../README.md#replay) | Shipped | Scrub through the last crush, step frame by frame and jump to first contact or fracture. Offer automatic slow motion just before a break, a camera that follows a fragment and an option to hide the controls. |

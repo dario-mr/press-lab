@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { bestStars, saveStars } from './challengeScores'
+import { bestStars } from './challengeScores'
+import { recordWin } from './achievements'
 import { challenges, type ScenePreset } from '../presets/catalogue'
 import type { PressSimulation } from '../simulation/PressSimulation'
 
@@ -31,9 +32,13 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
   const { completed, required, satisfied, failure, result, score, chain, measurement, prediction } = challenge
   const { stars, downstrokes, minGap, requiredGap } = score
   const [best, setBest] = useState(() => bestStars(preset.id))
+  const [unlocked, setUnlocked] = useState<string[]>([])
   useEffect(() => {
-    if (stars) setBest(saveStars(preset.id, stars))
-  }, [preset.id, stars])
+    if (!stars) return
+    const win = recordWin(preset.id, stars, score.singleStroke)
+    setBest(win.best)
+    setUnlocked(win.unlocked)
+  }, [preset.id, stars, score.singleStroke])
   const bonus = (earned: boolean) => stars > 0 && (
     <span className="bonus-mark" aria-label={earned ? 'Earned' : 'Missed'}>{earned ? '★' : '☆'}</span>
   )
@@ -74,6 +79,7 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
           {'★'.repeat(stars)}{'☆'.repeat(3 - stars)}
         </span>}
         {description && <p>{description}</p>}
+        {stars > 0 && unlocked.length > 0 && <p className="achievement-notice">Unlocked · {unlocked.join(' · ')}</p>}
       </div>
       {prediction && <div className="prediction" role="group" aria-label="First layer to break">
         {prediction.choices.map((name, i) => <button key={name} className="secondary-button"

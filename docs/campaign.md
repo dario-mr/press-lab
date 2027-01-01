@@ -105,4 +105,18 @@ Each assignment awards one star for success, one for a single downstroke and one
 
 ### 7c. Achievements
 
-- [ ] Prototype visible achievements for specific feats across assignments. Show the criteria before play and track progress separately from the stars that unlock levels. Playtest whether achievements encourage players to try different solutions.
+Open **Scenes → Campaign → Achievements** to see every requirement and progress bar. Select Achievements again to return to the assignments. The result panel names all newly earned achievements together. Stars alone control level access.
+
+| Achievement | Requirement |
+| --- | --- |
+| First Day | Complete any assignment. |
+| Steady Hand | Win five distinct assignments with one downstroke each. |
+| Chain Reaction | Earn three stars in Domino Effect. |
+| Lab Technician | Complete all eleven assignments. |
+| Perfectionist | Earn all 33 stars. |
+| Scientist | Complete all four Questionable Science assignments. |
+
+[Achievement progress](../src/ui/achievements.ts) uses each assignment’s best stars plus its recorded single-downstroke wins. Three stars or a win in Domino Effect prove a single downstroke. Other two-star scores alone cannot identify which bonus was earned. A repeat win can count toward Steady Hand even if the star total stays the same. When the browser blocks storage, progress lasts for the session.
+
+- [x] Display all six achievements, progress and unlock notifications. Test repeat wins, multiple unlocks, reloads, blocked storage and mobile access.
+- [ ] Playtest whether achievements encourage players to try different solutions.
