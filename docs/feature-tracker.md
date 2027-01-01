@@ -6,7 +6,7 @@ Move features from **Idea** to **In progress**, **Tested** and **Shipped**.
 
 | Feature | Status | Intended behavior |
 | --- | --- | --- |
-| [Campaign](campaign.md) | In progress | Six precision challenges explain losses and save best stars locally. Next, add a level picker and expand to ten assignments. |
+| [Campaign](campaign.md) | In progress | Six precision challenges span three chapters. The campaign picker shows saved stars and unlocks the next assignment after a win. Next, prototype a chain reaction and three construction puzzles. |
 | [Replay timeline and cinematic camera](../README.md#replay) | Shipped | Scrub through the last crush, step frame by frame and jump to first contact or fracture. Offer automatic slow motion just before a break, a camera that follows a fragment and an option to hide the controls. |
 | [Photorealism](photorealism.md) | In progress | Contact shading, camera focus, workshop lighting and detailing, atmospheric depth, steel, progressive crushing, surface transfer, load-dependent motion and workshop audio are implemented. Hold advanced optics at the current baseline. Prioritize [material response](material-realism.md), starting with tool contact, lasting deformation and residue on shaped heads. |
 | New press attachments | Idea | Try a perforated plate for extruding clay, a grid cutter for slicing soft objects and a spike array for multiple punctures. Other candidates include a rounded dome, a gear stamp, opposing wedges and a rotating head for twisting objects under load. |

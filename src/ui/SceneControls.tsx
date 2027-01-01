@@ -8,9 +8,10 @@ import { hasImportedModel, loadWorkpieceAsset } from '../rendering/workpieceAsse
 import { deleteScene, listScenes, readScene, writeScene } from './sceneStorage'
 import { sceneFormat } from '../simulation/sceneState'
 import { decodeScene, encodeScene, sharingProblem } from '../simulation/sharedScene'
+import { CampaignPicker, campaignProgress } from './CampaignPicker'
 import { tooltip } from './Tooltip'
 
-const tabs = ['Presets', 'My scenes'] as const
+const tabs = ['Presets', 'My scenes', 'Campaign'] as const
 const filters = ['All', ...presetCategories] as const
 const shareKey = '#scene='
 
@@ -116,6 +117,7 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const [tab, setTab] = useState<typeof tabs[number]>('Presets')
+  const [progress, setProgress] = useState(() => campaignProgress())
   const [filter, setFilter] = useState<typeof filters[number]>('All')
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
@@ -141,10 +143,11 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   const busy = saving || setup.opening
 
   // The dialog itself scrolls on short screens. Ignore layout changes during its exit transition.
-  const offsets = useRef({ Presets: { grid: 0, dialog: 0 }, 'My scenes': { grid: 0, dialog: 0 } })
+  const offsets = useRef({ Presets: { grid: 0, dialog: 0 }, 'My scenes': { grid: 0, dialog: 0 }, Campaign: { grid: 0, dialog: 0 } })
   const presetsGrid = useRef<HTMLDivElement>(null)
   const savedGrid = useRef<HTMLDivElement>(null)
-  const grid = tab === 'Presets' ? presetsGrid : savedGrid
+  const campaignGrid = useRef<HTMLDivElement>(null)
+  const grid = tab === 'Presets' ? presetsGrid : tab === 'Campaign' ? campaignGrid : savedGrid
   const restoreScroll = useCallback(() => {
     if (!dialog.current?.open || !grid.current) return
     dialog.current.scrollTop = offsets.current[tab].dialog
@@ -162,6 +165,7 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   }
 
   function open() {
+    setProgress(campaignProgress())
     setup.setNotice('')
     dialog.current?.showModal()
     for (const preset of softBodyPresets) void settledPreset(preset.id)
@@ -171,6 +175,7 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
   }
 
   function openPreset(preset: ScenePreset, challenge = false) {
+    if (challenge && !progress.levels.some(level => level.preset === preset && level.unlocked)) return
     setError('')
     void openSetup(preset, dialog.current!, setError, challenge)
   }
@@ -309,18 +314,21 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
           </div>
           <div ref={presetsGrid} className="scene-grid" key={filter + search}>
             {!visiblePresets.length && <p role="status">No matching presets. Try another search or category.</p>}
-            {visiblePresets.map(preset => (
-              <div key={preset.id} className="preset-card">
-                <SceneCard preset={preset} name={preset.name} image={preset.thumbnail} disabled={busy || !enabled}
-                  onClick={() => openPreset(preset)} />
-                {preset.category === 'Challenges' && (
-                  <button className="play-challenge" disabled={busy || !enabled}
-                    aria-label={`Play challenge ${preset.name}`} onClick={() => openPreset(preset, true)}>
-                    Play challenge
-                  </button>
-                )}
-              </div>
-            ))}
+            {visiblePresets.map(preset => {
+              const level = progress.levels.find(level => level.preset === preset)
+              return (
+                <div key={preset.id} className="preset-card">
+                  <SceneCard preset={preset} name={preset.name} image={preset.thumbnail} disabled={busy || !enabled}
+                    onClick={() => openPreset(preset)} />
+                  {level && (
+                    <button className="play-challenge" disabled={busy || !enabled || !level.unlocked}
+                      aria-label={`Play challenge ${preset.name}`} onClick={() => openPreset(preset, true)}>
+                      {level.unlocked ? 'Play challenge' : 'Campaign locked'}
+                    </button>
+                  )}
+                </div>
+              )
+            })}
           </div>
         </div>
         <div role="tabpanel" id="scene-panel-1" aria-labelledby="scene-tab-1" hidden={tab !== 'My scenes'}>
@@ -380,6 +388,9 @@ export function SceneControls({ capturePreview, simulation, readings, history, l
                 </button>}
             </div>)}
           </div>
+        </div>
+        <div role="tabpanel" id="scene-panel-2" aria-labelledby="scene-tab-2" hidden={tab !== 'Campaign'}>
+          <CampaignPicker progress={progress} grid={campaignGrid} disabled={busy || !enabled} play={preset => openPreset(preset, true)} />
         </div>
         {error && <p role="alert">{error}</p>}
       </dialog>

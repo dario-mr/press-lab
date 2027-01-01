@@ -1016,3 +1016,38 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 .challenge-score > div:first-child { color: var(--amber); font-weight: 650; }
 .challenge-score [data-missed=true] { color: #ffa39c; }
 .bonus-mark { margin-right: 4px; color: var(--amber); }
+
+.campaign-summary, .level-result { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.campaign-summary { color: var(--amber); margin-bottom: 10px; flex-wrap: wrap; }
+.scene-grid.campaign-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.campaign-entry { display: contents; }
+.campaign-entry header { grid-column: 1 / -1; margin-top: 8px; }
+.campaign-entry header h3 { font-size: 16px; }
+.campaign-entry header p { margin: 3px 0 0; }
+.campaign-grid .campaign-level {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  padding: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: 400;
+}
+.campaign-level img { width: min(30%, 120px); align-self: stretch; object-fit: cover; }
+.campaign-level > span { flex: 1; padding: 12px; }
+.campaign-level strong { display: block; color: #edf0f1; font-size: 16px; margin-bottom: 4px; }
+.level-result { margin-top: 8px; font-weight: 600; }
+.level-result [role=img] { font-size: 16px; letter-spacing: 2px; color: var(--amber); }
+.campaign-level[aria-current] { border-color: var(--amber); background: #33332a; }
+.campaign-level[aria-current] .level-result { color: var(--amber); }
+.campaign-grid button:disabled { opacity: 1; background: #161e22; }
+.campaign-level:disabled img { filter: grayscale(1); opacity: 0.6; }
+.campaign-level:disabled .level-result [role=img] { color: var(--muted); }
+@media (max-width: 999px) {
+  .scene-grid.campaign-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .scene-tabs button { flex: 1; min-width: 0; padding-inline: 3px; }
+  .campaign-level > span { padding: 9px; }
+  .campaign-level strong { font-size: 14px; }
+}

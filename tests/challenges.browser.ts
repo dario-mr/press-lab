@@ -1,6 +1,13 @@
 import { expect } from '@playwright/test'
 import { deflateRawSync } from 'node:zlib'
 import { test } from './browserTest'
+import type { Page } from '@playwright/test'
+
+async function complete(page: Page, ...ids: string[]) {
+  await page.addInitScript(levels => {
+    for (const id of levels) localStorage.setItem('press-lab-stars-' + id, '1')
+  }, ids)
+}
 
 test('wins with the keyboard, moves on to the next challenge and returns to the sandbox', async ({ page }) => {
   test.setTimeout(90000)
@@ -41,6 +48,10 @@ test('wins with the keyboard, moves on to the next challenge and returns to the 
   await expect(button('Restart preset')).toBeHidden()
   await page.reload()
   await button('Scenes').click()
+  await page.getByRole('tab', { name: 'Campaign' }).click()
+  await expect(button('Continue · Safe Parking')).toBeEnabled()
+  await expect(button('Play challenge Safe Parking')).toHaveAttribute('aria-current', 'step')
+  await expect(button('Play challenge Save the Egg').getByRole('img')).toHaveAccessibleName(`${best.split(' ')[1]} of 3 stars`)
   await button('Play challenge Save the Egg').click()
   await expect(panel).toContainText(best)
 })
@@ -82,6 +93,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 test('leaves the challenge to open a shared link, and undoes back to the sandbox', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const code = deflateRawSync(JSON.stringify(['point', 'none', 0.6, 20000, []])).toString('base64url')
+  await complete(page, 'safe-parking')
   await page.goto('/')
   await button('Scenes').click()
   await button('Open preset Jawbreaker').click()
@@ -100,10 +112,16 @@ test.describe('mobile challenge', () => {
   test('wins a baked challenge by touch and returns to the sandbox', async ({ page, context }) => {
     test.setTimeout(90000)
     const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await complete(page, 'save-the-egg', 'safe-parking', 'last-bulb', 'mission-impossible', 'defuse-the-bomb')
     await page.goto('/')
     await button('Scenes').tap()
-    await button('Challenges').tap()
-    await button("Play challenge Don't Wake the Dog").tap()
+    await page.getByRole('tab', { name: 'Campaign' }).tap()
+    const picker = page.getByRole('tabpanel', { name: 'Campaign' })
+    // The grid extends into the dialog padding to leave space for focus rings.
+    for (const area of [page.getByRole('dialog', { name: 'Scenes' }), picker.locator('.campaign-grid')]) {
+      await expect.poll(() => area.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    }
+    await button("Continue · Don't Wake the Dog").tap()
     const panel = page.getByRole('region', { name: 'Challenge' })
     await expect(button('Lower')).toBeEnabled()
     await expect(button('Remove all')).toBeHidden()
@@ -123,7 +141,10 @@ test.describe('mobile challenge', () => {
     await button('Retry').tap()
     await expect(panel).toContainText('Targets · 0 / 1')
     await button('Exit challenge').tap()
-    await expect(button('Scenes')).toBeEnabled()
+    await button('Scenes').tap()
+    await expect(picker).toContainText('All assignments complete')
+    await expect(picker.getByRole('button', { name: /^Play challenge / })).toHaveCount(6)
+    await expect(picker.locator('[aria-current=step]')).toHaveCount(0)
   })
 })
 
@@ -131,6 +152,7 @@ test.describe('sideways phone', () => {
   test.use({ viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true })
   test('keeps the target count, buttons and press controls in view', async ({ page }) => {
     const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await complete(page, 'safe-parking')
     await page.goto('/')
     await button('Scenes').tap()
     await button('Play challenge Last Bulb').tap()
@@ -141,4 +163,31 @@ test.describe('sideways phone', () => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
+})
+
+test('shows the first objective and keeps locked assignments available as sandbox presets', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.goto('/')
+  await button('Scenes').click()
+  await page.keyboard.press('End')
+  await expect(page.getByRole('tab', { name: 'Campaign' })).toBeFocused()
+  await expect(button('Start · Save the Egg')).toBeEnabled()
+  await expect(button("Play challenge Don't Wake the Dog")).toBeInViewport({ ratio: 1 })
+  await expect(button('Play challenge Save the Egg')).toHaveAccessibleDescription(/keep the egg intact/)
+  await expect(button('Play challenge Safe Parking')).toBeDisabled()
+  await page.getByRole('tab', { name: 'Presets' }).click()
+  await expect(button('Play challenge Safe Parking')).toBeDisabled()
+  await button('Open preset Safe Parking').click()
+  await expect(button('Exit challenge')).toBeHidden()
+  await expect(page.getByRole('slider', { name: 'Ram speed', exact: true })).toBeEnabled()
+})
+
+test('one star opens the next assignment from the picker', async ({ page }) => {
+  await complete(page, 'save-the-egg')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click()
+  await page.getByRole('tab', { name: 'Campaign' }).click()
+  await expect(page.getByRole('button', { name: 'Play challenge Last Bulb' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Continue · Safe Parking' }).click()
+  await expect(page.getByRole('region', { name: 'Challenge' })).toContainText('Safe Parking')
 })

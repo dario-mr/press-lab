@@ -67,8 +67,12 @@ Winning runs on all six assignments reached 2,500 N even when the player stopped
 
 ### 5. Organize the campaign
 
-- [ ] Add a level picker showing objectives, earned stars and the next available assignment. A single star opens the next level. Leave all Sandbox tools available.
-- [ ] Introduce one idea at a time. First Day teaches controls, Handle with Care teaches timing, Collateral Damage teaches protection, Chain Reaction teaches indirect effects, Engineering Department introduces building, and Questionable Science combines them. Expand chapters only after testing the first ten levels.
+The [level picker](../src/ui/CampaignPicker.tsx) lives in **Scenes → Campaign**. Start or continue with the first unfinished assignment, or replay a completed one to improve its stars. The picker and the challenge buttons in Presets share the same unlock rules. The preset cards themselves always open editable Sandbox setups.
+
+- [x] Show objectives, earned stars and the next available assignment. A single star opens the next level. Keep previously earned scores playable and leave all Sandbox tools available.
+- [x] Introduce one idea at a time in the six precision assignments. First Day teaches the controls with Save the Egg and Safe Parking. Handle with Care teaches timing with Last Bulb and Mission Impossible. Collateral Damage teaches protection with Defuse the Bomb and Don't Wake the Dog.
+
+After testing the first ten levels, expand the chapters. Chain Reaction teaches indirect effects, Engineering Department introduces building, and Questionable Science combines them.
 
 ### 6. Test creative solutions
 
