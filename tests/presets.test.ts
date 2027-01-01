@@ -1,6 +1,7 @@
 import { init } from '@dimforge/rapier3d-compat'
 import { afterEach, assert, beforeAll, beforeEach, expect, it } from 'vitest'
 import { toothpasteTube } from '../src/objects/toothpaste'
+import { bindObjectives } from '../src/presets/objectives'
 import { scenePresets } from '../src/presets/catalogue'
 import { boundsFor } from '../src/simulation/placementDraft'
 import { PressSimulation } from '../src/simulation/PressSimulation'
@@ -162,6 +163,8 @@ it.each(['save-the-egg', 'safe-parking'])('rewards stopping after the first crac
   sim.loadSharedScene(setup(id))
   run(300)
   const [, , protectedObject, roof] = sim.workpieces.values()
+  const evaluate = bindObjectives(id, sim)
+  expect(evaluate()).toMatchObject({ completed: 0, required: 1, satisfied: false, failure: undefined })
   sim.move('lower')
   for (let i = 0; i < 600 && !roof.damaged; i++) run(1)
   run(12)
@@ -169,10 +172,12 @@ it.each(['save-the-egg', 'safe-parking'])('rewards stopping after the first crac
   run(240)
   expect(roof.fragments).toBeDefined()
   expect(protectedObject.damaged).toBe(false)
+  expect(evaluate()).toMatchObject({ completed: 1, satisfied: true })
 
   sim.move('lower')
   run(600)
   expect(protectedObject.damaged).toBe(true)
+  expect(evaluate()).toMatchObject({ satisfied: false, failure: { reason: 'damage' } })
 })
 
 it.each([
@@ -257,37 +262,50 @@ it('breaks through the parking deck and hits both cars', () => {
 it('lets the player release the coins before hitting the bulbs', () => {
   sim.loadSharedScene(setup('mission-impossible'), { settle: true })
   const [, , front, back, , bank] = sim.workpieces.values()
+  const evaluate = bindObjectives('mission-impossible', sim)
+  expect(evaluate()).toMatchObject({ completed: 0, required: 1, satisfied: false, failure: undefined })
   sim.move('lower')
   run(200)
   sim.move('stop')
   run(120)
   expect(bank.fragments).toBeDefined()
   expect(front.damaged || back.damaged).toBe(false)
+  expect(evaluate()).toMatchObject({ completed: 1, satisfied: true })
   sim.move('lower')
   run(240)
   expect(front.damaged || back.damaged).toBe(true)
+  expect(evaluate()).toMatchObject({ satisfied: false, failure: { reason: 'damage' } })
 })
 
 it('opens the clock with time to spare before either bulb pops', () => {
   sim.loadSharedScene(setup('defuse-the-bomb'), { settle: true })
   const [clock, ...bulbs] = sim.workpieces.values()
+  const evaluate = bindObjectives('defuse-the-bomb', sim)
+  expect(evaluate()).toMatchObject({ completed: 0, required: 1, satisfied: false, failure: undefined })
   sim.move('lower')
-  // Wait for the mechanism to spill out, past the initial crack in the face.
+  for (let i = 0; i < 600 && !clock.fragments; i++) run(1)
+  expect(clock.fragments).toBeDefined()
+  expect(evaluate().completed).toBe(0)
+  // Wait for the glass to shatter, past the initial crack in the face.
   for (let i = 0; i < 600 && (clock.fragments?.length ?? 0) < 10; i++) run(1)
   expect(clock.fragments!.length).toBeGreaterThanOrEqual(10)
   run(45)
   sim.move('stop')
   run(120)
   expect(bulbs.every(bulb => !bulb.damaged)).toBe(true)
+  expect(evaluate()).toMatchObject({ completed: 1, satisfied: true })
   sim.move('lower')
   run(180)
   expect(bulbs.every(bulb => bulb.damaged)).toBe(true)
+  expect(evaluate()).toMatchObject({ satisfied: false, failure: { reason: 'damage' } })
 })
 
 it('leaves room to stop above the Shiba after the roof breaks', () => {
   sim.loadSharedScene(setup('dont-wake-the-dog'), { settle: true })
   const [dog, , , roof] = sim.workpieces.values()
   const height = boundsFor(dog).max.y
+  const evaluate = bindObjectives('dont-wake-the-dog', sim)
+  expect(evaluate()).toMatchObject({ completed: 0, required: 1, satisfied: false, failure: undefined })
   sim.move('lower')
   for (let i = 0; i < 600 && !roof.fragments; i++) run(1)
   expect(roof.fragments).toBeDefined()
@@ -295,9 +313,11 @@ it('leaves room to stop above the Shiba after the roof breaks', () => {
   sim.move('stop')
   run(120)
   expect(sim.press.gap).toBeGreaterThan(height)
+  expect(evaluate()).toMatchObject({ completed: 1, satisfied: true })
   sim.move('lower')
   run(180)
   expect(boundsFor(dog).max.y).toBeLessThan(height * 0.85)
+  expect(evaluate()).toMatchObject({ satisfied: false, failure: { reason: 'contact' } })
 })
 
 it('cuts through all four courses of The Great Wall', () => {
@@ -356,15 +376,21 @@ it('leaves half a second to save the smallest bulb in Last Bulb', () => {
   sim.loadSharedScene(setup('last-bulb'), { settle: true })
   const bulbs = [...sim.workpieces.values()]
   const broken = () => bulbs.map(bulb => bulb.damaged)
+  const evaluate = bindObjectives('last-bulb', sim)
+  expect(evaluate()).toMatchObject({ completed: 0, required: 4, satisfied: false, failure: undefined })
   sim.move('lower')
+  for (let i = 0; i < 900 && !bulbs[0].fragments; i++) run(1)
+  expect(evaluate()).toMatchObject({ completed: 1, satisfied: false })
   for (let i = 0; i < 900 && !bulbs[3].damaged; i++) run(1)
   run(45)
   sim.move('stop')
   run(240)
   expect(broken()).toEqual([true, true, true, true, false])
+  expect(evaluate()).toMatchObject({ completed: 4, satisfied: true })
   sim.move('lower')
   run(240)
   expect(broken()).toEqual([true, true, true, true, true])
+  expect(evaluate()).toMatchObject({ satisfied: false, failure: { reason: 'damage' } })
 })
 
 it('keeps damage in a personal save and shares only the edited starting setup', async () => {

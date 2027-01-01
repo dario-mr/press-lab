@@ -724,16 +724,19 @@ export class PressSimulation {
 
   // Rapier exposes no force events for soft bodies. Estimate touch from the skin under the tool.
   private softContact() {
-    const [x, z] = pressHeads[this.press.head].footprint
+    for (const piece of this.workpieces.values()) if (this.touchesSoftPiece(piece)) return true
+    return false
+  }
+
+  touchesSoftPiece({ surface, definition }: WorkpieceInstance) {
+    if (!surface) return false
     const gap = this.press.gap
-    for (const { surface, definition } of this.workpieces.values()) {
-      if (!surface) continue
-      const skin = contactSkin(definition)
-      if (surface.maxY + skin < gap) continue
-      const points = surface.positions
-      for (let i = 0; i < points.length; i += 3) {
-        if (points[i + 1] + skin >= gap && Math.abs(points[i]) <= x + skin && Math.abs(points[i + 2]) <= z + skin) return true
-      }
+    const skin = contactSkin(definition)
+    if (surface.maxY + skin < gap) return false
+    const [x, z] = pressHeads[this.press.head].footprint
+    const points = surface.positions
+    for (let i = 0; i < points.length; i += 3) {
+      if (points[i + 1] + skin >= gap && Math.abs(points[i]) <= x + skin && Math.abs(points[i + 2]) <= z + skin) return true
     }
     return false
   }
