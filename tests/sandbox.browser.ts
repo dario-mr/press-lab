@@ -201,7 +201,7 @@ test('compiles every shader before it is needed', async ({ page }) => {
   const ready = await linked()
   // The bottle refracts the others, which draws them with a second set of programs.
   await drop('Bottle', [-0.7, 0, 0.3])
-  await drop('Brick', [0.6, 0, 0.4])
+  await drop('Brick', [0.5, 0, 0.4])
   await drop('Geode', [0.5, 0, -0.5])
   // Its peel has a colour map, which shadows of the whole apple use beside loose pieces.
   await drop('Apple', [-0.4, 0, -0.5])
@@ -217,8 +217,8 @@ test('compiles every shader before it is needed', async ({ page }) => {
 
 test('lifts a catalogue preview when only its edges overlap other objects', async ({ page }) => {
   const { drop, selection, project } = await sandbox(page)
-  await drop('Brick', [-0.48, 0, 0.4])
-  await drop('Brick', [0.48, 0, 0.4])
+  await drop('Brick', [-0.5, 0, 0.4])
+  await drop('Brick', [0.5, 0, 0.4])
   // The pointer reaches the bed between the bricks, but the can extends over both. On one it would topple.
   await drop('Can', [0, 0, 0.4])
   await page.keyboard.press('Escape')
@@ -320,12 +320,12 @@ test('cycles, moves and resizes existing objects without a pointer', async ({ pa
   await expect(canvas).not.toHaveAttribute('data-placement')
   await page.keyboard.press('e')
   await page.keyboard.press('Shift+ArrowUp')
-  await expect(marker).toContainText('Size 70%')
+  await expect(marker).toContainText('Size 80%')
   await page.keyboard.press('Enter')
   await expect(marker).toBeHidden()
   await page.keyboard.press('e')
   await page.keyboard.press('Shift+ArrowUp')
-  await expect(marker).toContainText('Size 75%')
+  await expect(marker).toContainText('Size 85%')
   await page.keyboard.press('Escape')
   await expect(reset).toBeDisabled()
   await page.getByRole('button', { name: 'Brick', exact: true }).press('Enter')
@@ -752,10 +752,10 @@ test('selects, duplicates, deletes and restores a group across reloads', async (
   const { drop, project, selection, clear } = await sandbox(page)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  await drop('Brick', [-0.46, 0, 0.46])
-  await drop('Brick', [0.46, 0, 0.46])
+  await drop('Brick', [-0.5, 0, 0.46])
+  await drop('Brick', [0.5, 0, 0.46])
   await page.keyboard.down('Shift')
-  await page.mouse.click(...project([-0.46, 0.18, 0.46]))
+  await page.mouse.click(...project([-0.5, 0.18, 0.46]))
   await page.keyboard.up('Shift')
   await expect(selection.getByText('2 objects')).toBeVisible()
   await selection.getByRole('button', { name: 'Duplicate' }).click()
@@ -776,7 +776,7 @@ test('selects, duplicates, deletes and restores a group across reloads', async (
   await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   await preview.click()
   await expect(clear).toBeEnabled()
-  await page.mouse.click(...project([-0.46, 0.18, 0.46]))
+  await page.mouse.click(...project([-0.5, 0.18, 0.46]))
   await expect(selection.getByText('Clay brick')).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(clear).toBeDisabled()
@@ -1084,7 +1084,8 @@ test('scrub a crush, track a fragment and hide the replay controls', async ({ pa
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  await drop('Brick', [0, 0, 0])
+  // The plate stops short on a brick's rubble, but reaches the bottom through a mug.
+  await drop('Mug', [0, 0, 0])
   await page.keyboard.down('ArrowDown')
   await expect(button('Lower')).toHaveAttribute('data-active', 'true')
   await expect(button('Lower')).toHaveAttribute('data-active', 'false', { timeout: 15000 })
@@ -1208,7 +1209,8 @@ test('cleaning a crush keeps the objects and can be undone', async ({ page }) =>
   const { drop, clear } = await sandbox(page)
   const clean = page.getByRole('button', { name: 'Clean', exact: true })
   await expect(clean).toBeDisabled()
-  await drop('Brick', [0, 0, 0])
+  // The plate stops short on a brick's rubble, but reaches the bottom through a mug.
+  await drop('Mug', [0, 0, 0])
   await page.keyboard.down('ArrowDown')
   await expect(clean).toBeEnabled({ timeout: 15000 })
   await page.keyboard.up('ArrowDown')

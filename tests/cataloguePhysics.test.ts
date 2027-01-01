@@ -208,7 +208,9 @@ it.each([
 ])('keeps the bottle in shape $label on the bed', ({ angle, limit }) => {
   const draft = simulation.beginCataloguePlacement('bottle')!
   const orientation = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle)
-  const bottle = simulation.applyPlacement(draft, simulation.alignDraft(draft, { ...draft.initialPose, orientation }))!
+  // It turns about its base, so move it back to the middle of the bed.
+  const position = { ...draft.initialPose.position, x: Math.sin(angle) * draft.definition.dimensions.height / 2 }
+  const bottle = simulation.applyPlacement(draft, simulation.alignDraft(draft, { position, orientation }))!
   for (let i = 0; i < 480; i++) simulation.advance(fixedStep)
   const { positions, restPositions } = bottle.surface!
   // Compare spans between vertices, so rolling or sliding does not count as sagging.
@@ -468,7 +470,7 @@ it('folds a cardboard box permanently under manual compression', () => {
 it('keeps cardboard panels upright after a drop and while the press is idle', () => {
   const draft = simulation.beginCataloguePlacement('carton')!
   const box = simulation.applyPlacement(draft, {
-    ...draft.initialPose, position: { x: 0, y: 1.2, z: 0 },
+    ...draft.initialPose, position: { x: 0, y: 1.1, z: 0 },
   })!
   const height = box.height!
   for (let i = 0; i < 600; i++) simulation.advance(fixedStep)
@@ -781,7 +783,7 @@ it.each(['flat', 'wedge', 'point', 'cylinder'] as const)('settles loose chips, t
   })
   expect(Math.max(...distance())).toBeLessThan(radius / 8)
   for (let i = 1; i < bodies.length; i++) {
-    expect(bodies[i].translation().y - bodies[i - 1].translation().y).toBeGreaterThan(0.035)
+    expect(bodies[i].translation().y - bodies[i - 1].translation().y).toBeGreaterThan(pieces[0].definition.dimensions.height * 0.7)
   }
 
   simulation.move('lower')

@@ -69,9 +69,9 @@ it.each(['tile', 'can', 'glass', 'carton', 'brick', 'apple', 'soap', 'toothpaste
 
 it('moves a selection together and rejects a collision on the second piece', () => {
   const d = sim.beginCataloguePlacement('brick')!
-  const a = sim.applyPlacement(d, sim.alignDraft(d, { ...d.initialPose, position: { x: -0.46, y: 0, z: 0.4 } }))!
+  const a = sim.applyPlacement(d, sim.alignDraft(d, { ...d.initialPose, position: { x: -0.5, y: 0, z: 0.4 } }))!
   const e = sim.beginCataloguePlacement('brick')!
-  const b = sim.applyPlacement(e, sim.alignDraft(e, { ...e.initialPose, position: { x: 0.46, y: 0, z: 0.4 } }))!
+  const b = sim.applyPlacement(e, sim.alignDraft(e, { ...e.initialPose, position: { x: 0.5, y: 0, z: 0.4 } }))!
   const move = sim.beginGroupMove(a.id, [a.id, b.id])!
   const position = { ...move.initialPose.position, z: 0 }
   expect(sim.validateDraft(move, { ...move.initialPose, position: { ...position, x: -0.1 } })).toBe(false)
@@ -102,7 +102,7 @@ it('restores a shattered brick at its last edited pose and scale after reload', 
   const draft = sim.beginCataloguePlacement('brick')!
   const brick = sim.applyPlacement(draft, sim.alignDraft(draft, draft.initialPose))!
   const edit = sim.beginPlacement(brick.id)!
-  const pose = { position: { x: 0.2, y: 0.19, z: 0.3 }, orientation: { x: 0, y: 1, z: 0, w: 0 } }
+  const pose = { position: { x: 0.2, y: 0.226, z: 0.3 }, orientation: { x: 0, y: 1, z: 0, w: 0 } }
   expect(sim.applyPlacement(edit, pose)).toBe(brick)
   expect(sim.restoreDamaged(brick.id)).toBeUndefined()
   brick.observeCompression(1e6, 1)
@@ -112,7 +112,7 @@ it('restores a shattered brick at its last edited pose and scale after reload', 
   expect(sim.workpieces.size).toBe(1)
   expect(fresh.pose).toMatchObject({ orientation: pose.orientation })
   expect(fresh.pose!.position.z).toBeCloseTo(pose.position.z)
-  expect(fresh.definition.size?.factor).toBe(0.75)
+  expect(fresh.definition.size?.factor).toBe(brick.definition.size?.factor)
   expect(fresh.damaged).toBe(false)
   sim.travelHistory('undo')
   expect(sim.workpiece?.lifecycle).toBe('fractured')

@@ -165,14 +165,14 @@ it('measures each broken piece once for a whole reading', () => {
 
 it('lets objects sit beside a narrow head where the carriage would be', () => {
   sim.setHead('point')
-  const draft = sim.beginCataloguePlacement('brick')!
+  const draft = sim.beginCataloguePlacement('soap')!
   // Level with the ram's end, clear of the point, where the flat plate and carriage would be.
   const beside = { ...draft.initialPose, position: { x: 0.6, y: sim.snapshot().gap + 0.2, z: 0 } }
   expect(sim.validateDraft(draft, beside)).toBe(true)
   expect(sim.validateDraft(draft, { ...beside, position: { ...beside.position, x: 0 } })).toBe(false)
   sim.cancelPlacement(draft)
   sim.setHead('flat')
-  expect(sim.validateDraft(sim.beginCataloguePlacement('brick')!, beside)).toBe(false)
+  expect(sim.validateDraft(sim.beginCataloguePlacement('soap')!, beside)).toBe(false)
 })
 
 it('refuses a head that even fully open would sit inside an object', () => {

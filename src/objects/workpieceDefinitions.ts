@@ -77,7 +77,7 @@ interface DefinitionMetadata {
     /** Its pieces fly high enough to land on the head, so the rod above has to stop them. */
     readonly solidRod?: boolean
   }
-  /** The size it has when dragged from the catalogue. Most objects start at `defaultCatalogueScale`. */
+  /** The size it has when dragged from the catalogue, or `defaultCatalogueScale`. Aim for one unit to 15 cm of the real thing, but keep small objects near half a unit and let two large ones share the bed. */
   readonly catalogueScale?: number
   /** For objects that contact jitter keeps awake: what counts as rest, so the display can stop. */
   readonly settling?: Settling
@@ -180,7 +180,6 @@ const definitions = Object.freeze({
     selfContacts: true,
     crossingRecovery: true,
     showsFolds: true,
-    catalogueScale: 0.65,
   }),
   ball: Object.freeze({
     id: 'ball',
@@ -208,6 +207,7 @@ const definitions = Object.freeze({
     defaultPose: upright(brickSize.height / 2),
     appearance: Object.freeze({ color: '#954d43', metalness: 0, roughness: 0.91 }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run brick test' }), minGap: 0.025 }),
+    catalogueScale: 0.9,
     geometry: 'cored-brick',
     collider: brickCollider,
     ...firedClay,
@@ -237,6 +237,7 @@ const definitions = Object.freeze({
     defaultPose: upright(bottlePlastic.material.particleRadius + 0.008),
     appearance: Object.freeze({ color: '#528cce', metalness: 0.04, roughness: 0.29, doubleSided: true }),
     press: Object.freeze({ cycle: Object.freeze({ label: 'Run bottle test' }), minGap: 0.38 }),
+    catalogueScale: 0.95,
     geometry: bottleSurface, compact: compactBottle,
     ...bottlePlastic,
     selfContacts: true,
@@ -281,6 +282,7 @@ const definitions = Object.freeze({
     geometry: 'crate',
     collider: crateCollider,
     press: { minGap: 0.025, cycle: { label: 'Run crate test' } },
+    catalogueScale: 1.1,
   }),
   carton: Object.freeze({
     id: 'carton', name: 'Cardboard box', catalogueName: 'Box',
@@ -292,6 +294,7 @@ const definitions = Object.freeze({
     geometry: cartonSurface, oriented: true,
     selfContacts: true, crossingRecovery: true, showsFolds: true,
     press: { minGap: 0.14, cycle: { label: 'Run carton test' } },
+    catalogueScale: 1.2,
   }),
   melon: Object.freeze({
     id: 'melon', name: 'Watermelon', catalogueName: 'Melon',
@@ -303,6 +306,7 @@ const definitions = Object.freeze({
     geometry: 'sphere',
     collider: ballCollider,
     press: { minGap: 0.025, cycle: { label: 'Run melon test' } },
+    catalogueScale: 0.9,
   }),
   egg: Object.freeze({
     id: 'egg', name: 'Egg', catalogueName: 'Egg',
@@ -317,6 +321,7 @@ const definitions = Object.freeze({
     geometry: 'egg',
     collider: profileCollider('egg'),
     press: { minGap: 0.025, cycle: { label: 'Run egg test' } },
+    catalogueScale: 0.65,
   }),
   bulb: Object.freeze({
     id: 'bulb', name: 'Light bulb', catalogueName: 'Bulb',
@@ -364,6 +369,7 @@ const definitions = Object.freeze({
     fracturePolicy: laptopFracture,
     // The display gives way to the low deck under any head.
     press: Object.freeze({ minGap: 0.025, flatMinGap: laptopFlatGap, hollowFor: 'any head', cycle: { label: 'Run laptop test' } }),
+    catalogueScale: 1,
   }),
   keyboard: Object.freeze({
     id: 'keyboard', name: 'Mechanical keyboard', catalogueName: 'Keyboard',
@@ -409,6 +415,7 @@ const definitions = Object.freeze({
     geometry: 'lavalamp', collider: lavaLampCollider, fracturePolicy: lavaLampFracture,
     // The bottle and the base give way, however tall they were.
     press: Object.freeze({ minGap: 0.07, flatMinGap: 0.08, hollowFor: 'any head', cycle: { label: 'Crush the lava lamp' } }),
+    catalogueScale: 0.85,
     ...lampBottle,
   }),
   concrete: Object.freeze({
@@ -421,6 +428,7 @@ const definitions = Object.freeze({
     geometry: 'cored-brick',
     collider: concreteCollider,
     press: { minGap: 0.025, cycle: { label: 'Run concrete test' } },
+    catalogueScale: 1.1,
   }),
   shiba: Object.freeze({
     id: 'shiba', name: 'Rubber Shiba', catalogueName: 'Shiba',
@@ -441,6 +449,7 @@ const definitions = Object.freeze({
     geometry: 'chip', collider: chipCollider,
     // A loose chip pinned under the platen can jitter just like a shard.
     settling: Object.freeze({ whole: 'always' }),
+    catalogueScale: 0.5,
     ...casinoClay,
   }),
   piggy: Object.freeze({
@@ -483,6 +492,7 @@ const definitions = Object.freeze({
     // Smooth balls can spin in place and creep as their neighbours tug.
     settling: { travel: 0.004, turn: Math.PI, creeps: true },
     press: { minGap: 0.025, cycle: { label: 'Separate the magnets' } },
+    catalogueScale: 0.6,
     ...platedMagnet,
   }),
   disco: Object.freeze({
@@ -495,6 +505,7 @@ const definitions = Object.freeze({
     // Thin mirror strips make small corrections as the pile settles.
     settling: { travel: 0.004, turn: 0.07, creeps: true },
     press: { minGap: 0.025, cycle: { label: 'Crush the disco ball' } },
+    catalogueScale: 1.15,
     ...mirrorShell,
   }),
   ice: Object.freeze({
@@ -505,6 +516,7 @@ const definitions = Object.freeze({
     defaultPose: upright(iceSize.height / 2),
     geometry: 'ice', collider: boxCollider,
     press: { minGap: 0.025, cycle: { label: 'Crush the ice cube' } },
+    catalogueScale: 0.6,
     ...ice,
   }),
   clay: Object.freeze({
@@ -560,6 +572,7 @@ const definitions = Object.freeze({
     geometry: 'crayons', collider: crayonCollider, fracturePolicy: crayonFracture,
     settling: { travel: 0.009, turn: 0.12, creeps: true },
     press: { minGap: 0.035, cycle: { label: 'Crush the crayons' } },
+    catalogueScale: 0.55,
     ...crayonWax,
   }),
   block: Object.freeze({

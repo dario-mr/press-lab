@@ -4,7 +4,7 @@ Run `pnpm benchmark:scenes --objects` to refresh the catalogue. See [performance
 
 ## Reference runs
 
-Production Chromium on an M2 Pro, High quality. These follow-up measurements use 0.75× and a separate half-size stress test. Tick times are medians in milliseconds. Speed is simulated time divided by wall time.
+Production Chromium on an M2 Pro, High quality. These follow-up measurements use 0.75× and a separate half-size stress test. Many objects have since moved to other catalogue sizes, so a new run without `--half-size` isn't comparable. Tick times are medians in milliseconds. Speed is simulated time divided by wall time.
 
 | Object | One tick, 1 copy | One tick, 4 copies | Speed, 4 copies | Speed, 4 at 0.5× |
 | --- | ---: | ---: | ---: | ---: |

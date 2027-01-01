@@ -1,7 +1,7 @@
 import { Cuboid, init, World } from '@dimforge/rapier3d-compat'
 import { Box3, Quaternion, Vector3 } from 'three'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
+import { defaultCatalogueScale, findWorkpiece, scaledWorkpiece, workpieceDefinitions } from '../src/objects/workpieceDefinitions'
 import { alignPlacement } from '../src/simulation/alignment'
 import { occupiedBounds } from '../src/simulation/placement'
 import { PlacementController } from '../src/simulation/PlacementController'
@@ -256,7 +256,8 @@ it('rejects a resize into another object and preserves the resized size when dup
 })
 
 it.each(['brick', 'ball', 'can', 'spring', 'bottle', 'tile', 'glass', 'crate', 'carton', 'melon', 'egg', 'bulb', 'mug', 'apple', 'laptop', 'concrete', 'shiba', 'piggy', 'geode', 'dolls', 'magnets', 'disco', 'ice', 'clay', 'soap', 'toothpaste', 'keyboard', 'toycar', 'alarmclock', 'lavalamp', 'crayons'] as const)('places catalogue %s models at their default scale', (id) => {
-  const scale = id === 'can' ? 0.65 : id === 'keyboard' ? 1 : 0.75
+  const base = findWorkpiece(id)!
+  const scale = base.catalogueScale ?? defaultCatalogueScale
   const reference = simulation.spawn(id)!
   const referenceHeight = occupiedBounds(reference).getSize(new Vector3()).y
   const original = reference.definition
