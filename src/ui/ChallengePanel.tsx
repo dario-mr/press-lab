@@ -1,24 +1,32 @@
-import type { ScenePreset } from '../presets/catalogue'
+import { challenges, type ScenePreset } from '../presets/catalogue'
 import type { PressSimulation } from '../simulation/PressSimulation'
 
 type Snapshot = ReturnType<PressSimulation['snapshot']>
+type Challenge = NonNullable<Snapshot['challenge']>
 
-const failures: Record<string, string> = {
-  'save-the-egg': 'The egg cracked.',
-  'safe-parking': 'The car took damage.',
-  'last-bulb': 'The smallest bulb broke.',
-  'mission-impossible': 'A bulb broke.',
-  'defuse-the-bomb': 'A bulb broke.',
-  'dont-wake-the-dog': 'The press touched the Shiba.',
+const rules: Record<string, { protect: string; failure: string }> = {
+  'save-the-egg': { protect: 'The egg', failure: 'The egg broke.' },
+  'safe-parking': { protect: 'The car', failure: 'The car took damage.' },
+  'last-bulb': { protect: 'The smallest bulb', failure: 'The smallest bulb popped.' },
+  'mission-impossible': { protect: 'Both bulbs', failure: 'A bulb popped.' },
+  'defuse-the-bomb': { protect: 'Both bulbs', failure: 'A bulb popped.' },
+  'dont-wake-the-dog': { protect: 'The Shiba', failure: 'The press touched the Shiba.' },
 }
 
-export function ChallengePanel({ preset, challenge, command, retry }: {
+export const RetryIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6" /></svg>
+
+export function ChallengePanel({ preset, challenge, command, canReplay, opening, retry, replay, open }: {
   preset: ScenePreset
-  challenge: NonNullable<Snapshot['challenge']>
+  challenge: Challenge
   command: Snapshot['command']
+  canReplay: boolean
+  opening: boolean
   retry: () => void
+  replay: () => void
+  open: (preset: ScenePreset) => void
 }) {
   const { completed, required, satisfied, failure, result } = challenge
+  const next = challenges[challenges.indexOf(preset) + 1]
   const status = failure ? 'Challenge failed'
     : result ? 'Challenge complete'
     : satisfied && command === 'stop' ? 'Checking for damage…'
@@ -30,10 +38,22 @@ export function ChallengePanel({ preset, challenge, command, retry }: {
       <p>{preset.teaser}</p>
       <div role="status" data-result={failure ? 'lost' : result}>
         <strong>{status}</strong>
-        {failure && <p>{failures[preset.id]}</p>}
+        {failure ? <p>{rules[preset.id].failure}</p> : !result && <p>Protect · {rules[preset.id].protect}</p>}
       </div>
+      <div className="action-row">
+        <button className="secondary-button" onClick={retry}><RetryIcon />Retry</button>
+        <button className="secondary-button" disabled={!canReplay} onClick={replay}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3" /><path d="M16 10l6-3v10l-6-3z" /></svg>
+          Watch replay
+        </button>
+      </div>
+      {result === 'won' && next && (
+        <button className="secondary-button next-challenge" disabled={opening} onClick={() => open(next)}>
+          Next: {next.name}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+        </button>
+      )}
       {!failure && !result && <p className="challenge-hint">Hold Lower to press. Release to stop and let the pieces settle.</p>}
-      <button className="secondary-button" onClick={retry}>Retry challenge</button>
     </section>
   )
 }

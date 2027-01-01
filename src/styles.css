@@ -333,7 +333,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   align-items: center;
   gap: 7px;
 }
-.press-actions[data-challenge=true] .press-buttons { grid-column: span 2; }
+.press-actions[data-challenge=true] { grid-template-columns: minmax(0, 1fr) auto clamp(100px, 26vw, 144px); }
 .press-actions > button, .press-buttons button { min-height: 36px; }
 .press-separator { align-self: stretch; width: 1px; margin-inline: 4px; background: #ffffff38; }
 .playback-speed {
@@ -987,4 +987,25 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 .challenge-panel [data-result=won] strong { color: #90e2af; }
 .challenge-panel [data-result=lost] strong { color: #ffa39c; }
 .challenge-panel .challenge-hint { color: var(--muted); font-size: 13px; }
-.challenge-panel button { margin-top: 12px; width: 100%; }
+.challenge-panel .action-row { display: flex; flex-wrap: wrap; }
+.challenge-panel .action-row button { flex: 1 0 auto; gap: 4px; font-size: 12px; }
+.challenge-panel button svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.challenge-panel .next-challenge { margin-top: 7px; width: 100%; border-color: var(--amber); background: var(--amber); color: #211b0d; }
+.challenge-panel .next-challenge:hover:enabled { background: #ffda84; }
+.scenes-button + .scenes-button { margin-left: 0; }
+@media (max-width: 768px), (max-width: 950px) and (hover: none) and (pointer: coarse) {
+  .challenge-panel { padding: 10px 12px; font-size: 14px; }
+  .challenge-panel small { display: none; }
+  .challenge-panel h2 { margin: 0; font-size: 17px; }
+  .challenge-panel p { margin: 4px 0 0; }
+  .challenge-panel [role=status] { margin: 8px 0; padding: 8px 10px; }
+}
+/* Beside the scene, the status stays in view on a phone held sideways. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .workbench:has(.challenge-panel):not(:has(.replay-control)) {
+    grid-template: calc(100svh - 64px) / minmax(216px, 30%) minmax(0, 1fr);
+    .stage { grid-area: 1 / 2; height: auto; }
+    .workbench-sidebar { grid-area: 1 / 1; }
+  }
+  .challenge-panel { font-size: 13px; }
+}

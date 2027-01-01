@@ -9,6 +9,8 @@ type Recording = {
   duration: number
   contact?: number
   fracture?: number
+  /** The last target to break in a challenge, or the failure that ended it. */
+  decisive?: number
 }
 
 /** All positions are fixed ticks relative to the start of the crush. Idle time adds no ticks. */
@@ -40,17 +42,20 @@ export class ReplayController {
   get timeline() {
     const p = this.playback
     if (!p) return
-    const { duration, contact, fracture } = p.recording
+    const { duration, contact, fracture, decisive } = p.recording
     const { position, target, paused, autoSlow, follow } = p
-    return { position, target, duration, contact, fracture, paused, autoSlow, follow }
+    return { position, target, duration, contact, fracture, decisive, paused, autoSlow, follow }
   }
 
   rate(manual: SimulationSpeed): SimulationSpeed {
     const p = this.playback
     if (!p?.autoSlow) return manual
-    if (p.recording.fracture === undefined) return 1
-    const seconds = (p.position - p.recording.fracture) * fixedStep
-    return seconds >= -0.2 ? 0.25 : 1
+    const { fracture, decisive } = p.recording
+    const event = decisive ?? fracture
+    if (event === undefined) return 1
+    const seconds = (p.position - event) * fixedStep
+    // A challenge plays on for seconds after it is settled, so return to full speed.
+    return seconds >= -0.2 && (decisive === undefined || seconds < 0.5) ? 0.25 : 1
   }
 
   record(scene: SceneState, start: number) {
@@ -91,7 +96,7 @@ export class ReplayController {
     while (p.next < inputs.length && inputs[p.next].step <= p.position) inputs[p.next++].apply()
   }
 
-  afterStep(contact: boolean, fractured: boolean) {
+  afterStep(contact: boolean, fractured: boolean, decisive = false) {
     const p = this.playback
     if (p) {
       p.position++
@@ -103,6 +108,7 @@ export class ReplayController {
       r.duration++
       if (contact) r.contact ??= r.duration
       if (fractured) r.fracture ??= r.duration
+      if (decisive) r.decisive = r.duration
     }
   }
 

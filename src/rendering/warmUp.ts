@@ -55,7 +55,7 @@ function toolStandIns() {
   return [
     new Mesh(speck(), crackMaterial()),
     new Mesh(speck(), outlines.mask),
-    new InstancedMesh(speck(), outlines.line, 1),
+    new InstancedMesh(speck(), outlines.selected, 1),
     new Mesh(speck(), new MeshBasicMaterial({ ...gizmo, side: DoubleSide })),
     new Line(speck(), new LineBasicMaterial(gizmo)),
   ]

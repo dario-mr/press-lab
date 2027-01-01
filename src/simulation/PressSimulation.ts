@@ -169,7 +169,8 @@ export class PressSimulation {
 
   retryChallenge() {
     const challenge = this.challenge
-    if (!challenge || this.replaying) return
+    if (!challenge) return
+    this.stopReplay()
     this.restore(challenge.initial)
     this.stroke.reset()
     this.replay.recording = undefined
@@ -179,7 +180,8 @@ export class PressSimulation {
 
   exitChallenge() {
     const challenge = this.challenge
-    if (!challenge || this.replaying) return
+    if (!challenge) return
+    this.stopReplay()
     this.restore(challenge.sandbox)
     this.setSimulationSpeed(challenge.speed)
     this.replay.reinstate(challenge.recording)
@@ -213,6 +215,13 @@ export class PressSimulation {
   get challengeProgress() {
     const attempt = this.challenge?.attempt
     return attempt && { ...attempt.progress, result: attempt.result }
+  }
+
+  /** The object that lost the challenge. A replay names it only once it reaches that moment. */
+  get failedPiece() {
+    const failure = this.challenge?.attempt.progress.failure
+    const { position = 0, decisive = 0 } = this.replay.timeline ?? {}
+    return failure && position >= decisive ? [...this.workpieces.values()][failure.index] : undefined
   }
 
   get canReplay() {
@@ -786,12 +795,13 @@ export class PressSimulation {
 
     this.stroke.step(this.press)
     this.press.measureThrust()
+    let decisive = false
     if (this.challenge && !this.replaying) {
       // The soft surface normally refreshes only once per rendered frame.
       for (const piece of this.workpieces.values()) if (piece.surface) piece.synchronise()
-      this.challenge.attempt.step(this)
+      decisive = this.challenge.attempt.step(this)
     }
-    if (recording) this.replay.afterStep(detectContact && (contact || this.softContact()), changed > 0)
+    if (recording) this.replay.afterStep(detectContact && (contact || this.softContact()), changed > 0, decisive)
   }
 
   // Rapier exposes no force events for soft bodies. Estimate touch from the skin under the tool.

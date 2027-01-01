@@ -171,11 +171,11 @@ export function PressControls({ simulation, readings, refresh }: Props) {
           </svg>
         </button>}
         <span className="press-separator" aria-hidden="true" />
-        <button className="secondary-button replay-launch" type="button" disabled={!readings?.canReplay}
+        {!readings?.challenge && <button className="secondary-button replay-launch" type="button" disabled={!readings?.canReplay}
           aria-label="Replay last crush"
           {...tooltip(readings?.canReplay
             ? 'Replay the last crush with slow motion and frame controls'
-            : readings?.challenge ? 'Finish the challenge to replay this attempt' : blocked ?? 'Lower the press from the top and stop it to replay a crush')} onClick={() => {
+            : blocked ?? 'Lower the press from the top and stop it to replay a crush')} onClick={() => {
             simulation?.startReplay(replayPreferences.rate, replayPreferences.follow)
             refresh()
           }}>
@@ -184,7 +184,7 @@ export function PressControls({ simulation, readings, refresh }: Props) {
             <path d="M11 9v7l5-3.5z" fill="currentColor" />
           </svg>
           <span>Replay</span>
-        </button>
+        </button>}
         <label className="playback-speed">
           <span>Playback <output>{multiplier}</output></span>
           <input type="range" {...sliderProps} aria-label="Playback speed" aria-valuetext={`${label} ${multiplier}`}

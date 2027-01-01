@@ -69,7 +69,7 @@ export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (
         return
       }
       const preset = link ? undefined : source.id
-      if (link) simulation.exitChallenge()
+      simulation.exitChallenge()
       const opened = challenge && !link ? simulation.startChallenge(source.id, scene, snapshot)
         : snapshot ? simulation.loadScene(snapshot, { settled: true, preset })
         : simulation.loadSharedScene(scene, { settle: !link, preset })

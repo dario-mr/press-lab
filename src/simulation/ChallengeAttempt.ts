@@ -31,7 +31,8 @@ export function bindObjectives(id: string, sim: PressSimulation) {
         required: targets.length,
         satisfied: !failed && completed === targets.length,
         failure: failed && {
-          pieceId: failed.id,
+          // Restoring a scene renews the ids but keeps the order.
+          index: pieces.indexOf(failed),
           reason: protection,
         },
       }
@@ -78,9 +79,16 @@ export class ChallengeAttempt {
     this.progress = this.evaluate()
   }
 
+  /** Returns whether this tick broke a target or lost the attempt. */
   step(simulation: PressSimulation) {
-    if (this.result) return
-    if (!this.progress.failure) this.progress = this.evaluate()
+    if (this.result) return false
+    const before = this.progress
+    if (!before.failure) this.progress = this.evaluate()
+    this.finish(simulation)
+    return this.progress.completed > before.completed || this.progress.failure !== before.failure
+  }
+
+  private finish(simulation: PressSimulation) {
     const { press } = simulation
     const { failure, satisfied } = this.progress
     // After a failure the player keeps the press, so the break can play out before the scene freezes.

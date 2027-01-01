@@ -214,6 +214,16 @@ export const scenePresets: readonly ScenePreset[] = [
     ...[-0.3, 0, 0.3].flatMap(x => [-0.16, 0.16].map(z => piece('egg', 0.5, x, z))),
     piece('brick', 0.9, 0, 0, height('egg', 0.5)),
   ], 0.3),
+  // Challenges are played in this order.
+  preset('save-the-egg', 'Save the Egg', 'Challenges', 'Can you crack the bridge and keep the egg intact?',
+    [...supports, piece('egg', 0.55), piece('brick', 1, 0, 0, bridgeHeight)], 0.25, 'wedge'),
+  preset('safe-parking', 'Safe Parking', 'Challenges', 'Can you collapse the crate without damaging the car?',
+    [...supports, piece('toycar', 0.65, 0, 0, 0, rotations.reversedSideways), piece('crate', 0.8, 0, 0, bridgeHeight)], 0.25, 'point'),
+  // Each bulb is about 11 cm shorter than the last, which leaves half a second to react.
+  preset('last-bulb', 'Last Bulb', 'Challenges', 'Can you pop four bulbs and save the smallest?', [
+    piece('bulb', 1, -0.66, 0.3), piece('bulb', 0.88, -0.2, -0.4), piece('bulb', 0.76, 0.2, 0.3),
+    piece('bulb', 0.64, 0.52, -0.3), piece('bulb', 0.5, 0.75, 0.35),
+  ], 0.25),
   preset('mission-impossible', 'Mission Impossible', 'Challenges', 'Free the coins without popping either bulb.', [
     ...supports, piece('bulb', 0.55, -0.105, 0.14), piece('bulb', 0.55, 0.105, -0.14),
     piece('tile', 1.2, 0, 0, bridgeHeight),
@@ -227,16 +237,9 @@ export const scenePresets: readonly ScenePreset[] = [
     ...[-0.44, 0.44].map(x => piece('tile', 0.95, x, 0, 0, rotations.end)),
     piece('tile', 1.1, 0, 0, workpieceDefinitions.tile.dimensions.width * 0.95),
   ], 0.25),
-  preset('save-the-egg', 'Save the Egg', 'Challenges', 'Can you crack the bridge and keep the egg intact?',
-    [...supports, piece('egg', 0.55), piece('brick', 1, 0, 0, bridgeHeight)], 0.25, 'wedge'),
-  preset('safe-parking', 'Safe Parking', 'Challenges', 'Can you collapse the crate without damaging the car?',
-    [...supports, piece('toycar', 0.65, 0, 0, 0, rotations.reversedSideways), piece('crate', 0.8, 0, 0, bridgeHeight)], 0.25, 'point'),
-  // Each bulb is about 11 cm shorter than the last, which leaves half a second to react.
-  preset('last-bulb', 'Last Bulb', 'Challenges', 'Can you pop four bulbs and save the smallest?', [
-    piece('bulb', 1, -0.66, 0.3), piece('bulb', 0.88, -0.2, -0.4), piece('bulb', 0.76, 0.2, 0.3),
-    piece('bulb', 0.64, 0.52, -0.3), piece('bulb', 0.5, 0.75, 0.35),
-  ], 0.25),
 ]
+
+export const challenges = scenePresets.filter(({ category }) => category === 'Challenges')
 
 // These setups are expensive to settle at runtime. Bake their resting worlds ahead of time.
 export const softBodyPresets = scenePresets.filter(({ scene }) =>

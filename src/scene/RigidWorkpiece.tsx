@@ -11,7 +11,7 @@ import { fragmentBatches, usesPieceWorker } from '../rendering/fractureDisplay'
 import type { Quality } from '../rendering/quality'
 import { trackWax } from '../rendering/lavaLamp'
 import { markSoap, soapShaper } from '../rendering/soap'
-import { fragmentMaterials, materialLayers, rigidDisplayGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
+import { fragmentMaterials, materialLayers, rigidDisplayGeometry, workpieceMaterial, type Highlight } from '../rendering/workpieceVisual'
 import { SelectionOutline } from './SelectionOutline'
 
 function BodyMesh({ body, active, hold, geometry, children }: {
@@ -37,10 +37,10 @@ function BodyMesh({ body, active, hold, geometry, children }: {
   return <mesh ref={mesh} geometry={geometry} castShadow receiveShadow>{children}</mesh>
 }
 
-export function RigidWorkpiece({ workpiece, appearance, selected, quality }: {
+export function RigidWorkpiece({ workpiece, appearance, highlight, quality }: {
   workpiece: WorkpieceInstance
   appearance: WorkpieceAppearance
-  selected: boolean
+  highlight?: Highlight
   quality: Quality
 }) {
   const { definition, fractureDefinition } = workpiece
@@ -93,8 +93,22 @@ export function RigidWorkpiece({ workpiece, appearance, selected, quality }: {
     display?.dispose()
   }, [display])
   useEffect(() => {
-    for (const layer of fragmentMaterial ?? []) if (!layer.emissiveMap) layer.emissiveIntensity = selected ? 0.21 : 0
-  }, [fragmentMaterial, selected])
+    // A paused replay draws nothing more by itself.
+    invalidate()
+    if (!highlight) return
+    const layers = (fragmentMaterial ?? []).filter(layer => !layer.emissiveMap)
+    const colors = layers.map(layer => layer.color.clone())
+    for (const layer of layers) {
+      // A glow alone leaves white glass pale pink, so a failed object is painted red too.
+      if (highlight === 'failed') layer.color.set('#ff3326')
+      layer.emissive.set(highlight === 'failed' ? '#ff2a1a' : '#ffc74d')
+      layer.emissiveIntensity = highlight === 'failed' ? 0.35 : 0.21
+    }
+    return () => layers.forEach((layer, i) => {
+      layer.color.copy(colors[i])
+      layer.emissiveIntensity = 0
+    })
+  }, [fragmentMaterial, highlight, invalidate])
 
   const physics = workpiece.physics
   // Drawing the hidden pieces beside the whole object uploads them ahead of the break.
@@ -104,7 +118,7 @@ export function RigidWorkpiece({ workpiece, appearance, selected, quality }: {
       hold={() => workpiece.lifecycle === 'fractured' && !(display && fractureDefinition === workpiece.fractureDefinition)} geometry={geometry}>
       <primitive attach="material" object={material} />
       {cracks && <primitive object={cracks.mesh} />}
-      {selected && <SelectionOutline geometry={geometry} />}
+      {highlight && <SelectionOutline key={highlight} geometry={geometry} highlight={highlight} />}
     </BodyMesh>}
   </>
 }

@@ -23,7 +23,7 @@ import { homePosition, homeTarget, framePress } from './pressView'
 import { SandboxInteraction, type GizmoMode } from './SandboxInteraction'
 import { SelectionOutline } from './SelectionOutline'
 import { detailedSurface } from '../rendering/deformableDetail'
-import { materialLayers, outlineLayer, workpieceGeometry, workpieceMaterial } from '../rendering/workpieceVisual'
+import { materialLayers, outlineLayer, workpieceGeometry, workpieceMaterial, type Highlight } from '../rendering/workpieceVisual'
 
 RectAreaLightUniformsLib.init()
 
@@ -51,10 +51,10 @@ function LightingAndFloor({ quality, renderer, onLit }: { quality: Quality; rend
   )
 }
 
-function DeformableMesh({ surface, definition, selected }: {
+function DeformableMesh({ surface, definition, highlight }: {
   surface: DeformableSurface
   definition: WorkpieceDefinition
-  selected: boolean
+  highlight?: Highlight
 }) {
   const paste = useMemo(() => definition.id === 'toothpaste' ? pasteRibbon(definition.dimensions.width) : isPaint(definition.id) ? paintStrand(definition) : undefined, [definition])
   useEffect(() => () => paste?.geometry.dispose(), [paste])
@@ -102,7 +102,7 @@ function DeformableMesh({ surface, definition, selected }: {
       {paste && <mesh geometry={paste.geometry} raycast={() => null} frustumCulled={false} castShadow receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.21} />
       </mesh>}
-      {selected && <SelectionOutline geometry={geometry} />}
+      {highlight && <SelectionOutline key={highlight} geometry={geometry} highlight={highlight} />}
     </mesh>
   )
 }
@@ -258,6 +258,7 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
   }, 1)
   const selectedId = selectedIds.at(-1)
   const selected = selectedId === undefined ? undefined : simulation.workpieces.get(selectedId)
+  const { failedPiece } = simulation
   const gizmoMode = mode === 'scale' && !selected?.canResize ? 'translate' : mode
   const gizmoVisible = selectedIds.every(id => simulation.workpieces.get(id)?.lifecycle === 'active') && selected?.lifecycle === 'active' && (simulation.canSpawn || controller.manipulatingSelection)
   return (
@@ -275,12 +276,13 @@ function Scene({ simulation, capturePreview, interaction, selectedIds, select, r
           {Array.from(simulation.workpieces.values(), (workpiece) => {
             const { surface, definition: { appearance } } = workpiece
             if (!appearance) return null
-            const highlighted = !simulation.replaying && selectedIds.includes(workpiece.id)
+            const highlight = workpiece === failedPiece ? 'failed'
+              : !simulation.replaying && selectedIds.includes(workpiece.id) ? 'selected' : undefined
             return (
               <group key={workpiece.id} userData={{ workpieceId: workpiece.id, material: workpiece.definition.id }}>
                 {surface
-                  ? <DeformableMesh key={surface.id} surface={surface} definition={workpiece.definition} selected={highlighted} />
-                  : <RigidWorkpiece workpiece={workpiece} appearance={appearance} selected={highlighted} quality={quality} />}
+                  ? <DeformableMesh key={surface.id} surface={surface} definition={workpiece.definition} highlight={highlight} />
+                  : <RigidWorkpiece workpiece={workpiece} appearance={appearance} highlight={highlight} quality={quality} />}
               </group>
             )
           })}

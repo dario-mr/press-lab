@@ -10,6 +10,8 @@ type Props = {
   simulation: PressSimulation
   timeline: NonNullable<Snapshot['timeline']>
   speed: Snapshot['simulationSpeed']
+  /** Whether it replays a lost challenge. */
+  failed: boolean
   refresh: () => void
 }
 
@@ -24,7 +26,7 @@ function frameBounds(stage: HTMLElement) {
     width: width + 'px', height: height + 'px', borderRadius, borderWidth }
 }
 
-export function ReplayControls({ simulation, timeline, speed, refresh }: Props) {
+export function ReplayControls({ simulation, timeline, speed, failed, refresh }: Props) {
   const [hidden, setHidden] = useState(false)
   const controls = useRef<HTMLElement>(null)
   const previous = useRef<ReturnType<typeof frameBounds> | null>(null)
@@ -48,12 +50,13 @@ export function ReplayControls({ simulation, timeline, speed, refresh }: Props) 
     return () => motion.cancel()
   }, [hidden])
 
-  const { position, duration, target, contact, fracture, paused, autoSlow, follow } = timeline
+  const { position, duration, target, contact, decisive, paused, autoSlow, follow } = timeline
+  const fracture = decisive ?? timeline.fracture
   const cursor = target ?? position
   const percent = (step: number) => `${100 * step / Math.max(1, duration)}%`
   const markers = [
     { name: 'Contact', step: contact, key: 'C' },
-    { name: 'Fracture', step: fracture, key: 'F' },
+    { name: failed ? 'Failure' : 'Fracture', step: fracture, key: 'F' },
   ]
 
   function seek(step: number) {

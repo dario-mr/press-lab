@@ -56,9 +56,10 @@ it.each(challenges)('can win, replay, retry and lose $id', async preset => {
   expect(sim.canReplay).toBe(false)
   sim.move('lower')
   for (let i = 0; i < 1200 && !progress().failure; i++) run(1)
-  const { reason, pieceId } = progress().failure!
+  const { failure } = progress()
+  const victim = sim.failedPiece!
   // By the time the panel reports a break, the pieces exist to show it.
-  if (reason === 'damage') expect(sim.workpieces.get(pieceId)!.fragments).toBeDefined()
+  if (failure!.reason === 'damage') expect(victim.fragments).toBeDefined()
   // The press stays with the player while the scene plays out.
   const { gap } = sim.press
   run(120)
@@ -66,9 +67,29 @@ it.each(challenges)('can win, replay, retry and lose $id', async preset => {
   expect(sim.running).toBe(true)
   expect(sim.press.gap).toBeLessThan(gap)
   run(300)
-  expect(progress()).toMatchObject({ result: 'lost', failure: { reason, pieceId } })
-  expect(sim.running).toBe(false)
-  expect(sim.canReplay).toBe(true)
+  expect(progress()).toMatchObject({ result: 'lost', failure })
+  // A replay slows down around the failure and names the object from then on, under its new id.
+  sim.startReplay()
+  const { decisive, duration } = sim.snapshot().timeline!
+  const seek = (step: number) => {
+    sim.seekReplay(step)
+    while (sim.seeking) sim.advance(fixedStep)
+  }
+  seek(decisive! - 30)
+  expect([sim.failedPiece, sim.timeScale]).toEqual([undefined, 1])
+  seek(decisive!)
+  expect(sim.failedPiece!.definition.id).toBe(victim.definition.id)
+  expect(sim.failedPiece!.lastPlacement).toEqual(victim.lastPlacement)
+  if (failure!.reason === 'damage') expect(sim.failedPiece!.fragments).toBeDefined()
+  expect(sim.timeScale).toBe(0.25)
+  seek(duration)
+  expect(sim.timeScale).toBe(1)
+  // Retrying skips the rest of the replay.
+  sim.retryChallenge()
+  expect(sim.replaying).toBe(false)
+  expect(sim.failedPiece).toBeUndefined()
+  expect(sim.shareScene()).toEqual(original)
+  expect(progress()).toMatchObject({ completed: 0, failure: undefined, result: undefined })
 })
 
 it('loses to an impact that lands after the ram was told to stop', async () => {

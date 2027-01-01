@@ -19,26 +19,34 @@ import { hasImportedModel, importedMaterials, rigidAssetGeometry } from './workp
 /** Only the main camera sees this layer. The mirror in the bed has no stencil, so there the outline would cover the object. */
 export const outlineLayer = 1
 export const outlineCopies = 8
-/** Shared by every selected object. The mask marks what they cover, then shifted copies draw a line around it. */
+/** Selected by the player, or the object that lost a challenge. */
+export type Highlight = 'selected' | 'failed'
+/** Shared by every highlighted object. The mask marks what they cover, then shifted copies draw a line around it. */
 export const outlines = {
   mask: new MeshBasicMaterial({
     side: DoubleSide, transparent: true, colorWrite: false, depthWrite: false, depthTest: false,
     stencilWrite: true, stencilRef: 1, stencilZPass: ReplaceStencilOp,
   }),
-  line: new MeshBasicMaterial({
-    color: '#ffca52', toneMapped: false, side: DoubleSide, transparent: true, depthWrite: false,
-    stencilWrite: true, stencilRef: 1, stencilFunc: NotEqualStencilFunc,
-  }),
+  selected: outlineLine('#ffca52'),
+  failed: outlineLine('#ff4a3d'),
 }
-outlines.line.onBeforeCompile = shader => {
-  // The width is a share of the view's height. Moving the line nearer keeps the bed from hiding it along the bottom.
-  shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `
-    #include <project_vertex>
-    vec4 nearer = projectionMatrix * vec4(mvPosition.xy, mvPosition.z * 0.99, 1.0);
-    gl_Position.z = nearer.z / nearer.w * gl_Position.w;
-    float turn = float(gl_InstanceID) * PI2 / ${outlineCopies}.0;
-    gl_Position.xy += 0.005 * gl_Position.w * vec2(cos(turn) * projectionMatrix[0][0] / projectionMatrix[1][1], sin(turn));
-  `)
+
+function outlineLine(color: string) {
+  const line = new MeshBasicMaterial({
+    color, toneMapped: false, side: DoubleSide, transparent: true, depthWrite: false,
+    stencilWrite: true, stencilRef: 1, stencilFunc: NotEqualStencilFunc,
+  })
+  line.onBeforeCompile = shader => {
+    // The width is a share of the view's height. Moving the line nearer keeps the bed from hiding it along the bottom.
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `
+      #include <project_vertex>
+      vec4 nearer = projectionMatrix * vec4(mvPosition.xy, mvPosition.z * 0.99, 1.0);
+      gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+      float turn = float(gl_InstanceID) * PI2 / ${outlineCopies}.0;
+      gl_Position.xy += 0.005 * gl_Position.w * vec2(cos(turn) * projectionMatrix[0][0] / projectionMatrix[1][1], sin(turn));
+    `)
+  }
+  return line
 }
 
 export function workpieceGeometry(

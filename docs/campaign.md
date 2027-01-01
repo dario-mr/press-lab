@@ -40,9 +40,12 @@ The time between the last target and failure is shortest in Last Bulb and Defuse
 
 ### 3. Show the result
 
-- [ ] Display the brief, target count and protected objects during play. Highlight the failed object and explain the cause in plain language. Keep humor secondary to useful feedback.
-- [ ] Offer one-action retry, replay and next level. Reuse slow motion around the decisive event. Allow skipping playback and respect reduced motion.
-- [ ] Browser-test the full loop on desktop and a narrow touch viewport. On a phone held sideways the status is below the fold, so the target count can't be seen while pressing. Playtest whether players can explain a failure and retry without help.
+[ChallengePanel](../src/ui/ChallengePanel.tsx) names the protected object and says what ended the attempt. It doesn't say how to avoid it, because working that out is the challenge. The decisive event is the failure, or the last target to break in a win. Replay slows down around it. With reduced motion, replay opens paused on it instead. Challenges are played in catalogue order, and **Next** appears after a win.
+
+- [x] Display the brief, target count and protected objects during play. Highlight the failed object and explain the cause in plain language. Keep humor secondary to useful feedback.
+- [x] Offer one-action retry, replay and next level. Reuse slow motion around the decisive event. Allow skipping playback and respect reduced motion.
+- [x] Browser-test the full loop on desktop, a narrow touch viewport and a phone held sideways, where the panel sits beside the scene so the target count stays visible while pressing.
+- [x] Playtest whether players can explain a failure and retry without help.
 
 ### 4. Score and save
 

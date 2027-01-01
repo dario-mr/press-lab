@@ -2,7 +2,7 @@ import { expect } from '@playwright/test'
 import { deflateRawSync } from 'node:zlib'
 import { test } from './browserTest'
 
-test('plays a challenge with the keyboard, replays a win and retries after a loss', async ({ page }) => {
+test('wins with the keyboard, moves on to the next challenge and returns to the sandbox', async ({ page }) => {
   test.setTimeout(90000)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
@@ -24,21 +24,52 @@ test('plays a challenge with the keyboard, replays a win and retries after a los
   await page.keyboard.up('ArrowDown')
   await expect(panel).toContainText('Challenge complete', { timeout: 20000 })
   await expect(button('Lower')).toBeDisabled()
-  await button('Replay last crush').click()
+  await button('Watch replay').click()
   await button('Exit replay').click()
   await expect(panel).toContainText('Challenge complete')
-  await button('Retry challenge').click()
+  await button('Next: Safe Parking').click()
   await expect(panel).toContainText('Targets · 0 / 1')
-  await page.keyboard.down('s')
-  await expect(panel).toContainText('The egg cracked.', { timeout: 35000 })
-  await page.keyboard.up('s')
-  await button('Retry challenge').click()
+  await expect(panel).toContainText('Protect · The car')
   await expect(button('Lower')).toBeEnabled()
   await button('Exit challenge').click()
   await expect(page.getByRole('group', { name: 'Preset controls' })).toHaveText('Jawbreaker')
   await button('Undo').click()
   await expect(button('Restart preset')).toBeHidden()
 })
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`explains a loss, replays it and retries in one action with motion ${reducedMotion}`, async ({ page }) => {
+    test.setTimeout(60000)
+    await page.emulateMedia({ reducedMotion })
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await page.goto('/')
+    await button('Scenes').click()
+    await button('Play challenge Save the Egg').click()
+    const panel = page.getByRole('region', { name: 'Challenge' })
+    await expect(panel).toContainText('Protect · The egg')
+    await expect(button('Watch replay')).toBeDisabled()
+    await page.keyboard.down('s')
+    await expect(panel).toContainText('The egg broke.', { timeout: 20000 })
+    await expect(button('Watch replay')).toBeEnabled({ timeout: 10000 })
+    await page.keyboard.up('s')
+    await expect(page.getByRole('button', { name: /^Next/ })).toBeHidden()
+    await button('Watch replay').click()
+    const track = page.getByRole('slider', { name: 'Replay timeline' })
+    const position = async () => Number(await track.inputValue())
+    if (reducedMotion === 'reduce') {
+      // It opens paused on the failure.
+      await expect.poll(position).toBeGreaterThan(300)
+      const opened = await position()
+      await page.keyboard.press('f')
+      await page.waitForTimeout(300)
+      expect(await position()).toBe(opened)
+    } else await expect(button('Pause')).toBeVisible()
+    await page.locator('.intro').getByRole('button', { name: 'Retry' }).click()
+    await expect(track).toBeHidden()
+    await expect(panel).toContainText('Targets · 0 / 1')
+    await expect(button('Lower')).toBeEnabled()
+  })
+}
 
 test('leaves the challenge to open a shared link, and undoes back to the sandbox', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -81,9 +112,25 @@ test.describe('mobile challenge', () => {
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await touch.detach()
     await expect(panel).toContainText('Challenge complete', { timeout: 20000 })
-    await button('Retry challenge').tap()
+    await button('Retry').tap()
     await expect(panel).toContainText('Targets · 0 / 1')
     await button('Exit challenge').tap()
     await expect(button('Scenes')).toBeEnabled()
+  })
+})
+
+test.describe('sideways phone', () => {
+  test.use({ viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true })
+  test('keeps the target count, buttons and press controls in view', async ({ page }) => {
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await page.goto('/')
+    await button('Scenes').tap()
+    await button('Play challenge Last Bulb').tap()
+    const panel = page.getByRole('region', { name: 'Challenge' })
+    await expect(panel.getByRole('status')).toContainText('Targets · 0 / 4')
+    for (const item of [panel.getByRole('status'), button('Retry'), button('Watch replay'), button('Lower')]) {
+      await expect(item).toBeInViewport({ ratio: 1 })
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 })

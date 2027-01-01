@@ -30,7 +30,7 @@ const placementMessages: Record<PlacementIssue, string> = {
   invalid: 'Choose another position or angle.',
 }
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 type Pointer = { clientX: number; clientY: number }
 type Capture = { id: number; element: HTMLElement }

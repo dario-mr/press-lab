@@ -57,9 +57,9 @@ Each tick:
 6. During a challenge, the attempt checks its objectives. Replay skips this, so it can't change the verdict.
 7. Record the tick or advance the replay cursor and apply inputs for the next tick. Inputs at tick zero run when playback starts.
 
-Replay stores the starting scene, timed inputs and the first contact and fracture ticks. Rigid contact comes from tool force events. Soft contact is estimated from surface points and their contact skin within the head footprint. Seeking forward runs fixed ticks in batches with a 12 ms frame budget. Seeking backward restores the starting scene first. Seek batches discard transient audio. The renderer holds the previous frame until the seek completes and React commits the new meshes. Playback pauses at the end. When a stroke continues, `WorkpieceInstance.captureIdle` records drift since the last tick using the checkpoint’s Rapier body handles. Exiting replay restores the live scene and its speed.
+Replay stores the starting scene, timed inputs, the first contact and fracture ticks and, in a challenge, the tick that decided it. Rigid contact comes from tool force events. Soft contact is estimated from surface points and their contact skin within the head footprint. Seeking forward runs fixed ticks in batches with a 12 ms frame budget. Seeking backward restores the starting scene first. Seek batches discard transient audio. The renderer holds the previous frame until the seek completes and React commits the new meshes. Playback pauses at the end. When a stroke continues, `WorkpieceInstance.captureIdle` records drift since the last tick using the checkpoint’s Rapier body handles. Exiting replay restores the live scene and its speed.
 
-The same start and inputs give the same result, which replay depends on. Keep the order in which bodies and colliders are created, and use no clock or unseeded random numbers in `objects` or `simulation` where they affect physics.
+The same start and inputs give the same result, which replay depends on. Keep the order in which bodies and colliders are created, adopt the ones a restored world already has instead of rebuilding them, and use no clock or unseeded random numbers in `objects` or `simulation` where they affect physics.
 
 ## Drawing the workshop
 

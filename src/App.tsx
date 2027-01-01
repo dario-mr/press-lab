@@ -6,14 +6,15 @@ import { scenePresets } from './presets/catalogue'
 import { SceneControls, useSceneSetup } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
 import { ReplayControls } from './ui/ReplayControls'
-import { ChallengePanel } from './ui/ChallengePanel'
+import { ChallengePanel, RetryIcon } from './ui/ChallengePanel'
+import { replayPreferences } from './ui/replayPreferences'
 import { PressControls, PressSetup } from './ui/PressControls'
 import { SelectionPanel } from './ui/SelectionPanel'
 import { LoadingMessage } from './ui/LoadingMessage'
 import { ShortcutGuide } from './ui/ShortcutGuide'
 import { Settings } from './ui/Settings'
 import { Tooltip, tooltip } from './ui/Tooltip'
-import type { GizmoMode, SandboxInteraction } from './scene/SandboxInteraction'
+import { reducedMotion, type GizmoMode, type SandboxInteraction } from './scene/SandboxInteraction'
 import { savedQuality, saveQuality } from './rendering/quality'
 import { Workshop } from './scene/Workshop'
 import { PressSimulation } from './simulation/PressSimulation'
@@ -117,6 +118,20 @@ export default function App() {
     refresh()
   }
 
+  function retryChallenge() {
+    simulation?.retryChallenge()
+    loaded()
+  }
+
+  function replayChallenge() {
+    if (!simulation) return
+    simulation.startReplay(replayPreferences.rate, replayPreferences.follow)
+    const decisive = simulation.snapshot().timeline?.decisive
+    // Without motion, open on the frame that settled the challenge. The player can step or play from there.
+    if (reducedMotion() && decisive !== undefined) simulation.seekReplay(decisive)
+    refresh()
+  }
+
   function clearScene() {
     interaction.current?.clearScene()
     refresh()
@@ -176,10 +191,15 @@ export default function App() {
         <SceneControls capturePreview={capturePreview} setup={setup} simulation={simulation} readings={readings} history={history} loaded={loaded}
           clean={() => interaction.current?.clean()} clearScene={clearScene} />
         {challenge && <div className="scene-tools">
-          <button className="scenes-button" disabled={readings?.replaying} onClick={() => {
+          {setup.notice && <span role="status" className="scene-notice">{setup.notice}</span>}
+          {readings.replaying && <button className="bar-tool scenes-button" onClick={retryChallenge}><RetryIcon />Retry</button>}
+          <button className="bar-tool scenes-button" onClick={() => {
             simulation?.exitChallenge()
             loaded()
-          }}>Exit challenge</button>
+          }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6" /></svg>
+            Exit challenge
+          </button>
         </div>}
         <ShortcutGuide dialog={shortcuts} />
         <Settings quality={quality} showShortcuts={() => shortcuts.current?.showModal()} setQuality={level => {
@@ -191,10 +211,9 @@ export default function App() {
       <div className="workbench">
         <div className="workbench-sidebar" inert={readings?.replaying}>
           {challenge && activePreset ? (
-            <ChallengePanel preset={activePreset} challenge={challenge} command={readings.command} retry={() => {
-              simulation?.retryChallenge()
-              loaded()
-            }} />
+            <ChallengePanel preset={activePreset} challenge={challenge} command={readings.command} canReplay={readings.canReplay}
+              opening={setup.opening} retry={retryChallenge} replay={replayChallenge}
+              open={preset => void setup.openSetup(preset, undefined, undefined, true)} />
           ) : <>
             <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availability={availability} start={(id, event) => {
               interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
@@ -213,7 +232,7 @@ export default function App() {
                 : <LoadingMessage />}
           </div>
           {simulation && readings?.timeline ? (
-            <ReplayControls simulation={simulation} timeline={readings.timeline} speed={readings.simulationSpeed} refresh={refresh} />
+            <ReplayControls simulation={simulation} timeline={readings.timeline} speed={readings.simulationSpeed} failed={!!challenge?.failure} refresh={refresh} />
           ) : <>
             {!challenge && <>
               {activePreset && (
