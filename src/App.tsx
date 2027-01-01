@@ -212,6 +212,10 @@ export default function App() {
         <div className="workbench-sidebar" inert={readings?.replaying}>
           {challenge && activePreset ? (
             <ChallengePanel key={activePreset.id} preset={activePreset} challenge={challenge} command={readings.command} canReplay={readings.canReplay}
+              predict={index => {
+                simulation?.predictFracture(index)
+                refresh()
+              }}
               opening={setup.opening} retry={retryChallenge} replay={replayChallenge}
               open={preset => void setup.openSetup(preset, undefined, undefined, true)} />
           ) : <>

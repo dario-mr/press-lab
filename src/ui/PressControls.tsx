@@ -48,8 +48,10 @@ interface Props {
 export function PressControls({ simulation, readings, refresh }: Props) {
   const hold = useRef<Hold>(null)
   const canControl = Boolean(simulation && readings && !readings.placing)
-  const canDrive = canControl && !readings?.replaying && !readings?.challenge?.result
-  const blocked = readings?.placing ? 'Finish placing the object first' : readings?.replaying ? 'Stop replay first' : undefined
+  const prediction = readings?.challenge?.prediction
+  const awaitingPick = prediction && prediction.selected === undefined
+  const canDrive = !awaitingPick && canControl && !readings?.replaying && !readings?.challenge?.result
+  const blocked = awaitingPick ? 'Pick a layer first' : readings?.placing ? 'Finish placing the object first' : readings?.replaying ? 'Stop replay first' : undefined
   const rate = readings?.simulationSpeed ?? 1
   const [label, multiplier] = playbackLabels[rate]
   const endHold = useCallback((button?: HTMLButtonElement, input?: Hold['input']) => {

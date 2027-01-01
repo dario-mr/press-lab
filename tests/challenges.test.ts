@@ -7,7 +7,7 @@ import { PressSimulation } from '../src/simulation/PressSimulation'
 import { fixedStep } from '../src/simulation/rig.mjs'
 
 const domino = scenePresets.find(preset => preset.id === 'domino-effect')!
-const challenges = scenePresets.filter(preset => preset.category === 'Challenges' && preset !== domino)
+const challenges = scenePresets.slice(0, scenePresets.indexOf(domino)).filter(preset => preset.category === 'Challenges')
 let sim: PressSimulation
 beforeAll(async () => { await init() })
 beforeEach(() => { sim = new PressSimulation('empty') })
@@ -337,4 +337,63 @@ it('latches a direct wedge hit even if the lamp shatters on the same tick', asyn
   expect(progress().failure?.reason).toBe('contact')
   expect(sim.failedPiece?.definition.id).toBe('lavalamp')
   expect(progress().satisfied).toBe(false)
+})
+
+it.each([
+  ['glass-castle', 360, 200],
+  ['smoothie', 465, 30],
+  ['color-bomb', 680, 200],
+] as const)('measures %s through settling, replay and retry', async (id, stop, required) => {
+  await start(scenePresets.find(p => p.id === id)!)
+  expect(progress()).toMatchObject({ completed: 0, required, satisfied: false })
+  sim.move('lower')
+  run(stop)
+  sim.move('stop')
+  const released = progress().completed
+  run(450)
+  const won = progress()
+  expect(won.completed).toBeGreaterThanOrEqual(required)
+  if (id === 'glass-castle') expect(released).toBeLessThan(required)
+  expect(won).toMatchObject({ result: 'won', score: { stars: 3 } })
+  sim.startReplay()
+  const { decisive } = sim.snapshot().timeline!
+  expect(decisive).toBeDefined()
+  sim.seekReplay(decisive!)
+  while (sim.seeking) sim.advance(fixedStep)
+  expect(progress()).toEqual(won)
+  sim.retryChallenge()
+  expect(progress()).toMatchObject({ completed: 0, result: undefined, score: { stars: 0 } })
+})
+
+it('locks the prediction on the first stroke and judges only the first fracture', async () => {
+  await start(scenePresets.find(p => p.id === 'weakest-link')!)
+  sim.predictFracture(-1)
+  sim.move('lower')
+  expect(sim.press.command).toBe('stop')
+  const choices = progress().prediction!.choices
+  sim.predictFracture(choices.indexOf('Clay brick'))
+  sim.move('lower')
+  sim.predictFracture(choices.indexOf('Ceramic tile'))
+  run(650)
+  expect(progress()).toMatchObject({ result: 'lost', failure: { reason: 'prediction' }, score: { stars: 0 } })
+  expect(sim.failedPiece?.definition.id).toBe('tile')
+  sim.retryChallenge()
+  expect(progress().prediction!.selected).toBeUndefined()
+  sim.predictFracture(choices.indexOf('Ceramic tile'))
+  sim.move('lower')
+  run(240)
+  sim.move('stop')
+  run(450)
+  expect(progress()).toMatchObject({ result: 'won', score: { stars: 3 }, prediction: { first: [3] } })
+})
+
+it('reports a shortfall when the released shards settle below the target', async () => {
+  await start(scenePresets.find(p => p.id === 'glass-castle')!)
+  sim.move('lower')
+  run(150)
+  sim.move('stop')
+  run(450)
+  expect(progress()).toMatchObject({ result: 'lost', failure: { reason: 'shortfall' }, score: { stars: 0 } })
+  expect(progress().completed).toBeLessThan(progress().required)
+  expect(sim.canReplay).toBe(true)
 })

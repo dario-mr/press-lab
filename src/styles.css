@@ -1051,3 +1051,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   .campaign-level > span { padding: 9px; }
   .campaign-level strong { font-size: 14px; }
 }
+
+.prediction { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 12px; }
+.prediction button { min-height: 36px; font-size: 13px; }
+.prediction [aria-pressed=true] { color: #211b0d; background: var(--amber); opacity: 1; }

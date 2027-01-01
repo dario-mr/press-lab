@@ -119,10 +119,6 @@ export const scenePresets: readonly ScenePreset[] = [
   preset('bubble-wrap', 'Bubble Wrap', 'Satisfying', 'Pop nine bulbs in a wave from the back row to the front.',
     Array.from({ length: 9 }, (_, i) =>
       piece('bulb', 0.94 - i * 0.055, (i % 3 - 1) * 0.59, (Math.floor(i / 3) - 1) * 0.59)), 0.35),
-  preset('color-bomb', 'Color Bomb', 'Satisfying', 'Squeeze three colors onto the bed, then smash the tile in the middle.', [
-    piece('tile', 0.5), piece('paint', 0.63, -0.61), piece('redpaint', 0.63, 0.61, 0, 0, rotations.reversed),
-    piece('yellowpaint', 0.63, 0, 0.61, 0, rotations.sideways),
-  ], 0.35),
   preset('rainbow-waterfall', 'Rainbow Waterfall', 'Satisfying', 'Pierce the cube and spill colored magnets down the sides of the pedestal.',
     [piece('brick', 0.6, 0, 0, 0, rotations.end), piece('magnets', 0.95, 0, 0, workpieceDefinitions.brick.dimensions.width * 0.6)], 0.4, 'point'),
   preset('forbidden-ice-cream', 'Forbidden Ice Cream', 'Satisfying', 'Squeeze the rainbow filling out between two ceramic wafers.',
@@ -154,11 +150,6 @@ export const scenePresets: readonly ScenePreset[] = [
     piece('tile', 1.45, 0, 0, bridgeHeight),
     piece('toycar', 0.85, 0, 0.25, bridgeHeight + height('tile', 1.45), rotations.reversed),
   ], 0.45, 'wedge'),
-  preset('glass-castle', 'The Glass Castle', 'Chaos', 'Bring down a bottle tower on four glass pillars.', [
-    ...[-0.37, 0.37].flatMap(x => [-0.37, 0.37].map(z => piece('glass', 0.5, x, z))),
-    piece('tile', 1.1, 0, 0, height('glass', 0.5)),
-    piece('glass', 0.6, 0, 0, height('glass', 0.5) + height('tile', 1.1)),
-  ], 0.55),
   preset('bottle-pyramid', 'Bottle Pyramid', 'Chaos', 'Bring down six glass bottles in a chain reaction.',
     bottlePyramid(), 0.55),
   preset('casino-heist', 'Casino Heist', 'Chaos', 'Break the bank and send two towers of poker chips flying.', [
@@ -180,10 +171,6 @@ export const scenePresets: readonly ScenePreset[] = [
   ], 0.5),
   preset('house-of-cards', 'House of Cards', 'Chaos', 'Bring thirteen carefully balanced tiles crashing down.',
     houseOfCards(), 0.3),
-  // The apples keep the melon from rolling away.
-  preset('smoothie', 'Smoothie', 'Chaos', 'Burst a melon, then press the four apples around it.', [
-    piece('melon', 0.9), ...[-0.4, 0.4].flatMap(x => [-0.4, 0.4].map(z => piece('apple', 0.5, x, z))),
-  ], 0.5),
   preset('trampoline', 'Trampoline', 'Experiments', 'Punch through the springboard and scatter the poker chips.', [
     ...[-0.33, 0.33].flatMap(x => [-0.33, 0.33].map(z => piece('spring', 0.65, x, z))),
     piece('tile', 1.25, 0, 0, height('spring', 0.65)),
@@ -195,8 +182,6 @@ export const scenePresets: readonly ScenePreset[] = [
     piece('spring', 0.8, -0.5), piece('brick', springHeight / workpieceDefinitions.brick.dimensions.width, 0.5, 0, 0, rotations.end),
     ...[-0.5, 0.5].map(x => piece('tile', 0.85, x, 0, springHeight)),
   ], 0.35, 'flat', 'none', 800),
-  preset('weakest-link', 'The Weakest Link', 'Experiments', 'Brick, ice, soap or ceramic? Guess which layer gives way first.',
-    stack(['brick', 0.75], ['ice', 0.65], ['soap', 0.85], ['tile', 0.85]), 0.3, 'wedge'),
   preset('glass-vs-plastic', 'Glass vs. Plastic', 'Experiments', 'Watch two bottles meet the plate together. One folds, one shatters.', [
     piece('glass', height('bottle', 1) / height('glass', 1), -0.42), piece('bottle', 1, 0.42),
   ], 0.4),
@@ -237,6 +222,21 @@ export const scenePresets: readonly ScenePreset[] = [
   ], 0.25),
   preset('domino-effect', 'Domino Effect', 'Challenges', 'Topple all six tiles in one downstroke to shatter both lava lamps. Keep the wedge off the lamps.',
     dominoEffect(), 0.55, 'wedge'),
+  preset('glass-castle', 'The Glass Castle', 'Challenges', 'Send a glass shard at least 200 cm from its bottle’s starting point.', [
+    ...[-0.37, 0.37].flatMap(x => [-0.37, 0.37].map(z => piece('glass', 0.5, x, z))),
+    piece('tile', 1.1, 0, 0, height('glass', 0.5)),
+    piece('glass', 0.6, 0, 0, height('glass', 0.5) + height('tile', 1.1)),
+  ], 0.55),
+  // The apples keep the melon from rolling away.
+  preset('smoothie', 'Smoothie', 'Challenges', 'Cover 30% of the bed with wet fruit prints from the melon and apples.', [
+    piece('melon', 0.9), ...[-0.4, 0.4].flatMap(x => [-0.4, 0.4].map(z => piece('apple', 0.5, x, z))),
+  ], 0.5),
+  preset('color-bomb', 'Color Bomb', 'Challenges', 'Mix blue and yellow on the bed to make 200 cm² of green paint.', [
+    piece('tile', 0.5), piece('paint', 0.63, -0.61), piece('redpaint', 0.63, 0.61, 0, 0, rotations.reversed),
+    piece('yellowpaint', 0.63, 0, 0.61, 0, rotations.sideways),
+  ], 0.35),
+  preset('weakest-link', 'The Weakest Link', 'Challenges', 'Predict which layer will fracture first, then test your prediction.',
+    stack(['brick', 0.75], ['ice', 0.65], ['soap', 0.85], ['tile', 0.85]), 0.3, 'wedge'),
 ]
 
 export const challenges = scenePresets.filter(({ category }) => category === 'Challenges')

@@ -1530,7 +1530,7 @@ test('shows every preset thumbnail and filters the gallery by category', async (
   await expect(cards).toHaveCount(33)
   await expect.poll(() => cards.locator('img').evaluateAll(images =>
     images.every(img => img instanceof HTMLImageElement && img.naturalWidth > 0))).toBe(true)
-  for (const [category, count] of [['Satisfying', 7], ['Chaos', 11], ['Experiments', 8], ['Challenges', 7]] as const) {
+  for (const [category, count] of [['Satisfying', 6], ['Chaos', 9], ['Experiments', 7], ['Challenges', 11]] as const) {
     await dialog.getByRole('button', { name: category, exact: true }).click()
     await expect(cards).toHaveCount(count)
     await expect(cards.locator('small')).toHaveText(Array(count).fill(category))
@@ -1589,7 +1589,7 @@ test('keeps Surprise me in the gallery and skips the current preset', async ({ p
   await scenes.click()
   await dialog.getByRole('button', { name: 'Experiments' }).click()
   await dialog.getByRole('button', { name: 'Surprise me' }).click()
-  await expect(controls.locator('span')).toHaveText(/^(Double Trouble|Last One Standing|Walking on Eggshells|Trampoline|Shock Absorber|The Weakest Link|Glass vs\. Plastic)$/)
+  await expect(controls.locator('span')).toHaveText(/^(Double Trouble|Last One Standing|Walking on Eggshells|Trampoline|Shock Absorber|Glass vs\. Plastic)$/)
   const previous = await controls.locator('span').innerText()
   await expect(controls.getByRole('button')).toHaveCount(1)
   await scenes.click()

@@ -214,6 +214,10 @@ export class PressSimulation {
     return scene
   }
 
+  predictFracture(index: number) {
+    this.challenge?.attempt.predict(index)
+  }
+
   get challengeProgress() {
     const attempt = this.challenge?.attempt
     return attempt && { ...attempt.progress, result: attempt.result, score: attempt.score }
@@ -635,6 +639,8 @@ export class PressSimulation {
 
   move(command: PressCommand) {
     if (this.challenge?.attempt.result || this.placement || this.replaying) return
+    const prediction = this.challenge?.attempt.progress.prediction
+    if (prediction && prediction.selected === undefined && command !== 'stop') return
     if (command !== 'stop' && this.press.command === 'stop') {
       // A challenge records the whole attempt, even if the ram returns to the top.
       const { recording } = this.replay

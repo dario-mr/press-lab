@@ -2,6 +2,7 @@ import { clockCase } from '../objects/alarmClock'
 import type { WorkpieceInstance } from '../objects/WorkpieceInstance'
 import type { WorkpieceId } from '../objects/workpieceDefinitions'
 import type { PressSimulation } from './PressSimulation'
+import { fruitCoverage, greenArea, shardDistance } from './campaignMeasurements'
 import { fixedStep } from './rig.mjs'
 
 const fractured = (piece: WorkpieceInstance) => !!piece.fragments
@@ -10,13 +11,15 @@ type Progress = {
   completed: number
   required: number
   satisfied: boolean
-  failure?: { index?: number; reason: 'damage' | 'contact' | 'second-stroke' | 'stalled' }
+  failure?: { index?: number; reason: 'damage' | 'contact' | 'second-stroke' | 'stalled' | 'shortfall' | 'prediction' }
+  measurement?: { label: string; unit: string }
+  prediction?: { choices: string[]; selected?: number; first?: number[] }
   chain?: { tipped: number; total: number; earlyRelease?: boolean }
 }
 
 // Bind to the original placements once per load. A completed target is provisional
 // until the attempt ends. Sample every live tick so brief contact isn't missed.
-export function bindObjectives(id: string, sim: PressSimulation): (downstrokes?: number) => Progress {
+export function bindObjectives(id: string, sim: PressSimulation): (downstrokes?: number, prediction?: number) => Progress {
   const pieces = [...sim.workpieces.values()]
   function select(kind: WorkpieceId, count = 1) {
     const matches = pieces.filter(piece => piece.definition.id === kind)
@@ -52,7 +55,46 @@ export function bindObjectives(id: string, sim: PressSimulation): (downstrokes?:
     return select(kind, 3).reduce((a, b) => a.lastPlacement.position.y > b.lastPlacement.position.y ? a : b)
   }
 
+  function measure(label: string, unit: string, required: number, read: () => number) {
+    const measurement = { label, unit }
+    let peak = 0
+    return () => {
+      peak = Math.max(peak, read())
+      return { measurement, completed: peak, required, satisfied: peak >= required }
+    }
+  }
+
   switch (id) {
+    case 'glass-castle': {
+      const bottles = select('glass', 5)
+      return measure('Farthest shard', ' cm', 200, () => shardDistance(bottles))
+    }
+    case 'smoothie': {
+      const coverage = fruitCoverage()
+      return measure('Wet bed', '%', 30, () => coverage(sim.residue.marks))
+    }
+    case 'color-bomb': {
+      let revision = -1
+      return measure('Peak green area', ' cm²', 200, () => {
+        const { paint } = sim.residue
+        if (!paint || paint.revision === revision) return 0
+        revision = paint.revision
+        return greenArea(paint)
+      })
+    }
+    case 'weakest-link': {
+      const choices = pieces.map(piece => piece.definition.name)
+      let first: number[] | undefined
+      return (_, selected) => {
+        // Accept every layer that broke on the first fracture tick.
+        if (!first && pieces.some(fractured)) first = pieces.flatMap((piece, i) => fractured(piece) ? [i] : [])
+        const satisfied = selected !== undefined && !!first?.includes(selected)
+        return {
+          prediction: { choices, selected, first }, completed: Number(satisfied), required: 1, satisfied,
+          failure: first && !satisfied ? { reason: 'prediction', index: first[0] } : undefined,
+        }
+      }
+    }
     case 'save-the-egg':
       return objective([roof('brick')], select('egg'))
     case 'safe-parking':
@@ -117,6 +159,9 @@ const clearance: Record<string, number> = {
   'defuse-the-bomb': 70,
   'dont-wake-the-dog': 94,
   'domino-effect': 60,
+  'glass-castle': 40,
+  'smoothie': 14,
+  'weakest-link': 115,
 }
 
 /** Bind only to live pieces. Replay replaces those instances after the verdict is final. */
@@ -135,14 +180,21 @@ export class ChallengeAttempt {
     this.progress = this.evaluate()
   }
 
+  predict(index: number) {
+    const { prediction } = this.progress
+    if (!prediction || this.downstrokes || this.result || !Number.isInteger(index) || !prediction.choices[index]) return
+    this.progress = this.evaluate(0, index)
+  }
+
   get score() {
     const requiredGap = clearance[this.id]
     const minGap = Math.floor(this.minGap * 100)
     const singleStroke = this.downstrokes === 1
-    const precise = minGap >= requiredGap
+    const areaBonus = this.id === 'color-bomb' ? 400 : undefined
+    const precise = areaBonus ? this.progress.completed >= areaBonus : minGap >= requiredGap
     const strokeBonus = this.progress.chain ? this.progress.chain.earlyRelease : singleStroke
     const stars = this.result === 'won' ? 1 + Number(strokeBonus) + Number(precise) : 0
-    return { stars, downstrokes: this.downstrokes, peakThrust: this.peakThrust, minGap, requiredGap, singleStroke, precise }
+    return { stars, downstrokes: this.downstrokes, peakThrust: this.peakThrust, minGap, requiredGap, areaBonus, singleStroke, precise }
   }
 
   /** Returns whether this tick broke a target or lost the attempt. */
@@ -151,16 +203,19 @@ export class ChallengeAttempt {
     this.peakThrust = Math.max(this.peakThrust, simulation.press.thrust)
     this.minGap = Math.min(this.minGap, simulation.press.gap)
     const before = this.progress
-    if (!before.failure) this.progress = this.evaluate(this.downstrokes)
+    if (!before.failure) this.progress = this.evaluate(this.downstrokes, before.prediction?.selected)
     this.finish(simulation)
-    return this.progress.completed > before.completed || this.progress.failure !== before.failure
+    return (!before.satisfied && this.progress.satisfied) || this.progress.failure !== before.failure
   }
 
   private finish(simulation: PressSimulation) {
     const { press } = simulation
     const { failure, satisfied } = this.progress
     // After a failure the player keeps the press, so the break can play out before the scene freezes.
-    if (!failure && !(satisfied && press.command === 'stop' && press.stopped)) {
+    // Once material starts spreading, let it travel after release. The player
+    // can resume pressing before it settles or the three-second window closes.
+    const measuring = this.progress.measurement && (this.progress.completed > 0 || press.atBottom)
+    if (!failure && !((satisfied || measuring) && press.command === 'stop' && press.stopped)) {
       this.endingTicks = 0
       return
     }
@@ -168,6 +223,7 @@ export class ChallengeAttempt {
     this.endingTicks++
     if (failure?.reason !== 'stalled' && simulation.running && this.endingTicks * fixedStep < 3) return
     press.move('stop')
-    this.result = failure ? 'lost' : 'won'
+    if (!failure && !satisfied) this.progress = { ...this.progress, failure: { reason: 'shortfall' } }
+    this.result = satisfied ? 'won' : 'lost'
   }
 }

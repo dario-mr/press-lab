@@ -4,7 +4,7 @@ Keep Sandbox unrestricted. Add a campaign where the player takes increasingly un
 
 ## First playable milestone
 
-Start with seven fixed setups, six precision assignments followed by one chain reaction. Construction puzzles belong to the separate [Build mode](build-mode.md). Make retries immediate and free. Aim for 15 seconds to a few minutes per attempt.
+The eleven fixed setups cover six precision assignments, one chain reaction and four experiments. Construction puzzles belong to [Build mode](build-mode.md). Timed endurance runs belong to [Night Shift](night-shift.md). Make retries immediate and free. Aim for 15 seconds to a few minutes per attempt.
 
 The player reads the brief, inspects the scene, then operates the press. Show progress as it happens. After the press stops, let debris settle before awarding a win. On failure, identify the object and event that ended the attempt. Offer Retry and Watch replay. Retry restores the original setup.
 
@@ -12,7 +12,7 @@ The player reads the brief, inspects the scene, then operates the press. Show pr
 
 ### 1. Evaluate objectives
 
-[bindObjectives](../src/simulation/ChallengeAttempt.ts) returns a function that reads the current simulation state. Call it once to bind after each load, then pass the downstroke count to the returned function on live ticks. Its `satisfied` flag is provisional. The attempt controller in step 2 owns the final verdict. Run `pnpm exec vitest run tests/presets.test.ts` to check the six setups.
+[bindObjectives](../src/simulation/ChallengeAttempt.ts) returns a function that reads the current simulation state. Call it once to bind after each load, then pass the downstroke count and any prediction to the returned function on live ticks. Its `satisfied` flag is provisional. The attempt controller in step 2 owns the final verdict. Run `pnpm exec vitest run tests/presets.test.ts` to check the six setups.
 
 - [x] Bind each preset's targets and protected objects once after loading the initial scene. Distinguish the roof from its supports and the smallest bulb from its neighbors.
 - [x] Report completed and required counts and the first violated protection rule. Protection takes precedence over completing the target on the same tick.
@@ -72,7 +72,7 @@ The [level picker](../src/ui/CampaignPicker.tsx) lives in **Scenes → Campaign*
 - [x] Show objectives, earned stars and the next available assignment. A single star opens the next level. Keep previously earned scores playable and leave all Sandbox tools available.
 - [x] Introduce one idea at a time in the six precision assignments. First Day teaches the controls with Save the Egg and Safe Parking. Handle with Care teaches timing with Last Bulb and Mission Impossible. Collateral Damage teaches protection with Defuse the Bomb and Don't Wake the Dog.
 
-Chain Reaction introduces indirect effects. Playtest these seven assignments before expanding the chapters. Questionable Science can later combine timing, protection and indirect effects.
+Chain Reaction introduces indirect effects. Questionable Science asks the player to measure the aftermath of a crush and predict a fracture.
 
 ### 6. Test a chain reaction
 
@@ -80,8 +80,29 @@ Chain Reaction introduces indirect effects. Playtest these seven assignments bef
 - [x] Show tile and lamp counts separately. Award a star for success and bonuses for releasing before the last tile tips and maintaining at least 60 cm of clearance. The single downstroke is mandatory here. In simulation, releasing at ticks 240, 280 and 320 earns three, two and one stars respectively.
 - [x] Test delayed lamp breaks, direct contact, an incomplete stroke, retry, second strokes, replay and campaign completion. Run `pnpm exec vitest run tests/challenges.test.ts -t Domino` and `pnpm exec playwright test tests/challenges.browser.ts`.
 
-### 7. Expand after playtesting
+### 7a. New objective mechanics
 
-Use observed retries, confusing failures and voluntary replays to choose what comes next. Try destruction goals based on fragment distance or juice coverage, paint mixing, and predictions about fracture order. Add discoveries, ranks and achievements if they reward experimentation.
+[Campaign measurements](../src/simulation/campaignMeasurements.ts) run on live physics ticks. The panel shows the best value reached during the attempt. The first tick that crosses the goal sets the replay marker. When the press stops after a measurable result, wait for the scene to settle or three seconds to pass before judging a shortfall. A player can resume pressing during this window.
 
-For repeat play, start with a daily assignment drawn from verified setups. Later, extend shared setups with objectives and a verified solution. Prototype Night Shift separately as an endless sequence of timed jobs with persistent debris and three mistakes allowed.
+- [x] Measure horizontal travel from each bottle’s original centre to the centre of mass of each of its glass shards. Exclude the ceramic platform.
+- [x] Measure juice coverage from wet fruit contact prints on the bed. Count overlapping patches once on a 160 × 160 grid clipped to the steel. Exclude marks on the press head and cosmetic particle spray so graphics quality cannot change the result.
+- [x] Measure green paint area on the bed. A visible square needs at least 25% blue and 25% yellow by depth, with less than 10% red. Ignore airborne paint and paint lifted onto the plate.
+- [x] Require a prediction before enabling the press. Lock it on the first downstroke. Accept any layer that fractures on the first break tick. Show which layer broke first and clear the choice on retry.
+
+### 7b. Questionable Science assignments
+
+Each assignment awards one star for success, one for a single downstroke and one for the listed bonus. The final column gives a verified three-star release time in simulation ticks after pressing Lower.
+
+| Assignment | Goal | Bonus | Release tick |
+| --- | --- | --- | ---: |
+| The Glass Castle | Send a glass shard 200 cm horizontally | Keep at least 40 cm clearance | 360 |
+| Smoothie | Cover 30% of the bed with wet fruit prints | Keep at least 14 cm clearance | 465 |
+| Color Bomb | Mix 200 cm² of green paint | Reach 400 cm² of green | 680 |
+| The Weakest Link | Predict the first layer to fracture | Keep at least 115 cm clearance | 240 |
+
+- [x] Unlock these four existing setups in order after Domino Effect. Keep all four freely editable in Sandbox.
+- [x] Verify measurements, delayed success, shortfalls, prediction locking, replay, retry and the final unlock path. Run `pnpm exec vitest run tests/campaignMeasurements.test.ts tests/campaign.test.ts tests/challenges.test.ts` and `pnpm exec playwright test tests/challenges.browser.ts`.
+
+### 7c. Achievements
+
+- [ ] Prototype visible achievements for specific feats across assignments. Show the criteria before play and track progress separately from the stars that unlock levels. Playtest whether achievements encourage players to try different solutions.

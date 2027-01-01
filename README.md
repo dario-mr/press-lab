@@ -75,11 +75,13 @@ The badge at the top left of the viewport shows the active preset’s name. You 
 
 Loading a save or link, or clearing the bed, ends the preset session. To start it again, pick the preset from **Scenes**. **Undo** and **Redo** keep the badge in step with the scene: undoing an edit stays in the preset, undoing the load leaves it, and undoing a clear returns to it.
 
-Open **Scenes → Campaign** to see the seven assignments, their objectives and your best stars. Win an assignment to unlock the next one. **Continue** picks up at the first unfinished assignment. In **Presets → Challenges**, you can open any setup in Sandbox or choose **Play challenge** for an unlocked assignment.
+Open **Scenes → Campaign** to see the eleven assignments, their objectives and your best stars. Win an assignment to unlock the next one. **Continue** picks up at the first unfinished assignment. In **Presets → Challenges**, you can open any setup in Sandbox or choose **Play challenge** for an unlocked assignment.
 
 Break the targets, release **Lower** before you damage what’s protected, and wait for the debris to settle. Objects and press settings are locked during an attempt. The panel explains losses and marks any failed protected object in red. **Retry** starts over, even in the middle of a replay. **Watch replay** slows down around the moment that decided the attempt, and **F** jumps to it. A win earns one star. On precision assignments, earn an extra star for using a single downstroke and another for keeping the tool at or above the minimum gap shown in the panel. Your best score for each challenge stays in this browser. After a win, **Next** opens the following challenge. **Exit challenge** brings back your previous scene with its undo history and replay.
 
 In **Domino Effect**, tip the first tile with a single downstroke and let the line knock both lava lamps off their stacks. Both must shatter without the wedge touching either lamp. Earn bonus stars for releasing before the last tile tips and keeping at least 60 cm of clearance.
+
+**Questionable Science** adds four experiments. Send a shard 200 cm in The Glass Castle, cover 30% of the bed with wet fruit prints in Smoothie, and mix 200 cm² of green paint in Color Bomb. The panel tracks your best result as the scene settles. In The Weakest Link, choose the layer you think will fracture first. Your choice locks on the first downstroke.
 
 ## Saving and sharing
 

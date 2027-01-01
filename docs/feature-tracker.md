@@ -6,7 +6,8 @@ Move features from **Idea** to **In progress**, **Tested** and **Shipped**.
 
 | Feature | Status | Intended behavior |
 | --- | --- | --- |
-| [Campaign](campaign.md) | In progress | Six precision assignments lead into Domino Effect, a single-stroke chain reaction. The picker shows saved stars and unlocks the next assignment after a win. |
+| [Campaign](campaign.md) | In progress | Eleven assignments cover precision, chain reactions, shard travel, juice coverage, paint mixing and fracture prediction. The picker shows saved stars and unlocks the next assignment after a win. |
+| [Night Shift](night-shift.md) | Idea | Take timed jobs on a bench that retains debris. The third mistake ends the shift. |
 | [Build mode](build-mode.md) | Idea | Design a solution with limited parts, run a repeatable automatic press cycle and adjust the saved layout. Start with Egg Insurance, The Great Escape and Unbreakable. |
 | [Replay timeline and cinematic camera](../README.md#replay) | Shipped | Scrub through the last crush, step frame by frame and jump to first contact or fracture. Offer automatic slow motion just before a break, a camera that follows a fragment and an option to hide the controls. |
 | [Photorealism](photorealism.md) | In progress | Contact shading, camera focus, workshop lighting and detailing, atmospheric depth, steel, progressive crushing, surface transfer, load-dependent motion and workshop audio are implemented. Hold advanced optics at the current baseline. Prioritize [material response](material-realism.md), starting with tool contact, lasting deformation and residue on shaped heads. |
