@@ -145,7 +145,7 @@ export async function withGame(work, config) {
       async open(page, { id, head = 'flat' }, takeOver, options) {
         await page.addInitScript(steady)
         await page.addInitScript(takeOver, options)
-        await page.goto(`http://127.0.0.1:${port}/#scene=${await encodeScene(setUp(id, head))}`)
+        await page.goto(`http://127.0.0.1:${port}/sandbox#scene=${await encodeScene(setUp(id, head))}`)
         await page.waitForFunction(() => {
           const tiles = [...document.querySelectorAll('.catalogue-item')]
           return window.capture.ready && window.capture.simulation?.workpieces.size && tiles.length && tiles.every(tile => !tile.disabled)

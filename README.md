@@ -6,7 +6,7 @@ Press Lab is a hydraulic press in your browser. Pile things up on the bed, bring
 
 ![Watermelons bursting under the hydraulic press in Press Lab](docs/press-lab.png)
 
-Choose **Sandbox** for free play or **Campaign** for chapter-based assignments. Select the Press Lab mark at the top left to return to the menu and change modes. Shared scene links open directly in Sandbox.
+Choose **Sandbox** for free play or **Campaign** for chapter-based assignments. Select the Press Lab mark at the top left to return to the menu and change modes. Shared scene links open directly in Sandbox. Each mode has its own address, `/sandbox` or `/campaign`, and so does each level, such as `/campaign/save-the-egg`. You can bookmark them and use the browser's Back and Forward buttons.
 
 ## Features
 

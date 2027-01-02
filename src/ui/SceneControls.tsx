@@ -13,7 +13,7 @@ import { tooltip } from './Tooltip'
 
 const tabs = ['Presets', 'My scenes'] as const
 const filters = ['All', ...presetCategories] as const
-export const shareKey = '#scene='
+const shareKey = '#scene='
 
 function loadAssets(ids: readonly WorkpieceId[]) {
   prioritize(ids)
@@ -48,6 +48,7 @@ export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (
   const previous = useRef<ScenePreset>(undefined)
   // Only the most recent request may replace the scene.
   const requests = useRef(0)
+  // Resolves to false if it failed, and to undefined if a newer request took over.
   const openSetup = useCallback(async (source: ScenePreset | string, gallery?: HTMLDialogElement, report = setNotice) => {
     if (!simulation) return
     const link = typeof source === 'string'
@@ -67,7 +68,7 @@ export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (
       if (simulation.editRevision !== revision) {
         report(link ? 'The scene changed while the link was loading. Open it again.'
           : 'The scene changed while the preset was loading. Try again.')
-        return
+        return false
       }
       const preset = link ? undefined : source.id
       simulation.exitChallenge()
@@ -78,8 +79,11 @@ export function useSceneSetup(simulation: PressSimulation | undefined, loaded: (
       if (!link && mode === 'Sandbox') previous.current = source
       loaded()
       gallery?.close()
+      return true
     } catch {
-      if (current()) report(link ? 'This shared scene could not be opened.' : 'Could not load the preset. Check your connection and reopen the page to try again.')
+      if (!current()) return
+      report(link ? 'This shared scene could not be opened.' : 'Could not load the preset. Check your connection and reopen the page to try again.')
+      return false
     } finally {
       if (request === requests.current) setOpening(false)
     }

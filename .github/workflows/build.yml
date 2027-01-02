@@ -25,6 +25,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # Pages has no rewrites. It serves this for every address but the root.
+      - run: cp dist/index.html dist/404.html
       - run: pnpm test
       - run: pnpm test:performance
       - if: github.ref == 'refs/heads/main'

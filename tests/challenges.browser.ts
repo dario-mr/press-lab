@@ -1,5 +1,4 @@
 import { expect } from '@playwright/test'
-import { deflateRawSync } from 'node:zlib'
 import { test } from './browserTest'
 import type { Page } from '@playwright/test'
 
@@ -45,6 +44,11 @@ test('wins with the keyboard, moves on to the next challenge and returns to the 
   await button('Next: Safe Parking').click()
   await expect(panel).toContainText('0 / 1')
   await expect(panel).toContainText('Don’t damage the car')
+  await expect(page).toHaveURL('/campaign/safe-parking')
+  await page.goBack()
+  await expect(panel).toContainText('Save the Egg')
+  await page.goForward()
+  await expect(panel).toContainText('Don’t damage the car')
   await expect(score).toHaveAccessibleName('Best 0 of 3 stars')
   await expect(button('Lower')).toBeEnabled()
   await page.keyboard.press('ArrowDown', { delay: 300 })
@@ -58,8 +62,7 @@ test('wins with the keyboard, moves on to the next challenge and returns to the 
   await expect(page.getByRole('group', { name: 'Preset controls' })).toHaveText('Jawbreaker')
   await button('Undo').click()
   await expect(button('Restart preset')).toBeHidden()
-  await page.reload()
-  await button('Campaign').click()
+  await page.goto('/campaign')
   await button('Achievements · 1 / 6').click()
   await expect(page.getByRole('progressbar', { name: 'First Day' })).toHaveAttribute('aria-valuenow', '1')
   await expect(page.getByRole('progressbar', { name: 'Steady Hand' })).toHaveAttribute('aria-valuenow', '1')
@@ -103,29 +106,6 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(button('Lower')).toBeEnabled()
   })
 }
-
-test('defers shared links during a challenge until Sandbox is chosen', async ({ page }) => {
-  const button = (name: string) => page.getByRole('button', { name, exact: true })
-  const code = deflateRawSync(JSON.stringify(['point', 'none', 0.6, 20000, []])).toString('base64url')
-  await complete(page, 'safe-parking')
-  await page.goto('/')
-  await button('Sandbox').click()
-  await button('Scenes').click()
-  await button('Open preset Jawbreaker').click()
-  await expect(button('Restart preset')).toBeEnabled()
-  await button('Main menu').click()
-  await button('Campaign').click()
-  await button('Play challenge Last Bulb').click()
-  await expect(button('Back to campaign')).toBeVisible()
-  await page.evaluate(hash => { location.hash = hash }, `#scene=${code}`)
-  await expect(button('Back to campaign')).toBeVisible()
-  // Nothing was pressed yet, so there is nothing to confirm.
-  await button('Main menu').click()
-  await button('Sandbox').click()
-  await expect(button('Point')).toHaveAttribute('aria-pressed', 'true')
-  await button('Undo').click()
-  await expect(page.getByRole('group', { name: 'Preset controls' })).toHaveText('Jawbreaker')
-})
 
 test.describe('mobile challenge', () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })

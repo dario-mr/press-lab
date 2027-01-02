@@ -1,12 +1,13 @@
 import { init } from '@dimforge/rapier3d-compat'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { soundEngine } from './audio/SoundEngine'
 import { ObjectCatalogue, useCatalogueThumbnails } from './ui/ObjectCatalogue'
 import { scenePresets } from './presets/catalogue'
-import { MainMenu, type GameMode } from './ui/MainMenu'
+import { MainMenu } from './ui/MainMenu'
 import { CampaignPicker } from './ui/CampaignPicker'
+import { readRoute, replaceRoute, showRoute, type Route } from './ui/routes'
 import { TopBar } from './ui/TopBar'
-import { SceneControls, shareKey, useSceneSetup } from './ui/SceneControls'
+import { SceneControls, useSceneSetup } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
 import { ReplayControls } from './ui/ReplayControls'
 import { ChallengePanel, RetryIcon } from './ui/ChallengePanel'
@@ -24,7 +25,8 @@ import { Workshop } from './scene/Workshop'
 import { PressSimulation } from './simulation/PressSimulation'
 
 export default function App() {
-  const [game, setGame] = useState<GameMode | undefined>(() => location.hash.startsWith(shareKey) ? 'Sandbox' : undefined)
+  const [route, setRoute] = useState(readRoute)
+  const { game, level } = route
   const [simulation, setSimulation] = useState<PressSimulation>()
   const [readings, setReadings] = useState<ReturnType<PressSimulation['snapshot']>>()
   const [error, setError] = useState(false)
@@ -36,7 +38,7 @@ export default function App() {
   const [quality, setQuality] = useState(savedQuality)
   const shortcuts = useRef<HTMLDialogElement>(null)
   const leaveDialog = useRef<HTMLDialogElement>(null)
-  const leavingFor = useRef<GameMode>(undefined)
+  const leavingFor = useRef<Route>({})
   const capturePreview = useRef<() => string>(null)
   const interaction = useRef<SandboxInteraction>(null)
   const { images, availability } = useCatalogueThumbnails()
@@ -112,24 +114,56 @@ export default function App() {
   const [opened, setOpened] = useState(playing)
   if (playing && !opened) setOpened(true)
 
-  function leave(destination?: GameMode) {
+  // The campaign can't open a level while the sandbox press is still moving.
+  const pressBusy = !challenge && !!readings && !readings.canSpawn && !readings.replaying && !readings.placing
+
+  function go(destination: Route) {
     const attempting = challenge && !challenge.result && !challenge.failure && challenge.score.downstrokes > 0
     if (attempting && !leaveDialog.current?.open) {
       // A held key would keep pressing behind the popup.
       simulation?.move('stop')
       refresh()
       leavingFor.current = destination
+      showRoute(route)
       leaveDialog.current?.showModal()
       return
     }
+    leaveDialog.current?.close()
     setup.cancelSetup()
     deselect()
     interaction.current?.resetCamera()
-    if (challenge) simulation?.exitChallenge()
-    else simulation?.stopReplay()
+    if (!challenge) simulation?.stopReplay()
+    // The next level replaces this one once it has loaded.
+    else if (!destination.level) simulation?.exitChallenge()
     refresh()
-    setGame(destination)
+    showRoute(destination)
+    setRoute(destination)
   }
+
+  // The browser has already changed the address. Put it back if the player has to stay.
+  const onPopState = useEffectEvent(() => {
+    const destination = readRoute()
+    if (destination.game === game && destination.level === level) return
+    if (pressBusy) showRoute(route)
+    else go(destination)
+  })
+  useEffect(() => {
+    const listener = () => onPopState()
+    window.addEventListener('popstate', listener)
+    return () => window.removeEventListener('popstate', listener)
+  }, [])
+
+  const openLevel = useEffectEvent(async () => {
+    if (!simulation || !level || (challenge && activePreset === level)) return
+    if (await setup.openSetup(level) !== false) return
+    // It failed to load, so show the address of what is still open.
+    const open = simulation.snapshot()
+    const previous: Route = { game: 'Campaign', level: open.challenge && scenePresets.find(({ id }) => id === open.preset) }
+    replaceRoute(previous)
+    setRoute(previous)
+    refresh()
+  })
+  useEffect(() => void openLevel(), [simulation, level])
 
   const history = useCallback((direction: 'undo' | 'redo') => {
     if (!simulation?.canSpawn || !(direction === 'undo' ? readings?.canUndo : readings?.canRedo)) return
@@ -219,10 +253,10 @@ export default function App() {
   </>
 
   return <>
-    {!game && <MainMenu enter={setGame} settings={settings} />}
+    {!game && <MainMenu enter={game => go({ game })} settings={settings} />}
     {game === 'Campaign' && !challenge && (
-      <CampaignPicker leave={() => leave()} settings={settings} images={images} problem={error ? 'The physics engine could not start.' : setup.notice}
-        disabled={!readings?.canSpawn || setup.opening} play={preset => void setup.openSetup(preset)} />
+      <CampaignPicker leave={() => go({})} settings={settings} images={images} problem={error ? 'The physics engine could not start.' : setup.notice}
+        disabled={!readings?.canSpawn || setup.opening} play={preset => go({ game: 'Campaign', level: preset })} />
     )}
     {opened && <main className="lab" hidden={!playing} onPointerDownCapture={event => {
       // Keep native touch focus and magnification off buttons. Pointer holds and clicks still fire.
@@ -230,7 +264,7 @@ export default function App() {
         event.preventDefault()
       }
     }}>
-      {playing && <TopBar leave={() => leave()} disabled={!challenge && !!readings && !readings.canSpawn && !readings.replaying && !readings.placing}
+      {playing && <TopBar leave={() => go({})} disabled={pressBusy}
         trail={<h1 className="crumb">{challenge ? 'Campaign' : 'Sandbox'}</h1>}>
         {challenge ? <>
           {setup.notice && <span role="status" className="scene-notice">{setup.notice}</span>}
@@ -248,8 +282,8 @@ export default function App() {
                 simulation?.predictFracture(index)
                 refresh()
               }}
-              opening={setup.opening} leave={() => leave('Campaign')} retry={retryChallenge} replay={replayChallenge}
-              open={preset => void setup.openSetup(preset)} />
+              opening={setup.opening} leave={() => go({ game: 'Campaign' })} retry={retryChallenge} replay={replayChallenge}
+              open={preset => go({ game: 'Campaign', level: preset })} />
           ) : <>
             <ObjectCatalogue images={images} enabled={Boolean(readings?.canSpawn || readings?.placing)} availability={availability} start={(id, event) => {
               interaction.current?.startCatalogue(id, event && { id: event.pointerId, element: event.currentTarget })
@@ -320,7 +354,7 @@ export default function App() {
         </section>
       </div>
       {playing && <>
-        <LeaveDialog dialog={leaveDialog} leave={() => leave(leavingFor.current)} />
+        <LeaveDialog dialog={leaveDialog} leave={() => go(leavingFor.current)} />
         <Tooltip />
       </>}
     </main>}

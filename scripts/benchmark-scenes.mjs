@@ -96,8 +96,8 @@ async function measure(browser, url, scene) {
   page.on('pageerror', error => errors.push(error.message))
   try {
     await page.addInitScript(observe)
-    await page.goto(url + (scene.hash ?? ''))
-    if (!scene.hash) {
+    await page.goto(url + (scene.path ?? ''))
+    if (!scene.path) {
       await page.getByRole('button', { name: 'Sandbox', exact: true }).click()
       await page.getByRole('button', { name: 'Scenes', exact: true }).click()
       await page.getByRole('button', { name: 'Open preset ' + scene.name, exact: true }).click()
@@ -155,7 +155,7 @@ async function objectScenes(server) {
         return parts.map(part => ({ id: part.definition.id, scale, pose: part.pose }))
       }).flat()
       const code = await encodeScene({ head: 'flat', fixture: 'none', speed: 0.6, force: 2500, pieces })
-      samples.push({ id: id + '-' + count, scale, hash: '#scene=' + code })
+      samples.push({ id: id + '-' + count, scale, path: 'sandbox#scene=' + code })
     }
   }
   return samples

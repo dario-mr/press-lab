@@ -67,6 +67,8 @@ The same start and inputs give the same result, which replay depends on. Keep th
 
 [App](../src/App.tsx) mounts the Workshop when the player first enters a mode, then keeps it hidden and paused behind the main menu and the Campaign page. Shared materials hold on to every renderer that drew them, so unmounting it would leak the whole view.
 
+[routes.ts](../src/ui/routes.ts) maps the address to a mode or a campaign level, such as `/campaign/save-the-egg`. A locked or unknown level becomes `/campaign`. `App` loads a level when its route changes. If loading fails, the address returns to what is still open. Back and Forward follow the same rules as the **Main menu** button: they ask before ending an attempt and do nothing while the sandbox press moves. GitHub Pages has no rewrites, so the build workflow copies `index.html` to `404.html`, which Pages serves for every address but the root.
+
 Put solid objects in the reflected group. Its effects group holds previews, particles and the vortex, which appear in the mirror but do not occlude the scene. The ambient pass skips transmissive material groups individually so opaque parts of the same mesh still cast shade. It also skips materials that do not write depth, such as crack lines. Overlays stay outside both passes.
 
 Material compile hooks and frame draws share ambient and mirror resources keyed by WebGL renderer. The workshop disposes them on unmount. The ambient textures are only bound for the main view, including its refraction pass. This keeps them out of their own inputs.

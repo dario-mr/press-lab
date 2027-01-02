@@ -74,6 +74,71 @@ test('leaving while shaders compile keeps the same view for the next mode', asyn
   expect(errors).toEqual([])
 })
 
+test('follows the browser history, and asks before it ends an attempt', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const menu = page.getByRole('heading', { name: 'Choose a mode' })
+  const picker = page.getByRole('main', { name: 'Campaign' })
+  const popup = page.getByRole('dialog', { name: 'Leave this attempt?' })
+  await page.goto('/sandbox')
+  const lower = button('Lower')
+  await expect(button('Scenes')).toBeEnabled()
+  await button('Main menu').click()
+  await expect(page).toHaveURL('/')
+  await button('Campaign').click()
+  await expect(page).toHaveURL('/campaign')
+  await page.goBack()
+  await expect(menu).toBeVisible()
+  await page.goBack()
+  await expect(button('Scenes')).toBeEnabled()
+
+  // Back waits for the press, as the Main menu button does.
+  await page.goForward()
+  await page.goBack()
+  await page.keyboard.down('ArrowDown')
+  await expect(button('Main menu')).toBeDisabled()
+  await page.evaluate(() => history.forward())
+  await page.waitForTimeout(300)
+  await expect(page).toHaveURL('/sandbox')
+  await expect(lower).toBeVisible()
+  await page.keyboard.up('ArrowDown')
+  await expect(button('Main menu')).toBeEnabled()
+
+  await button('Main menu').click()
+  await button('Campaign').click()
+  await button('Play challenge Save the Egg').click()
+  await expect(lower).toBeEnabled()
+  await page.keyboard.press('ArrowDown', { delay: 300 })
+  await page.goBack()
+  await popup.getByRole('button', { name: 'Keep playing' }).click()
+  await expect(page).toHaveURL('/campaign/save-the-egg')
+  await expect(button('Back to campaign')).toBeVisible()
+  await page.goBack()
+  await popup.getByRole('button', { name: 'Leave' }).click()
+  await expect(picker).toBeVisible()
+  await expect(page).toHaveURL('/campaign')
+  await page.goto('/nowhere')
+  await expect(menu).toBeVisible()
+})
+
+test('opens an unlocked level from its address and sends the rest to the campaign page', async ({ page }) => {
+  const panel = page.getByRole('region', { name: 'Challenge' })
+  const picker = page.getByRole('main', { name: 'Campaign' })
+  await page.goto('/campaign/save-the-egg')
+  await expect(panel).toContainText('Save the Egg')
+  for (const id of ['safe-parking', 'jawbreaker', 'nowhere']) {
+    await page.goto('/campaign/' + id)
+    await expect(page).toHaveURL('/campaign')
+    await expect(page.getByRole('button', { name: 'Play challenge Save the Egg' })).toBeEnabled()
+    await expect(panel).toHaveCount(0)
+  }
+  // A level that can't load leaves the player on the campaign page.
+  await page.addInitScript(() => localStorage.setItem('press-lab-stars-defuse-the-bomb', '1'))
+  await page.route(/shiba(?:-[^/]+)?\.glb$/, route => route.abort())
+  await page.goto('/campaign/dont-wake-the-dog')
+  await expect(picker.getByRole('alert')).toContainText('Could not load the preset')
+  await expect(page).toHaveURL('/campaign')
+})
+
 for (const [width, height] of [[1200, 800], [800, 800], [360, 740], [320, 640]]) {
   test(`keeps the bar in place and in one piece on every screen at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height })
