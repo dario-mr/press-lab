@@ -105,8 +105,18 @@ input:not([type="range"]) { user-select: text; -webkit-user-select: text; -webki
   font-weight: 650;
   text-align: center;
 }
-.mode-grid strong { font-size: clamp(24px, 2.7vw, 36px); letter-spacing: -.04em; }
-.mode-grid span { display: block; margin-top: 6px; max-width: 45%; text-wrap: balance; }
+.mode-grid strong { display: flex; align-items: center; gap: .35em; font-size: clamp(24px, 2.7vw, 36px); letter-spacing: -.04em; }
+.mode-grid svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mode-grid span { display: block; margin-top: 6px; max-width: 42%; text-wrap: balance; }
 .campaign-page {
   display: flex;
   flex-direction: column;
