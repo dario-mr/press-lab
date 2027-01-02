@@ -5,7 +5,7 @@ import { ObjectCatalogue, useCatalogueThumbnails } from './ui/ObjectCatalogue'
 import { scenePresets } from './presets/catalogue'
 import { MainMenu } from './ui/MainMenu'
 import { CampaignPicker } from './ui/CampaignPicker'
-import { readRoute, replaceRoute, showRoute, type Route } from './ui/routes'
+import { pathOf, readRoute, replaceRoute, showRoute, type Route } from './ui/routes'
 import { TopBar } from './ui/TopBar'
 import { SceneControls, useSceneSetup } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
@@ -268,7 +268,12 @@ export default function App() {
       }
     }}>
       {playing && <TopBar leave={() => go({})} disabled={pressBusy}
-        trail={<h1 className="crumb">{challenge ? 'Campaign' : 'Sandbox'}</h1>}>
+        trail={<h1 className="crumb">{challenge ? <a href={pathOf({ game: 'Campaign' })} onClick={event => {
+          // Leave a click that opens another tab to the browser.
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return
+          event.preventDefault()
+          go({ game: 'Campaign' })
+        }}>Campaign</a> : 'Sandbox'}</h1>}>
         {challenge ? <>
           {setup.notice && <span role="status" className="scene-notice">{setup.notice}</span>}
           {readings.replaying && <button className="bar-tool" onClick={retryChallenge}><RetryIcon />Retry</button>}

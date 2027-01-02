@@ -15,6 +15,7 @@ import { fragmentBatches, prepareFractureModel } from './fractureDisplay'
 import { ParticleDisplay } from './fractureParticles'
 import { hasVertexAlpha } from './workpieceAssets'
 import { loadPress } from './pressModel'
+import { qualityLevels } from './quality'
 import { loadHose } from './vacuumVortex'
 import { fragmentMaterials, materialLayers, outlines, workpieceMaterial } from './workpieceVisual'
 
@@ -131,8 +132,9 @@ export async function warmUp(
   drawView: () => void, cancelled: () => boolean, onSharedReady: () => void,
 ) {
   // Glass, ice and PET refract an image of the scene and the bed reflects one, drawn without tone mapping by other programs.
-  // Two pixels wide, since the image behind glass is half that size.
-  const offscreen = new WebGLRenderTarget(2, 2, { type: HalfFloatType })
+  // Large enough to leave the image behind glass a pixel at every quality level.
+  const width = Math.ceil(1 / Math.min(...Object.values(qualityLevels).map(level => level.behindGlass)))
+  const offscreen = new WebGLRenderTarget(width, width, { type: HalfFloatType })
 
   // Stay out of the scene while compiling, so no frame in between waits on an unfinished program.
   async function compile(root: Object3D) {

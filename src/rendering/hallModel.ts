@@ -9,6 +9,7 @@ import floorUrl from '../assets/textures/floor.webp'
 import wallsUrl from '../assets/textures/hall.webp'
 import { ambientShade } from './ambientLight'
 import { defocus, focusDistance, viewportHeight } from './hallFocus'
+import type { Quality } from './quality'
 import { floorY } from '../simulation/rig.mjs'
 
 // From scripts/preview/workshop.py: half the width of the hall, one bay between columns, the lamps' height.
@@ -97,6 +98,12 @@ export function loadHall() {
     slab.wrapS = slab.wrapT = MirroredRepeatWrapping
     return { hall, floor: concreteFloor(slab, light) }
   })
+}
+
+/** Compiled in, because a loop that can change its length costs High over a millisecond a frame. */
+export function detailFloor(floor: Mesh<PlaneGeometry, MeshStandardMaterial>, { lampPoints, rays }: Quality['floor']) {
+  Object.assign(floor.material.defines!, { LAMP_POINTS: lampPoints, FLOOR_RAYS: rays })
+  floor.material.needsUpdate = true
 }
 
 /** Captures the hall for the floor to reflect. Its lamps are left out, since the floor draws those itself. */
@@ -222,18 +229,18 @@ const floorShine = /* glsl */ `
   // Between polished and dull spots the captured image would jump from one blur to the next, so it hardly varies.
   float blur = 0.24 + 0.25 * material.roughness;
   vec3 seen = vec3(0.0);
-  for (int i = -1; i <= 1; i++) {
+  for (int i = -FLOOR_RAYS / 2; i <= FLOOR_RAYS / 2; i++) {
     vec3 ray = reflect(-eye, normalize(up + towards * alpha * float(i)));
     ray.y = max(ray.y, 0.002);
     vec3 exits = (sign(ray) * vec3(${half.toFixed(2)}, 0.0, ${half.toFixed(2)}) + vec3(0.0, ${(floorY + 16.7).toFixed(2)}, 0.0) - here) / ray;
-    seen += textureCubeUV(envMap, normalize(here + ray * min(exits.x, min(exits.y, exits.z))), blur).rgb / 3.0;
+    seen += textureCubeUV(envMap, normalize(here + ray * min(exits.x, min(exits.y, exits.z))), blur).rgb / float(FLOOR_RAYS);
   }
   seen *= EnvironmentBRDF(geometryNormal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness);
 
-  // The hanging lamps, each as three points along its length. Their glare stretches over the floor, which a blurred image cannot do.
+  // The hanging lamps, each as up to three points along its length, the middle one first. Their glare stretches over the floor, which a blurred image cannot do.
   float glare = 0.0;
-  for (int i = 0; i < 45; i++) {
-    vec3 to = vec3(float(i % 3 - 1) * ${bay.toFixed(3)}, ${lampY.toFixed(2)}, float(i / 9 - 2) * ${bay.toFixed(3)} + float(i / 3 % 3 - 1) * 1.13) - here;
+  for (int point = 0; point < LAMP_POINTS; point++) for (int row = -2; row <= 2; row++) for (int column = -1; column <= 1; column++) {
+    vec3 to = vec3(float(column) * ${bay.toFixed(3)}, ${lampY.toFixed(2)}, float(row) * ${bay.toFixed(3)} + float((point + 1) % 3 - 1) * 1.13) - here;
     float reach = dot(to, to);
     to /= sqrt(reach);
     vec3 middle = normalize(to + eye);
@@ -242,6 +249,7 @@ const floorShine = /* glsl */ `
     float fresnel = 0.04 + 0.96 * pow(1.0 - dot(middle, eye), 5.0);
     glare += a2 / (PI * spread * spread) * shadowing * fresnel * to.y * to.y / reach;
   }
+  glare *= 3.0 / float(LAMP_POINTS);
 
   // The press hides part of the hall, more softly the further its image spreads.
   vec2 along = -normalize(eye.xz + 0.0001);

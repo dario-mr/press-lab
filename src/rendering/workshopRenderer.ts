@@ -29,6 +29,7 @@ export function workshopRenderer(gl: WebGLRenderer, scene: Scene, camera: Camera
     setQuality(level: Quality) {
       quality = level
       mirrors.setResolution(level.bedReflection)
+      gl.transmissionResolutionScale = level.behindGlass
     },
     setInterior(value: typeof interior) {
       interior = value

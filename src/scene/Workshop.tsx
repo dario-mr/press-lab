@@ -41,12 +41,12 @@ function LightingAndFloor({ quality, renderer, onLit }: { quality: Quality; rend
         shadow-camera-left={-shadowBox.half} shadow-camera-right={shadowBox.half}
         shadow-camera-top={shadowBox.half} shadow-camera-bottom={-shadowBox.half}
         shadow-camera-near={shadowBox.near} shadow-camera-far={shadowBox.far}
-        shadow-normalBias={0.006} shadow-bias={-0.00002} />
+        shadow-radius={quality.softShadows ? 1 : 0} shadow-normalBias={0.006} shadow-bias={-0.00002} />
       <directionalLight position={[-4, 4, -4]} color="#bbdbf2" intensity={high ? 0.26 : 0.85} />
       {/* Share the cool fill with a broad shop light. Keep the shadowed key. */}
       {high && <rectAreaLight position={[-3.8, 3.8, -3.6]} width={3.6} height={1.8}
         color="#d5eaff" intensity={3.8} onUpdate={light => light.lookAt(0, 0.55, 0)} />}
-      <Suspense><WorkshopInterior renderer={renderer} high={high} onLit={onLit} /></Suspense>
+      <Suspense><WorkshopInterior renderer={renderer} quality={quality} onLit={onLit} /></Suspense>
     </>
   )
 }
@@ -333,8 +333,7 @@ export function Workshop(props: WorkshopProps) {
   const quality = qualityLevels[props.quality]
   return (
     <ViewportBoundary>
-      {/* The scene behind glass is drawn separately. Half its resolution is enough through a refracting wall. */}
-      <Canvas gl={{ stencil: true, transmissionResolutionScale: 0.5 }} resize={{ debounce: 0 }} frameloop={props.paused ? 'never' : 'demand'} shadows="basic" dpr={[1, quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
+      <Canvas gl={{ stencil: true }} resize={{ debounce: 0 }} frameloop={props.paused ? 'never' : 'demand'} shadows="basic" dpr={[Math.min(1, quality.pixelRatio), quality.pixelRatio]} camera={{ position: homePosition, fov: 36, near: 0.1, far: 110 }}
         fallback={<div className="viewport-message" role="alert">This viewport requires WebGL.</div>}>
         <Scene {...props} onDrawn={() => setDrawn(true)} quality={quality} />
       </Canvas>

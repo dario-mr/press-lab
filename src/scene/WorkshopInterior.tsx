@@ -3,7 +3,8 @@ import { hallReflections } from '../rendering/hallReflections'
 import { hallBackdrop } from '../rendering/hallFocus'
 import { useThree } from '@react-three/fiber'
 import { use, useLayoutEffect, useMemo } from 'react'
-import { dustFragment, dustTime, dustVertex, loadHall, reflectInFloor } from '../rendering/hallModel'
+import { detailFloor, dustFragment, dustTime, dustVertex, loadHall, reflectInFloor } from '../rendering/hallModel'
+import { qualityLevels, type Quality } from '../rendering/quality'
 
 // Fixed scatter keeps the room identical across restarts without sharing the solver's random state.
 const dust = new Float32Array(400 * 3)
@@ -13,10 +14,12 @@ for (let i = 0; i < dust.length; i += 3) {
   dust[i + 2] = -24 + 19 * ((i * 0.41421356) % 1)
 }
 
-export function WorkshopInterior({ high, renderer, onLit }: { high: boolean; renderer: WorkshopRenderer; onLit: () => void }) {
+export function WorkshopInterior({ quality, renderer, onLit }: { quality: Quality; renderer: WorkshopRenderer; onLit: () => void }) {
   const { gl, scene, invalidate } = useThree()
   const { hall, floor } = use(loadHall())
+  const high = quality === qualityLevels.high
   const backdrop = useMemo(() => high ? hallBackdrop(hall) : undefined, [high, hall])
+  useLayoutEffect(() => detailFloor(floor, quality.floor), [floor, quality])
   useLayoutEffect(() => {
     renderer.setInterior({ floor, backdrop })
     return () => {

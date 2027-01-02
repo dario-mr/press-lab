@@ -6,7 +6,7 @@ import type { GameMode } from './MainMenu'
 export type Route = { game?: GameMode; level?: ScenePreset }
 
 const base = import.meta.env.BASE_URL
-const pathOf = ({ game, level }: Route) => base + (game?.toLowerCase() ?? '') + (level ? '/' + level.id : '')
+export const pathOf = ({ game, level }: Route) => base + (game?.toLowerCase() ?? '') + (level ? '/' + level.id : '')
 
 /** Adds a history entry, unless the address already shows this route. */
 export function showRoute(route: Route) {

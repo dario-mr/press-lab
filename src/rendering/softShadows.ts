@@ -11,6 +11,16 @@ const depth = shadowBox.far - shadowBox.near
 const width = shadowBox.half * 2
 
 const softShadow = /* glsl */ `
+  // An even edge, one pixel of the map wide.
+  float plainShadow(sampler2D map, vec3 at, float texel) {
+    vec2 pixel = at.xy / texel - 0.5;
+    vec2 near = (floor(pixel) + 0.5) * texel, far = near + texel, part = fract(pixel);
+    vec4 light = step(at.zzzz, vec4(texture2D(map, near).r, texture2D(map, vec2(far.x, near.y)).r,
+      texture2D(map, vec2(near.x, far.y)).r, texture2D(map, far).r));
+    vec2 row = mix(light.xz, light.yw, part.x);
+    return mix(row.x, row.y, part.y);
+  }
+
   vec2 spiral(int i, float turn) {
     float angle = float(i) * 2.399963 + turn;
     return vec2(cos(angle), sin(angle));
@@ -43,8 +53,19 @@ const softShadow = /* glsl */ `
   }
 `
 
-/** Every shadow is drawn this way. It needs basic shadow maps, the only kind that tells a shader how far away the caster is. */
+/**
+ * Every shadow is drawn this way. It needs basic shadow maps, the only kind that tells a shader how far away the caster is.
+ * They ignore the light's radius, so 0 asks for plain shadows. Three's own plain kind would leave programs of the other kind
+ * on materials outside the scene, such as a press head that isn't fitted.
+ */
 const hardShadow = 'shadow = step( shadowCoord.z, depth );'
 if (!ShaderChunk.shadowmap_pars_fragment.includes(hardShadow)) throw new Error('three.js has changed its basic shadows')
 ShaderChunk.shadowmap_pars_fragment = `#ifdef USE_SHADOWMAP\n${softShadow}\n#endif\n`
-  + ShaderChunk.shadowmap_pars_fragment.replace(hardShadow, 'shadow = softShadow( shadowMap, shadowCoord.xyz, 1.0 / shadowMapSize.x );')
+  + ShaderChunk.shadowmap_pars_fragment.replace(hardShadow, /* glsl */ `
+    // Only High has an area light, and its shadows are always soft. Even a branch that is never taken would slow it down.
+    #if NUM_RECT_AREA_LIGHTS == 0
+      if (shadowRadius == 0.0) shadow = plainShadow(shadowMap, shadowCoord.xyz, 1.0 / shadowMapSize.x);
+      else
+    #endif
+    shadow = softShadow(shadowMap, shadowCoord.xyz, 1.0 / shadowMapSize.x);
+  `)
