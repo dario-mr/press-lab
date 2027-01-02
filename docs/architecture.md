@@ -13,7 +13,7 @@ Press Lab is one simulation object that owns the physics, and a React scene that
 | `scene` | The React Three Fiber scene, the camera, dragging and the gizmo | Everything above |
 | `ui` | Panels and controls | Everything above |
 
-Particles add landed drops and dust to `residue` so scenes save them. The liquid of a lava lamp is simulated instead, on fixed ticks, so saves and seeks reproduce it. A fracture policy returns a pour, and [lampPour.ts](../src/objects/lampPour.ts) moves it as a particle fluid plus loose drops. The bed and workshop floor use the same depth solver in [bedLiquid.ts](../src/simulation/bedLiquid.ts). The bed has one fixed grid. Floor grids grow around spills and merge when they overlap. Their origins stay aligned to whole cells so the liquid keeps its position as a grid grows. Other objects don't feel the liquid. Paint is a third kind. [bedPaint.ts](../src/simulation/bedPaint.ts) keeps it as a grid of depths in `residue` and moves it on the same ticks. What leaves a raised tube is kept beside the grid until it has fallen to the bed. On lift the flat plate exchanges pigment with the cells it touched. The film on the plate uses the same grid coordinates. Each lift replaces that grid so snapshots can share earlier films.
+Anything that flows and must survive a save or a replay moves on fixed ticks in the simulation: the lamp's liquid in [lampPour.ts](../src/objects/lampPour.ts) and [bedLiquid.ts](../src/simulation/bedLiquid.ts), and paint in [bedPaint.ts](../src/simulation/bedPaint.ts). Other objects don't feel either. Particles are drawn only, but add their landed drops and dust to `residue` so scenes save them.
 
 ## Inside the simulation
 
@@ -33,13 +33,11 @@ Particles add landed drops and dust to `residue` so scenes save them. The liquid
 | [sceneState.ts](../src/simulation/sceneState.ts) | Saving and restoring a world, and undo history |
 | [DebrisMonitor](../src/simulation/DebrisMonitor.ts) | Whether anything still moves, so the display can stop |
 
-Rapier applies solver settings to the whole world, so an object that needs its own also changes the objects beside it. `ContactPolicy` keeps those cases in one place and uses a load threshold for stiff rigid contacts. For shell recovery it checks height and horizontal overlap with the fitted head, including the shell’s contact skin. These bounds approximate contact. Pressing a tile and a brick together still gives the brick the tile's stiffer contacts.
+Rapier applies solver settings to the whole world, so an object that needs its own also changes the objects beside it. Pressing a tile and a brick together gives the brick the tile's stiffer contacts.
 
-The solver shortens its contact prediction distance to one tick of travel at the default press speed when two or more shells are under the head and one is loaded. It does the same for two or more piles with at least 100 fragments in total, counting materials with stiff contacts or densely packed fragments. The usual 20 mm margin would add many contacts between nearby small parts.
+Crowded scenes get cheaper contacts: a shorter prediction distance for groups of shells or fragments, and lighter collision meshes for intact groups of shells or small clay blocks. This can change folds and rebound slightly. A shell keeps its mesh once it yields.
 
-When a stroke starts from the top with at least three cans, PET bottles, toothpaste tubes or paint tubes under the flat head, `PressSimulation` asks each intact, nearly stationary shell to use fewer collision triangles. Presets make this choice before settling so the first stroke leaves resting objects in place. The fold pattern and rebound can change with mesh resolution. The visible models, mass, material, solver iterations and 120 Hz step stay the same. A shell keeps its mesh once it yields. Before that, a smaller group or a narrow head can switch it back on the next stroke. Copies, resizes and shared setups use the catalogue definition and the user's placement. Saved scenes and replay retain the live collision mesh.
-
-A shared link can wait for model downloads. `SceneControls` tracks which request is newest and checks `PressSimulation.editRevision` before applying it. History operations and changes to ram speed or force advance that counter. The renderer uses `sceneRevision` to detect mesh changes during a frame.
+Loads are asynchronous. `SceneControls` applies only the newest request, and only if `PressSimulation.editRevision` hasn't moved.
 
 ## A frame
 
@@ -51,27 +49,25 @@ Each tick:
 
 1. `ContactPolicy` adapts the solver to the objects.
 2. `stepCompression` steps the world, then breaks whatever carried too much. Bodies are only replaced after the solve.
-3. `DebrisMonitor` tracks translation and rotation separately. For bent fragments it measures translation at the centre of mass. A loose sheet can still have its origin at the centre of its former parent.
+3. `DebrisMonitor` checks what still moves.
 4. Each object updates what the solver doesn't know, such as buckling or an apple's stalk. Then paint and spilled liquid flow.
 5. Sounds are collected, and the press advances its stroke.
-6. During a challenge, the attempt checks its objectives and tracks minimum gap and peak thrust. Live commands count downstrokes. Replay leaves the verdict and score unchanged.
+6. During a challenge, the attempt checks its objectives. Replay never changes the verdict or the score.
 7. Record the tick or advance the replay cursor and apply inputs for the next tick. Inputs at tick zero run when playback starts.
 
-Replay stores the starting scene, timed inputs, the first contact and fracture ticks and, in a challenge, the tick that decided it. Rigid contact comes from tool force events. Soft contact is estimated from surface points and their contact skin within the head footprint. Seeking forward runs fixed ticks in batches with a 12 ms frame budget. Seeking backward restores the starting scene first. Seek batches discard transient audio. The renderer holds the previous frame until the seek completes and React commits the new meshes. Playback pauses at the end. When a stroke continues, `WorkpieceInstance.captureIdle` records drift since the last tick using the checkpoint’s Rapier body handles. Exiting replay restores the live scene and its speed.
+Replay stores the starting scene and the timed inputs, then simulates again. Seeking backward starts over from the starting scene, and seeking forward runs ticks in batches.
 
 The same start and inputs give the same result, which replay depends on. Keep the order in which bodies and colliders are created, adopt the ones a restored world already has instead of rebuilding them, and use no clock or unseeded random numbers in `objects` or `simulation` where they affect physics.
 
 ## Drawing the workshop
 
-[Workshop](../src/scene/Workshop.tsx) owns the scene graph. After the simulation and mesh updates, [workshopRenderer](../src/rendering/workshopRenderer.ts) draws the cached hall backdrop, bed and platen reflections, ambient lighting and main view in that order. Warm-up and thumbnails reuse the last reflection. The floor and backdrop register when the hall loads. Nothing is drawn or warmed up before then, because materials compile different programs without its reflections.
+After the simulation and mesh updates, [workshopRenderer](../src/rendering/workshopRenderer.ts) draws the cached hall backdrop, the bed and platen reflections, ambient light and the main view, in that order. Nothing is drawn or warmed up before the hall loads, because materials compile different programs without its reflections.
 
 [App](../src/App.tsx) mounts the Workshop when the player first enters a mode, then keeps it hidden and paused behind the main menu and the Campaign page. Shared materials hold on to every renderer that drew them, so unmounting it would leak the whole view.
 
-[routes.ts](../src/ui/routes.ts) maps the address to a mode or a campaign level, such as `/campaign/save-the-egg`. A locked or unknown level becomes `/campaign`. `App` loads a level when its route changes. If loading fails, the address returns to what is still open. Back and Forward follow the same rules as the **Home** button: they ask before ending an attempt and do nothing while the sandbox press moves. GitHub Pages has no rewrites, so the build workflow copies `index.html` to `404.html`, which Pages serves for every address but the root.
+[routes.ts](../src/ui/routes.ts) maps the address to a mode or a campaign level, such as `/campaign/save-the-egg`. Back and Forward follow the same rules as the **Home** button: they ask before ending an attempt and do nothing while the sandbox press moves. GitHub Pages has no rewrites, so the build workflow copies `index.html` to `404.html`.
 
-Put solid objects in the reflected group. Its effects group holds previews, particles and the vortex, which appear in the mirror but do not occlude the scene. The ambient pass skips transmissive material groups individually so opaque parts of the same mesh still cast shade. It also skips materials that do not write depth, such as crack lines. Overlays stay outside both passes.
-
-Material compile hooks and frame draws share ambient and mirror resources keyed by WebGL renderer. The workshop disposes them on unmount. The ambient textures are only bound for the main view, including its refraction pass. This keeps them out of their own inputs.
+Put solid objects in the reflected group. Its effects group holds previews, particles and the vortex, which appear in the mirror but cast no ambient shade. Overlays stay outside both. The ambient pass also skips transparent parts and materials that don't write depth.
 
 ## Coordinates
 
@@ -131,6 +127,16 @@ Take the first of these that is enough:
 
 For a piece that stays with its parent or flies off in a particular direction, set `FragmentGeometry.release`. Use `'inherit'` to keep the parent's motion, or add a velocity in the parent's frame and a spin in local or world coordinates. The same geometry can set damping and the collider scale (`clearance`) used by both placement and physics.
 
-If a deforming surface folds around a loose part, `allowOverlap` records that surface in `trappedBy`. The simulation filters only that pair until it separates. Other objects, including copies of the same model, still collide with both parts. Saved scenes store the collider handle so the pair survives undo.
+If a deforming surface folds around a loose part, `allowOverlap` stops only that pair from colliding until it separates.
 
-A few checks on a named object remain in shared code: the cuts in `contactFracture.ts`, how pieces fly apart in `fracturePhysics.ts`, sound triggers in `soundEvents.ts`, and size corrections in `scaledWorkpiece`. Each has one or two users. Move one out when a further object needs it.
+A few checks on a named object remain in `contactFracture.ts`, `fracturePhysics.ts`, `soundEvents.ts` and `scaledWorkpiece`. Move one out when a further object needs it.
+
+## Challenges
+
+[ChallengeAttempt](../src/simulation/ChallengeAttempt.ts) owns the verdict, the stars and their thresholds.
+
+- Broken targets count as a win only once the press stops and the debris settles, or after three seconds. A failure counts at once.
+- A hairline crack isn't a failure, because it can be too faint to see.
+- The panel says what ended an attempt but not how to avoid it. Working that out is the challenge.
+- No star depends on peak force, because every winning run reaches the limit.
+- Measurements such as juice coverage ignore cosmetic particles, so graphics quality can't change a result.

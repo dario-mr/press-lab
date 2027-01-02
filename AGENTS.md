@@ -1,14 +1,18 @@
-# Press Lab
+## Commit
 
-- Do not add "Co-Authored-By" to commit messages
+Do not add "Co-Authored-By" to commit messages
 
 ## Compatibility
 
 This project does not maintain backward compatibility. Remove obsolete code, assets, and tests when replacing a feature. Do not add migration paths, aliases, or fallback definitions for older saved scenes.
 
-## Architecture
+## Documents
 
-[docs/architecture.md](docs/architecture.md) explains which module owns what, the order of a tick, and the coordinate spaces and how to convert between them.
+- [docs/architecture.md](docs/architecture.md): which module owns what, the order of a tick and how to convert between coordinate spaces.
+- [docs/adding-objects.md](docs/adding-objects.md): the workflow for objects and presets, problems seen before and known limitations.
+- [docs/roadmap.md](docs/roadmap.md): planned modes, objects and improvements.
+
+Keep them short. Write down what the code can't show: decisions, traps and plans. Leave out history, measurements from past changes and finished work. Each script explains its own use in its header.
 
 ## Checks
 
@@ -24,7 +28,3 @@ Before you call a feature ready or commit it, run all of these and fix what fail
 - `pnpm benchmark:scenes`, and `pnpm benchmark:render --against <commit before the feature>`
 
 Run them one at a time. They compete for the processor and GPU, which skews the timings. If one fails, check whether it also fails on the commit before the feature.
-
-## Adding objects
-
-For the Press Lab object workflow, see [docs/adding-objects.md](docs/adding-objects.md). The [tracker](docs/feature-tracker.md) lists planned objects and features and describes how they should work.
