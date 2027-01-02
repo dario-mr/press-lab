@@ -190,8 +190,8 @@ async function soakPage(url, scenes, { framePress, homePosition, homeTarget }) {
       // return to the same quality for comparable resource counts each round.
       await click('Undo')
       await click('Settings')
-      for (const level of ['Low', 'Medium', 'High']) {
-        await click(level)
+      for (const level of ['0', '1', '2']) {
+        await page.getByRole('slider', { name: 'Quality' }).fill(level)
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
       }
       await page.keyboard.press('Escape')

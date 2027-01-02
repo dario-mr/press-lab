@@ -1,10 +1,10 @@
 import { useRef } from 'react'
 import type { ScenePreset } from '../presets/catalogue'
-import { recordWin, resetLevel } from './achievements'
+import { recordWin, resetAchievements, resetLevel, type Goal } from './achievements'
 import { tooltip } from './Tooltip'
 
-/** Development only. Sets the saved score of one level or all of them. */
-export function DebugMenu({ levels, changed }: { levels: { preset: ScenePreset; stars: number }[]; changed: () => void }) {
+/** Development only. Sets the saved score of one level or all of them, and resets the achievements. */
+export function DebugMenu({ levels, goals, changed }: { levels: { preset: ScenePreset; stars: number }[]; goals: Goal[]; changed: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   function score(presets: ScenePreset[], stars: number) {
     for (const { id } of presets) {
@@ -29,6 +29,14 @@ export function DebugMenu({ levels, changed }: { levels: { preset: ScenePreset; 
         <button aria-label="Close debug menu" onClick={() => dialog.current?.close()}>×</button>
       </div>
       <ul>
+        <li role="group" aria-label="Achievements">
+          <span>Achievements</span>
+          <small>{goals.filter(goal => goal.earned).length} / {goals.length}</small>
+          <button onClick={() => {
+            resetAchievements()
+            changed()
+          }}>Reset</button>
+        </li>
         {rows.map(({ name, presets, stars }) => <li key={name} role="group" aria-label={name}>
           <span>{name}</span>
           <div>

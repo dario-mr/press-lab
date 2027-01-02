@@ -11,6 +11,8 @@ import { SceneControls, useSceneSetup } from './ui/SceneControls'
 import { RotationInput } from './ui/RotationInput'
 import { ReplayControls } from './ui/ReplayControls'
 import { ChallengePanel, RetryIcon } from './ui/ChallengePanel'
+import { AchievementToast } from './ui/AchievementToast'
+import type { Goal } from './ui/achievements'
 import { LeaveDialog } from './ui/LeaveDialog'
 import { replayPreferences } from './ui/replayPreferences'
 import { PressControls, PressSetup } from './ui/PressControls'
@@ -36,6 +38,7 @@ export default function App() {
   const [snapping, setSnapping] = useState(false)
   const [mode, setMode] = useState<GizmoMode>('translate')
   const [quality, setQuality] = useState(savedQuality)
+  const [unlocked, setUnlocked] = useState<Goal[]>([])
   const shortcuts = useRef<HTMLDialogElement>(null)
   const leaveDialog = useRef<HTMLDialogElement>(null)
   const leavingFor = useRef<Route>({})
@@ -282,6 +285,7 @@ export default function App() {
                 simulation?.predictFracture(index)
                 refresh()
               }}
+              announce={goals => setUnlocked(waiting => [...waiting, ...goals])}
               opening={setup.opening} leave={() => go({ game: 'Campaign' })} retry={retryChallenge} replay={replayChallenge}
               open={preset => go({ game: 'Campaign', level: preset })} />
           ) : <>
@@ -358,5 +362,6 @@ export default function App() {
         <Tooltip />
       </>}
     </main>}
+    <AchievementToast goal={unlocked[0]} images={images} done={() => setUnlocked(([, ...waiting]) => waiting)} />
   </>
 }

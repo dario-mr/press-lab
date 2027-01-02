@@ -13,10 +13,7 @@ export function TopBar({ leave, disabled, trail, children }: {
     <header className="intro">
       <nav className="breadcrumb" aria-label="Breadcrumb">
         {leave ? (
-          <button className="bar-tool menu-button" aria-label="Main menu" {...tooltip('Main menu')} onClick={leave} disabled={disabled}>
-            {mark}
-            <span>Menu</span>
-          </button>
+          <button className="bar-tool menu-button" aria-label="Home" {...tooltip('Home')} onClick={leave} disabled={disabled}>{mark}</button>
         ) : mark}
         {trail}
       </nav>

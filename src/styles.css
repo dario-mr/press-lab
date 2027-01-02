@@ -579,8 +579,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 .compact span { display: none; }
 .intro [data-destructive] svg { color: #efa09b; }
 .history-tools { display: flex; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); }
-.intro .menu-button { padding: 0 2px; }
-.intro .menu-button span + span { display: none; }
+.intro .menu-button { justify-content: center; padding: 0 2px; }
 .intro .menu-button:hover:enabled { border-color: transparent; }
 .menu-button:hover:enabled .press-mark { background: #49371c; }
 .intro svg { display: block; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -605,7 +604,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 .setting + .setting { margin-top: 10px; }
 .setting span { width: 52px; color: var(--muted); }
 .setting input { flex: 1; min-width: 0; margin: 0 2px; accent-color: var(--amber); cursor: pointer; }
-.setting output { width: 4ch; text-align: right; color: var(--amber); font-variant-numeric: tabular-nums; }
+.setting input:disabled { opacity: 0.42; cursor: default; }
+.setting output { width: 7ch; text-align: right; color: var(--amber); font-variant-numeric: tabular-nums; }
+.setting input:disabled + output { color: var(--muted); }
 .setting button[aria-pressed=true] { color: var(--amber); border-color: var(--amber); background: #49371c; }
 .scene-dialog {
   width: min(600px, 94vw);
@@ -889,8 +890,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   }
   .compact span { display: inline; }
   .history-tools { box-shadow: none; }
-  .intro .menu-button span + span { display: inline; }
-  .menu-button .press-mark { zoom: .63; }
   .breadcrumb { font-size: 20px; }
   /* The sandbox tools fill it. */
   .breadcrumb:has(+ .scene-tools) { flex: none; h1 { display: none; } }
@@ -1238,7 +1237,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 .trophy-case .goal-status { position: absolute; top: 14px; right: 14px; color: var(--muted); font-size: 13px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .trophy-case svg.goal-status { width: 18px; height: 18px; color: var(--amber); stroke-width: 3; }
 .medal { position: relative; width: 124px; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #2f3b42, #12181b 75%); }
-.trophy-case .medal svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; stroke: #3b4950; stroke-width: 3; stroke-linecap: butt; }
+.medal svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; fill: none; stroke: #3b4950; stroke-width: 3; stroke-linecap: butt; }
 .medal circle + circle { stroke: #c8a252; }
 .medal img {
   position: absolute;
@@ -1261,7 +1260,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
 .debug-menu ul { margin: 0; padding: 0; list-style: none; }
 .debug-menu li { display: flex; align-items: center; gap: 12px; padding: 5px 0; border-top: 1px solid var(--line); }
 .debug-menu li > span { flex: 1; }
-.debug-menu li:first-child { margin: 8px 0 18px; border: 0; font-weight: 650; }
+.debug-menu li:nth-child(-n+2) { border: 0; font-weight: 650; }
+.debug-menu li:first-child { margin-top: 8px; }
+.debug-menu li:nth-child(2) { margin-bottom: 18px; }
+.debug-menu small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .debug-menu li div { display: flex; }
 .campaign-page .debug-menu li div button { padding: 2px 4px; border: 0; background: none; color: var(--amber); font-size: 19px; line-height: 1.2; }
 .leave-dialog { width: fit-content; max-width: 94vw; }
@@ -1272,4 +1274,45 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px s
   @starting-style {
     .trophy-case[open] li { opacity: 0; translate: 0 14px; }
   }
+}
+
+.achievement-toast {
+  position: fixed;
+  /* Above the full-screen replay. */
+  z-index: 30;
+  top: calc(var(--top-bar-height) + 10px);
+  right: calc(var(--page-gap) + 10px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: min(360px, 100vw - 2 * var(--page-gap));
+  padding: 10px 22px 10px 10px;
+  border: 1px solid #8a7437;
+  border-radius: 14px;
+  background: radial-gradient(circle at 42px 50%, #3a3524, #1b2327 60%);
+  box-shadow: 0 8px 28px #0009;
+  /* The second animation removes it. */
+  animation: toast-in 350ms ease-out, toast-out 300ms 4.7s ease-in forwards;
+  pointer-events: none;
+}
+.achievement-toast .medal { width: 64px; }
+.achievement-toast small { display: block; color: var(--amber); font-size: 12px; font-weight: 600; }
+.achievement-toast strong { display: block; font-size: 17px; line-height: 1.3; }
+.achievement-toast p { margin: 2px 0 0; color: var(--muted); font-size: 13px; line-height: 1.35; text-wrap: balance; }
+@keyframes toast-in { from { opacity: 0; translate: var(--toast-shift, 0) 0; } }
+@keyframes toast-out { to { opacity: 0; } }
+@keyframes ring-close { from { stroke-dasharray: 0 var(--target); } to { stroke-dasharray: var(--target) 0; } }
+@keyframes gain-color { from { filter: grayscale(1) brightness(.45); } }
+@media (hover: hover) {
+  .achievement-toast { pointer-events: auto; }
+  .achievement-toast:hover { animation-play-state: running, paused; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .achievement-toast { --toast-shift: 24px; }
+  .achievement-toast circle + circle { animation: ring-close 900ms 250ms ease-in-out backwards; }
+  .achievement-toast img { animation: gain-color 700ms 800ms ease-out backwards; }
+}
+@media (max-width: 768px) {
+  .achievement-toast { top: 58px; right: 0; left: 0; margin: auto; }
 }

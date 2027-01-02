@@ -4,6 +4,8 @@ import { savedVolume, saveVolume, type Volume } from '../audio/volume'
 import { qualityLevels, type QualityLevel } from '../rendering/quality'
 import { tooltip } from './Tooltip'
 
+const levels = (Object.keys(qualityLevels) as QualityLevel[]).reverse()
+
 export function Settings({ quality, setQuality, showShortcuts }: {
   quality: QualityLevel
   setQuality: (level: QualityLevel) => void
@@ -15,6 +17,7 @@ export function Settings({ quality, setQuality, showShortcuts }: {
     setVolume(next)
     saveVolume(next)
   }
+  const qualityName = quality[0].toUpperCase() + quality.slice(1)
   const percent = `${Math.round(volume.level * 100)}%`
 
   return <>
@@ -25,19 +28,17 @@ export function Settings({ quality, setQuality, showShortcuts }: {
       <span>Settings</span>
     </button>
     <div id="settings" popover="auto" aria-label="Settings">
-      <div className="setting" role="group" aria-label="Quality">
+      <div className="setting">
         <span aria-hidden="true">Quality</span>
-        {(Object.keys(qualityLevels) as QualityLevel[]).map(level => (
-          <button key={level} type="button" aria-pressed={quality === level} onClick={() => setQuality(level)}>
-            {level[0].toUpperCase() + level.slice(1)}
-          </button>
-        ))}
+        <input type="range" aria-label="Quality" aria-valuetext={qualityName} min={0} max={levels.length - 1} value={levels.indexOf(quality)}
+          onChange={event => setQuality(levels[event.currentTarget.valueAsNumber])} />
+        <output>{qualityName}</output>
       </div>
       <div className="setting" role="group" aria-label="Sound">
         <span aria-hidden="true">Sound</span>
         <button type="button" aria-pressed={volume.muted} onClick={() => change({ ...volume, muted: !volume.muted })}>Mute</button>
-        <input type="range" aria-label="Volume" aria-valuetext={percent} min={0} max={1} step={0.05} value={volume.level}
-          onChange={event => change({ level: event.currentTarget.valueAsNumber, muted: false })} />
+        <input type="range" aria-label="Volume" aria-valuetext={percent} min={0} max={1} step={0.05} value={volume.level} disabled={volume.muted}
+          onChange={event => change({ ...volume, level: event.currentTarget.valueAsNumber })} />
         <output>{percent}</output>
       </div>
       <button type="button" className="shortcut-button" aria-keyshortcuts="?" aria-haspopup="dialog" onClick={event => {

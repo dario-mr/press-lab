@@ -55,7 +55,7 @@ export function CampaignPicker({ leave, settings, images, problem, disabled, pla
       <TopBar leave={leave} trail={<h1 className="crumb">Campaign</h1>}>
         <strong className="campaign-stars">★ {total} / {levels.length * 3}</strong>
         <TrophyCase goals={goals} images={images} />
-        {import.meta.env.DEV && <DebugMenu levels={levels} changed={refresh} />}
+        {import.meta.env.DEV && <DebugMenu levels={levels} goals={goals} changed={refresh} />}
         {settings}
       </TopBar>
       <section>

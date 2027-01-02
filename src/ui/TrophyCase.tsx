@@ -1,16 +1,14 @@
 import { useRef, type CSSProperties } from 'react'
-import type { achievements } from './achievements'
+import type { Goal } from './achievements'
 import { tooltip } from './Tooltip'
 
-type Goal = ReturnType<typeof achievements>[number]
-
 /** The ring has one arc per step and closes once earned. The object inside gains its colour as the steps fill. */
-function Medal({ goal: { name, count, target, earned }, src }: { goal: Goal; src?: string }) {
+export function Medal({ goal: { name, count, target, earned }, src }: { goal: Goal; src?: string }) {
   const gap = target === 1 ? 0 : target * 0.015
   const arc = `${1 - gap} ${gap} `
   const ring = { cx: 50, cy: 50, r: 46, pathLength: target, strokeDashoffset: -gap / 2 }
   return (
-    <div className="medal" style={{ '--progress': count / target } as CSSProperties}>
+    <div className="medal" style={{ '--progress': count / target, '--target': target } as CSSProperties}>
       <svg viewBox="0 0 100 100" role="progressbar" aria-label={name} aria-valuenow={count} aria-valuemin={0} aria-valuemax={target}>
         <circle {...ring} strokeDasharray={arc} />
         <circle {...ring} strokeDasharray={earned ? undefined : `${arc.repeat(count)}0 ${target}`} />

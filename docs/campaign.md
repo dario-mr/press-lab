@@ -67,7 +67,7 @@ Winning runs on all six precision assignments reached 2,500 N even when the play
 
 ### 5. Organize the campaign
 
-The [level picker](../src/ui/CampaignPicker.tsx) lives in **Main menu → Campaign**. The page opens at the first unfinished assignment, marked **Up next**. Players can also replay a completed one to improve its stars. Assignments are grouped into five chapters. Sandbox presets remain editable regardless of campaign progress.
+The [level picker](../src/ui/CampaignPicker.tsx) lives in **Home → Campaign**. The page opens at the first unfinished assignment, marked **Up next**. Players can also replay a completed one to improve its stars. Assignments are grouped into five chapters. Sandbox presets remain editable regardless of campaign progress.
 
 - [x] Show objectives, earned stars and the next available assignment. A single star opens the next level. Keep previously earned scores playable and leave all Sandbox tools available.
 - [x] Introduce one idea at a time in the six precision assignments. First Day teaches the controls with Save the Egg and Safe Parking. Handle with Care teaches timing with Last Bulb and Mission Impossible. Collateral Damage teaches protection with Defuse the Bomb and Don't Wake the Dog.
@@ -105,7 +105,7 @@ Each assignment awards one star for success, one for a single downstroke and one
 
 ### 7c. Achievements
 
-Open **Main menu → Campaign** and select the trophy to open the [trophy case](../src/ui/TrophyCase.tsx). Each achievement is a medal: a ring with one arc per step around a lab object that gains its color as the steps fill. The card’s corner shows the step count, or a checkmark once earned. Earned medals come first, then the ones closest to completion. Press **Esc**, or click outside or on **×**, to close it. Stars alone control level access.
+Open **Home → Campaign** and select the trophy to open the [trophy case](../src/ui/TrophyCase.tsx). Each achievement is a medal: a ring with one arc per step around a lab object that gains its color as the steps fill. The card’s corner shows the step count, or a checkmark once earned. Earned medals come first, then the ones closest to completion. Press **Esc**, or click outside or on **×**, to close it. Stars alone control level access.
 
 | Achievement | Requirement |
 | --- | --- |
@@ -118,7 +118,9 @@ Open **Main menu → Campaign** and select the trophy to open the [trophy case](
 
 [Achievement progress](../src/ui/achievements.ts) uses each assignment’s best stars plus its recorded single-downstroke wins. Three stars or a win in Domino Effect prove a single downstroke. Other two-star scores alone cannot identify which bonus was earned. A repeat win can count toward Steady Hand even if the star total stays the same. When the browser blocks storage, progress lasts for the session.
 
-On the dev server, the Campaign page also has a [debug menu](../src/ui/DebugMenu.tsx). It completes or resets one assignment or all of them, along with the achievements they count toward.
+A win that completes an achievement shows a [toast](../src/ui/AchievementToast.tsx) with its medal for five seconds. Several from one win appear one after another. Hovering keeps the toast open. An achievement already earned never shows again unless the debug menu resets it.
+
+On the dev server, the Campaign page also has a [debug menu](../src/ui/DebugMenu.tsx). It completes or resets one assignment or all of them, along with the achievements they count toward. **Reset** beside **Achievements** clears only the achievements. Stars and unlocked assignments stay, and winning an assignment again counts it again.
 
 - [x] Display all six achievements and their progress. Test repeat wins, several achievements from one win, reloads, blocked storage and mobile access.
 - [ ] Playtest whether achievements encourage players to try different solutions.

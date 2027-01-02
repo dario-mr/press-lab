@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { bestStars } from './challengeScores'
-import { recordWin } from './achievements'
+import { recordWin, type Goal } from './achievements'
 import { challenges, type ScenePreset } from '../presets/catalogue'
 import type { PressSimulation } from '../simulation/PressSimulation'
 import { tooltip } from './Tooltip'
@@ -27,7 +27,7 @@ const praise = ['', 'Good enough!', 'Crushed it!', 'Flawless!']
 
 export const RetryIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6" /></svg>
 
-export function ChallengePanel({ preset, challenge, command, canReplay, opening, leave, retry, replay, open, predict }: {
+export function ChallengePanel({ preset, challenge, command, canReplay, opening, leave, retry, replay, open, predict, announce }: {
   preset: ScenePreset
   challenge: Challenge
   command: Snapshot['command']
@@ -38,12 +38,18 @@ export function ChallengePanel({ preset, challenge, command, canReplay, opening,
   replay: () => void
   predict: (index: number) => void
   open: (preset: ScenePreset) => void
+  announce: (unlocked: Goal[]) => void
 }) {
   const { completed, required, satisfied, failure, result, score, chain, measurement, prediction, checking } = challenge
   const { stars, downstrokes, minGap, requiredGap } = score
   const [best, setBest] = useState(() => bestStars(preset.id))
+  const record = useEffectEvent(() => {
+    const { best, unlocked } = recordWin(preset.id, stars, score.singleStroke)
+    setBest(best)
+    if (unlocked.length) announce(unlocked)
+  })
   useEffect(() => {
-    if (stars) setBest(recordWin(preset.id, stars, score.singleStroke))
+    if (stars) record()
   }, [preset.id, stars, score.singleStroke])
   const verdict = failure ? 'lost' : result
   const { goal, rule } = briefs[preset.id]
